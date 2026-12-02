@@ -3,7 +3,8 @@
     "name": "Worldbuilding",
     "windowTitleWorld": "{world} – Worldbuilding",
     "loading": "Loading",
-    "serverUnreachable": "The app could not start its data service. Close it and open it again"
+    "serverUnreachable": "The app could not start its data service. Close it and open it again",
+    "locale": "en"
   },
   "welcome": {
     "title": "Welcome to Worldbuilding",
@@ -65,13 +66,117 @@
   },
   "shell": {
     "toggleSidebar": "Toggle sidebar",
+    "togglePanel": "Toggle fields",
     "present": "Present {date}",
     "emptyTitle": "This world has no entries yet",
-    "emptyBody": "Characters, places, organizations and everything else you write about will appear here."
+    "emptyBody": "Characters, places, organizations and everything else you write about will appear here.",
+    "recentTitle": "Recently edited",
+    "writingMode": "Writing mode",
+    "exitWritingMode": "Exit writing mode",
+    "newEntry": "New entry",
+    "settings": "World settings",
+    "recentMeta": "{type} · {when}"
   },
   "date": {
     "year": "{year}",
     "yearWithEra": "{year} {era}"
+  },
+  "sidebar": {
+    "favorites": "Favorites",
+    "noEntries": "No {type} yet"
+  },
+  "types": {
+    "character": {
+      "one": "Character",
+      "many": "Characters",
+      "few": "characters"
+    },
+    "life-form": {
+      "one": "Life form",
+      "many": "Life forms",
+      "few": "life forms"
+    },
+    "place": {
+      "one": "Place",
+      "many": "Places",
+      "few": "places"
+    },
+    "organization": {
+      "one": "Organization",
+      "many": "Organizations",
+      "few": "organizations"
+    },
+    "state": {
+      "one": "State",
+      "many": "States",
+      "few": "states"
+    },
+    "event": {
+      "one": "Event",
+      "many": "Events",
+      "few": "events"
+    },
+    "vehicle": {
+      "one": "Vehicle",
+      "many": "Vehicles",
+      "few": "vehicles"
+    },
+    "item": {
+      "one": "Item",
+      "many": "Items",
+      "few": "items"
+    },
+    "technology": {
+      "one": "Technology",
+      "many": "Technology",
+      "few": "technology"
+    },
+    "culture": {
+      "one": "Culture",
+      "many": "Cultures",
+      "few": "cultures"
+    },
+    "concept": {
+      "one": "Concept",
+      "many": "Concepts",
+      "few": "concepts"
+    },
+    "note": {
+      "one": "Note",
+      "many": "Notes",
+      "few": "notes"
+    }
+  },
+  "newEntry": {
+    "title": "New entry",
+    "nameLabel": "Name",
+    "namePlaceholder": "e.g. Ilya Corrin",
+    "typeLabel": "Type",
+    "create": "Create entry",
+    "cancel": "Cancel"
+  },
+  "entry": {
+    "aliasesLabel": "Also known as",
+    "addAlias": "Add alias",
+    "editAliases": "Edit aliases",
+    "aliasPlaceholder": "Another name",
+    "removeAlias": "Remove {name}",
+    "saveAliases": "Save",
+    "cancel": "Cancel",
+    "renameHint": "Click to rename",
+    "lastEdited": "Last edited by {author}, {when}",
+    "justNow": "just now",
+    "favoriteAdd": "Add to favorites",
+    "favoriteRemove": "Remove from favorites",
+    "moreActions": "More actions",
+    "rename": "Rename",
+    "moveToTrash": "Move to trash",
+    "noText": "No text yet",
+    "fieldsTitle": "Fields",
+    "noFields": "No fields yet",
+    "trashed": "{name} was moved to the trash",
+    "undo": "Undo",
+    "dismiss": "Dismiss"
   },
   "errors": {
     "invalid_input": "Something in the form is not filled in correctly",
@@ -85,6 +190,13 @@
     "world_newer_than_app": "This world was saved with a newer version of the app. Update the app to open it",
     "world_not_open": "This world is no longer open. Open it again from the start screen",
     "unauthorized": "The app could not verify itself. Close it and open it again",
-    "internal": "Something went wrong. Try again, and if it keeps happening, restart the app"
+    "internal": "Something went wrong. Try again, and if it keeps happening, restart the app",
+    "entry_not_found": "This entry does not exist anymore. It may be in the trash",
+    "entry_type_unknown": "Choose a type",
+    "alias_required": "An alias cannot be empty. Remove it instead",
+    "alias_too_long": "Use a shorter alias",
+    "alias_duplicate": "This alias is listed twice",
+    "alias_same_as_name": "An alias cannot be the same as the entry's name",
+    "too_many_aliases": "An entry can have at most 50 aliases"
   }
 }

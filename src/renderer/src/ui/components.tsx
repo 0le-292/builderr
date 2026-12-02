@@ -2,7 +2,8 @@
 // rebuilt in TypeScript. Classes and measures come from components.css and tokens.css.
 // No component holds its own text: everything arrives as props from the language file.
 
-import { useEffect, useId, useRef, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode } from 'react';
+import { useEffect, useId, useRef, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type RefObject } from 'react';
+import type { BaseType } from '../../../shared/api';
 import { ICONS, type IconName } from './icons';
 
 const cx = (...parts: Array<string | false | null | undefined>) => parts.filter(Boolean).join(' ');
@@ -144,4 +145,37 @@ export function useScrollingClass<T extends HTMLElement>() {
     };
   }, []);
   return ref;
+}
+
+/** The icon of a Base Type in its type colour (--type-<id>). */
+export function TypeIcon({ type, size = 16 }: { type: BaseType; size?: number }) {
+  return (
+    <span className="wb-type-icon" style={{ color: `var(--type-${type})` }}>
+      <Icon name={type} size={size} />
+    </span>
+  );
+}
+
+export function TypeTag({ type, label }: { type: BaseType; label: string }) {
+  return (
+    <span className="wb-type-tag text-caption">
+      <TypeIcon type={type} />
+      <span>{label}</span>
+    </span>
+  );
+}
+
+/** Calls onClose when the author clicks outside `ref` or presses Escape while `open`. */
+export function useDismiss(ref: RefObject<HTMLElement | null>, open: boolean, onClose: () => void) {
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && onClose();
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    window.addEventListener('mousedown', onDown);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('mousedown', onDown);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [ref, open, onClose]);
 }

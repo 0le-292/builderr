@@ -28,3 +28,27 @@ export function formatYear(year: number, eraSuffix: string): string {
   const y = String(year);
   return eraSuffix ? t('date.yearWithEra', { year: y, era: eraSuffix }) : t('date.year', { year: y });
 }
+
+/** Name of an Entry Type: own types carry their name, built-in ones come from the language file. */
+export function typeLabel(type: { baseType: string; name: string | null }, form: 'one' | 'many' | 'few' = 'one'): string {
+  if (type.name) return type.name;
+  return t(`types.${type.baseType}.${form}` as TextKey);
+}
+
+/** How long ago a computer timestamp was, e.g. "2 days ago". Not for World Dates (ADR 0003). */
+export function formatRelative(iso: string, nowMs: number = Date.now()): string {
+  const seconds = Math.round((new Date(iso).getTime() - nowMs) / 1000);
+  if (!Number.isFinite(seconds) || Math.abs(seconds) < 60) return t('entry.justNow');
+  const steps: Array<[Intl.RelativeTimeFormatUnit, number]> = [
+    ['minute', 60],
+    ['hour', 3600],
+    ['day', 86400],
+    ['week', 604800],
+    ['month', 2629800],
+    ['year', 31557600],
+  ];
+  let unit: Intl.RelativeTimeFormatUnit = 'minute';
+  let size = 60;
+  for (const [u, s] of steps) if (Math.abs(seconds) >= s) [unit, size] = [u, s];
+  return new Intl.RelativeTimeFormat(t('app.locale'), { numeric: 'auto' }).format(Math.round(seconds / size), unit);
+}

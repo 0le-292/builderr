@@ -6,9 +6,10 @@ import { Hono, type Context } from 'hono';
 import { serveStatic } from '@hono/node-server/serve-static';
 import { mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
-import type { ApiErrorBody, AppState, CreateWorldInput, ErrorCode, RecentWorld, UpdateWorldInput } from '../shared/api';
+import type { ApiErrorBody, AppState, CreateEntryInput, CreateWorldInput, ErrorCode, RecentWorld, UpdateEntryInput, UpdateWorldInput } from '../shared/api';
 import { checkAuthorName } from '../shared/validation';
 import { AppSettingsStore } from './app-settings';
+import { EntryStore } from './entry-store';
 import { WorldError, WorldStore } from './world-store';
 
 export interface ServerOptions {
@@ -49,7 +50,8 @@ export function createApp(options: ServerOptions) {
 
   app.onError((err, c) => {
     if (err instanceof WorldError) {
-      const status = err.code === 'world_not_open' ? 404 : err.code === 'world_folder_exists' ? 409 : 400;
+      const notFound = err.code === 'world_not_open' || err.code === 'entry_not_found';
+      const status = notFound ? 404 : err.code === 'world_folder_exists' ? 409 : 400;
       return fail(c, err.code, status);
     }
     console.error(err);
@@ -69,6 +71,7 @@ export function createApp(options: ServerOptions) {
       recentWorlds,
       lastWorldPath: s.lastWorldPath,
       defaultWorldsDir: options.defaultWorldsDir,
+      layout: s.layout,
     };
   };
 
@@ -80,6 +83,13 @@ export function createApp(options: ServerOptions) {
     const problem = checkAuthorName(name);
     if (problem) return fail(c, problem);
     settings.setAuthorName(name);
+    return c.json(appState());
+  });
+
+  app.put('/api/app/layout', async (c) => {
+    const body = await readJson(c);
+    if (typeof body?.sidebarOpen !== 'boolean' || typeof body?.panelOpen !== 'boolean') return fail(c, 'invalid_input');
+    settings.setLayout({ sidebarOpen: body.sidebarOpen, panelOpen: body.panelOpen });
     return c.json(appState());
   });
 
@@ -130,6 +140,32 @@ export function createApp(options: ServerOptions) {
     return c.body(null, 204);
   });
 
+  // --- Entries ---------------------------------------------------------------------
+  const entries = (c: Context) => new EntryStore(worlds.db(c.req.param('id')!), author());
+
+  app.get('/api/worlds/:id/types', (c) => c.json(entries(c).types()));
+  app.get('/api/worlds/:id/entries', (c) => c.json(entries(c).list()));
+
+  app.post('/api/worlds/:id/entries', async (c) => {
+    const body = await readJson(c);
+    if (typeof body?.typeId !== 'string' || typeof body?.name !== 'string') return fail(c, 'invalid_input');
+    const input: CreateEntryInput = { typeId: body.typeId, name: body.name };
+    return c.json(entries(c).create(input), 201);
+  });
+
+  app.get('/api/worlds/:id/entries/:entryId', (c) => c.json(entries(c).get(c.req.param('entryId'))));
+
+  app.patch('/api/worlds/:id/entries/:entryId', async (c) => {
+    const patch = asEntryPatch(await readJson(c));
+    if (!patch) return fail(c, 'invalid_input');
+    return c.json(entries(c).update(c.req.param('entryId'), patch));
+  });
+
+  app.post('/api/worlds/:id/entries/:entryId/trash', (c) => c.json(entries(c).trash(c.req.param('entryId'))));
+  app.post('/api/worlds/:id/entries/:entryId/restore', (c) => c.json(entries(c).restore(c.req.param('entryId'))));
+  app.put('/api/worlds/:id/entries/:entryId/favorite', (c) => c.json(entries(c).setFavorite(c.req.param('entryId'), true)));
+  app.delete('/api/worlds/:id/entries/:entryId/favorite', (c) => c.json(entries(c).setFavorite(c.req.param('entryId'), false)));
+
   // --- Interface -------------------------------------------------------------------
   if (options.rendererDir) {
     const root = options.rendererDir;
@@ -171,6 +207,20 @@ function asUpdateInput(b: Record<string, unknown> | null): UpdateWorldInput | nu
   if (b.presentYear !== undefined) {
     if (typeof b.presentYear !== 'number') return null;
     patch.presentYear = b.presentYear;
+  }
+  return patch;
+}
+
+function asEntryPatch(b: Record<string, unknown> | null): UpdateEntryInput | null {
+  if (!b) return null;
+  const patch: UpdateEntryInput = {};
+  if (b.name !== undefined) {
+    if (typeof b.name !== 'string') return null;
+    patch.name = b.name;
+  }
+  if (b.aliases !== undefined) {
+    if (!Array.isArray(b.aliases) || !b.aliases.every((a) => typeof a === 'string')) return null;
+    patch.aliases = b.aliases as string[];
   }
   return patch;
 }

@@ -1,24 +1,38 @@
-// The window while a World is open. M1.1 shows the frame; entries follow in M1.2.
+// The window while a World is open: sidebar, top bar, the open Entry (or the
+// World's home page), Writing Mode and the dialogs.
 
-import { useEffect, useRef, useState } from 'react';
-import type { WorldInfo } from '../../../shared/api';
-import { formatYear, t } from '../i18n/i18n';
-import { Button, Icon, useScrollingClass } from '../ui/components';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import type { EntryDetail, EntrySummary, EntryTypeInfo, LayoutPrefs, WorldInfo } from '../../../shared/api';
+import { api } from '../api/client';
+import { formatRelative, formatYear, t, typeLabel } from '../i18n/i18n';
+import { Button, TypeIcon, useScrollingClass } from '../ui/components';
+import { EntryPage } from './EntryPage';
+import { NewEntryDialog } from './NewEntryDialog';
+import { Sidebar } from './Sidebar';
 import { WorldSettingsDialog } from './WorldSettingsDialog';
 
 interface Props {
   world: WorldInfo;
   authorName: string;
+  layout: LayoutPrefs;
   onWorld: (w: WorldInfo) => void;
   onSwitchWorld: () => void;
 }
 
-export function WorldShell({ world, authorName, onWorld, onSwitchWorld }: Props) {
-  const [sidebarOpen, setSidebarOpen] = useState(true);
+const TOAST_MS = 8000;
+
+export function WorldShell({ world, authorName, layout: savedLayout, onWorld, onSwitchWorld }: Props) {
+  const [types, setTypes] = useState<EntryTypeInfo[]>([]);
+  const [entries, setEntries] = useState<EntrySummary[] | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [expanded, setExpanded] = useState<Set<string>>(new Set());
+  const [layout, setLayout] = useState(savedLayout);
+  const [writing, setWriting] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [newEntryOpen, setNewEntryOpen] = useState(false);
+  const [trashed, setTrashed] = useState<EntryDetail | null>(null);
   const contentRef = useScrollingClass<HTMLDivElement>();
-  const sectionsRef = useScrollingClass<HTMLDivElement>();
 
   useEffect(() => {
     document.title = t('app.windowTitleWorld', { world: world.name });
@@ -27,44 +41,180 @@ export function WorldShell({ world, authorName, onWorld, onSwitchWorld }: Props)
     };
   }, [world.name]);
 
+  useEffect(() => {
+    Promise.all([api.types(world.id), api.entries(world.id)]).then(([ty, en]) => {
+      setTypes(ty);
+      setEntries(en);
+    });
+  }, [world.id]);
+
+  // The "moved to trash" notice goes away by itself.
+  useEffect(() => {
+    if (!trashed) return;
+    const timer = window.setTimeout(() => setTrashed(null), TOAST_MS);
+    return () => window.clearTimeout(timer);
+  }, [trashed]);
+
+  const typeById = useMemo(() => new Map(types.map((ty) => [ty.id, ty])), [types]);
+  const selected = entries?.find((e) => e.id === selectedId) ?? null;
+
+  const changeLayout = (patch: Partial<LayoutPrefs>) => {
+    const next = { ...layout, ...patch };
+    setLayout(next);
+    void api.setLayout(next).catch(() => undefined);
+  };
+
+  const openEntry = useCallback(
+    (id: string, typeId?: string) => {
+      setSelectedId(id);
+      const ty = typeId ?? entries?.find((e) => e.id === id)?.typeId;
+      if (ty) setExpanded((s) => (s.has(ty) ? s : new Set(s).add(ty)));
+    },
+    [entries],
+  );
+
+  const upsert = (e: EntryDetail) => {
+    const summary: EntrySummary = { id: e.id, typeId: e.typeId, name: e.name, updatedAt: e.updatedAt, favorite: e.favorite };
+    setEntries((list) => {
+      const rest = (list ?? []).filter((x) => x.id !== e.id);
+      return e.trashedAt ? rest : [...rest, summary];
+    });
+  };
+
+  const moveToTrash = async (e: EntryDetail) => {
+    const result = await api.trashEntry(world.id, e.id);
+    upsert(result);
+    setSelectedId(null);
+    setWriting(false);
+    setTrashed(result);
+  };
+
+  const undoTrash = async () => {
+    if (!trashed) return;
+    const restored = await api.restoreEntry(world.id, trashed.id);
+    setTrashed(null);
+    upsert(restored);
+    openEntry(restored.id, restored.typeId);
+  };
+
+  const panelOpen = layout.panelOpen && !writing;
+
   return (
-    <div className="shell">
-      {sidebarOpen && (
-        <nav className="wb-sidebar text-ui" aria-label={world.name}>
-          <div className="wb-sidebar-top">
-            <WorldMenu
-              world={world}
-              open={menuOpen}
-              onToggle={() => setMenuOpen((o) => !o)}
-              onClose={() => setMenuOpen(false)}
-              onSettings={() => setSettingsOpen(true)}
-              onSwitchWorld={onSwitchWorld}
-            />
-          </div>
-          <div className="wb-sidebar-sections wb-scroll" ref={sectionsRef} />
-          <div className="wb-sidebar-foot">
-            <span className="shell-author text-caption">{t('start.writingAs', { name: authorName })}</span>
-          </div>
-        </nav>
+    <div className={`shell${writing ? ' is-writing' : ''}`}>
+      {layout.sidebarOpen && !writing && entries && (
+        <Sidebar
+          world={world}
+          authorName={authorName}
+          types={types}
+          entries={entries}
+          selectedId={selectedId}
+          expanded={expanded}
+          menuOpen={menuOpen}
+          onToggleMenu={setMenuOpen}
+          onToggleSection={(id) =>
+            setExpanded((s) => {
+              const next = new Set(s);
+              if (!next.delete(id)) next.add(id);
+              return next;
+            })
+          }
+          onOpenEntry={(id) => openEntry(id)}
+          onSettings={() => setSettingsOpen(true)}
+          onSwitchWorld={onSwitchWorld}
+        />
       )}
 
       <main className="shell-main">
-        <div className="shell-topbar">
-          <Button variant="ghost" size="sm" iconOnly icon="panel-left" onClick={() => setSidebarOpen((o) => !o)}>
-            {t('shell.toggleSidebar')}
-          </Button>
-        </div>
-        <div className="shell-content wb-scroll" ref={contentRef}>
-          <div className="shell-page">
-            <h1 className="shell-world-title text-entry-title">{world.name}</h1>
-            <p className="shell-world-meta text-ui">{t('shell.present', { date: formatYear(world.presentYear, world.eraSuffix) })}</p>
-            <div className="shell-empty">
-              <p className="text-ui-strong">{t('shell.emptyTitle')}</p>
-              <p className="text-ui">{t('shell.emptyBody')}</p>
-            </div>
+        {writing ? (
+          <div className="shell-bar shell-bar-writing">
+            <Button variant="ghost" size="sm" icon="x" onClick={() => setWriting(false)}>
+              {t('shell.exitWritingMode')}
+            </Button>
           </div>
+        ) : (
+          <header className="shell-bar">
+            <div className="shell-bar-group">
+              <Button
+                variant="ghost"
+                size="sm"
+                iconOnly
+                icon="panel-left"
+                className={layout.sidebarOpen ? 'is-on' : undefined}
+                aria-pressed={layout.sidebarOpen}
+                onClick={() => changeLayout({ sidebarOpen: !layout.sidebarOpen })}
+              >
+                {t('shell.toggleSidebar')}
+              </Button>
+            </div>
+            <div className="shell-bar-group">
+              {selected && (
+                <Button variant="ghost" size="sm" icon="feather" onClick={() => setWriting(true)}>
+                  {t('shell.writingMode')}
+                </Button>
+              )}
+              <Button variant="secondary" size="sm" icon="plus" onClick={() => setNewEntryOpen(true)}>
+                {t('shell.newEntry')}
+              </Button>
+              {selected && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  iconOnly
+                  icon="panel-right"
+                  className={layout.panelOpen ? 'is-on' : undefined}
+                  aria-pressed={layout.panelOpen}
+                  onClick={() => changeLayout({ panelOpen: !layout.panelOpen })}
+                >
+                  {t('shell.togglePanel')}
+                </Button>
+              )}
+            </div>
+          </header>
+        )}
+
+        <div className="shell-content wb-scroll" ref={contentRef}>
+          {selected ? (
+            <EntryPage
+              key={selected.id}
+              worldId={world.id}
+              entryId={selected.id}
+              type={typeById.get(selected.typeId)}
+              panelOpen={panelOpen}
+              onChanged={upsert}
+              onTrash={(e) => void moveToTrash(e)}
+              onMissing={() => setSelectedId(null)}
+            />
+          ) : (
+            entries && <WorldHome world={world} types={typeById} entries={entries} onOpen={openEntry} onNew={() => setNewEntryOpen(true)} />
+          )}
         </div>
       </main>
+
+      {trashed && (
+        <div className="toast text-ui" role="status">
+          <span>{t('entry.trashed', { name: trashed.name })}</span>
+          <Button variant="ghost" size="sm" onClick={() => void undoTrash()}>
+            {t('entry.undo')}
+          </Button>
+          <Button variant="ghost" size="sm" iconOnly icon="x" onClick={() => setTrashed(null)}>
+            {t('entry.dismiss')}
+          </Button>
+        </div>
+      )}
+
+      {newEntryOpen && (
+        <NewEntryDialog
+          worldId={world.id}
+          types={types}
+          initialTypeId={selected?.typeId ?? types[0]?.id ?? 'character'}
+          onClose={() => setNewEntryOpen(false)}
+          onCreated={(e) => {
+            setNewEntryOpen(false);
+            upsert(e);
+            openEntry(e.id, e.typeId);
+          }}
+        />
+      )}
 
       {settingsOpen && (
         <WorldSettingsDialog
@@ -80,58 +230,55 @@ export function WorldShell({ world, authorName, onWorld, onSwitchWorld }: Props)
   );
 }
 
-interface WorldMenuProps {
+const RECENT_MAX = 8;
+
+interface HomeProps {
   world: WorldInfo;
-  open: boolean;
-  onToggle: () => void;
-  onClose: () => void;
-  onSettings: () => void;
-  onSwitchWorld: () => void;
+  types: Map<string, EntryTypeInfo>;
+  entries: EntrySummary[];
+  onOpen: (id: string) => void;
+  onNew: () => void;
 }
 
-function WorldMenu({ world, open, onToggle, onClose, onSettings, onSwitchWorld }: WorldMenuProps) {
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const onDown = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && onClose();
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
-    window.addEventListener('mousedown', onDown);
-    window.addEventListener('keydown', onKey);
-    return () => {
-      window.removeEventListener('mousedown', onDown);
-      window.removeEventListener('keydown', onKey);
-    };
-  }, [open, onClose]);
-
-  const pick = (action: () => void) => () => {
-    onClose();
-    action();
-  };
-
+/** What the World shows while no Entry is open: its name, the Present and the latest edits. */
+function WorldHome({ world, types, entries, onOpen, onNew }: HomeProps) {
+  const recent = [...entries].sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : -1)).slice(0, RECENT_MAX);
   return (
-    <div className="menu-anchor" ref={ref}>
-      <button type="button" className="wb-world text-ui-strong" aria-haspopup="menu" aria-expanded={open} onClick={onToggle}>
-        <span className="wb-world-name">{world.name}</span>
-        <Icon name="chevron-down" />
-      </button>
-      {open && (
-        <div className="menu" role="menu">
-          <button type="button" role="menuitem" className="menu-item text-ui" onClick={pick(onSettings)}>
-            <Icon name="settings" />
-            {t('worldMenu.settings')}
-          </button>
-          {window.wb && (
-            <button type="button" role="menuitem" className="menu-item text-ui" onClick={pick(() => window.wb?.showFolder(world.path))}>
-              <Icon name="world" />
-              {t('worldMenu.showFolder')}
-            </button>
-          )}
-          <div className="menu-sep" />
-          <button type="button" role="menuitem" className="menu-item text-ui" onClick={pick(onSwitchWorld)}>
-            <Icon name="chevron-right" />
-            {t('worldMenu.switchWorld')}
-          </button>
+    <div className="shell-page">
+      <h1 className="shell-world-title text-entry-title">{world.name}</h1>
+      <p className="shell-world-meta text-ui">{t('shell.present', { date: formatYear(world.presentYear, world.eraSuffix) })}</p>
+      {recent.length === 0 ? (
+        <div className="shell-empty">
+          <p className="text-ui-strong">{t('shell.emptyTitle')}</p>
+          <p className="text-ui">{t('shell.emptyBody')}</p>
+          <div className="shell-empty-action">
+            <Button variant="primary" icon="plus" onClick={onNew}>
+              {t('shell.newEntry')}
+            </Button>
+          </div>
         </div>
+      ) : (
+        <section className="start-section">
+          <h2 className="start-section-title text-section">{t('shell.recentTitle')}</h2>
+          <ul className="start-list">
+            {recent.map((e) => {
+              const ty = types.get(e.typeId);
+              return (
+                <li key={e.id}>
+                  <button type="button" className="start-world-open" onClick={() => onOpen(e.id)}>
+                    {ty && <TypeIcon type={ty.baseType} />}
+                    <span className="start-world-text">
+                      <span className="start-world-name text-ui-strong">{e.name}</span>
+                      <span className="start-world-path text-caption">
+                        {t('shell.recentMeta', { type: ty ? typeLabel(ty) : '', when: formatRelative(e.updatedAt) })}
+                      </span>
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
       )}
     </div>
   );

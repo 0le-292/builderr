@@ -1,0 +1,329 @@
+// The entry page (approved design "Entry page"): type, name, Aliases, who edited
+// it last, the text column and the right column. Text editor follows in M1.4,
+// Fields in M1.3, Relations in M2.
+
+import { useEffect, useRef, useState } from 'react';
+import type { EntryDetail, EntryTypeInfo } from '../../../shared/api';
+import { api, codeOf } from '../api/client';
+import { errorText, formatRelative, t, typeLabel } from '../i18n/i18n';
+import { Button, Icon, Input, TypeTag, useDismiss } from '../ui/components';
+
+interface Props {
+  worldId: string;
+  entryId: string;
+  type: EntryTypeInfo | undefined;
+  panelOpen: boolean;
+  onChanged: (entry: EntryDetail) => void;
+  onTrash: (entry: EntryDetail) => void;
+  /** The entry is gone (e.g. moved to the trash meanwhile). */
+  onMissing: () => void;
+}
+
+export function EntryPage({ worldId, entryId, type, panelOpen, onChanged, onTrash, onMissing }: Props) {
+  const [entry, setEntry] = useState<EntryDetail | null>(null);
+  const [renaming, setRenaming] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    let alive = true;
+    api.entry(worldId, entryId).then(
+      (e) => alive && (e.trashedAt ? onMissing() : setEntry(e)),
+      () => alive && onMissing(),
+    );
+    return () => {
+      alive = false;
+    };
+    // onMissing is a fresh function on every render of the parent; only the entry matters.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [worldId, entryId]);
+
+  if (!entry) return <div className="entry-page" />;
+
+  const apply = (e: EntryDetail) => {
+    setEntry(e);
+    onChanged(e);
+  };
+
+  const toggleFavorite = async () => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      apply(await api.setFavorite(worldId, entry.id, !entry.favorite));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const favLabel = entry.favorite ? t('entry.favoriteRemove') : t('entry.favoriteAdd');
+
+  return (
+    <article className={`entry-page${panelOpen ? '' : ' no-panel'}`}>
+      <header className="wb-entry-head">
+        <div className="wb-entry-head-top">
+          {type ? <TypeTag type={type.baseType} label={typeLabel(type)} /> : <span />}
+          <div className="wb-entry-head-actions">
+            <Button
+              variant="ghost"
+              size="sm"
+              iconOnly
+              icon={entry.favorite ? 'star-filled' : 'star'}
+              className={entry.favorite ? 'is-on' : undefined}
+              aria-pressed={entry.favorite}
+              onClick={toggleFavorite}
+            >
+              {favLabel}
+            </Button>
+            <MoreMenu
+              open={menuOpen}
+              onToggle={setMenuOpen}
+              onRename={() => setRenaming(true)}
+              onTrash={() => onTrash(entry)}
+            />
+          </div>
+        </div>
+
+        <EntryTitle worldId={worldId} entry={entry} editing={renaming} onEditing={setRenaming} onSaved={apply} />
+        <AliasLine worldId={worldId} entry={entry} onSaved={apply} />
+        <p className="wb-entry-meta text-caption">
+          {t('entry.lastEdited', { author: entry.updatedBy, when: formatRelative(entry.updatedAt) })}
+        </p>
+      </header>
+
+      <div className="entry-body">
+        <div className="entry-text wb-prose text-prose">
+          <p className="entry-placeholder">{t('entry.noText')}</p>
+        </div>
+        {panelOpen && (
+          <aside className="entry-panel" aria-label={t('entry.fieldsTitle')}>
+            <section className="wb-fields text-ui">
+              <h2 className="wb-section-title text-section">{t('entry.fieldsTitle')}</h2>
+              <p className="entry-panel-empty">{t('entry.noFields')}</p>
+            </section>
+          </aside>
+        )}
+      </div>
+    </article>
+  );
+}
+
+// --- Name -------------------------------------------------------------------------
+
+interface TitleProps {
+  worldId: string;
+  entry: EntryDetail;
+  editing: boolean;
+  onEditing: (editing: boolean) => void;
+  onSaved: (entry: EntryDetail) => void;
+}
+
+/** The name as a big title. A click turns it into a text box; Enter or clicking away saves, Escape cancels. */
+function EntryTitle({ worldId, entry, editing, onEditing, onSaved }: TitleProps) {
+  const [draft, setDraft] = useState(entry.name);
+  const [error, setError] = useState<string | null>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const cancelled = useRef(false);
+
+  useEffect(() => {
+    if (!editing) return;
+    setDraft(entry.name);
+    setError(null);
+    cancelled.current = false;
+    requestAnimationFrame(() => inputRef.current?.select());
+  }, [editing, entry.name]);
+
+  const save = async () => {
+    if (cancelled.current) return;
+    if (draft.trim() === entry.name) return onEditing(false);
+    try {
+      onSaved(await api.updateEntry(worldId, entry.id, { name: draft }));
+      onEditing(false);
+    } catch (err) {
+      setError(errorText(codeOf(err)));
+      inputRef.current?.focus();
+    }
+  };
+
+  if (!editing)
+    return (
+      <h1 className="wb-entry-title text-entry-title">
+        <button type="button" className="entry-title-button" title={t('entry.renameHint')} onClick={() => onEditing(true)}>
+          {entry.name}
+        </button>
+      </h1>
+    );
+
+  return (
+    <div className="wb-entry-title">
+      <input
+        ref={inputRef}
+        className="entry-title-input text-entry-title"
+        value={draft}
+        aria-label={t('entry.rename')}
+        aria-invalid={error ? true : undefined}
+        onChange={(e) => {
+          setDraft(e.target.value);
+          setError(null);
+        }}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') void save();
+          if (e.key === 'Escape') {
+            cancelled.current = true;
+            onEditing(false);
+          }
+        }}
+        onBlur={() => void save()}
+      />
+      {error && <p className="wb-field-error-text text-caption entry-title-error">{error}</p>}
+    </div>
+  );
+}
+
+// --- Aliases ------------------------------------------------------------------------
+
+interface AliasProps {
+  worldId: string;
+  entry: EntryDetail;
+  onSaved: (entry: EntryDetail) => void;
+}
+
+function AliasLine({ worldId, entry, onSaved }: AliasProps) {
+  const [drafts, setDrafts] = useState<string[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+
+  const focusLast = () =>
+    requestAnimationFrame(() => {
+      const inputs = listRef.current?.querySelectorAll('input');
+      inputs?.[inputs.length - 1]?.focus();
+    });
+
+  const start = () => {
+    const list = entry.aliases.length > 0 ? [...entry.aliases] : [''];
+    setDrafts(list);
+    setError(null);
+    focusLast();
+  };
+
+  const save = async () => {
+    if (!drafts) return;
+    try {
+      // Boxes left empty are simply dropped.
+      onSaved(await api.updateEntry(worldId, entry.id, { aliases: drafts.map((a) => a.trim()).filter(Boolean) }));
+      setDrafts(null);
+    } catch (err) {
+      setError(errorText(codeOf(err)));
+    }
+  };
+
+  if (!drafts) {
+    if (entry.aliases.length === 0)
+      return (
+        <div className="entry-aliases-add">
+          <Button variant="ghost" size="sm" icon="plus" onClick={start}>
+            {t('entry.addAlias')}
+          </Button>
+        </div>
+      );
+    return (
+      <p className="wb-entry-aliases text-ui">
+        <button type="button" className="entry-aliases-button" title={t('entry.editAliases')} onClick={start}>
+          <span>{t('entry.aliasesLabel')}</span> {entry.aliases.join(', ')}
+        </button>
+      </p>
+    );
+  }
+
+  return (
+    <div
+      className="alias-editor"
+      ref={listRef}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          void save();
+        }
+        if (e.key === 'Escape') setDrafts(null);
+      }}
+    >
+      <span className="wb-field-label text-label">{t('entry.aliasesLabel')}</span>
+      {drafts.map((a, i) => (
+        <div className="alias-row" key={i}>
+          <Input
+            size="sm"
+            className="form-grow"
+            value={a}
+            placeholder={t('entry.aliasPlaceholder')}
+            aria-label={t('entry.aliasesLabel')}
+            onChange={(e) => {
+              setDrafts(drafts.map((d, j) => (j === i ? e.target.value : d)));
+              setError(null);
+            }}
+          />
+          <Button variant="ghost" size="sm" iconOnly icon="x" onClick={() => setDrafts(drafts.filter((_, j) => j !== i))}>
+            {t('entry.removeAlias', { name: a || t('entry.aliasPlaceholder') })}
+          </Button>
+        </div>
+      ))}
+      {error && <p className="wb-field-error-text text-caption">{error}</p>}
+      <div className="alias-actions">
+        <Button
+          variant="ghost"
+          size="sm"
+          icon="plus"
+          onClick={() => {
+            setDrafts([...drafts, '']);
+            focusLast();
+          }}
+        >
+          {t('entry.addAlias')}
+        </Button>
+        <span className="form-grow" />
+        <Button variant="ghost" size="sm" onClick={() => setDrafts(null)}>
+          {t('entry.cancel')}
+        </Button>
+        <Button variant="primary" size="sm" onClick={() => void save()}>
+          {t('entry.saveAliases')}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+// --- More actions ---------------------------------------------------------------------
+
+interface MoreProps {
+  open: boolean;
+  onToggle: (open: boolean) => void;
+  onRename: () => void;
+  onTrash: () => void;
+}
+
+function MoreMenu({ open, onToggle, onRename, onTrash }: MoreProps) {
+  const ref = useRef<HTMLDivElement>(null);
+  useDismiss(ref, open, () => onToggle(false));
+  const pick = (action: () => void) => () => {
+    onToggle(false);
+    action();
+  };
+  return (
+    <div className="menu-anchor" ref={ref}>
+      <Button variant="ghost" size="sm" iconOnly icon="more" aria-haspopup="menu" aria-expanded={open} onClick={() => onToggle(!open)}>
+        {t('entry.moreActions')}
+      </Button>
+      {open && (
+        <div className="menu menu-end" role="menu">
+          <button type="button" role="menuitem" className="menu-item text-ui" onClick={pick(onRename)}>
+            <Icon name="feather" />
+            {t('entry.rename')}
+          </button>
+          <div className="menu-sep" />
+          <button type="button" role="menuitem" className="menu-item text-ui" onClick={pick(onTrash)}>
+            <Icon name="trash" />
+            {t('entry.moveToTrash')}
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
