@@ -7,7 +7,7 @@ Stand: 2026-12-02. Begriffe siehe [GLOSSARY.md](../GLOSSARY.md), Grundsatzentsch
 | | |
 |---|---|
 | Aktueller Meilenstein | **M0 Design** |
-| Nächster Schritt | Entwürfe für Eintragsseite, Timeline und Stammbaum freigeben (Issue #2, [Entwürfe](https://claude.ai/artifact/Q1xC7Bou26JJmZKbTFRGf4)). Design System ist gebaut (Issue #1, [Design System](https://claude.ai/artifact/3rzKLVeQctSAUEbiKMkxKU)), Standard-Theme wird an den Entwürfen entschieden |
+| Nächster Schritt | Überarbeitete Entwürfe freigeben (Issue #2, [Entwürfe](https://claude.ai/artifact/Q1xC7Bou26JJmZKbTFRGf4)). Design System (Issue #1, [Design System](https://claude.ai/artifact/3rzKLVeQctSAUEbiKMkxKU)) ist nachgezogen: Graphite ist Standard, Ink Auswahl |
 | Echte Inhalte schreiben erlaubt | ab Abschluss von M3 |
 
 ## Arbeitsweise
@@ -29,26 +29,27 @@ Stand: 2026-12-02. Begriffe siehe [GLOSSARY.md](../GLOSSARY.md), Grundsatzentsch
 - Programm installieren und starten. Welt anlegen, öffnen und zuletzt geöffnete Welt merken.
 - Einträge anlegen, umbenennen und in den Papierkorb legen. Grundtypen und eigene Typen. Vorlagen mit Startfeldern, Zusatzfelder per „+“ mit Haken „bei allen anzeigen“. Zweitnamen.
 - Editor (TipTap) mit `[[`- und `@`-Vorschlagsliste. Links über ID, Umbenennen ist sicher. Fassungen werden still mitgespeichert.
-- Suche über Namen, Zweitnamen und Text. Seitenleiste nach Typ.
+- Suche über Namen, Zweitnamen und Text. Seitenleiste nach Typ, oben die Favoriten des Autors (Stern am Eintrag).
+- Linke Seitenleiste und rechte Leiste der Eintragsseite einklappbar, Schreibmodus per Tastenkürzel. Eigene, dunkle Scrollleisten.
 - Einstellungen: Vorlagen, eigene Typen, Ära-Kürzel. Jeder Eintrag merkt sich, wer ihn zuletzt geändert hat.
 - Oberfläche Englisch, alle Texte aus einer Sprachdatei.
 - **Fertig, wenn:** Der Nutzer kann eine kleine Testwelt mit ~10 verlinkten Einträgen anlegen, das Programm schließen, neu öffnen, und alles ist noch da.
 
 ### M2 Verbindungen
-- Beziehungsarten mit Startliste (Familie, Persönliches, Organisation, Orte, Wirtschaft, Diplomatie), Richtung, beiden Beschriftungen, erlaubten Typen und der Regel „keine Kreise“. In den Einstellungen anpassbar.
+- Beziehungsarten mit Startliste (Familie, Persönliches, Organisation, Orte, Wirtschaft, Diplomatie), Richtung, beiden Beschriftungen, erlaubten Typen und der Regel „keine Kreise“. In den Einstellungen anpassbar. In der Startliste „married to“ (Ring) neben „partner of“; „parent of“ mit Abstammungsart (biological, adopted, step, foster).
 - Verbindungen auf der Eintragsseite anlegen, mit Gewissheit (confirmed / rumor / disputed). Verweisfelder sind Verbindungen.
 - Liste „mentioned in“ aus den Erwähnungen im Text.
 - Netz-Ansicht für eine Auswahl von Einträgen. Gerüchte gestrichelt und ausblendbar.
 - **Fertig, wenn:** Ein Charakter zeigt seine Familie, Organisation und Heimat. Der Planet zeigt automatisch die Gegenrichtung.
 
 ### M3 Zeit
-- Kalender (gregorianisch, 24 Stunden, Ära-Kürzel, keine Untergrenze). Datumsgenauigkeit: exact, circa, between, before, after, undated.
+- Kalender (gregorianisch, 24 Stunden, Ära-Kürzel, keine Untergrenze). Datumsgenauigkeit: exact, circa, between, before, after, undated. Welt-Einstellung **Present**: „today“ endet dort.
 - Ereignisse, Lebensspannen von Charakteren, Zeiträume an Verbindungen mit offenen und unbekannten Grenzen.
-- Timeline: zoombar von Jahrmillionen bis Stunden, unsichere Angaben als gestrichelter Bereich, Bereich „undated“.
+- Timeline: zoombar von Jahrmillionen bis Stunden, unsichere Angaben als Schraffur, Linie bei der Present, Gruppen (Events, Lifespans, Relations) einklappbar, in beide Richtungen scrollbar und mit der Maus verschiebbar, Bereich „undated“.
 - **Fertig, wenn:** Eine Lebensspanne, ein Krieg und eine Mitgliedschaft mit Zeitraum erscheinen richtig auf der Timeline. **Ab hier dürfen echte Inhalte geschrieben werden.**
 
 ### M4 Spezialansichten
-- Stammbaum aus den Familien-Verbindungen.
+- Stammbaum aus den Familien-Verbindungen: Ehen mit Ring und Zeitraum, Kinder an ihren tatsächlichen Eltern, Abstammungsart an der Linie, Gerüchte ausblendbar, Klick öffnet den Eintrag.
 - Ortsbaum aus „located in“ (Galaxie bis Gebäude). Auf der Planetenseite: Städte, Lebensformen, Staaten.
 - Aufbau von Staaten (Gebiet über Zeit, zugehörige Organisationen, Teilstaaten) und Organisationen (Kategorien, Mitglieder, Produkte).
 - **Fertig, wenn:** Stammbaum und Ortsbaum der Testwelt sind ohne Handarbeit vollständig.
