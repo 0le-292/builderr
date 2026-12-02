@@ -7,7 +7,7 @@ Stand: 2026-12-02. Begriffe siehe [GLOSSARY.md](../GLOSSARY.md), Grundsatzentsch
 | | |
 |---|---|
 | Aktueller Meilenstein | **M0 Design** |
-| Nächster Schritt | Design System anlegen (Issue im Meilenstein M0) |
+| Nächster Schritt | Entwürfe für Eintragsseite, Timeline und Stammbaum freigeben (Issue #2, [Entwürfe](https://claude.ai/artifact/Q1xC7Bou26JJmZKbTFRGf4)). Design System ist gebaut (Issue #1, [Design System](https://claude.ai/artifact/3rzKLVeQctSAUEbiKMkxKU)), Standard-Theme wird an den Entwürfen entschieden |
 | Echte Inhalte schreiben erlaubt | ab Abschluss von M3 |
 
 ## Arbeitsweise
