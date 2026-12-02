@@ -28,7 +28,7 @@ interface WorldRow {
 
 // Timestamps of the computer (created_at, updated_at) are bookkeeping, not
 // World Dates, so JavaScript's clock is fine here (ADR 0003 is about World Dates).
-const now = () => new Date().toISOString();
+export const now = () => new Date().toISOString();
 
 export class WorldStore {
   private readonly open = new Map<string, OpenWorld>();
@@ -130,6 +130,11 @@ export class WorldStore {
 
   isOpen(id: string): boolean {
     return this.open.has(id);
+  }
+
+  /** The database of an open World, for the parts that work inside a World (entries). */
+  db(id: string): WorldDb {
+    return this.get(id).db;
   }
 
   private get(id: string): OpenWorld {

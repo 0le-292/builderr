@@ -1,4 +1,4 @@
-// Starts the built app (npm run build first), clicks through the M1.1 flow and
+// Starts the built app (npm run build first), clicks through the M1.1 and M1.2 flows and
 // saves screenshots to screenshots/. Runs in the cloud with a virtual display
 // (xvfb-run), never on the author's PC. Usage: xvfb-run -a npm run screenshots
 import { _electron as electron } from 'playwright-core';
@@ -76,6 +76,110 @@ try {
   ({ app, page } = await launch());
   await page.locator('.shell-world-title', { hasText: 'Andara Reach' }).waitFor();
   check((await page.locator('.shell-world-meta').textContent()) === 'Present 50220 GZ', 'world reopened after restart with saved settings');
+
+  // --- M1.2: entries, types, aliases, favorites, trash, panels, writing mode ---
+  const bar = page.locator('.shell-bar');
+  const newEntry = async (name, type) => {
+    await bar.getByRole('button', { name: 'New entry' }).click();
+    await page.getByLabel('Name').fill(name);
+    await page.getByRole('radio', { name: type }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Create entry' }).click();
+    await page.locator('.entry-title-button', { hasText: name }).waitFor();
+  };
+  await page.getByText('This world has no entries yet').waitFor();
+  await shot(page, '11-world-empty');
+
+  await bar.getByRole('button', { name: 'New entry' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Create entry' }).click();
+  await page.getByRole('dialog').getByText('Enter a name').waitFor();
+  await page.getByLabel('Name').fill('Ilya Corin');
+  await page.getByRole('radio', { name: 'Character' }).click();
+  await shot(page, '12-new-entry');
+  await page.getByRole('dialog').getByRole('button', { name: 'Create entry' }).click();
+  await page.locator('.entry-title-button', { hasText: 'Ilya Corin' }).waitFor();
+  check((await page.locator('.wb-entry-meta').textContent()) === 'Last edited by Mara, just now', 'entry remembers who edited it');
+
+  // Rename by clicking the title
+  await page.locator('.entry-title-button').click();
+  await page.locator('.entry-title-input').fill('Ilya Corrin');
+  await shot(page, '13-rename');
+  await page.locator('.entry-title-input').press('Enter');
+  await page.locator('.entry-title-button', { hasText: 'Ilya Corrin' }).waitFor();
+  check((await page.locator('.wb-side-entry.is-selected').textContent()) === 'Ilya Corrin', 'sidebar shows the new name');
+
+  // Aliases, with a mistake first
+  await page.getByRole('button', { name: 'Add alias' }).click();
+  await page.getByLabel('Also known as').fill('ilya corrin');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await page.getByText("An alias cannot be the same as the entry's name").waitFor();
+  await shot(page, '14-alias-error');
+  await page.getByLabel('Also known as').fill('The Ashen Pilot');
+  await page.locator('.alias-actions').getByRole('button', { name: 'Add alias' }).click();
+  await page.getByLabel('Also known as').nth(1).fill('Corrin-7');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await page.getByText('The Ashen Pilot, Corrin-7').waitFor();
+  check(true, 'aliases saved');
+
+  // Favorite and a few more entries of other types
+  await page.getByRole('button', { name: 'Add to favorites' }).click();
+  await page.getByRole('button', { name: 'Remove from favorites' }).waitFor();
+  await newEntry('Aren Corrin', 'Character');
+  await newEntry('Kethran Navy', 'Organization');
+  await newEntry('Siege of Halcyon Gate', 'Event');
+  await newEntry('Act II: the betrayal', 'Note');
+  await newEntry('Kethra IV', 'Place');
+  await page.getByRole('button', { name: 'Add to favorites' }).click();
+  await page.locator('.wb-side-fav', { hasText: 'Kethra IV' }).waitFor();
+  await page.locator('.wb-side-entry', { hasText: 'Ilya Corrin' }).click();
+  await page.locator('.entry-title-button', { hasText: 'Ilya Corrin' }).waitFor();
+  const favs = (await page.locator('.wb-side-fav').allTextContents()).map((x) => x.trim()).join('|');
+  check(favs === 'Ilya Corrin|Kethra IV', `favorites listed at the top (${favs})`);
+  await shot(page, '15-entry');
+
+  // Side panels fold away and stay folded after a restart
+  await bar.getByRole('button', { name: 'Toggle fields' }).click();
+  await shot(page, '16-panel-closed');
+  await bar.getByRole('button', { name: 'Toggle sidebar' }).click();
+  await shot(page, '17-sidebar-closed');
+  await page.getByRole('button', { name: 'Writing mode' }).click();
+  await page.getByRole('button', { name: 'Exit writing mode' }).waitFor();
+  check((await page.locator('.wb-sidebar').count()) === 0 && (await page.locator('.shell-bar header, header.shell-bar').count()) === 0, 'writing mode shows only the text');
+  await shot(page, '18-writing-mode');
+  await page.getByRole('button', { name: 'Exit writing mode' }).click();
+
+  await app.close();
+  ({ app, page } = await launch());
+  await page.locator('.shell-world-title', { hasText: 'Andara Reach' }).waitFor();
+  check((await page.locator('.wb-sidebar').count()) === 0, 'closed sidebar remembered after restart');
+  await page.locator('.shell-bar').getByRole('button', { name: 'Toggle sidebar' }).click();
+  await page.locator('.wb-side-fav', { hasText: 'Ilya Corrin' }).click();
+  check((await page.locator('.entry-panel').count()) === 0, 'closed fields column remembered after restart');
+  await page.locator('.shell-bar').getByRole('button', { name: 'Toggle fields' }).click();
+  check((await page.locator('.wb-entry-aliases').textContent()).includes('The Ashen Pilot, Corrin-7'), 'aliases still there after restart');
+
+  // Trash with undo
+  await page.locator('.wb-side-row', { hasText: 'Characters' }).click();
+  await page.locator('.wb-side-row', { hasText: 'Characters' }).click();
+  await page.locator('.wb-side-entry', { hasText: 'Aren Corrin' }).click();
+  await page.getByRole('button', { name: 'More actions' }).click();
+  await shot(page, '19-more-menu');
+  await page.getByRole('menuitem', { name: 'Move to trash' }).click();
+  await page.getByText('Aren Corrin was moved to the trash').waitFor();
+  check((await page.locator('.wb-side-entry', { hasText: 'Aren Corrin' }).count()) === 0, 'trashed entry left the sidebar');
+  await shot(page, '20-trashed');
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await page.locator('.entry-title-button', { hasText: 'Aren Corrin' }).waitFor();
+  check(true, 'undo brings the entry back');
+  await page.getByRole('button', { name: 'More actions' }).click();
+  await page.getByRole('menuitem', { name: 'Move to trash' }).click();
+  await page.getByRole('button', { name: 'Dismiss' }).click();
+  await page.locator('.wb-world').click();
+  await page.getByRole('menuitem', { name: 'Switch world' }).click();
+  await page.getByText('Recent worlds').waitFor();
+  await page.getByRole('button', { name: /Open Andara Reach/ }).click();
+  await page.getByText('Recently edited').waitFor();
+  check((await page.locator('.start-world-name').count()) === 5, 'home lists the five remaining entries');
+  await shot(page, '21-world-home');
 
   // 6. Switch world: start screen with recent list
   await page.locator('.wb-world').click();

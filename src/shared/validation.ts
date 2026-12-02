@@ -54,3 +54,31 @@ export function worldFolderName(name: string): string {
   if (WINDOWS_RESERVED.test(folder)) folder = `${folder}_`;
   return folder;
 }
+
+export function checkEntryName(name: string): ErrorCode | null {
+  const trimmed = name.trim();
+  if (trimmed.length === 0) return 'name_required';
+  if (trimmed.length > LIMITS.nameMaxLength) return 'name_too_long';
+  return null;
+}
+
+/** Compares names the way an author reads them: "Ilya" and "ilya " are the same. */
+export function sameName(a: string, b: string): boolean {
+  return a.trim().normalize('NFC').toLowerCase() === b.trim().normalize('NFC').toLowerCase();
+}
+
+/**
+ * Checks the full alias list of an Entry against itself and the Entry's name.
+ * Expects trimmed aliases.
+ */
+export function checkAliases(entryName: string, aliases: string[]): ErrorCode | null {
+  if (aliases.length > LIMITS.aliasesMax) return 'too_many_aliases';
+  for (let i = 0; i < aliases.length; i++) {
+    const a = aliases[i]!;
+    if (a.length === 0) return 'alias_required';
+    if (a.length > LIMITS.nameMaxLength) return 'alias_too_long';
+    if (sameName(a, entryName)) return 'alias_same_as_name';
+    if (aliases.slice(0, i).some((b) => sameName(a, b))) return 'alias_duplicate';
+  }
+  return null;
+}

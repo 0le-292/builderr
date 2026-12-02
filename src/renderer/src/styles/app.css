@@ -52,14 +52,60 @@ button.start-world-open:focus-visible { outline: 2px solid var(--focus-ring); ou
 /* ---------- World shell ---------- */
 .shell { display: flex; height: 100%; background: var(--surface); }
 .shell-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-.shell-topbar { display: flex; align-items: center; height: var(--size-control); padding: var(--space-2) var(--space-3); flex: none; }
+.shell-bar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--space-3); padding: var(--space-2) var(--space-4); border-bottom: 1px solid var(--line); flex: none; }
+.shell-bar-writing { justify-content: flex-end; border-bottom-color: transparent; }
+.shell-bar-group { display: flex; align-items: center; gap: var(--space-2); }
+.wb-btn.is-on { color: var(--accent-text); }
 .shell-content { flex: 1; overflow: auto; }
 .shell-page { width: var(--width-prose); max-width: 100%; margin: 0 auto; padding: var(--space-10) var(--space-6) var(--space-16); box-sizing: border-box; }
 .shell-world-title { color: var(--ink); font-optical-sizing: auto; }
 .shell-world-meta { margin-top: var(--space-2); color: var(--ink-muted); font-variant-numeric: tabular-nums; }
 .shell-empty { display: flex; flex-direction: column; gap: var(--space-1); margin-top: var(--space-12); padding-top: var(--space-6); border-top: 1px solid var(--line); color: var(--ink-muted); }
 .shell-empty .text-ui-strong { color: var(--ink-secondary); }
-.shell-author { color: var(--ink-muted); }
+.shell-empty-action { margin-top: var(--space-4); }
+.shell-author { display: block; padding: var(--space-1) var(--space-2) 0; color: var(--ink-muted); }
+.start-world-open .wb-type-icon { align-self: flex-start; padding-top: var(--space-1); }
+
+/* ---------- Sidebar (additions to the Design System's .wb-sidebar) ---------- */
+.wb-side-head.is-empty .wb-side-label, .wb-side-head.is-empty .wb-side-count { color: var(--ink-faint); }
+.side-empty, .side-empty:hover { color: var(--ink-faint); background: transparent; cursor: default; }
+
+/* ---------- Entry page (approved design "Entry page") ---------- */
+.entry-page { max-width: calc(var(--width-prose) + var(--space-12) + var(--width-panel)); margin: 0 auto; padding: var(--space-10) var(--space-12) var(--space-16); box-sizing: border-box; }
+.entry-page.no-panel { max-width: calc(var(--width-prose) + 2 * var(--space-12)); }
+.entry-body { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--space-12); margin-top: var(--space-8); }
+.entry-text { flex: 999 1 var(--width-panel); min-width: 0; }
+.entry-placeholder { color: var(--ink-muted); }
+.entry-panel { flex: 1 1 var(--width-panel); min-width: 0; max-width: var(--width-panel); display: flex; flex-direction: column; gap: var(--space-8); }
+.entry-panel-empty { padding: 0 var(--space-2); color: var(--ink-muted); }
+
+.entry-title-button { display: inline; max-width: 100%; padding: 0; border: 0; border-radius: var(--radius-sm); background: transparent; color: inherit; font: inherit; text-align: left; cursor: text; overflow-wrap: anywhere; }
+.entry-title-button:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.entry-title-input { display: block; width: 100%; padding: 0; border: 0; border-bottom: 1px solid var(--accent); background: transparent; color: var(--ink); outline: none; box-sizing: border-box; user-select: text; }
+.entry-title-input[aria-invalid] { border-bottom-color: var(--danger); }
+.entry-title-error { margin-top: var(--space-1); }
+
+.entry-aliases-button { padding: 0; border: 0; border-radius: var(--radius-sm); background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.entry-aliases-button:hover { color: var(--ink); }
+.entry-aliases-button:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.entry-aliases-add { margin: var(--space-1) 0 0 calc(var(--space-2) * -1); }
+.alias-editor { display: flex; flex-direction: column; gap: var(--space-2); width: var(--width-dialog); max-width: 100%; margin-top: var(--space-3); }
+.alias-row { display: flex; align-items: center; gap: var(--space-1); }
+.alias-actions { display: flex; align-items: center; gap: var(--space-2); }
+
+/* Popover menu aligned to the right edge of its button */
+.menu.menu-end { left: auto; right: 0; width: max-content; min-width: var(--width-field-label); }
+
+/* ---------- New entry: type picker ---------- */
+.type-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-1); }
+.type-option { display: flex; align-items: center; gap: var(--space-2); height: var(--size-control); padding: 0 var(--space-2); border: 1px solid transparent; border-radius: var(--radius-md); background: transparent; color: var(--ink-secondary); font-family: var(--font-sans); text-align: left; cursor: pointer; transition: background-color var(--duration-fast) var(--ease), color var(--duration-fast) var(--ease); }
+.type-option span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.type-option:hover { background: var(--surface-hover); color: var(--ink); }
+.type-option[aria-checked='true'] { background: var(--surface-active); border-color: var(--line-strong); color: var(--ink); }
+.type-option:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+
+/* ---------- Notice at the bottom (e.g. "moved to trash", with Undo) ---------- */
+.toast { position: fixed; left: 50%; bottom: var(--space-6); z-index: 20; transform: translateX(-50%); display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4); border-radius: var(--radius-lg); background: var(--surface-raised); box-shadow: var(--shadow-popover); color: var(--ink); }
 .wb-world-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* ---------- Menu (popover under a button; looks like the suggestion list) ---------- */

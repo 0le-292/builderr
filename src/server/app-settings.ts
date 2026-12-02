@@ -4,6 +4,7 @@
 
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import type { LayoutPrefs } from '../shared/api';
 import { DEFAULT_THEME, THEMES, type ThemeId } from '../shared/design.generated';
 
 export const RECENT_WORLDS_MAX = 10;
@@ -18,9 +19,17 @@ export interface AppSettings {
   theme: ThemeId;
   recentWorlds: StoredRecentWorld[];
   lastWorldPath: string | null;
+  layout: LayoutPrefs;
 }
 
-const DEFAULTS: AppSettings = { authorName: null, theme: DEFAULT_THEME, recentWorlds: [], lastWorldPath: null };
+const DEFAULT_LAYOUT: LayoutPrefs = { sidebarOpen: true, panelOpen: true };
+const DEFAULTS: AppSettings = {
+  authorName: null,
+  theme: DEFAULT_THEME,
+  recentWorlds: [],
+  lastWorldPath: null,
+  layout: DEFAULT_LAYOUT,
+};
 
 export class AppSettingsStore {
   private readonly file: string;
@@ -51,6 +60,10 @@ export class AppSettingsStore {
   /** Keeps the cached name in the recent list current after a rename. */
   renameRecent(path: string, name: string): void {
     this.update({ recentWorlds: this.settings.recentWorlds.map((w) => (samePath(w.path, path) ? { ...w, name } : w)) });
+  }
+
+  setLayout(layout: LayoutPrefs): void {
+    this.update({ layout });
   }
 
   forget(path: string): void {
@@ -87,6 +100,10 @@ export class AppSettingsStore {
               .slice(0, RECENT_WORLDS_MAX)
           : [],
         lastWorldPath: typeof raw.lastWorldPath === 'string' ? raw.lastWorldPath : null,
+        layout: {
+          sidebarOpen: typeof raw.layout?.sidebarOpen === 'boolean' ? raw.layout.sidebarOpen : DEFAULT_LAYOUT.sidebarOpen,
+          panelOpen: typeof raw.layout?.panelOpen === 'boolean' ? raw.layout.panelOpen : DEFAULT_LAYOUT.panelOpen,
+        },
       };
     } catch {
       // A damaged settings file must never stop the app from starting.

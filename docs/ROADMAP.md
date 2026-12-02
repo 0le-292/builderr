@@ -1,14 +1,14 @@
 # Roadmap
 
-Stand: 2026-12-02 (M1.1). Begriffe siehe [GLOSSARY.md](../GLOSSARY.md), Grundsatzentscheidungen siehe [docs/adr/](adr/).
+Stand: 2026-12-02 (M1.2). Begriffe siehe [GLOSSARY.md](../GLOSSARY.md), Grundsatzentscheidungen siehe [docs/adr/](adr/).
 
 ## Aktueller Stand
 
 | | |
 |---|---|
 | Aktueller Meilenstein | **M1 Fundament** (M0 Design abgeschlossen am 02.12.2026) |
-| Erledigt in M1 | M1.1 Programmgerüst (Issue #3): Programm startet, Name beim ersten Start, Welt anlegen/öffnen, zuletzt geöffnete Welt öffnet sich von selbst, Welt-Einstellungen (Name, Ära-Kürzel, Present), Windows-Installer über GitHub |
-| Nächster Schritt | M1.2 Einträge, Typen und Zweitnamen (Issue #4) |
+| Erledigt in M1 | M1.1 Programmgerüst (Issue #3): Programm startet, Name beim ersten Start, Welt anlegen/öffnen, zuletzt geöffnete Welt öffnet sich von selbst, Welt-Einstellungen (Name, Ära-Kürzel, Present), Windows-Installer über GitHub<br>M1.2 Einträge (Issue #4): Einträge anlegen, umbenennen, in den Papierkorb (mit Rückgängig), alle 12 Grundtypen, Seitenleiste nach Typ, Favoriten pro Autor, Zweitnamen, „zuletzt geändert von“, Eintragsseite nach Entwurf, Seitenleisten einklappbar (wird gemerkt), Schreibmodus |
+| Nächster Schritt | M1.3 Vorlagen, Felder und eigene Typen (Issue #5), danach M1.4 Editor (Issue #6) |
 | Echte Inhalte schreiben erlaubt | ab Abschluss von M3 |
 
 ## Arbeitsweise

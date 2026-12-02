@@ -54,6 +54,7 @@ export function App() {
       <WorldShell
         world={world}
         authorName={state.authorName}
+        layout={state.layout}
         onWorld={setWorld}
         onSwitchWorld={async () => {
           await api.closeWorld(world.id).catch(() => undefined);

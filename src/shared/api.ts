@@ -33,6 +33,13 @@ export interface AppState {
   lastWorldPath: string | null;
   /** Suggested place for new worlds. */
   defaultWorldsDir: string;
+  layout: LayoutPrefs;
+}
+
+/** Which side panels of the entry page are open. Remembered per installation. */
+export interface LayoutPrefs {
+  sidebarOpen: boolean;
+  panelOpen: boolean;
 }
 
 export interface CreateWorldInput {
@@ -47,6 +54,70 @@ export interface UpdateWorldInput {
   name?: string;
   eraSuffix?: string;
   presentYear?: number;
+}
+
+// --- Entries (M1.2) ------------------------------------------------------------
+
+/**
+ * The Base Types, fixed in code because views like the Family Tree rely on them
+ * (ADR 0005). The id doubles as icon name and design variable (--type-<id>).
+ * Order = order in the sidebar.
+ */
+export const BASE_TYPES = [
+  'character',
+  'life-form',
+  'place',
+  'organization',
+  'state',
+  'event',
+  'vehicle',
+  'item',
+  'technology',
+  'culture',
+  'concept',
+  'note',
+] as const;
+export type BaseType = (typeof BASE_TYPES)[number];
+
+/**
+ * An Entry Type. Built-in types have no name of their own; the interface shows
+ * the Base Type's name from the language file. Own types (M1.3) carry a name.
+ */
+export interface EntryTypeInfo {
+  id: string;
+  baseType: BaseType;
+  name: string | null;
+}
+
+/** An Entry as the sidebar needs it. */
+export interface EntrySummary {
+  id: string;
+  typeId: string;
+  name: string;
+  updatedAt: string;
+  /** Marked with the star by the Author of this installation. */
+  favorite: boolean;
+}
+
+/** An Entry with everything the entry page shows. */
+export interface EntryDetail extends EntrySummary {
+  aliases: string[];
+  createdAt: string;
+  createdBy: string;
+  updatedBy: string;
+  /** Set when the Entry is in the Trash. */
+  trashedAt: string | null;
+}
+
+export interface CreateEntryInput {
+  typeId: string;
+  name: string;
+}
+
+export interface UpdateEntryInput {
+  name?: string;
+  /** The complete new list. Order is kept. */
+  aliases?: string[];
 }
 
 /**
@@ -64,6 +135,13 @@ export const ERROR_CODES = [
   'not_a_world',
   'world_newer_than_app',
   'world_not_open',
+  'entry_not_found',
+  'entry_type_unknown',
+  'alias_required',
+  'alias_too_long',
+  'alias_duplicate',
+  'alias_same_as_name',
+  'too_many_aliases',
   'unauthorized',
   'internal',
 ] as const;
@@ -78,6 +156,7 @@ export const LIMITS = {
   nameMaxLength: 120,
   authorNameMaxLength: 60,
   eraSuffixMaxLength: 12,
+  aliasesMax: 50,
   /**
    * Largest year (positive or negative) a World can use. A World Date is seconds
    * since year 0 (ADR 0003); JavaScript counts whole numbers exactly only up to
