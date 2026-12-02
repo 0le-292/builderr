@@ -1,0 +1,78 @@
+import { useEffect, useState } from 'react';
+import type { AppState, WorldInfo } from '../../shared/api';
+import { api, codeOf } from './api/client';
+import { errorText, t } from './i18n/i18n';
+import { WelcomeScreen } from './screens/AuthorScreens';
+import { StartScreen } from './screens/StartScreen';
+import { WorldShell } from './screens/WorldShell';
+
+type Phase = { kind: 'loading' } | { kind: 'failed' } | { kind: 'ready'; state: AppState };
+
+export function App() {
+  const [phase, setPhase] = useState<Phase>({ kind: 'loading' });
+  const [world, setWorld] = useState<WorldInfo | null>(null);
+  const [startError, setStartError] = useState<string | null>(null);
+
+  useEffect(() => {
+    (async () => {
+      let state: AppState;
+      try {
+        state = await api.appState();
+      } catch {
+        return setPhase({ kind: 'failed' });
+      }
+      document.documentElement.dataset.theme = state.theme;
+      // Open the World that was open last time, like Obsidian does with a vault.
+      const last = state.lastWorldPath && state.recentWorlds.find((w) => w.path === state.lastWorldPath && w.available);
+      if (state.authorName && last) {
+        try {
+          setWorld(await api.openWorld(last.path));
+        } catch (err) {
+          setStartError(errorText(codeOf(err)));
+          state = await api.appState();
+        }
+      }
+      setPhase({ kind: 'ready', state });
+    })();
+  }, []);
+
+  if (phase.kind === 'loading') return <div className="center-screen" aria-label={t('app.loading')} />;
+  if (phase.kind === 'failed')
+    return (
+      <main className="center-screen">
+        <p className="start-error text-ui">{t('app.serverUnreachable')}</p>
+      </main>
+    );
+
+  const { state } = phase;
+  const setState = (s: AppState) => setPhase({ kind: 'ready', state: s });
+
+  if (!state.authorName) return <WelcomeScreen onDone={setState} />;
+
+  if (world)
+    return (
+      <WorldShell
+        world={world}
+        authorName={state.authorName}
+        onWorld={setWorld}
+        onSwitchWorld={async () => {
+          await api.closeWorld(world.id).catch(() => undefined);
+          setWorld(null);
+          setStartError(null);
+          setState(await api.appState());
+        }}
+      />
+    );
+
+  return (
+    <StartScreen
+      state={state}
+      initialError={startError}
+      onState={setState}
+      onOpened={(w) => {
+        setStartError(null);
+        setWorld(w);
+      }}
+    />
+  );
+}

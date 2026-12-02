@@ -1,0 +1,18 @@
+# Builds the Windows installer. Runs on GitHub (see .github/workflows), not on the author's PC.
+appId: com.ole292.worldbuilding
+productName: Worldbuilding
+directories:
+  output: release
+files:
+  - out/**
+  - package.json
+asar: true
+win:
+  target: nsis
+  artifactName: Worldbuilding-Setup-${version}.${ext}
+nsis:
+  # One click, installs for the current user only, no admin rights needed.
+  oneClick: true
+  perMachine: false
+  # Settings (author name, recent worlds) stay when uninstalling. Worlds are never touched.
+  deleteAppDataOnUninstall: false

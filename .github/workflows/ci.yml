@@ -1,0 +1,21 @@
+# Fast checks on every push: types and logic tests. Takes about a minute.
+name: Checks
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Design variables are up to date
+        run: npm run tokens && git diff --exit-code -- src/renderer/src/styles/tokens.css src/shared/design.generated.ts
+      - run: npm run typecheck
+      - run: npm test
