@@ -1,0 +1,73 @@
+# Roadmap
+
+Stand: 2026-12-02. Begriffe siehe [GLOSSARY.md](../GLOSSARY.md), Grundsatzentscheidungen siehe [docs/adr/](adr/).
+
+## Aktueller Stand
+
+| | |
+|---|---|
+| Aktueller Meilenstein | **M0 Design** |
+| Nächster Schritt | Design System anlegen (Issue im Meilenstein M0) |
+| Echte Inhalte schreiben erlaubt | ab Abschluss von M3 |
+
+## Arbeitsweise
+
+- **Große Meilensteine mit sichtbarem Ergebnis.** Kein Meilenstein ist „ein Button“.
+- **Claude baut und testet in der Cloud**, nie auf dem PC des Nutzers. Tests bleiben schlank: schnelle automatische Tests für die Logik und Screenshots der Oberfläche statt stundenlanger Testläufe.
+- **Der Nutzer testet nur am Ende eines Meilensteins**, anhand einer kurzen Klick-Liste mit Screenshots. Das Windows-Installationsprogramm wird auf GitHub gebaut und dort heruntergeladen.
+- **Jede Sitzung endet mit einer Empfehlung**, was als Nächstes ansteht und was der Nutzer tun soll.
+- Aufgaben stehen als **GitHub-Issues** im jeweiligen Meilenstein.
+
+## MVP
+
+### M0 Design (kein Code)
+- Design System: ruhig und dunkel (Richtung Notion/Obsidian Dark), eine frei wählbare Akzentfarbe, alle Farben, Abstände und Schriften zentral als Variablen. Presets sind damit von Anfang an möglich.
+- Entwürfe für Eintragsseite, Timeline und Stammbaum. Danach Durchgang mit `/unslop-ui`.
+- **Fertig, wenn:** Der Nutzer hat Design System und die drei Entwürfe freigegeben.
+
+### M1 Fundament
+- Programm installieren und starten. Welt anlegen, öffnen und zuletzt geöffnete Welt merken.
+- Einträge anlegen, umbenennen und in den Papierkorb legen. Grundtypen und eigene Typen. Vorlagen mit Startfeldern, Zusatzfelder per „+“ mit Haken „bei allen anzeigen“. Zweitnamen.
+- Editor (TipTap) mit `[[`- und `@`-Vorschlagsliste. Links über ID, Umbenennen ist sicher. Fassungen werden still mitgespeichert.
+- Suche über Namen, Zweitnamen und Text. Seitenleiste nach Typ.
+- Einstellungen: Vorlagen, eigene Typen, Ära-Kürzel. Jeder Eintrag merkt sich, wer ihn zuletzt geändert hat.
+- Oberfläche Englisch, alle Texte aus einer Sprachdatei.
+- **Fertig, wenn:** Der Nutzer kann eine kleine Testwelt mit ~10 verlinkten Einträgen anlegen, das Programm schließen, neu öffnen, und alles ist noch da.
+
+### M2 Verbindungen
+- Beziehungsarten mit Startliste (Familie, Persönliches, Organisation, Orte, Wirtschaft, Diplomatie), Richtung, beiden Beschriftungen, erlaubten Typen und der Regel „keine Kreise“. In den Einstellungen anpassbar.
+- Verbindungen auf der Eintragsseite anlegen, mit Gewissheit (confirmed / rumor / disputed). Verweisfelder sind Verbindungen.
+- Liste „mentioned in“ aus den Erwähnungen im Text.
+- Netz-Ansicht für eine Auswahl von Einträgen. Gerüchte gestrichelt und ausblendbar.
+- **Fertig, wenn:** Ein Charakter zeigt seine Familie, Organisation und Heimat. Der Planet zeigt automatisch die Gegenrichtung.
+
+### M3 Zeit
+- Kalender (gregorianisch, 24 Stunden, Ära-Kürzel, keine Untergrenze). Datumsgenauigkeit: exact, circa, between, before, after, undated.
+- Ereignisse, Lebensspannen von Charakteren, Zeiträume an Verbindungen mit offenen und unbekannten Grenzen.
+- Timeline: zoombar von Jahrmillionen bis Stunden, unsichere Angaben als gestrichelter Bereich, Bereich „undated“.
+- **Fertig, wenn:** Eine Lebensspanne, ein Krieg und eine Mitgliedschaft mit Zeitraum erscheinen richtig auf der Timeline. **Ab hier dürfen echte Inhalte geschrieben werden.**
+
+### M4 Spezialansichten
+- Stammbaum aus den Familien-Verbindungen.
+- Ortsbaum aus „located in“ (Galaxie bis Gebäude). Auf der Planetenseite: Städte, Lebensformen, Staaten.
+- Aufbau von Staaten (Gebiet über Zeit, zugehörige Organisationen, Teilstaaten) und Organisationen (Kategorien, Mitglieder, Produkte).
+- **Fertig, wenn:** Stammbaum und Ortsbaum der Testwelt sind ohne Handarbeit vollständig.
+
+### M5 Abschluss
+- Ein Bild pro Eintrag. Export der Welt als ZIP, Import immer als neue Welt. Papierkorb mit Wiederherstellen.
+- Design-Feinschliff mit `/unslop-ui`.
+- **Fertig, wenn:** Eine exportierte Welt lässt sich auf einem zweiten Rechner importieren und ist vollständig. **Damit ist das MVP fertig.**
+
+## Nach dem MVP
+
+### M6 Server-Modus
+- Derselbe Server läuft auf einem VPS, Login für die Autoren, das Programm und der Browser verbinden sich dorthin.
+- Bearbeitungssperre: Wer einen Eintrag bearbeitet, sperrt ihn für die anderen.
+
+### Später (ungeordnet)
+- Weitere Design-Presets (hell, Sci-Fi), deutsche Oberfläche
+- Ansicht früherer Fassungen
+- Eigene Kalender
+- Interaktive Karten
+- Live gemeinsam tippen
+- Zusammenführen beim Import

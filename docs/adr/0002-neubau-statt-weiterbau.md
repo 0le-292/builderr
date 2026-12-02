@@ -1,0 +1,3 @@
+# Neubau statt Weiterbau, Architektur v1.3 nur als Ideensammlung
+
+Der Antigravity-Code (Python/FastAPI, Mai–Aug 2026) wird nicht weitergebaut. Neue Plattform (ADR 0001), anderes Datenmodell (Vorlagen, Kalender, Verbindungen mit Zeitraum) und fehlende Tests hätten fast alles ersetzt. Der alte Stand liegt im Branch `archiv/antigravity-baseline`. Das Architekturdokument v1.3 liegt in `docs/archiv/` und ist **nicht verbindlich**. Es hat drei Monate Planung ohne Code erzeugt und schreibt Docker/PostgreSQL, Lasttests mit 20.000 Einträgen und „Welt erst nach v1.0“ vor. Übernommen wurden daraus nur einzelne Ideen: Datumsgenauigkeit, offene/unbekannte Grenzen, Gewissheit, Zweitnamen, Grundtypen und Regeln für Beziehungsarten.

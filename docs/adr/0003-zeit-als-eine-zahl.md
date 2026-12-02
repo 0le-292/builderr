@@ -1,0 +1,3 @@
+# Zeit wird als eine einzige Zahl gespeichert
+
+Jedes **World Date** wird intern als ganze Zahl gespeichert: Tage seit Jahr 0 mal 86.400 plus Sekunden des Tages. Negative Werte liegen vor Jahr 0. Der **Calendar** (heute gregorianisch mit eigenem **Era Suffix**) rechnet nur für die Anzeige um. Datumsfunktionen der Datenbank und `Date` aus JavaScript werden nicht benutzt, weil sie Jahre um 50.000 oder Jahrmillionen in der Vergangenheit nicht abbilden. Eigene Kalender können später dazukommen, ohne dass sich gespeicherte Daten ändern. Die **Date Precision** und die Unterscheidung **Open** / **Unknown** werden neben der Zahl gespeichert. Die Zahl allein sagt nie, wie sicher ein Datum ist.
