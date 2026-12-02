@@ -4,7 +4,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { describe, expect, it } from 'vitest';
 import { createApp } from '../src/server/app';
 import { MIGRATIONS } from '../src/server/db/migrations';
-import { TOKEN, tempDir, testServer } from './helpers';
+import { TOKEN, tempDir, testServer, track } from './helpers';
 
 const newWorld = (parentDir: string, extra: Record<string, unknown> = {}) => ({
   parentDir,
@@ -74,7 +74,7 @@ describe('opening a world', () => {
     first.worlds.closeAll();
 
     // A fresh server on the same settings folder = the app started again.
-    const second = createApp({ appDataDir: first.appDataDir, defaultWorldsDir: first.worldsDir, token: TOKEN });
+    const second = track(createApp({ appDataDir: first.appDataDir, defaultWorldsDir: first.worldsDir, token: TOKEN }));
     const call = (m: string, p: string, b?: unknown) =>
       second.app.request(p, {
         method: m,
@@ -171,7 +171,7 @@ describe('author', () => {
   it('survives a damaged settings file', () => {
     const appDataDir = tempDir();
     writeFileSync(join(appDataDir, 'settings.json'), '{ not json');
-    const s = createApp({ appDataDir, defaultWorldsDir: appDataDir, token: TOKEN });
+    const s = track(createApp({ appDataDir, defaultWorldsDir: appDataDir, token: TOKEN }));
     expect(s.settings.get().authorName).toBeNull();
   });
 });
