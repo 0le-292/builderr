@@ -1,0 +1,101 @@
+// Settings of this installation (not of a World): the Author's name, the
+// theme and the recently opened Worlds. Stored as a small JSON file in the
+// app's data folder. Each Author has their own installation, so this is per Author.
+
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { DEFAULT_THEME, THEMES, type ThemeId } from '../shared/design.generated';
+
+export const RECENT_WORLDS_MAX = 10;
+
+export interface StoredRecentWorld {
+  path: string;
+  name: string;
+}
+
+export interface AppSettings {
+  authorName: string | null;
+  theme: ThemeId;
+  recentWorlds: StoredRecentWorld[];
+  lastWorldPath: string | null;
+}
+
+const DEFAULTS: AppSettings = { authorName: null, theme: DEFAULT_THEME, recentWorlds: [], lastWorldPath: null };
+
+export class AppSettingsStore {
+  private readonly file: string;
+  private settings: AppSettings;
+
+  constructor(appDataDir: string) {
+    this.file = join(appDataDir, 'settings.json');
+    this.settings = this.load();
+  }
+
+  get(): AppSettings {
+    return structuredClone(this.settings);
+  }
+
+  setAuthorName(name: string): void {
+    this.update({ authorName: name.trim() });
+  }
+
+  /** Moves a World to the top of the recent list and remembers it as the last open one. */
+  rememberOpened(path: string, name: string): void {
+    const rest = this.settings.recentWorlds.filter((w) => !samePath(w.path, path));
+    this.update({
+      recentWorlds: [{ path, name }, ...rest].slice(0, RECENT_WORLDS_MAX),
+      lastWorldPath: path,
+    });
+  }
+
+  /** Keeps the cached name in the recent list current after a rename. */
+  renameRecent(path: string, name: string): void {
+    this.update({ recentWorlds: this.settings.recentWorlds.map((w) => (samePath(w.path, path) ? { ...w, name } : w)) });
+  }
+
+  forget(path: string): void {
+    this.update({
+      recentWorlds: this.settings.recentWorlds.filter((w) => !samePath(w.path, path)),
+      lastWorldPath: this.settings.lastWorldPath && samePath(this.settings.lastWorldPath, path) ? null : this.settings.lastWorldPath,
+    });
+  }
+
+  /** Called when the author leaves a World on purpose: next start shows the start screen. */
+  clearLastWorld(): void {
+    this.update({ lastWorldPath: null });
+  }
+
+  private update(patch: Partial<AppSettings>): void {
+    this.settings = { ...this.settings, ...patch };
+    mkdirSync(dirname(this.file), { recursive: true });
+    // Write to a temporary file first so a crash never leaves half a file behind.
+    const tmp = `${this.file}.tmp`;
+    writeFileSync(tmp, JSON.stringify(this.settings, null, 2));
+    renameSync(tmp, this.file);
+  }
+
+  private load(): AppSettings {
+    if (!existsSync(this.file)) return structuredClone(DEFAULTS);
+    try {
+      const raw = JSON.parse(readFileSync(this.file, 'utf8')) as Partial<AppSettings>;
+      return {
+        authorName: typeof raw.authorName === 'string' && raw.authorName.trim() ? raw.authorName.trim() : null,
+        theme: THEMES.includes(raw.theme as ThemeId) ? (raw.theme as ThemeId) : DEFAULT_THEME,
+        recentWorlds: Array.isArray(raw.recentWorlds)
+          ? raw.recentWorlds
+              .filter((w) => w && typeof w.path === 'string' && typeof w.name === 'string')
+              .slice(0, RECENT_WORLDS_MAX)
+          : [],
+        lastWorldPath: typeof raw.lastWorldPath === 'string' ? raw.lastWorldPath : null,
+      };
+    } catch {
+      // A damaged settings file must never stop the app from starting.
+      return structuredClone(DEFAULTS);
+    }
+  }
+}
+
+/** Windows paths are case-insensitive; compare them that way there. */
+export function samePath(a: string, b: string): boolean {
+  return process.platform === 'win32' ? a.toLowerCase() === b.toLowerCase() : a === b;
+}

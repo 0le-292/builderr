@@ -1,0 +1,16 @@
+// Bridge between the window and the desktop. Exposes only what the interface
+// cannot do through the internal server.
+
+import { contextBridge, ipcRenderer } from 'electron';
+import { IPC } from './channels';
+import type { DesktopBridge } from './api';
+
+const serverArg = process.argv.find((a) => a.startsWith('--wb-server='));
+
+const bridge: DesktopBridge = {
+  serverUrl: serverArg ? serverArg.slice('--wb-server='.length) : null,
+  pickFolder: (title, defaultPath) => ipcRenderer.invoke(IPC.pickFolder, title, defaultPath),
+  showFolder: (path) => ipcRenderer.invoke(IPC.showFolder, path),
+};
+
+contextBridge.exposeInMainWorld('wb', bridge);

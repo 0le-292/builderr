@@ -1,0 +1,48 @@
+# Builds the Windows installer.
+# - Pull request: installer as a download on the run page (to check the build works).
+# - main: additionally replaces the release "latest", so the newest installer is always at
+#   https://github.com/0le-292/worldbuilding/releases/tag/latest
+name: Windows installer
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: windows-installer-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run dist:win
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Worldbuilding-Setup
+          path: release/*.exe
+          if-no-files-found: error
+      - name: Publish as release "latest"
+        if: github.ref == 'refs/heads/main'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete latest --yes --cleanup-tag || true
+          gh release create latest release/*.exe \
+            --prerelease \
+            --target "${{ github.sha }}" \
+            --title "Newest build from main" \
+            --notes "Built automatically from ${{ github.sha }}. Windows may warn that the app is from an unknown publisher: choose 'More info', then 'Run anyway'."

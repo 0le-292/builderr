@@ -1,13 +1,14 @@
 # Roadmap
 
-Stand: 2026-12-02. Begriffe siehe [GLOSSARY.md](../GLOSSARY.md), Grundsatzentscheidungen siehe [docs/adr/](adr/).
+Stand: 2026-12-02 (M1.1). Begriffe siehe [GLOSSARY.md](../GLOSSARY.md), Grundsatzentscheidungen siehe [docs/adr/](adr/).
 
 ## Aktueller Stand
 
 | | |
 |---|---|
-| Aktueller Meilenstein | **M0 Design** |
-| Nächster Schritt | Überarbeitete Entwürfe freigeben (Issue #2, [Entwürfe](https://claude.ai/artifact/Q1xC7Bou26JJmZKbTFRGf4)). Design System (Issue #1, [Design System](https://claude.ai/artifact/3rzKLVeQctSAUEbiKMkxKU)) ist nachgezogen: Graphite ist Standard, Ink Auswahl |
+| Aktueller Meilenstein | **M1 Fundament** (M0 Design abgeschlossen am 02.12.2026) |
+| Erledigt in M1 | M1.1 Programmgerüst (Issue #3): Programm startet, Name beim ersten Start, Welt anlegen/öffnen, zuletzt geöffnete Welt öffnet sich von selbst, Welt-Einstellungen (Name, Ära-Kürzel, Present), Windows-Installer über GitHub |
+| Nächster Schritt | M1.2 Einträge, Typen und Zweitnamen (Issue #4) |
 | Echte Inhalte schreiben erlaubt | ab Abschluss von M3 |
 
 ## Arbeitsweise

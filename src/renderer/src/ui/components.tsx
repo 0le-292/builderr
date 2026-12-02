@@ -1,0 +1,147 @@
+// Building blocks from the Design System (artifact "Design System", components/src/index.jsx),
+// rebuilt in TypeScript. Classes and measures come from components.css and tokens.css.
+// No component holds its own text: everything arrives as props from the language file.
+
+import { useEffect, useId, useRef, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode } from 'react';
+import { ICONS, type IconName } from './icons';
+
+const cx = (...parts: Array<string | false | null | undefined>) => parts.filter(Boolean).join(' ');
+
+export function Icon({ name, size = 16, className }: { name: IconName; size?: number; className?: string }) {
+  return (
+    <svg
+      className={cx('wb-icon', className)}
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={(1.5 * 24) / size}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden
+      dangerouslySetInnerHTML={{ __html: ICONS[name] }}
+    />
+  );
+}
+
+type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
+  variant?: 'primary' | 'secondary' | 'ghost' | 'danger';
+  size?: 'md' | 'sm';
+  icon?: IconName;
+  /** Show only the icon; the text becomes the accessible label. */
+  iconOnly?: boolean;
+};
+
+export function Button({ variant = 'secondary', size = 'md', icon, iconOnly, children, className, ...rest }: ButtonProps) {
+  return (
+    <button
+      type="button"
+      {...rest}
+      className={cx('wb-btn', 'text-ui-strong', `wb-btn-${variant}`, size === 'sm' && 'wb-btn-sm', iconOnly && 'wb-btn-icon', className)}
+      aria-label={iconOnly && typeof children === 'string' ? children : rest['aria-label']}
+      title={iconOnly && typeof children === 'string' ? children : rest.title}
+    >
+      {icon && <Icon name={icon} />}
+      {!iconOnly && children && <span>{children}</span>}
+    </button>
+  );
+}
+
+type InputProps = Omit<InputHTMLAttributes<HTMLInputElement>, 'size'> & {
+  label?: string;
+  hint?: string;
+  error?: string | null;
+  icon?: IconName;
+  size?: 'md' | 'sm';
+};
+
+export function Input({ label, hint, error, icon, size = 'md', className, id, ...rest }: InputProps) {
+  const autoId = useId();
+  const inputId = id ?? autoId;
+  const noteId = `${inputId}-note`;
+  return (
+    <div className={cx('wb-field', error && 'wb-field-error', className)}>
+      {label && (
+        <label className="wb-field-label text-label" htmlFor={inputId}>
+          {label}
+        </label>
+      )}
+      <div className={cx('wb-input', 'text-ui', size === 'sm' && 'wb-input-sm')}>
+        {icon && (
+          <span className="wb-input-icon">
+            <Icon name={icon} />
+          </span>
+        )}
+        <input id={inputId} aria-invalid={error ? true : undefined} aria-describedby={error || hint ? noteId : undefined} {...rest} />
+      </div>
+      {(error || hint) && (
+        <div id={noteId} className={cx('text-caption', error ? 'wb-field-error-text' : 'wb-field-hint')}>
+          {error || hint}
+        </div>
+      )}
+    </div>
+  );
+}
+
+interface DialogProps {
+  title: string;
+  children: ReactNode;
+  actions: ReactNode;
+  onClose: () => void;
+  /** Called on Enter inside the dialog, like pressing the main button. */
+  onSubmit?: () => void;
+}
+
+export function Dialog({ title, children, actions, onClose, onSubmit }: DialogProps) {
+  const ref = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    // Focus the first field so the author can type right away.
+    ref.current?.querySelector<HTMLElement>('input, button')?.focus();
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+  return (
+    <div className="app-overlay">
+      <div className="wb-scrim" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+        <form
+          ref={ref}
+          className="wb-dialog"
+          role="dialog"
+          aria-modal="true"
+          aria-label={title}
+          onSubmit={(e) => {
+            e.preventDefault();
+            onSubmit?.();
+          }}
+        >
+          <h2 className="wb-dialog-title text-title">{title}</h2>
+          <div className="wb-dialog-body text-ui">{children}</div>
+          <div className="wb-dialog-actions">{actions}</div>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+/** Adds .is-scrolling for a moment so the thin scrollbar shows while scrolling (Design System). */
+export function useScrollingClass<T extends HTMLElement>() {
+  const ref = useRef<T>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    let timer: number | undefined;
+    const onScroll = () => {
+      el.classList.add('is-scrolling');
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => el.classList.remove('is-scrolling'), 800);
+    };
+    el.addEventListener('scroll', onScroll, { passive: true });
+    return () => {
+      el.removeEventListener('scroll', onScroll);
+      window.clearTimeout(timer);
+    };
+  }, []);
+  return ref;
+}

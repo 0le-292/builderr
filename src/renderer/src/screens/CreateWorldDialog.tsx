@@ -1,0 +1,85 @@
+import { useState } from 'react';
+import type { WorldInfo } from '../../../shared/api';
+import { worldFolderName } from '../../../shared/validation';
+import { api, codeOf } from '../api/client';
+import { errorText, t } from '../i18n/i18n';
+import { Button, Dialog } from '../ui/components';
+import { checkWorldForm, fieldOf, hasErrors, WorldFormFields, type WorldFormErrors, type WorldFormValues } from './WorldForm';
+
+interface Props {
+  defaultParentDir: string;
+  onCreated: (world: WorldInfo) => void;
+  onClose: () => void;
+}
+
+export function CreateWorldDialog({ defaultParentDir, onCreated, onClose }: Props) {
+  const [values, setValues] = useState<WorldFormValues>({ name: '', eraSuffix: '', present: '' });
+  const [errors, setErrors] = useState<WorldFormErrors>({});
+  const [formError, setFormError] = useState<string | null>(null);
+  const [parentDir, setParentDir] = useState(defaultParentDir);
+  const [busy, setBusy] = useState(false);
+
+  const folder = worldFolderName(values.name.trim());
+  const sep = parentDir.includes('\\') ? '\\' : '/';
+  const target = folder ? `${parentDir.replace(/[\\/]+$/, '')}${sep}${folder}` : parentDir;
+
+  const chooseLocation = async () => {
+    const picked = await window.wb?.pickFolder(t('worldForm.chooseLocationTitle'), parentDir);
+    if (picked) setParentDir(picked);
+  };
+
+  const submit = async () => {
+    const { errors: found, presentYear } = checkWorldForm(values);
+    setErrors(found);
+    setFormError(null);
+    if (hasErrors(found) || presentYear === null) return;
+    setBusy(true);
+    try {
+      onCreated(await api.createWorld({ parentDir, name: values.name, eraSuffix: values.eraSuffix, presentYear }));
+    } catch (err) {
+      const code = codeOf(err);
+      const field = fieldOf(code);
+      if (field) setErrors({ [field]: code });
+      else setFormError(errorText(code));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Dialog
+      title={t('createWorld.title')}
+      onClose={onClose}
+      onSubmit={submit}
+      actions={
+        <>
+          <Button variant="ghost" onClick={onClose}>
+            {t('createWorld.cancel')}
+          </Button>
+          <Button variant="primary" type="submit" disabled={busy}>
+            {t('createWorld.submit')}
+          </Button>
+        </>
+      }
+    >
+      <div className="form-stack">
+        <WorldFormFields values={values} errors={errors} onChange={setValues} />
+        <div className="wb-field">
+          <span className="wb-field-label text-label">{t('worldForm.locationLabel')}</span>
+          <div className="form-path">
+            <span className="form-path-text text-ui" title={parentDir}>
+              {parentDir}
+            </span>
+            {window.wb && (
+              <Button size="sm" onClick={chooseLocation}>
+                {t('worldForm.chooseLocation')}
+              </Button>
+            )}
+          </div>
+          {folder && <div className="wb-field-hint text-caption">{t('worldForm.folderPreview', { path: target })}</div>}
+        </div>
+        {formError && <p className="form-error text-caption">{formError}</p>}
+      </div>
+    </Dialog>
+  );
+}
