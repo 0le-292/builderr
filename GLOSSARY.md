@@ -1,0 +1,155 @@
+# Worldbuilding
+
+Ein Werkzeug, mit dem zwei Autoren eine Welt für ihre Geschichte festhalten und alles darin miteinander verbinden: Personen, Orte, Organisationen, Ereignisse und die Zeit, in der sie existieren.
+
+Die Begriffe sind englisch, weil Oberfläche und Code englisch sind. Die deutsche Übersetzung steht in Klammern.
+
+## Grundbausteine
+
+**World** (Welt):
+Ein abgeschlossener Bestand an **Entries** mit eigenem **Calendar**. Liegt als ein Ordner auf der Platte oder auf einem Server.
+_Avoid_: Projekt, Universum, Datenbank
+
+**Entry** (Eintrag):
+Alles, was es in einer **World** gibt und worüber man schreibt: eine Person, ein Planet, eine Firma, eine Schlacht, eine Idee. Hat genau einen **Entry Type**, einen Namen, Text und **Fields**.
+_Avoid_: Entity, Artikel, Seite, Node, Objekt
+
+**Alias** (Zweitname):
+Ein weiterer Name, unter dem ein **Entry** gefunden und verlinkt werden kann.
+_Avoid_: Spitzname-Feld, Tag
+
+**Note** (Notiz):
+Ein **Entry** für lose Gedanken, Plot-Ideen und alles, was (noch) kein Ding in der Welt ist.
+
+## Typen und Felder
+
+**Base Type** (Grundtyp):
+Eine der fest eingebauten Arten von **Entries**: Character, Life Form, Place, Organization, State, Event, Vehicle, Item, Technology, Culture, Concept, Note. Ansichten wie der **Family Tree** verlassen sich darauf.
+_Avoid_: Klasse, Kategorie
+
+**Entry Type** (Typ):
+Die Art eines **Entry**. Entweder ein **Base Type** selbst oder ein eigener Typ, der auf einem **Base Type** aufbaut (z. B. „Raumschiffklasse“ auf Vehicle).
+_Avoid_: Kategorie, Klasse
+
+**Template** (Vorlage):
+Die Liste der **Fields**, die jeder **Entry** eines **Entry Type** angezeigt bekommt.
+_Avoid_: Schema, Formular
+
+**Field** (Feld):
+Eine benannte Angabe an einem **Entry**, z. B. „Schwerkraft“ oder „Staatsform“. Kommt aus dem **Template** oder ist ein **Extra Field**.
+_Avoid_: Attribut, Property, Variable
+
+**Extra Field** (Zusatzfeld):
+Ein **Field**, das nur an einem einzelnen **Entry** hängt und nicht im **Template** steht.
+_Avoid_: Custom Field
+
+**Reference Field** (Verweisfeld):
+Ein **Field**, dessen Wert ein anderer **Entry** ist, z. B. „Spezies“ oder „Hauptstadt“. Ist in Wahrheit eine **Relation**.
+
+## Verbindungen
+
+**Relation** (Verbindung):
+Eine fachliche Beziehung zwischen zwei **Entries** von einem bestimmten **Relation Type**, optional mit **Time Span** und **Certainty**.
+_Avoid_: Link, Kante, Edge, Beziehung (im Code)
+
+**Relation Type** (Beziehungsart):
+Die Art einer **Relation**, z. B. „parent of / child of“ oder „allied with“. Legt Richtung, beide Beschriftungen, erlaubte **Entry Types** und ob Kreise verboten sind fest.
+
+**Mention** (Erwähnung):
+Ein Verweis auf einen **Entry** im Fließtext. Zählt als eigene, schwächere Form der Verbindung und erzeugt die Liste „mentioned in“.
+_Avoid_: Wikilink, Backlink
+
+**Certainty** (Gewissheit):
+Wie sicher eine **Relation** in der Welt gilt: confirmed, rumor oder disputed.
+_Avoid_: Status, Confidence
+
+## Welt-spezifische Typen
+
+**Life Form** (Lebensform):
+Eine Art von Lebewesen, intelligent oder nicht: Spezies, Tier, Pflanze.
+_Avoid_: Species (als Typname), Rasse, Kreatur
+
+**Place** (Ort):
+Ein Ort jeder Größe, von Galaxie bis Gebäude. Seine Größe steht in der **Place Kind**, seine Lage über die **Relation** „located in“.
+_Avoid_: Location, Region (als Typname)
+
+**Place Kind** (Ortsart):
+Die Größenordnung eines **Place**: Galaxy, Sector, System, Star, Planet, Moon, Station, Region, City, District, Building. Erweiterbar.
+
+**Organization** (Organisation):
+Eine Gruppe mit gemeinsamem Zweck, die kein **State** ist: Konzern, Rebellion, Gang, Behörde, Rennclub. Hat beliebig viele **Organization Categories**.
+_Avoid_: Fraktion, Gruppe, Faction
+
+**Organization Category** (Organisationskategorie):
+Eine Rolle, die eine **Organization** ausfüllt, z. B. Producer, Government, Rebellion, Private Army. Mehrere gleichzeitig möglich.
+
+**State** (Staat):
+Ein Gemeinwesen mit Gebiet und Staatsform, das aus **Organizations** besteht und Teil eines anderen **State** sein kann.
+_Avoid_: Nation, Reich, Fraktion
+
+**Succession** (Nachfolge):
+Wenn aus einem **Entry** ein anderer hervorgeht (eine Rebellion wird ein **State**), entsteht ein neuer **Entry**, verbunden über „successor of“. Der alte **Entry** wechselt nie den Typ.
+
+## Zeit
+
+**Calendar** (Kalender):
+Die Zeitrechnung einer **World**: Monate, Tage und Stunden wie auf der Erde, eine eigene Jahreszählung mit **Era Suffix**, keine Untergrenze.
+
+**Era Suffix** (Ära-Kürzel):
+Die Bezeichnung hinter der Jahreszahl, z. B. „GZ“ in „50.214 GZ“.
+
+**World Date** (Weltdatum):
+Ein Zeitpunkt im **Calendar** einer **World** mit einer **Date Precision**.
+_Avoid_: Timestamp, Datum (ohne Präzision)
+
+**Date Precision** (Datumsgenauigkeit):
+Wie genau ein **World Date** bekannt ist: exact, circa, between, before, after oder undated.
+
+**Time Span** (Zeitraum):
+Anfang und Ende einer **Relation** oder eines **Event**. Jede Grenze ist bekannt, **open** oder **unknown**.
+
+**Open** (offen):
+Eine Grenze, die es nicht gibt: Das Bündnis besteht bis heute.
+_Avoid_: unbekannt
+
+**Unknown** (unbekannt):
+Eine Grenze, die es gibt, deren Zeitpunkt aber niemand kennt.
+_Avoid_: offen, leer
+
+**Event** (Ereignis):
+Ein **Entry**, der zu einem **World Date** oder in einem **Time Span** passiert.
+
+## Ansichten
+
+**Timeline** (Zeitleiste):
+Ansicht aller **Events**, Lebensspannen und **Time Spans** auf einer Zeitachse.
+
+**Family Tree** (Stammbaum):
+Ansicht der Abstammungs- und Partner-**Relations** zwischen Characters.
+
+**Place Tree** (Ortsbaum):
+Die Rangfolge aller **Places** über „located in“.
+
+**Network** (Netz):
+Ansicht einer Auswahl von **Entries** und ihren **Relations** als Graph.
+_Avoid_: Diplomacy Web, Mindmap
+
+## Zusammenarbeit
+
+**Author** (Autor):
+Eine Person, die an einer **World** schreibt.
+
+**Handover** (Staffelstab):
+Die Regel vor dem **Server Mode**: Es schreibt immer nur der **Author**, der gerade den Welt-Ordner hat.
+
+**Server Mode** (Server-Modus):
+Die **World** liegt auf einem Server, und alle **Authors** arbeiten gleichzeitig darauf.
+
+**Edit Lock** (Bearbeitungssperre):
+Im **Server Mode** sperrt der **Author**, der einen **Entry** bearbeitet, ihn für die anderen.
+
+**Revision** (Fassung):
+Ein gespeicherter früherer Stand des Textes eines **Entry**.
+
+**Trash** (Papierkorb):
+Wo gelöschte **Entries** liegen, bis man sie wiederherstellt oder endgültig löscht.

@@ -1,0 +1,3 @@
+# Typen, Vorlagen und Beziehungsarten sind Daten, nicht Code
+
+Eigene **Entry Types**, **Templates**, **Relation Types**, **Place Kinds** und **Organization Categories** liegen in der Datenbank jeder **World** und werden in den Einstellungen gepflegt. Mitgeliefert werden nur Startwerte. So lassen sich nach dem MVP neue Arten anlegen, ohne die App umzubauen oder einen Entwickler zu brauchen. Nur die **Base Types** sind fest im Code, weil Ansichten wie **Family Tree** und **Place Tree** sich auf sie verlassen. Wird ein **Field** aus einem **Template** gelöscht, bleiben vorhandene Werte als **Extra Field** am **Entry** erhalten.
