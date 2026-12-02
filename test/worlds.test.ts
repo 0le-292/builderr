@@ -115,6 +115,24 @@ describe('opening a world', () => {
     expect(res.body.error.code).toBe('world_newer_than_app');
   });
 
+  it('brings a world from M1.2 up to date and keeps its entries', async () => {
+    const s = testServer();
+    await s.call('PUT', '/api/app/author', { name: 'Mara' });
+    const created = await s.call('POST', '/api/worlds', newWorld(s.worldsDir));
+    await s.call('POST', `/api/worlds/${created.body.id}/entries`, { typeId: 'place', name: 'Kethra IV' });
+    s.worlds.closeAll();
+    // Turn it back into a version-2 file, as M1.2 saved it.
+    const db = new DatabaseSync(join(created.body.path, 'world.sqlite'));
+    db.exec('DROP TABLE field_value; DROP TABLE field; DROP TABLE choice_option; DROP TABLE choice_list; PRAGMA user_version = 2');
+    db.close();
+    const opened = await s.call('POST', '/api/worlds/open', { path: created.body.path });
+    const base = `/api/worlds/${opened.body.id}`;
+    const [entry] = (await s.call('GET', `${base}/entries`)).body;
+    expect(entry.name).toBe('Kethra IV');
+    const res = await s.call('PUT', `${base}/entries/${entry.id}/fields/place.climate`, { value: 'cold' });
+    expect(res.body.values['place.climate']).toBe('cold');
+  });
+
   it('marks recent worlds whose folder is gone', async () => {
     const s = testServer();
     const created = await s.call('POST', '/api/worlds', newWorld(s.worldsDir));

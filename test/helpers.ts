@@ -47,3 +47,13 @@ export function testServer() {
   };
   return { ...server, call, appDataDir, worldsDir };
 }
+
+/** A server with an author and one open world. */
+export async function worldServer(author = 'Mara') {
+  const s = testServer();
+  await s.call('PUT', '/api/app/author', { name: author });
+  const world = (await s.call('POST', '/api/worlds', { parentDir: s.worldsDir, name: 'Andara', eraSuffix: 'GZ', presentYear: 50214 })).body;
+  const base = `/api/worlds/${world.id}`;
+  const create = async (name: string, typeId = 'character') => (await s.call('POST', `${base}/entries`, { typeId, name })).body;
+  return { ...s, world, base, create };
+}

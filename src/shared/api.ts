@@ -89,6 +89,91 @@ export interface EntryTypeInfo {
   name: string | null;
 }
 
+// --- Templates, Fields and choice lists (M1.3, ADR 0005) -------------------------
+
+/** What a Field holds. Reference Fields follow in M2, dates in M3. */
+export const FIELD_KINDS = ['text', 'number', 'boolean', 'choice'] as const;
+export type FieldKind = (typeof FIELD_KINDS)[number];
+
+/**
+ * A Field definition: either part of a Template (typeId set) or an Extra Field of
+ * one Entry (entryId set). Fields that came with the World have a key and no name
+ * of their own; their name comes from the language file until an author renames them.
+ */
+export interface FieldDef {
+  id: string;
+  typeId: string | null;
+  entryId: string | null;
+  key: string | null;
+  name: string | null;
+  kind: FieldKind;
+  /** The choice list a 'choice' Field picks from. */
+  listId: string | null;
+  /** 'choice' only: several options at once (e.g. Organization Categories). */
+  multiple: boolean;
+  /** 'number' only: shown after the value, e.g. "g" or "m". May be empty. */
+  unit: string;
+}
+
+/** Choice lists that belong to the World as a whole and have their own place in the settings. */
+export const BUILTIN_LISTS = ['place-kind', 'organization-category'] as const;
+export type BuiltinList = (typeof BUILTIN_LISTS)[number];
+
+export interface ChoiceOption {
+  id: string;
+  key: string | null;
+  name: string | null;
+}
+
+/** The options of a 'choice' Field. Place Kinds and Organization Categories are shared lists. */
+export interface ChoiceListInfo {
+  id: string;
+  builtin: BuiltinList | null;
+  options: ChoiceOption[];
+}
+
+/** Everything about types the interface needs: Entry Types, their Templates and all choice lists. */
+export interface WorldTypes {
+  /** In sidebar order: each Base Type, followed by the own types built on it. */
+  types: EntryTypeInfo[];
+  /** All Template Fields of all types, in Template order. */
+  fields: FieldDef[];
+  lists: ChoiceListInfo[];
+}
+
+/** text: string, number: number, boolean: true/false, choice: option ids. Empty Fields have no value. */
+export type FieldValue = string | number | boolean | string[];
+
+export interface NewFieldInput {
+  name: string;
+  kind: FieldKind;
+  multiple?: boolean;
+  unit?: string;
+  /** 'choice' only: names of the first options. */
+  options?: string[];
+}
+
+export interface NewEntryFieldInput extends NewFieldInput {
+  /** "Show on all <type>": the Field goes into the Template instead of being an Extra Field. */
+  onAllOfType: boolean;
+}
+
+export interface UpdateFieldInput {
+  name?: string;
+  unit?: string;
+}
+
+export interface NewTypeInput {
+  name: string;
+  baseType: BaseType;
+}
+
+/** Answer when a change on the entry page may also have changed a Template. */
+export interface EntryWithTypes {
+  entry: EntryDetail;
+  types: WorldTypes;
+}
+
 /** An Entry as the sidebar needs it. */
 export interface EntrySummary {
   id: string;
@@ -107,6 +192,10 @@ export interface EntryDetail extends EntrySummary {
   updatedBy: string;
   /** Set when the Entry is in the Trash. */
   trashedAt: string | null;
+  /** Fields of this Entry only, after the Template Fields. */
+  extraFields: FieldDef[];
+  /** Values by Field id. Empty Fields are missing. */
+  values: Record<string, FieldValue>;
 }
 
 export interface CreateEntryInput {
@@ -142,6 +231,21 @@ export const ERROR_CODES = [
   'alias_duplicate',
   'alias_same_as_name',
   'too_many_aliases',
+  'type_name_duplicate',
+  'type_in_use',
+  'type_not_own',
+  'field_not_found',
+  'field_kind_unknown',
+  'field_name_duplicate',
+  'field_value_invalid',
+  'text_too_long',
+  'number_invalid',
+  'unit_too_long',
+  'option_required',
+  'option_duplicate',
+  'option_not_found',
+  'too_many_fields',
+  'too_many_options',
   'unauthorized',
   'internal',
 ] as const;
@@ -157,6 +261,14 @@ export const LIMITS = {
   authorNameMaxLength: 60,
   eraSuffixMaxLength: 12,
   aliasesMax: 50,
+  /** Type, Field and option names: short enough for the label column. */
+  labelMaxLength: 60,
+  unitMaxLength: 12,
+  textValueMaxLength: 2000,
+  /** Field values beyond this lose precision in JavaScript. */
+  numberAbsMax: 1e15,
+  fieldsMax: 100,
+  optionsMax: 200,
   /**
    * Largest year (positive or negative) a World can use. A World Date is seconds
    * since year 0 (ADR 0003); JavaScript counts whole numbers exactly only up to

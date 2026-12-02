@@ -52,3 +52,18 @@ export function formatRelative(iso: string, nowMs: number = Date.now()): string 
   for (const [u, s] of steps) if (Math.abs(seconds) >= s) [unit, size] = [u, s];
   return new Intl.RelativeTimeFormat(t('app.locale'), { numeric: 'auto' }).format(Math.round(seconds / size), unit);
 }
+
+/** Name of a Field: an own name, or the name it came with from the language file. */
+export function fieldLabel(field: { key: string | null; name: string | null }): string {
+  return field.name ?? t(`fields.${field.key}` as TextKey);
+}
+
+/** Name of a choice option, same rule as fieldLabel. */
+export function optionLabel(option: { key: string | null; name: string | null }): string {
+  return option.name ?? t(`options.${option.key}` as TextKey);
+}
+
+/** A number as the author reads it: "1,200,000", "0.8". */
+export function formatNumber(n: number): string {
+  return new Intl.NumberFormat(t('app.locale'), { maximumFractionDigits: 6 }).format(n);
+}

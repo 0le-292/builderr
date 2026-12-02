@@ -7,12 +7,18 @@ import type {
   CreateWorldInput,
   EntryDetail,
   EntrySummary,
-  EntryTypeInfo,
+  EntryWithTypes,
   ErrorCode,
+  FieldValue,
   LayoutPrefs,
+  NewEntryFieldInput,
+  NewFieldInput,
+  NewTypeInput,
   UpdateEntryInput,
+  UpdateFieldInput,
   UpdateWorldInput,
   WorldInfo,
+  WorldTypes,
 } from '../../../shared/api';
 
 export class ApiError extends Error {
@@ -50,7 +56,7 @@ export const api = {
   closeWorld: (id: string) => call<void>('POST', `/api/worlds/${id}/close`),
   setLayout: (layout: LayoutPrefs) => call<AppState>('PUT', '/api/app/layout', layout),
 
-  types: (world: string) => call<EntryTypeInfo[]>('GET', `/api/worlds/${world}/types`),
+  types: (world: string) => call<WorldTypes>('GET', `/api/worlds/${world}/types`),
   entries: (world: string) => call<EntrySummary[]>('GET', `/api/worlds/${world}/entries`),
   entry: (world: string, id: string) => call<EntryDetail>('GET', `/api/worlds/${world}/entries/${id}`),
   createEntry: (world: string, input: CreateEntryInput) => call<EntryDetail>('POST', `/api/worlds/${world}/entries`, input),
@@ -60,6 +66,37 @@ export const api = {
   restoreEntry: (world: string, id: string) => call<EntryDetail>('POST', `/api/worlds/${world}/entries/${id}/restore`),
   setFavorite: (world: string, id: string, favorite: boolean) =>
     call<EntryDetail>(favorite ? 'PUT' : 'DELETE', `/api/worlds/${world}/entries/${id}/favorite`),
+
+  // Fields on the entry page
+  setFieldValue: (world: string, id: string, field: string, value: FieldValue | null) =>
+    call<EntryDetail>('PUT', `/api/worlds/${world}/entries/${id}/fields/${field}`, { value }),
+  addEntryField: (world: string, id: string, input: NewEntryFieldInput) =>
+    call<EntryWithTypes>('POST', `/api/worlds/${world}/entries/${id}/fields`, input),
+  updateExtraField: (world: string, id: string, field: string, patch: UpdateFieldInput) =>
+    call<EntryDetail>('PATCH', `/api/worlds/${world}/entries/${id}/fields/${field}`, patch),
+  deleteExtraField: (world: string, id: string, field: string) =>
+    call<EntryDetail>('DELETE', `/api/worlds/${world}/entries/${id}/fields/${field}`),
+  promoteExtraField: (world: string, id: string, field: string) =>
+    call<EntryWithTypes>('POST', `/api/worlds/${world}/entries/${id}/fields/${field}/promote`),
+
+  // Settings: own types, Templates, choice lists
+  createType: (world: string, input: NewTypeInput) => call<WorldTypes>('POST', `/api/worlds/${world}/types`, input),
+  renameType: (world: string, type: string, name: string) => call<WorldTypes>('PATCH', `/api/worlds/${world}/types/${type}`, { name }),
+  deleteType: (world: string, type: string) => call<WorldTypes>('DELETE', `/api/worlds/${world}/types/${type}`),
+  addTemplateField: (world: string, type: string, input: NewFieldInput) =>
+    call<WorldTypes>('POST', `/api/worlds/${world}/types/${type}/fields`, input),
+  reorderTemplate: (world: string, type: string, ids: string[]) =>
+    call<WorldTypes>('PUT', `/api/worlds/${world}/types/${type}/field-order`, { ids }),
+  updateTemplateField: (world: string, field: string, patch: UpdateFieldInput) =>
+    call<WorldTypes>('PATCH', `/api/worlds/${world}/fields/${field}`, patch),
+  deleteTemplateField: (world: string, field: string) => call<WorldTypes>('DELETE', `/api/worlds/${world}/fields/${field}`),
+  addOption: (world: string, list: string, name: string) => call<WorldTypes>('POST', `/api/worlds/${world}/lists/${list}/options`, { name }),
+  renameOption: (world: string, list: string, option: string, name: string) =>
+    call<WorldTypes>('PATCH', `/api/worlds/${world}/lists/${list}/options/${option}`, { name }),
+  deleteOption: (world: string, list: string, option: string) =>
+    call<WorldTypes>('DELETE', `/api/worlds/${world}/lists/${list}/options/${option}`),
+  reorderOptions: (world: string, list: string, ids: string[]) =>
+    call<WorldTypes>('PUT', `/api/worlds/${world}/lists/${list}/order`, { ids }),
 };
 
 export function codeOf(err: unknown): ErrorCode {

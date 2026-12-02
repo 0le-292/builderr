@@ -2,7 +2,7 @@
 // rebuilt in TypeScript. Classes and measures come from components.css and tokens.css.
 // No component holds its own text: everything arrives as props from the language file.
 
-import { useEffect, useId, useRef, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type RefObject } from 'react';
+import { useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type RefObject } from 'react';
 import type { BaseType } from '../../../shared/api';
 import { ICONS, type IconName } from './icons';
 
@@ -178,4 +178,76 @@ export function useDismiss(ref: RefObject<HTMLElement | null>, open: boolean, on
       window.removeEventListener('keydown', onKey);
     };
   }, [ref, open, onClose]);
+}
+
+/** A popover menu under a button: open state plus closing on outside click and Escape. */
+export function useMenu() {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useDismiss(ref, open, () => setOpen(false));
+  return { open, setOpen, ref };
+}
+
+interface MenuItemProps {
+  icon?: IconName;
+  children: ReactNode;
+  onSelect: () => void;
+  /** For options that can be on or off: shows a tick and reports the state. */
+  checked?: boolean;
+  single?: boolean;
+}
+
+export function MenuItem({ icon, children, onSelect, checked, single }: MenuItemProps) {
+  const role = checked === undefined ? 'menuitem' : single ? 'menuitemradio' : 'menuitemcheckbox';
+  return (
+    <button type="button" role={role} aria-checked={checked} className="menu-item text-ui" onClick={onSelect}>
+      {checked !== undefined ? <span className="menu-check">{checked && <Icon name="check" />}</span> : icon && <Icon name={icon} />}
+      <span className="menu-item-label">{children}</span>
+    </button>
+  );
+}
+
+export function Checkbox({ label, hint, checked, onChange }: { label: string; hint?: string; checked: boolean; onChange: (checked: boolean) => void }) {
+  const id = useId();
+  return (
+    <div className="check-field">
+      <label className="check text-ui" htmlFor={id}>
+        <input id={id} type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} />
+        <span>{label}</span>
+      </label>
+      {hint && <div className="check-hint wb-field-hint text-caption">{hint}</div>}
+    </div>
+  );
+}
+
+interface ConfirmProps {
+  title: string;
+  body: string;
+  confirm: string;
+  cancel: string;
+  onConfirm: () => void;
+  onClose: () => void;
+}
+
+/** "Are you sure?" before something that cannot be undone. */
+export function ConfirmDialog({ title, body, confirm, cancel, onConfirm, onClose }: ConfirmProps) {
+  return (
+    <Dialog
+      title={title}
+      onClose={onClose}
+      onSubmit={onConfirm}
+      actions={
+        <>
+          <Button variant="ghost" onClick={onClose}>
+            {cancel}
+          </Button>
+          <Button variant="danger" type="submit">
+            {confirm}
+          </Button>
+        </>
+      }
+    >
+      <p>{body}</p>
+    </Dialog>
+  );
 }

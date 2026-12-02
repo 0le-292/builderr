@@ -1,25 +1,29 @@
 // The entry page (approved design "Entry page"): type, name, Aliases, who edited
-// it last, the text column and the right column. Text editor follows in M1.4,
-// Fields in M1.3, Relations in M2.
+// it last, the text column and the right column with the Fields. Text editor
+// follows in M1.4, Relations in M2.
 
 import { useEffect, useRef, useState } from 'react';
-import type { EntryDetail, EntryTypeInfo } from '../../../shared/api';
+import type { EntryDetail, EntryTypeInfo, WorldTypes } from '../../../shared/api';
 import { api, codeOf } from '../api/client';
 import { errorText, formatRelative, t, typeLabel } from '../i18n/i18n';
 import { Button, Icon, Input, TypeTag, useDismiss } from '../ui/components';
+import { FieldsPanel } from './FieldsPanel';
 
 interface Props {
   worldId: string;
   entryId: string;
   type: EntryTypeInfo | undefined;
+  catalog: WorldTypes;
   panelOpen: boolean;
   onChanged: (entry: EntryDetail) => void;
+  /** A change on the page also changed a Template (e.g. "show on all"). */
+  onTypes: (types: WorldTypes) => void;
   onTrash: (entry: EntryDetail) => void;
   /** The entry is gone (e.g. moved to the trash meanwhile). */
   onMissing: () => void;
 }
 
-export function EntryPage({ worldId, entryId, type, panelOpen, onChanged, onTrash, onMissing }: Props) {
+export function EntryPage({ worldId, entryId, type, catalog, panelOpen, onChanged, onTypes, onTrash, onMissing }: Props) {
   const [entry, setEntry] = useState<EntryDetail | null>(null);
   const [renaming, setRenaming] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -96,10 +100,17 @@ export function EntryPage({ worldId, entryId, type, panelOpen, onChanged, onTras
         </div>
         {panelOpen && (
           <aside className="entry-panel" aria-label={t('entry.fieldsTitle')}>
-            <section className="wb-fields text-ui">
-              <h2 className="wb-section-title text-section">{t('entry.fieldsTitle')}</h2>
-              <p className="entry-panel-empty">{t('entry.noFields')}</p>
-            </section>
+            <FieldsPanel
+              worldId={worldId}
+              entry={entry}
+              type={type}
+              catalog={catalog}
+              onEntry={apply}
+              onBoth={(r) => {
+                onTypes(r.types);
+                apply(r.entry);
+              }}
+            />
           </aside>
         )}
       </div>

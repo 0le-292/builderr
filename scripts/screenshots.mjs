@@ -1,4 +1,4 @@
-// Starts the built app (npm run build first), clicks through the M1.1 and M1.2 flows and
+// Starts the built app (npm run build first), clicks through the M1.1 to M1.3 flows and
 // saves screenshots to screenshots/. Runs in the cloud with a virtual display
 // (xvfb-run), never on the author's PC. Usage: xvfb-run -a npm run screenshots
 import { _electron as electron } from 'playwright-core';
@@ -64,10 +64,12 @@ try {
   await shot(page, '05-world');
   await page.locator('.wb-world').click();
   await shot(page, '06-world-menu');
-  await page.getByRole('menuitem', { name: 'World settings' }).click();
+  await page.getByRole('menuitem', { name: 'Settings' }).click();
   await page.getByLabel('Present').fill('50220');
   await shot(page, '07-world-settings');
   await page.getByRole('button', { name: 'Save changes' }).click();
+  await page.locator('.settings-saved').waitFor();
+  await page.getByRole('button', { name: 'Close settings' }).click();
   await page.getByText('Present 50220 GZ').waitFor();
   check(true, 'present changed in world settings');
 
@@ -180,6 +182,105 @@ try {
   await page.getByText('Recently edited').waitFor();
   check((await page.locator('.start-world-name').count()) === 5, 'home lists the five remaining entries');
   await shot(page, '21-world-home');
+
+  // --- M1.3: templates, fields, own types, place kinds ---
+  const row = (label) => page.locator('.wb-field-row', { has: page.locator('dt', { hasText: new RegExp(`^${label}$`) }) });
+  const typeValue = async (label, text) => {
+    await page.getByRole('button', { name: `Edit ${label}` }).click();
+    await page.getByRole('textbox', { name: label }).fill(text);
+    await page.getByRole('textbox', { name: label }).press('Enter');
+  };
+  await page.locator('.wb-side-fav', { hasText: 'Kethra IV' }).click();
+  await page.locator('.entry-title-button', { hasText: 'Kethra IV' }).waitFor();
+  const shown = (await page.locator('.wb-field-row dt').allTextContents()).join('|');
+  check(shown === 'Kind|Climate|Gravity|Population', `place shows its start template (${shown})`);
+  await page.getByRole('button', { name: 'Edit Kind' }).click();
+  await page.getByRole('menuitemradio', { name: 'Planet' }).click();
+  await typeValue('Climate', 'Cold desert, thin air');
+  await typeValue('Gravity', '0,8');
+  await typeValue('Population', '1200000');
+  await row('Population').getByText('1,200,000').waitFor();
+  check((await row('Gravity').locator('dd').textContent()).trim() === '0.8 g', 'number with decimal comma and unit');
+  check((await row('Kind').locator('dd').textContent()).trim() === 'Planet', 'kind picked from the place kinds');
+  await page.getByRole('button', { name: 'Edit Population' }).click();
+  await page.getByRole('textbox', { name: 'Population' }).fill('lots');
+  await page.getByRole('textbox', { name: 'Population' }).press('Enter');
+  await page.getByText('Enter a number, e.g. 1200 or 0.8').waitFor();
+  await shot(page, '23-field-error');
+  await page.getByRole('textbox', { name: 'Population' }).press('Escape');
+
+  // "+": an extra field, and one with "show on all places"
+  const addField = async (name, kind, onAll) => {
+    await page.locator('.wb-fields').getByRole('button', { name: 'Add field' }).click();
+    await page.getByRole('group', { name: 'New field' }).getByLabel('Name').fill(name);
+    await page.getByRole('radio', { name: kind }).click();
+    if (onAll) await page.getByLabel('Show on all places').check();
+  };
+  await addField('Moons', 'Number', false);
+  await page.getByRole('group', { name: 'New field' }).getByRole('button', { name: 'Add field' }).click();
+  await typeValue('Moons', '2');
+  await addField('Discovered by', 'Text', true);
+  await shot(page, '24-add-field');
+  await page.getByRole('group', { name: 'New field' }).getByRole('button', { name: 'Add field' }).click();
+  await typeValue('Discovered by', 'Survey ship Halcyon');
+  await row('Discovered by').getByText('Survey ship Halcyon').waitFor();
+  await shot(page, '22-fields');
+
+  // Several choices at once
+  await page.locator('.wb-side-row', { hasText: 'Organizations' }).click();
+  await page.locator('.wb-side-entry', { hasText: 'Kethran Navy' }).click();
+  await page.getByRole('button', { name: 'Edit Categories' }).click();
+  await page.getByRole('menuitemcheckbox', { name: 'Military' }).click();
+  await page.getByRole('menuitemcheckbox', { name: 'Government' }).click();
+  await row('Categories').getByText('Government, Military').waitFor();
+  await shot(page, '25-choice-multiple');
+  await page.keyboard.press('Escape');
+
+  // Settings: the Place template, delete a field (values stay), own type, place kinds
+  await page.locator('.wb-sidebar-foot').getByRole('button', { name: 'Settings' }).click();
+  await page.getByRole('tab', { name: 'Types and templates' }).click();
+  await page.locator('.settings-type-rows .wb-side-row', { hasText: 'Place' }).first().click();
+  await page.getByRole('button', { name: 'Move Discovered by up' }).click();
+  await page.locator('.settings-field-name').nth(3).filter({ hasText: 'Discovered by' }).waitFor();
+  check(true, 'template field moved up');
+  await shot(page, '26-settings-template');
+  await page.getByRole('button', { name: 'More for Gravity' }).click();
+  await page.getByRole('menuitem', { name: 'Delete field' }).click();
+  await shot(page, '27-delete-field');
+  await page.getByRole('dialog').getByRole('button', { name: 'Delete' }).click();
+  await page.getByRole('button', { name: 'New type' }).click();
+  await page.getByLabel('Name').fill('Starship class');
+  await page.getByRole('radio', { name: 'Vehicle' }).click();
+  await shot(page, '28-new-type');
+  await page.getByRole('button', { name: 'Create type' }).click();
+  await page.locator('.settings-template-title', { hasText: 'Starship class' }).waitFor();
+  check((await page.locator('.settings-template-meta').textContent()) === 'Own type, based on Vehicle', 'own type built on vehicle');
+  await shot(page, '29-own-type');
+  await page.getByRole('tab', { name: 'Place kinds' }).click();
+  await page.getByLabel('Add option').fill('Asteroid belt');
+  await page.getByLabel('Add option').press('Enter');
+  await page.getByRole('button', { name: 'Asteroid belt', exact: true }).waitFor();
+  await shot(page, '30-place-kinds');
+  await page.getByRole('button', { name: 'Close settings' }).click();
+
+  // The deleted Gravity is still on Kethra IV, now as an extra field; the own type works for entries
+  await page.locator('.wb-side-fav', { hasText: 'Kethra IV' }).click();
+  await row('Gravity').waitFor();
+  check((await row('Gravity').locator('dd').textContent()).trim() === '0.8 g', 'value of a deleted template field kept as extra field');
+  await page.locator('.shell-bar').getByRole('button', { name: 'New entry' }).click();
+  await page.getByLabel('Name').fill('Vigilant');
+  await page.getByRole('radio', { name: 'Starship class' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Create entry' }).click();
+  await page.locator('.entry-title-button', { hasText: 'Vigilant' }).waitFor();
+  check((await page.locator('.wb-field-row dt').allTextContents()).join('|') === 'Class|Crew|Length|Armed', 'own type starts with the vehicle template');
+  await shot(page, '31-own-type-entry');
+
+  // Everything is still there after a restart
+  await app.close();
+  ({ app, page } = await launch());
+  await page.locator('.wb-side-fav', { hasText: 'Kethra IV' }).click();
+  await row('Discovered by').getByText('Survey ship Halcyon').waitFor();
+  check((await row('Population').locator('dd').textContent()).trim() === '1,200,000', 'field values still there after restart');
 
   // 6. Switch world: start screen with recent list
   await page.locator('.wb-world').click();

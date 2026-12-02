@@ -1,4 +1,4 @@
-// Copied from the Design System artifact (components/src/icons.js). lucide-static (ISC), plus the own 'ring' icon.
+// Copied from the Design System artifact (components/src/icons.js). lucide-static (ISC), plus the own 'ring' icon and lucide's 'check' (M1.3, ticks in choice menus).
 export const ICONS = {
  "character": "<circle cx=\"12\" cy=\"8\" r=\"5\" /> <path d=\"M20 21a8 8 0 0 0-16 0\" />",
  "life-form": "<path d=\"m10 16 1.5 1.5\" /> <path d=\"m14 8-1.5-1.5\" /> <path d=\"M15 2c-1.798 1.998-2.518 3.995-2.807 5.993\" /> <path d=\"m16.5 10.5 1 1\" /> <path d=\"m17 6-2.891-2.891\" /> <path d=\"M2 15c6.667-6 13.333 0 20-6\" /> <path d=\"m20 9 .891.891\" /> <path d=\"M3.109 14.109 4 15\" /> <path d=\"m6.5 12.5 1 1\" /> <path d=\"m7 18 2.891 2.891\" /> <path d=\"M9 22c1.798-1.998 2.518-3.995 2.807-5.993\" />",
@@ -32,6 +32,7 @@ export const ICONS = {
  "chevrons-down-up": "<path d=\"m7 20 5-5 5 5\" /> <path d=\"m7 4 5 5 5-5\" />",
  "chevrons-up-down": "<path d=\"m7 15 5 5 5-5\" /> <path d=\"m7 9 5-5 5 5\" />",
  "ring": "<circle cx=\"12\" cy=\"15\" r=\"6.5\" /> <path d=\"M9.5 5.5 12 3l2.5 2.5L12 8z\" />",
+ "check": "<path d=\"M20 6 9 17l-5-5\" />",
  "down": "<path d=\"M12 5v14\" /> <path d=\"m19 12-7 7-7-7\" />"
 } as const satisfies Record<string, string>;
 
