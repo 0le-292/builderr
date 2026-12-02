@@ -63,6 +63,14 @@ _Avoid_: Wikilink, Backlink
 Wie sicher eine **Relation** in der Welt gilt: confirmed, rumor oder disputed.
 _Avoid_: Status, Confidence
 
+**Married to** (verheiratet mit):
+Ein **Relation Type** aus der Startliste für eine Ehe. Wird mit dem Ring-Icon gezeigt. Sein **Time Span** ist die Dauer der Ehe; eine Scheidung ist einfach das Ende dieses Zeitraums. Daneben gibt es „partner of“ für eine Beziehung ohne Ehe, ohne Ring.
+_Avoid_: Spouse-Feld, Ehestatus
+
+**Parentage** (Abstammungsart):
+Eigenschaft einer „parent of“-**Relation**: biological, adopted, step oder foster. Wird als Wort an der Linie gezeigt, nie als Linienart, denn die Linienart zeigt die **Certainty**. Ein Kind hängt immer an seinen tatsächlichen Eltern, auch wenn nur ein Elternteil bekannt ist.
+_Avoid_: Adoptiert-Haken am Eintrag
+
 ## Welt-spezifische Typen
 
 **Life Form** (Lebensform):
@@ -98,6 +106,10 @@ Die Zeitrechnung einer **World**: Monate, Tage und Stunden wie auf der Erde, ein
 **Era Suffix** (Ära-Kürzel):
 Die Bezeichnung hinter der Jahreszahl, z. B. „GZ“ in „50.214 GZ“.
 
+**Present** (Gegenwart):
+Das Jahr, in dem die Geschichte der **World** gerade steht, z. B. 50.214 GZ. Welt-Einstellung neben dem **Era Suffix**. Offene Grenzen („today“) enden hier, und die **Timeline** zeigt an dieser Stelle eine Linie.
+_Avoid_: heute (als Datum des Rechners), Now
+
 **World Date** (Weltdatum):
 Ein Zeitpunkt im **Calendar** einer **World** mit einer **Date Precision**.
 _Avoid_: Timestamp, Datum (ohne Präzision)
@@ -109,7 +121,7 @@ Wie genau ein **World Date** bekannt ist: exact, circa, between, before, after o
 Anfang und Ende einer **Relation** oder eines **Event**. Jede Grenze ist bekannt, **open** oder **unknown**.
 
 **Open** (offen):
-Eine Grenze, die es nicht gibt: Das Bündnis besteht bis heute.
+Eine Grenze, die es nicht gibt: Das Bündnis besteht bis zur **Present**.
 _Avoid_: unbekannt
 
 **Unknown** (unbekannt):
@@ -134,6 +146,10 @@ Die Rangfolge aller **Places** über „located in“.
 Ansicht einer Auswahl von **Entries** und ihren **Relations** als Graph.
 _Avoid_: Diplomacy Web, Mindmap
 
+**Writing Mode** (Schreibmodus):
+Ansicht der Eintragsseite ohne Seitenleisten und Kopfzeile, nur mit dem Text. Wird per Tastenkürzel ein- und ausgeschaltet.
+_Avoid_: Fokusmodus, Zen-Modus
+
 ## Zusammenarbeit
 
 **Author** (Autor):
@@ -153,3 +169,7 @@ Ein gespeicherter früherer Stand des Textes eines **Entry**.
 
 **Trash** (Papierkorb):
 Wo gelöschte **Entries** liegen, bis man sie wiederherstellt oder endgültig löscht.
+
+**Favorite** (Favorit):
+Ein **Entry**, den ein **Author** mit dem Stern markiert hat. Steht für diesen Autor oben in der Seitenleiste unter „Favorites“. Jeder Autor hat seine eigenen Favoriten.
+_Avoid_: Lesezeichen, Pin
