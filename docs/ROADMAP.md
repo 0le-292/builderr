@@ -30,7 +30,7 @@ Stand: 2026-12-02. Begriffe siehe [GLOSSARY.md](../GLOSSARY.md), Grundsatzentsch
 - Einträge anlegen, umbenennen und in den Papierkorb legen. Grundtypen und eigene Typen. Vorlagen mit Startfeldern, Zusatzfelder per „+“ mit Haken „bei allen anzeigen“. Zweitnamen.
 - Editor (TipTap) mit `[[`- und `@`-Vorschlagsliste. Links über ID, Umbenennen ist sicher. Fassungen werden still mitgespeichert.
 - Suche über Namen, Zweitnamen und Text. Seitenleiste nach Typ, oben die Favoriten des Autors (Stern am Eintrag).
-- Linke Seitenleiste und rechte Leiste der Eintragsseite einklappbar, Schreibmodus per Tastenkürzel. Eigene, dunkle Scrollleisten.
+- Linke Seitenleiste und rechte Spalte der Eintragsseite (Felder, Verbindungen) einklappbar, Schreibmodus. Keine eigenen Tastenkürzel dafür. Eigene, dunkle Scrollleisten.
 - Einstellungen: Vorlagen, eigene Typen, Ära-Kürzel. Jeder Eintrag merkt sich, wer ihn zuletzt geändert hat.
 - Oberfläche Englisch, alle Texte aus einer Sprachdatei.
 - **Fertig, wenn:** Der Nutzer kann eine kleine Testwelt mit ~10 verlinkten Einträgen anlegen, das Programm schließen, neu öffnen, und alles ist noch da.

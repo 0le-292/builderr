@@ -147,7 +147,7 @@ Ansicht einer Auswahl von **Entries** und ihren **Relations** als Graph.
 _Avoid_: Diplomacy Web, Mindmap
 
 **Writing Mode** (Schreibmodus):
-Ansicht der Eintragsseite ohne Seitenleisten und Kopfzeile, nur mit dem Text. Wird per Tastenkürzel ein- und ausgeschaltet.
+Ansicht der Eintragsseite ohne Seitenleiste, rechte Spalte und Kopfzeile, nur mit dem Text. Wird über einen Knopf in der Kopfzeile ein- und ausgeschaltet.
 _Avoid_: Fokusmodus, Zen-Modus
 
 ## Zusammenarbeit
