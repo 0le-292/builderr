@@ -32,12 +32,23 @@ Die Art eines **Entry**. Entweder ein **Base Type** selbst oder ein eigener Typ,
 _Avoid_: Kategorie, Klasse
 
 **Template** (Vorlage):
-Die Liste der **Fields**, die jeder **Entry** eines **Entry Type** angezeigt bekommt.
+Die Liste der **Fields**, die jeder **Entry** eines **Entry Type** angezeigt bekommt. Jede neue **World** bringt für die **Base Types** Start-Vorlagen mit; ein eigener Typ startet mit einer Kopie der Vorlage seines **Base Type**.
 _Avoid_: Schema, Formular
 
 **Field** (Feld):
 Eine benannte Angabe an einem **Entry**, z. B. „Schwerkraft“ oder „Staatsform“. Kommt aus dem **Template** oder ist ein **Extra Field**.
 _Avoid_: Attribut, Property, Variable
+
+**Field Kind** (Feldart):
+Was ein **Field** aufnimmt: Text, Number (mit optionaler Einheit), Yes/No oder Choice. Wird beim Anlegen festgelegt und danach nicht mehr geändert.
+_Avoid_: Datentyp, Feldtyp
+
+**Choice List** (Auswahlliste):
+Die **Options**, aus denen ein Choice-**Field** wählt. **Place Kinds** und **Organization Categories** sind gemeinsame Listen der ganzen **World**; jedes andere Choice-**Field** hat seine eigene Liste.
+_Avoid_: Enum, Dropdown
+
+**Option** (Auswahlwert):
+Ein Eintrag einer **Choice List**, z. B. „Planet“. Einträge merken sich die **Option**, nicht ihren Text, deshalb ist Umbenennen sicher.
 
 **Extra Field** (Zusatzfeld):
 Ein **Field**, das nur an einem einzelnen **Entry** hängt und nicht im **Template** steht.

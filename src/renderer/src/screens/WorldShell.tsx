@@ -1,15 +1,15 @@
 // The window while a World is open: sidebar, top bar, the open Entry (or the
-// World's home page), Writing Mode and the dialogs.
+// World's home page or its settings), Writing Mode and the dialogs.
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import type { EntryDetail, EntrySummary, EntryTypeInfo, LayoutPrefs, WorldInfo } from '../../../shared/api';
+import type { EntryDetail, EntrySummary, EntryTypeInfo, LayoutPrefs, WorldInfo, WorldTypes } from '../../../shared/api';
 import { api } from '../api/client';
 import { formatRelative, formatYear, t, typeLabel } from '../i18n/i18n';
 import { Button, TypeIcon, useScrollingClass } from '../ui/components';
 import { EntryPage } from './EntryPage';
 import { NewEntryDialog } from './NewEntryDialog';
 import { Sidebar } from './Sidebar';
-import { WorldSettingsDialog } from './WorldSettingsDialog';
+import { SettingsPage } from './SettingsPage';
 
 interface Props {
   world: WorldInfo;
@@ -22,7 +22,7 @@ interface Props {
 const TOAST_MS = 8000;
 
 export function WorldShell({ world, authorName, layout: savedLayout, onWorld, onSwitchWorld }: Props) {
-  const [types, setTypes] = useState<EntryTypeInfo[]>([]);
+  const [catalog, setCatalog] = useState<WorldTypes>({ types: [], fields: [], lists: [] });
   const [entries, setEntries] = useState<EntrySummary[] | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
@@ -43,7 +43,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
 
   useEffect(() => {
     Promise.all([api.types(world.id), api.entries(world.id)]).then(([ty, en]) => {
-      setTypes(ty);
+      setCatalog(ty);
       setEntries(en);
     });
   }, [world.id]);
@@ -55,6 +55,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
     return () => window.clearTimeout(timer);
   }, [trashed]);
 
+  const types = catalog.types;
   const typeById = useMemo(() => new Map(types.map((ty) => [ty.id, ty])), [types]);
   const selected = entries?.find((e) => e.id === selectedId) ?? null;
 
@@ -67,6 +68,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
   const openEntry = useCallback(
     (id: string, typeId?: string) => {
       setSelectedId(id);
+      setSettingsOpen(false);
       const ty = typeId ?? entries?.find((e) => e.id === id)?.typeId;
       if (ty) setExpanded((s) => (s.has(ty) ? s : new Set(s).add(ty)));
     },
@@ -147,7 +149,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
               </Button>
             </div>
             <div className="shell-bar-group">
-              {selected && (
+              {selected && !settingsOpen && (
                 <Button variant="ghost" size="sm" icon="feather" onClick={() => setWriting(true)}>
                   {t('shell.writingMode')}
                 </Button>
@@ -155,7 +157,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
               <Button variant="secondary" size="sm" icon="plus" onClick={() => setNewEntryOpen(true)}>
                 {t('shell.newEntry')}
               </Button>
-              {selected && (
+              {selected && !settingsOpen && (
                 <Button
                   variant="ghost"
                   size="sm"
@@ -173,14 +175,25 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
         )}
 
         <div className="shell-content wb-scroll" ref={contentRef}>
-          {selected ? (
+          {settingsOpen && entries ? (
+            <SettingsPage
+              world={world}
+              catalog={catalog}
+              entries={entries}
+              onWorld={onWorld}
+              onTypes={setCatalog}
+              onClose={() => setSettingsOpen(false)}
+            />
+          ) : selected ? (
             <EntryPage
               key={selected.id}
               worldId={world.id}
               entryId={selected.id}
               type={typeById.get(selected.typeId)}
+              catalog={catalog}
               panelOpen={panelOpen}
               onChanged={upsert}
+              onTypes={setCatalog}
               onTrash={(e) => void moveToTrash(e)}
               onMissing={() => setSelectedId(null)}
             />
@@ -216,16 +229,6 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
         />
       )}
 
-      {settingsOpen && (
-        <WorldSettingsDialog
-          world={world}
-          onClose={() => setSettingsOpen(false)}
-          onSaved={(w) => {
-            setSettingsOpen(false);
-            onWorld(w);
-          }}
-        />
-      )}
     </div>
   );
 }

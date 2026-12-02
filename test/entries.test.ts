@@ -2,24 +2,14 @@ import { describe, expect, it } from 'vitest';
 import { createApp } from '../src/server/app';
 import { BASE_TYPES } from '../src/shared/api';
 import { checkAliases } from '../src/shared/validation';
-import { TOKEN, tempDir, testServer, track } from './helpers';
-
-/** A server with an author and one open world. */
-async function worldServer(author = 'Mara') {
-  const s = testServer();
-  await s.call('PUT', '/api/app/author', { name: author });
-  const world = (await s.call('POST', '/api/worlds', { parentDir: s.worldsDir, name: 'Andara', eraSuffix: 'GZ', presentYear: 50214 })).body;
-  const base = `/api/worlds/${world.id}`;
-  const create = async (name: string, typeId = 'character') => (await s.call('POST', `${base}/entries`, { typeId, name })).body;
-  return { ...s, world, base, create };
-}
+import { TOKEN, tempDir, testServer, track, worldServer } from './helpers';
 
 describe('entry types', () => {
   it('a new world has all Base Types, in sidebar order', async () => {
     const s = await worldServer();
     const res = await s.call('GET', `${s.base}/types`);
-    expect(res.body.map((t: { id: string }) => t.id)).toEqual([...BASE_TYPES]);
-    expect(res.body[0]).toEqual({ id: 'character', baseType: 'character', name: null });
+    expect(res.body.types.map((t: { id: string }) => t.id)).toEqual([...BASE_TYPES]);
+    expect(res.body.types[0]).toEqual({ id: 'character', baseType: 'character', name: null });
   });
 });
 

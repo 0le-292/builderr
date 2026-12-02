@@ -1,11 +1,23 @@
-// Entries inside an open World: create, rename, Aliases, Trash and Favorites.
+// Entries inside an open World: create, rename, Aliases, Fields, Trash and Favorites.
 // Every change to an Entry remembers who made it and when ("last edited by").
 // Favorites are personal and do not count as a change to the Entry.
 
 import { randomUUID } from 'node:crypto';
-import { BASE_TYPES, type BaseType, type CreateEntryInput, type EntryDetail, type EntrySummary, type EntryTypeInfo, type UpdateEntryInput } from '../shared/api';
-import { checkAliases, checkEntryName } from '../shared/validation';
+import {
+  LIMITS,
+  type CreateEntryInput,
+  type EntryDetail,
+  type EntrySummary,
+  type EntryWithTypes,
+  type FieldValue,
+  type NewEntryFieldInput,
+  type UpdateEntryInput,
+  type UpdateFieldInput,
+} from '../shared/api';
+import { checkAliases, checkEntryName, normalizeFieldValue } from '../shared/validation';
+import { transaction } from './db/transaction';
 import type { WorldDb } from './db/world-db';
+import { FIELD_COLUMNS, fieldDef, sameFieldName, TemplateStore, type FieldRow } from './template-store';
 import { now, WorldError } from './world-store';
 
 interface EntryRow {
@@ -26,21 +38,14 @@ const SELECT_ENTRY = `
   FROM entry e`;
 
 export class EntryStore {
+  private readonly templates: TemplateStore;
+
   constructor(
     private readonly db: WorldDb,
     /** The Author of this installation. Written into every change. */
     private readonly author: string,
-  ) {}
-
-  types(): EntryTypeInfo[] {
-    const rows = this.db.prepare('SELECT id, base_type, name FROM entry_type ORDER BY position, id').all() as unknown as Array<{
-      id: string;
-      base_type: string;
-      name: string | null;
-    }>;
-    return rows
-      .filter((r) => (BASE_TYPES as readonly string[]).includes(r.base_type))
-      .map((r) => ({ id: r.id, baseType: r.base_type as BaseType, name: r.name }));
+  ) {
+    this.templates = new TemplateStore(db);
   }
 
   /** All Entries that are not in the Trash. */
@@ -55,6 +60,10 @@ export class EntryStore {
     const aliases = this.db.prepare('SELECT name FROM entry_alias WHERE entry_id = ? ORDER BY position').all(id) as unknown as Array<{
       name: string;
     }>;
+    const values = this.db.prepare('SELECT field_id, value FROM field_value WHERE entry_id = ?').all(id) as unknown as Array<{
+      field_id: string;
+      value: string;
+    }>;
     return {
       ...summary(row),
       aliases: aliases.map((a) => a.name),
@@ -62,6 +71,8 @@ export class EntryStore {
       createdBy: row.created_by,
       updatedBy: row.updated_by,
       trashedAt: row.trashed_at,
+      extraFields: this.extraFields(id).map(fieldDef),
+      values: Object.fromEntries(values.map((v) => [v.field_id, JSON.parse(v.value) as FieldValue])),
     };
   }
 
@@ -93,7 +104,7 @@ export class EntryStore {
     // Saving without a real change must not claim the Entry as edited.
     if (!nameChanged && !aliasesChanged) return current;
 
-    this.transaction(() => {
+    transaction(this.db, () => {
       this.db.prepare('UPDATE entry SET name = ?, updated_at = ?, updated_by = ? WHERE id = ?').run(name, now(), this.author, id);
       if (aliasesChanged) {
         this.db.prepare('DELETE FROM entry_alias WHERE entry_id = ?').run(id);
@@ -128,6 +139,76 @@ export class EntryStore {
     return this.get(id);
   }
 
+  // --- Fields (M1.3) ---------------------------------------------------------------------
+
+  /** Fills, changes or empties (value null) a Template Field or Extra Field of the Entry. */
+  setFieldValue(id: string, fieldId: string, value: unknown): EntryDetail {
+    const entry = this.getActive(id);
+    const field = this.fieldOf(entry, fieldId);
+    const result = normalizeFieldValue(fieldDef(field), value, this.templates.optionIds(field.list_id));
+    if ('error' in result) throw new WorldError(result.error);
+    const before = entry.values[fieldId];
+    if (JSON.stringify(before ?? null) === JSON.stringify(result.value)) return entry;
+    transaction(this.db, () => {
+      if (result.value === null) this.db.prepare('DELETE FROM field_value WHERE entry_id = ? AND field_id = ?').run(id, fieldId);
+      else
+        this.db
+          .prepare('INSERT INTO field_value (entry_id, field_id, value) VALUES (?, ?, ?) ON CONFLICT DO UPDATE SET value = excluded.value')
+          .run(id, fieldId, JSON.stringify(result.value));
+      this.touch(id);
+    });
+    return this.get(id);
+  }
+
+  /** The "+" on the entry page: an Extra Field, or with "show on all" a new Template Field. */
+  addField(id: string, input: NewEntryFieldInput): EntryWithTypes {
+    const entry = this.getActive(id);
+    if (input.onAllOfType) {
+      this.templates.addTemplateField(entry.typeId, input);
+      return { entry: this.get(id), types: this.templates.all() };
+    }
+    const draft = this.templates.checkNewField(input);
+    if (this.visibleFields(entry).some((f) => sameFieldName(f, draft))) throw new WorldError('field_name_duplicate');
+    if (entry.extraFields.length >= LIMITS.fieldsMax) throw new WorldError('too_many_fields');
+    transaction(this.db, () => {
+      const listId = draft.kind === 'choice' ? this.templates.createList(input.options ?? []) : null;
+      const position = entry.extraFields.length === 0 ? 0 : Math.max(...this.extraFields(id).map((f) => f.position)) + 1;
+      this.templates.insertField({ ...draft, id: randomUUID(), type_id: null, entry_id: id, list_id: listId, position });
+      this.touch(id);
+    });
+    return { entry: this.get(id), types: this.templates.all() };
+  }
+
+  /** Renames an Extra Field or changes its unit. Template Fields are changed in the settings. */
+  updateExtraField(id: string, fieldId: string, patch: UpdateFieldInput): EntryDetail {
+    const entry = this.getActive(id);
+    const field = this.extraFieldOf(entry, fieldId);
+    this.templates.updateField(field.id, patch, this.visibleFields(entry));
+    const after = this.templates.field(fieldId);
+    if (after.name !== field.name || after.unit !== field.unit) this.touch(id);
+    return this.get(id);
+  }
+
+  /** Deletes an Extra Field together with its value. */
+  deleteExtraField(id: string, fieldId: string): EntryDetail {
+    const entry = this.getActive(id);
+    const field = this.extraFieldOf(entry, fieldId);
+    transaction(this.db, () => {
+      this.db.prepare('DELETE FROM field WHERE id = ?').run(field.id);
+      if (field.list_id) this.templates.dropListIfUnused(field.list_id);
+      this.touch(id);
+    });
+    return this.get(id);
+  }
+
+  /** "Show on all <type>" for an existing Extra Field. */
+  promoteExtraField(id: string, fieldId: string): EntryWithTypes {
+    const entry = this.getActive(id);
+    this.extraFieldOf(entry, fieldId);
+    this.templates.promoteExtraField(fieldId);
+    return { entry: this.get(id), types: this.templates.all() };
+  }
+
   /** An Entry that is not in the Trash. Entries in the Trash cannot be changed. */
   private getActive(id: string): EntryDetail {
     const entry = this.get(id);
@@ -135,15 +216,29 @@ export class EntryStore {
     return entry;
   }
 
-  private transaction(work: () => void): void {
-    this.db.exec('BEGIN');
-    try {
-      work();
-      this.db.exec('COMMIT');
-    } catch (err) {
-      this.db.exec('ROLLBACK');
-      throw err;
-    }
+  private extraFields(id: string): FieldRow[] {
+    return this.db.prepare(`SELECT ${FIELD_COLUMNS} FROM field WHERE entry_id = ? ORDER BY position`).all(id) as unknown as FieldRow[];
+  }
+
+  /** Template Fields of the Entry's type and its Extra Fields. */
+  private visibleFields(entry: EntryDetail): FieldRow[] {
+    return [...this.templates.template(entry.typeId), ...this.extraFields(entry.id)];
+  }
+
+  private fieldOf(entry: EntryDetail, fieldId: string): FieldRow {
+    const field = this.visibleFields(entry).find((f) => f.id === fieldId);
+    if (!field) throw new WorldError('field_not_found');
+    return field;
+  }
+
+  private extraFieldOf(entry: EntryDetail, fieldId: string): FieldRow {
+    const field = this.extraFields(entry.id).find((f) => f.id === fieldId);
+    if (!field) throw new WorldError('field_not_found');
+    return field;
+  }
+
+  private touch(id: string): void {
+    this.db.prepare('UPDATE entry SET updated_at = ?, updated_by = ? WHERE id = ?').run(now(), this.author, id);
   }
 }
 

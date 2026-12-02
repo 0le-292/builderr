@@ -8,7 +8,8 @@ Kurzer Überblick für Coding-Agenten und Neugierige. Begriffe siehe [GLOSSARY.m
 |---|---|
 | `src/server/` | Der interne Server (ADR 0001). Kein Electron-Code, läuft auch in reinem Node und später auf dem VPS. |
 | `src/server/db/` | Welt-Datei öffnen, Struktur-Versionen (`migrations.ts`). |
-| `src/server/entry-store.ts` | Einträge: anlegen, umbenennen, Zweitnamen, Papierkorb, Favoriten. |
+| `src/server/entry-store.ts` | Einträge: anlegen, umbenennen, Zweitnamen, Feldwerte, Zusatzfelder, Papierkorb, Favoriten. |
+| `src/server/template-store.ts` | Eigene Typen, Vorlagen und Auswahllisten (ADR 0005). |
 | `src/main/` | Electron: startet den Server, öffnet das Fenster, nativer Ordner-Dialog. |
 | `src/preload/` | Schmale Brücke Fenster ↔ Desktop (nur Ordner wählen/zeigen). |
 | `src/renderer/` | Die Oberfläche (React). Holt alle Daten über den Server. |
@@ -31,6 +32,13 @@ Kurzer Überblick für Coding-Agenten und Neugierige. Begriffe siehe [GLOSSARY.m
 - **Favoriten liegen in der Welt-Datei, je Autor-Name.** So wandern sie mit dem Welt-Ordner (Handover) und funktionieren später im Server-Modus genauso. Folge: Wer seinen Namen ändert, sieht seine alten Favoriten nicht mehr.
 - **Zwei Einträge dürfen gleich heißen** (z. B. zwei „John“), weil Links über die ID gehen (ADR 0004). Zweitnamen dürfen innerhalb eines Eintrags nicht doppelt sein und nicht dem Namen entsprechen.
 - **Ein-/ausgeklappte Seitenleisten** merkt sich die Installation (`settings.json`), nicht die Welt: Das ist Geschmack des Autors.
+- **Felder und Auswahlwerte, die mit der Welt kommen** (Start-Vorlagen, Ortsarten, Organisationskategorien), haben einen Schlüssel und keinen eigenen Namen. Ihr Name kommt aus der Sprachdatei (`fields.*`, `options.*`), bis ein Autor sie umbenennt. Wie bei den Grundtypen: Die deutsche Oberfläche übersetzt sie später mit.
+- **Feldwerte** liegen als JSON in `field_value`: Text, Zahl, true/false oder eine Liste von Auswahlwert-IDs. Leere Felder haben keine Zeile. Auswahlfelder speichern IDs, deshalb ist Umbenennen eines Auswahlwerts sicher.
+- **Feld aus der Vorlage löschen** (ADR 0005): Jeder Eintrag mit Wert bekommt ein Zusatzfeld mit gleichem Namen, gleicher Art und dem Wert. Einträge ohne Wert verlieren nichts.
+- **„Show on all …“ sammelt ein:** Kommt ein Feld in die Vorlage, wandern gleichnamige Zusatzfelder gleicher Art auf anderen Einträgen desselben Typs mit ihrem Wert hinein. So lässt sich ein gelöschtes Vorlagenfeld samt Werten zurückholen.
+- **Eigene Typen** starten mit einer Kopie der Vorlage ihres Grundtyps. Ortsarten und Organisationskategorien bleiben gemeinsam, eigene Auswahllisten werden mitkopiert. Gelöscht werden kann ein eigener Typ nur, solange es keine Einträge davon gibt (auch nicht im Papierkorb).
+- **Feldart und „mehrere gleichzeitig“** sind nach dem Anlegen fest. Änderbar sind Name und Einheit. Grund: Vorhandene Werte müssten sonst umgerechnet werden.
+- **Zahlen eintippen:** „1,200,000“, „1 200 000“ und „0,8“ (Dezimalkomma) werden verstanden. Gespeichert wird die Zahl, angezeigt im Format der Oberflächensprache.
 - **Jahreszahlen** sind auf ±250 Millionen begrenzt. Grund: ADR 0003 speichert Sekunden seit Jahr 0 als eine Zahl, und JavaScript rechnet ganze Zahlen nur bis etwa 285 Millionen Jahre exakt.
 
 ## Befehle (nur in der Cloud-Umgebung)

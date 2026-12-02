@@ -6,10 +6,27 @@ import { Hono, type Context } from 'hono';
 import { serveStatic } from '@hono/node-server/serve-static';
 import { mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
-import type { ApiErrorBody, AppState, CreateEntryInput, CreateWorldInput, ErrorCode, RecentWorld, UpdateEntryInput, UpdateWorldInput } from '../shared/api';
+import {
+  BASE_TYPES,
+  FIELD_KINDS,
+  type ApiErrorBody,
+  type AppState,
+  type BaseType,
+  type CreateEntryInput,
+  type CreateWorldInput,
+  type ErrorCode,
+  type FieldKind,
+  type NewEntryFieldInput,
+  type NewFieldInput,
+  type RecentWorld,
+  type UpdateEntryInput,
+  type UpdateFieldInput,
+  type UpdateWorldInput,
+} from '../shared/api';
 import { checkAuthorName } from '../shared/validation';
 import { AppSettingsStore } from './app-settings';
 import { EntryStore } from './entry-store';
+import { TemplateStore } from './template-store';
 import { WorldError, WorldStore } from './world-store';
 
 export interface ServerOptions {
@@ -50,7 +67,7 @@ export function createApp(options: ServerOptions) {
 
   app.onError((err, c) => {
     if (err instanceof WorldError) {
-      const notFound = err.code === 'world_not_open' || err.code === 'entry_not_found';
+      const notFound = ['world_not_open', 'entry_not_found', 'field_not_found', 'option_not_found'].includes(err.code);
       const status = notFound ? 404 : err.code === 'world_folder_exists' ? 409 : 400;
       return fail(c, err.code, status);
     }
@@ -143,7 +160,15 @@ export function createApp(options: ServerOptions) {
   // --- Entries ---------------------------------------------------------------------
   const entries = (c: Context) => new EntryStore(worlds.db(c.req.param('id')!), author());
 
-  app.get('/api/worlds/:id/types', (c) => c.json(entries(c).types()));
+  const templates = (c: Context) => new TemplateStore(worlds.db(c.req.param('id')!));
+  /** Every change to types, Templates or lists answers with the complete new state. */
+  const typesAfter = (c: Context, change: (t: TemplateStore) => void) => {
+    const store = templates(c);
+    change(store);
+    return c.json(store.all());
+  };
+
+  app.get('/api/worlds/:id/types', (c) => c.json(templates(c).all()));
   app.get('/api/worlds/:id/entries', (c) => c.json(entries(c).list()));
 
   app.post('/api/worlds/:id/entries', async (c) => {
@@ -163,8 +188,92 @@ export function createApp(options: ServerOptions) {
 
   app.post('/api/worlds/:id/entries/:entryId/trash', (c) => c.json(entries(c).trash(c.req.param('entryId'))));
   app.post('/api/worlds/:id/entries/:entryId/restore', (c) => c.json(entries(c).restore(c.req.param('entryId'))));
+  // Fields on the entry page
+  app.put('/api/worlds/:id/entries/:entryId/fields/:fieldId', async (c) => {
+    const body = await readJson(c);
+    if (!body || !('value' in body)) return fail(c, 'invalid_input');
+    return c.json(entries(c).setFieldValue(c.req.param('entryId'), c.req.param('fieldId'), body.value));
+  });
+  app.post('/api/worlds/:id/entries/:entryId/fields', async (c) => {
+    const body = await readJson(c);
+    const input = asNewField(body);
+    if (!input || typeof body?.onAllOfType !== 'boolean') return fail(c, 'invalid_input');
+    const full: NewEntryFieldInput = { ...input, onAllOfType: body.onAllOfType };
+    return c.json(entries(c).addField(c.req.param('entryId'), full), 201);
+  });
+  app.patch('/api/worlds/:id/entries/:entryId/fields/:fieldId', async (c) => {
+    const patch = asFieldPatch(await readJson(c));
+    if (!patch) return fail(c, 'invalid_input');
+    return c.json(entries(c).updateExtraField(c.req.param('entryId'), c.req.param('fieldId'), patch));
+  });
+  app.delete('/api/worlds/:id/entries/:entryId/fields/:fieldId', (c) =>
+    c.json(entries(c).deleteExtraField(c.req.param('entryId'), c.req.param('fieldId'))),
+  );
+  app.post('/api/worlds/:id/entries/:entryId/fields/:fieldId/promote', (c) =>
+    c.json(entries(c).promoteExtraField(c.req.param('entryId'), c.req.param('fieldId'))),
+  );
+
   app.put('/api/worlds/:id/entries/:entryId/favorite', (c) => c.json(entries(c).setFavorite(c.req.param('entryId'), true)));
   app.delete('/api/worlds/:id/entries/:entryId/favorite', (c) => c.json(entries(c).setFavorite(c.req.param('entryId'), false)));
+
+  // --- Settings: own types, Templates, choice lists (M1.3) -----------------------------
+  app.post('/api/worlds/:id/types', async (c) => {
+    const body = await readJson(c);
+    if (typeof body?.name !== 'string' || !(BASE_TYPES as readonly unknown[]).includes(body?.baseType)) return fail(c, 'invalid_input');
+    const store = templates(c);
+    store.createType({ name: body.name, baseType: body.baseType as BaseType });
+    return c.json(store.all(), 201);
+  });
+  app.patch('/api/worlds/:id/types/:typeId', async (c) => {
+    const body = await readJson(c);
+    if (typeof body?.name !== 'string') return fail(c, 'invalid_input');
+    return typesAfter(c, (t) => t.renameType(c.req.param('typeId'), body.name as string));
+  });
+  app.delete('/api/worlds/:id/types/:typeId', (c) => typesAfter(c, (t) => t.deleteType(c.req.param('typeId'))));
+
+  app.post('/api/worlds/:id/types/:typeId/fields', async (c) => {
+    const input = asNewField(await readJson(c));
+    if (!input) return fail(c, 'invalid_input');
+    const store = templates(c);
+    store.addTemplateField(c.req.param('typeId'), input);
+    return c.json(store.all(), 201);
+  });
+  app.put('/api/worlds/:id/types/:typeId/field-order', async (c) => {
+    const ids = asIdList(await readJson(c));
+    if (!ids) return fail(c, 'invalid_input');
+    return typesAfter(c, (t) => t.reorderTemplate(c.req.param('typeId'), ids));
+  });
+  app.patch('/api/worlds/:id/fields/:fieldId', async (c) => {
+    const patch = asFieldPatch(await readJson(c));
+    if (!patch) return fail(c, 'invalid_input');
+    return typesAfter(c, (t) => {
+      const field = t.field(c.req.param('fieldId'));
+      if (!field.type_id) throw new WorldError('field_not_found');
+      t.updateField(field.id, patch, t.template(field.type_id));
+    });
+  });
+  app.delete('/api/worlds/:id/fields/:fieldId', (c) => typesAfter(c, (t) => t.deleteTemplateField(c.req.param('fieldId'))));
+
+  app.post('/api/worlds/:id/lists/:listId/options', async (c) => {
+    const body = await readJson(c);
+    if (typeof body?.name !== 'string') return fail(c, 'invalid_input');
+    const store = templates(c);
+    store.addOption(c.req.param('listId'), body.name);
+    return c.json(store.all(), 201);
+  });
+  app.patch('/api/worlds/:id/lists/:listId/options/:optionId', async (c) => {
+    const body = await readJson(c);
+    if (typeof body?.name !== 'string') return fail(c, 'invalid_input');
+    return typesAfter(c, (t) => t.renameOption(c.req.param('listId'), c.req.param('optionId'), body.name as string));
+  });
+  app.delete('/api/worlds/:id/lists/:listId/options/:optionId', (c) =>
+    typesAfter(c, (t) => t.deleteOption(c.req.param('listId'), c.req.param('optionId'))),
+  );
+  app.put('/api/worlds/:id/lists/:listId/order', async (c) => {
+    const ids = asIdList(await readJson(c));
+    if (!ids) return fail(c, 'invalid_input');
+    return typesAfter(c, (t) => t.reorderOptions(c.req.param('listId'), ids));
+  });
 
   // --- Interface -------------------------------------------------------------------
   if (options.rendererDir) {
@@ -223,4 +332,41 @@ function asEntryPatch(b: Record<string, unknown> | null): UpdateEntryInput | nul
     patch.aliases = b.aliases as string[];
   }
   return patch;
+}
+
+function asNewField(b: Record<string, unknown> | null): NewFieldInput | null {
+  if (!b || typeof b.name !== 'string' || !(FIELD_KINDS as readonly unknown[]).includes(b.kind)) return null;
+  const input: NewFieldInput = { name: b.name, kind: b.kind as FieldKind };
+  if (b.multiple !== undefined) {
+    if (typeof b.multiple !== 'boolean') return null;
+    input.multiple = b.multiple;
+  }
+  if (b.unit !== undefined) {
+    if (typeof b.unit !== 'string') return null;
+    input.unit = b.unit;
+  }
+  if (b.options !== undefined) {
+    if (!Array.isArray(b.options) || !b.options.every((o) => typeof o === 'string')) return null;
+    input.options = b.options as string[];
+  }
+  return input;
+}
+
+function asFieldPatch(b: Record<string, unknown> | null): UpdateFieldInput | null {
+  if (!b) return null;
+  const patch: UpdateFieldInput = {};
+  if (b.name !== undefined) {
+    if (typeof b.name !== 'string') return null;
+    patch.name = b.name;
+  }
+  if (b.unit !== undefined) {
+    if (typeof b.unit !== 'string') return null;
+    patch.unit = b.unit;
+  }
+  return patch;
+}
+
+function asIdList(b: Record<string, unknown> | null): string[] | null {
+  const ids = b?.ids;
+  return Array.isArray(ids) && ids.every((x) => typeof x === 'string') ? (ids as string[]) : null;
 }

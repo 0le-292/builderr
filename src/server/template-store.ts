@@ -1,0 +1,428 @@
+// Entry Types, Templates and choice lists of an open World (ADR 0005). All of
+// this is data in the World file; only the Base Types are fixed in code.
+// Changing a Template never loses a value: a deleted Field lives on as an Extra
+// Field on every Entry that had a value for it.
+
+import { randomUUID } from 'node:crypto';
+import {
+  BASE_TYPES,
+  BUILTIN_LISTS,
+  FIELD_KINDS,
+  LIMITS,
+  type BaseType,
+  type BuiltinList,
+  type ChoiceListInfo,
+  type EntryTypeInfo,
+  type FieldDef,
+  type FieldKind,
+  type NewFieldInput,
+  type NewTypeInput,
+  type UpdateFieldInput,
+  type WorldTypes,
+} from '../shared/api';
+import { checkLabel, checkUnit, sameName } from '../shared/validation';
+import { transaction } from './db/transaction';
+import type { WorldDb } from './db/world-db';
+import { WorldError } from './world-store';
+
+export interface FieldRow {
+  id: string;
+  type_id: string | null;
+  entry_id: string | null;
+  key: string | null;
+  name: string | null;
+  kind: string;
+  list_id: string | null;
+  multiple: number;
+  unit: string;
+  position: number;
+}
+
+export const FIELD_COLUMNS = 'id, type_id, entry_id, key, name, kind, list_id, multiple, unit, position';
+
+export function fieldDef(r: FieldRow): FieldDef {
+  return {
+    id: r.id,
+    typeId: r.type_id,
+    entryId: r.entry_id,
+    key: r.key,
+    name: r.name,
+    kind: r.kind as FieldKind,
+    listId: r.list_id,
+    multiple: r.multiple === 1,
+    unit: r.unit,
+  };
+}
+
+/**
+ * Two Fields count as "the same name" when their own names match, or when both
+ * still carry the name that came with the World (same key).
+ */
+export function sameFieldName(a: Pick<FieldRow, 'key' | 'name'>, b: Pick<FieldRow, 'key' | 'name'>): boolean {
+  if (a.name !== null && b.name !== null) return sameName(a.name, b.name);
+  return a.name === null && b.name === null && a.key === b.key;
+}
+
+interface TypeRow {
+  id: string;
+  base_type: string;
+  name: string | null;
+  position: number;
+}
+
+export class TemplateStore {
+  constructor(private readonly db: WorldDb) {}
+
+  // --- Reading ------------------------------------------------------------------------
+
+  all(): WorldTypes {
+    return { types: this.types(), fields: this.templateFields(), lists: this.lists() };
+  }
+
+  types(): EntryTypeInfo[] {
+    const rows = this.db.prepare('SELECT id, base_type, name, position FROM entry_type').all() as unknown as TypeRow[];
+    const order = (r: TypeRow) => (BASE_TYPES as readonly string[]).indexOf(r.base_type);
+    return rows
+      .filter((r) => order(r) >= 0)
+      .sort((a, b) => order(a) - order(b) || Number(a.name !== null) - Number(b.name !== null) || a.position - b.position)
+      .map((r) => ({ id: r.id, baseType: r.base_type as BaseType, name: r.name }));
+  }
+
+  templateFields(): FieldDef[] {
+    const rows = this.db
+      .prepare(`SELECT ${FIELD_COLUMNS} FROM field WHERE type_id IS NOT NULL ORDER BY type_id, position`)
+      .all() as unknown as FieldRow[];
+    return rows.map(fieldDef);
+  }
+
+  lists(): ChoiceListInfo[] {
+    const lists = this.db.prepare('SELECT id, builtin FROM choice_list ORDER BY id').all() as unknown as Array<{ id: string; builtin: string | null }>;
+    const options = this.db.prepare('SELECT id, list_id, key, name FROM choice_option ORDER BY list_id, position').all() as unknown as Array<{
+      id: string;
+      list_id: string;
+      key: string | null;
+      name: string | null;
+    }>;
+    return lists.map((l) => ({
+      id: l.id,
+      builtin: l.builtin as BuiltinList | null,
+      options: options.filter((o) => o.list_id === l.id).map((o) => ({ id: o.id, key: o.key, name: o.name })),
+    }));
+  }
+
+  field(id: string): FieldRow {
+    const row = this.db.prepare(`SELECT ${FIELD_COLUMNS} FROM field WHERE id = ?`).get(id) as unknown as FieldRow | undefined;
+    if (!row) throw new WorldError('field_not_found');
+    return row;
+  }
+
+  /** Template Fields of one type, in order. */
+  template(typeId: string): FieldRow[] {
+    return this.db.prepare(`SELECT ${FIELD_COLUMNS} FROM field WHERE type_id = ? ORDER BY position`).all(typeId) as unknown as FieldRow[];
+  }
+
+  optionIds(listId: string | null): Set<string> {
+    if (!listId) return new Set();
+    const rows = this.db.prepare('SELECT id FROM choice_option WHERE list_id = ?').all(listId) as unknown as Array<{ id: string }>;
+    return new Set(rows.map((r) => r.id));
+  }
+
+  // --- Own Entry Types -------------------------------------------------------------------
+
+  /** A new own type on a Base Type. Its Template starts as a copy of the Base Type's Template. */
+  createType(input: NewTypeInput): string {
+    const name = input.name.trim();
+    const problem = checkLabel(name);
+    if (problem) throw new WorldError(problem);
+    if (!(BASE_TYPES as readonly string[]).includes(input.baseType)) throw new WorldError('entry_type_unknown');
+    this.checkTypeName(name, null);
+    const id = randomUUID();
+    transaction(this.db, () => {
+      const pos = this.next('SELECT MAX(position) AS m FROM entry_type');
+      this.db.prepare('INSERT INTO entry_type (id, base_type, name, position) VALUES (?, ?, ?, ?)').run(id, input.baseType, name, pos);
+      // The built-in type of a Base Type has the Base Type as its id.
+      const clonedLists = new Map<string, string>();
+      for (const f of this.template(input.baseType)) {
+        let listId = f.list_id;
+        if (listId && !this.isBuiltinList(listId)) {
+          if (!clonedLists.has(listId)) clonedLists.set(listId, this.cloneList(listId));
+          listId = clonedLists.get(listId)!;
+        }
+        this.insertField({ ...f, id: randomUUID(), type_id: id, entry_id: null, list_id: listId });
+      }
+    });
+    return id;
+  }
+
+  renameType(id: string, name: string): void {
+    const row = this.ownType(id);
+    const trimmed = name.trim();
+    const problem = checkLabel(trimmed);
+    if (problem) throw new WorldError(problem);
+    if (trimmed === row.name) return;
+    this.checkTypeName(trimmed, id);
+    this.db.prepare('UPDATE entry_type SET name = ? WHERE id = ?').run(trimmed, id);
+  }
+
+  /** Only types without Entries (also none in the Trash) can be deleted. */
+  deleteType(id: string): void {
+    this.ownType(id);
+    if (this.db.prepare('SELECT 1 FROM entry WHERE type_id = ? LIMIT 1').get(id)) throw new WorldError('type_in_use');
+    transaction(this.db, () => {
+      const lists = this.template(id).map((f) => f.list_id);
+      this.db.prepare('DELETE FROM field WHERE type_id = ?').run(id);
+      this.db.prepare('DELETE FROM entry_type WHERE id = ?').run(id);
+      for (const l of lists) if (l) this.dropListIfUnused(l);
+    });
+  }
+
+  // --- Template Fields -------------------------------------------------------------------
+
+  /**
+   * Adds a Field to a Template. Extra Fields with the same name and kind on Entries
+   * of that type join it: their values move into the new Template Field.
+   */
+  addTemplateField(typeId: string, input: NewFieldInput): string {
+    if (!this.db.prepare('SELECT 1 FROM entry_type WHERE id = ?').get(typeId)) throw new WorldError('entry_type_unknown');
+    const draft = this.checkNewField(input);
+    if (this.template(typeId).some((f) => sameFieldName(f, draft))) throw new WorldError('field_name_duplicate');
+    if (this.template(typeId).length >= LIMITS.fieldsMax) throw new WorldError('too_many_fields');
+    return transaction(this.db, () => {
+      const listId = draft.kind === 'choice' ? this.createList(input.options ?? []) : null;
+      const id = randomUUID();
+      const pos = this.next('SELECT MAX(position) AS m FROM field WHERE type_id = ?', typeId);
+      this.insertField({ ...draft, id, type_id: typeId, entry_id: null, list_id: listId, position: pos });
+      this.mergeExtras(typeId, id);
+      return id;
+    });
+  }
+
+  /**
+   * "Show on all <type>": an Extra Field becomes part of its Entry's Template. Extra
+   * Fields with the same name and kind on other Entries of that type join it.
+   */
+  promoteExtraField(fieldId: string): string {
+    const extra = this.field(fieldId);
+    if (!extra.entry_id) throw new WorldError('field_not_found');
+    const typeId = (this.db.prepare('SELECT type_id FROM entry WHERE id = ?').get(extra.entry_id) as { type_id: string }).type_id;
+    if (this.template(typeId).some((f) => sameFieldName(f, extra))) throw new WorldError('field_name_duplicate');
+    return transaction(this.db, () => {
+      const id = randomUUID();
+      const pos = this.next('SELECT MAX(position) AS m FROM field WHERE type_id = ?', typeId);
+      this.insertField({ ...extra, id, type_id: typeId, entry_id: null, position: pos });
+      this.mergeExtras(typeId, id);
+      return id;
+    });
+  }
+
+  /** Renames a Field or changes its unit. Kind and options stay as they are. */
+  updateField(id: string, patch: UpdateFieldInput, siblings: FieldRow[]): void {
+    const row = this.field(id);
+    let name = row.name;
+    if (patch.name !== undefined) {
+      const trimmed = patch.name.trim();
+      const problem = checkLabel(trimmed);
+      if (problem) throw new WorldError(problem);
+      name = trimmed;
+      if (siblings.some((f) => f.id !== id && sameFieldName(f, { key: row.key, name }))) throw new WorldError('field_name_duplicate');
+    }
+    let unit = row.unit;
+    if (patch.unit !== undefined) {
+      const problem = checkUnit(patch.unit);
+      if (problem) throw new WorldError(problem);
+      unit = row.kind === 'number' ? patch.unit.trim() : '';
+    }
+    this.db.prepare('UPDATE field SET name = ?, unit = ? WHERE id = ?').run(name, unit, id);
+  }
+
+  /** Removes a Field from its Template. Entries that had a value keep it as an Extra Field. */
+  deleteTemplateField(id: string): void {
+    const row = this.field(id);
+    if (!row.type_id) throw new WorldError('field_not_found');
+    transaction(this.db, () => {
+      const values = this.db.prepare('SELECT entry_id, value FROM field_value WHERE field_id = ?').all(id) as unknown as Array<{
+        entry_id: string;
+        value: string;
+      }>;
+      const insertValue = this.db.prepare('INSERT INTO field_value (entry_id, field_id, value) VALUES (?, ?, ?)');
+      for (const v of values) {
+        const extraId = randomUUID();
+        const pos = this.next('SELECT MAX(position) AS m FROM field WHERE entry_id = ?', v.entry_id);
+        this.insertField({ ...row, id: extraId, type_id: null, entry_id: v.entry_id, position: pos });
+        insertValue.run(v.entry_id, extraId, v.value);
+      }
+      this.db.prepare('DELETE FROM field WHERE id = ?').run(id);
+      if (row.list_id && values.length === 0) this.dropListIfUnused(row.list_id);
+    });
+  }
+
+  /** New order of a Template. `ids` must name every Field of the Template exactly once. */
+  reorderTemplate(typeId: string, ids: string[]): void {
+    const current = this.template(typeId).map((f) => f.id);
+    this.reorder('field', current, ids);
+  }
+
+  // --- Choice lists ------------------------------------------------------------------------
+
+  addOption(listId: string, name: string): string {
+    this.list(listId);
+    const trimmed = this.checkOptionName(listId, name, null);
+    if (this.optionIds(listId).size >= LIMITS.optionsMax) throw new WorldError('too_many_options');
+    const id = randomUUID();
+    const pos = this.next('SELECT MAX(position) AS m FROM choice_option WHERE list_id = ?', listId);
+    this.db.prepare('INSERT INTO choice_option (id, list_id, key, name, position) VALUES (?, ?, NULL, ?, ?)').run(id, listId, trimmed, pos);
+    return id;
+  }
+
+  renameOption(listId: string, optionId: string, name: string): void {
+    this.option(listId, optionId);
+    const trimmed = this.checkOptionName(listId, name, optionId);
+    this.db.prepare('UPDATE choice_option SET name = ? WHERE id = ?').run(trimmed, optionId);
+  }
+
+  /** Deletes an option. Entries that had it chosen simply lose it. */
+  deleteOption(listId: string, optionId: string): void {
+    this.option(listId, optionId);
+    transaction(this.db, () => {
+      const rows = this.db
+        .prepare('SELECT v.entry_id, v.field_id, v.value FROM field_value v JOIN field f ON f.id = v.field_id WHERE f.list_id = ?')
+        .all(listId) as unknown as Array<{ entry_id: string; field_id: string; value: string }>;
+      for (const r of rows) {
+        const ids = (JSON.parse(r.value) as string[]).filter((x) => x !== optionId);
+        if (ids.length === 0) this.db.prepare('DELETE FROM field_value WHERE entry_id = ? AND field_id = ?').run(r.entry_id, r.field_id);
+        else this.db.prepare('UPDATE field_value SET value = ? WHERE entry_id = ? AND field_id = ?').run(JSON.stringify(ids), r.entry_id, r.field_id);
+      }
+      this.db.prepare('DELETE FROM choice_option WHERE id = ?').run(optionId);
+    });
+  }
+
+  reorderOptions(listId: string, ids: string[]): void {
+    this.list(listId);
+    this.reorder('choice_option', [...this.optionIds(listId)], ids);
+  }
+
+  // --- Used by the entry page ----------------------------------------------------------------
+
+  /** Checks a new Field's name, kind and unit. Returns the row to store, without ids and position. */
+  checkNewField(input: NewFieldInput): Pick<FieldRow, 'key' | 'name' | 'kind' | 'multiple' | 'unit'> {
+    const name = input.name.trim();
+    const problem = checkLabel(name) ?? checkUnit(input.unit ?? '');
+    if (problem) throw new WorldError(problem);
+    if (!(FIELD_KINDS as readonly string[]).includes(input.kind)) throw new WorldError('field_kind_unknown');
+    for (const o of input.options ?? []) {
+      const p = checkLabel(o);
+      if (p) throw new WorldError(p === 'name_required' ? 'option_required' : p);
+    }
+    const options = (input.options ?? []).map((o) => o.trim());
+    if (options.some((o, i) => options.slice(0, i).some((x) => sameName(o, x)))) throw new WorldError('option_duplicate');
+    if (options.length > LIMITS.optionsMax) throw new WorldError('too_many_options');
+    return {
+      key: null,
+      name,
+      kind: input.kind,
+      multiple: input.kind === 'choice' && input.multiple ? 1 : 0,
+      unit: input.kind === 'number' ? (input.unit ?? '').trim() : '',
+    };
+  }
+
+  createList(options: string[]): string {
+    const id = randomUUID();
+    this.db.prepare('INSERT INTO choice_list (id, builtin) VALUES (?, NULL)').run(id);
+    const insert = this.db.prepare('INSERT INTO choice_option (id, list_id, key, name, position) VALUES (?, ?, NULL, ?, ?)');
+    options.forEach((o, i) => insert.run(randomUUID(), id, o.trim(), i));
+    return id;
+  }
+
+  insertField(f: FieldRow): void {
+    this.db
+      .prepare(`INSERT INTO field (${FIELD_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+      .run(f.id, f.type_id, f.entry_id, f.key, f.name, f.kind, f.list_id, f.multiple, f.unit, f.position);
+  }
+
+  /** Deletes a choice list nothing refers to anymore. Shared lists always stay. */
+  dropListIfUnused(listId: string): void {
+    if (this.isBuiltinList(listId)) return;
+    if (this.db.prepare('SELECT 1 FROM field WHERE list_id = ? LIMIT 1').get(listId)) return;
+    this.db.prepare('DELETE FROM choice_list WHERE id = ?').run(listId);
+  }
+
+  // --- Inside --------------------------------------------------------------------------------
+
+  /** Moves values of matching Extra Fields on Entries of `typeId` into Template Field `fieldId`. */
+  private mergeExtras(typeId: string, fieldId: string): void {
+    const target = this.field(fieldId);
+    const extras = this.db
+      .prepare(
+        `SELECT ${FIELD_COLUMNS.split(', ').map((c) => `f.${c}`).join(', ')} FROM field f JOIN entry e ON e.id = f.entry_id WHERE e.type_id = ?`,
+      )
+      .all(typeId) as unknown as FieldRow[];
+    for (const x of extras) {
+      if (!sameFieldName(x, target) || x.kind !== target.kind || x.list_id !== target.list_id || x.multiple !== target.multiple) continue;
+      this.db.prepare('UPDATE field_value SET field_id = ? WHERE field_id = ?').run(fieldId, x.id);
+      this.db.prepare('DELETE FROM field WHERE id = ?').run(x.id);
+    }
+  }
+
+  private ownType(id: string): TypeRow {
+    const row = this.db.prepare('SELECT id, base_type, name, position FROM entry_type WHERE id = ?').get(id) as unknown as TypeRow | undefined;
+    if (!row) throw new WorldError('entry_type_unknown');
+    if (row.name === null) throw new WorldError('type_not_own');
+    return row;
+  }
+
+  private checkTypeName(name: string, exceptId: string | null): void {
+    const others = this.db.prepare('SELECT id, name FROM entry_type WHERE name IS NOT NULL').all() as unknown as Array<{ id: string; name: string }>;
+    if (others.some((o) => o.id !== exceptId && sameName(o.name, name))) throw new WorldError('type_name_duplicate');
+  }
+
+  private list(id: string): void {
+    if (!this.db.prepare('SELECT 1 FROM choice_list WHERE id = ?').get(id)) throw new WorldError('field_not_found');
+  }
+
+  private option(listId: string, optionId: string): void {
+    if (!this.db.prepare('SELECT 1 FROM choice_option WHERE id = ? AND list_id = ?').get(optionId, listId)) throw new WorldError('option_not_found');
+  }
+
+  private checkOptionName(listId: string, name: string, exceptId: string | null): string {
+    const trimmed = name.trim();
+    const problem = checkLabel(trimmed);
+    if (problem) throw new WorldError(problem === 'name_required' ? 'option_required' : problem);
+    const rows = this.db.prepare('SELECT id, name FROM choice_option WHERE list_id = ? AND name IS NOT NULL').all(listId) as unknown as Array<{
+      id: string;
+      name: string;
+    }>;
+    if (rows.some((r) => r.id !== exceptId && sameName(r.name, trimmed))) throw new WorldError('option_duplicate');
+    return trimmed;
+  }
+
+  private isBuiltinList(id: string): boolean {
+    const row = this.db.prepare('SELECT builtin FROM choice_list WHERE id = ?').get(id) as { builtin: string | null } | undefined;
+    return !!row?.builtin && (BUILTIN_LISTS as readonly string[]).includes(row.builtin);
+  }
+
+  private cloneList(listId: string): string {
+    const id = randomUUID();
+    this.db.prepare('INSERT INTO choice_list (id, builtin) VALUES (?, NULL)').run(id);
+    this.db
+      .prepare(
+        `INSERT INTO choice_option (id, list_id, key, name, position)
+         SELECT ? || '.' || position, ?, key, name, position FROM choice_option WHERE list_id = ?`,
+      )
+      .run(id, id, listId);
+    return id;
+  }
+
+  private reorder(table: 'field' | 'choice_option', current: string[], ids: string[]): void {
+    const same = ids.length === current.length && new Set(ids).size === ids.length && ids.every((id) => current.includes(id));
+    if (!same) throw new WorldError('invalid_input');
+    transaction(this.db, () => {
+      const update = this.db.prepare(`UPDATE ${table} SET position = ? WHERE id = ?`);
+      ids.forEach((id, i) => update.run(i, id));
+    });
+  }
+
+  private next(sql: string, ...params: string[]): number {
+    const row = this.db.prepare(sql).get(...params) as { m: number | null };
+    return (row.m ?? -1) + 1;
+  }
+}

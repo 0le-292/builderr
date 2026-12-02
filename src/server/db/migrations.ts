@@ -68,4 +68,108 @@ export const MIGRATIONS: ReadonlyArray<(db: WorldDb) => void> = [
     const insert = db.prepare('INSERT INTO entry_type (id, base_type, name, position) VALUES (?, ?, NULL, ?)');
     baseTypes.forEach((t, i) => insert.run(t, t, i));
   },
+
+  // 3: Templates, Fields, Extra Fields, their values and choice lists (M1.3, ADR 0005)
+  (db) => {
+    db.exec(`
+      -- Options of 'choice' Fields. Place Kinds and Organization Categories are shared
+      -- lists (builtin set); every other choice Field has a list of its own.
+      CREATE TABLE choice_list (
+        id      TEXT PRIMARY KEY,
+        builtin TEXT UNIQUE
+      ) STRICT;
+
+      -- Options that came with the World have a key and no name: their name comes from
+      -- the language file until an author renames them. Same for fields below.
+      CREATE TABLE choice_option (
+        id       TEXT PRIMARY KEY,
+        list_id  TEXT NOT NULL REFERENCES choice_list(id) ON DELETE CASCADE,
+        key      TEXT,
+        name     TEXT,
+        position INTEGER NOT NULL,
+        CHECK (key IS NOT NULL OR name IS NOT NULL)
+      ) STRICT;
+
+      -- A Template Field (type_id set) or an Extra Field of one Entry (entry_id set).
+      CREATE TABLE field (
+        id       TEXT PRIMARY KEY,
+        type_id  TEXT REFERENCES entry_type(id) ON DELETE CASCADE,
+        entry_id TEXT REFERENCES entry(id) ON DELETE CASCADE,
+        key      TEXT,
+        name     TEXT,
+        kind     TEXT NOT NULL CHECK (kind IN ('text', 'number', 'boolean', 'choice')),
+        list_id  TEXT REFERENCES choice_list(id),
+        multiple INTEGER NOT NULL DEFAULT 0,
+        unit     TEXT NOT NULL DEFAULT '',
+        position INTEGER NOT NULL,
+        CHECK ((type_id IS NULL) <> (entry_id IS NULL)),
+        CHECK (key IS NOT NULL OR name IS NOT NULL),
+        CHECK ((kind = 'choice') = (list_id IS NOT NULL))
+      ) STRICT;
+      CREATE INDEX field_by_type ON field(type_id, position);
+      CREATE INDEX field_by_entry ON field(entry_id, position);
+
+      -- One row per filled Field. JSON: text, number, true/false or a list of option ids.
+      CREATE TABLE field_value (
+        entry_id TEXT NOT NULL REFERENCES entry(id) ON DELETE CASCADE,
+        field_id TEXT NOT NULL REFERENCES field(id) ON DELETE CASCADE,
+        value    TEXT NOT NULL,
+        PRIMARY KEY (entry_id, field_id)
+      ) STRICT;
+      CREATE INDEX field_value_by_field ON field_value(field_id);
+    `);
+
+    // Start values, written out: a released step must never change.
+    const lists: Array<[id: string, builtin: string | null, options: string[]]> = [
+      ['place-kind', 'place-kind', ['galaxy', 'sector', 'system', 'star', 'planet', 'moon', 'station', 'region', 'city', 'district', 'building']],
+      ['organization-category', 'organization-category', ['producer', 'government', 'military', 'rebellion', 'private-army', 'gang', 'racing-club']],
+      ['note-status', null, ['idea', 'draft', 'used', 'discarded']],
+    ];
+    const insertList = db.prepare('INSERT INTO choice_list (id, builtin) VALUES (?, ?)');
+    const insertOption = db.prepare('INSERT INTO choice_option (id, list_id, key, name, position) VALUES (?, ?, ?, NULL, ?)');
+    for (const [id, builtin, options] of lists) {
+      insertList.run(id, builtin);
+      options.forEach((key, i) => insertOption.run(`${id}.${key}`, id, key, i));
+    }
+
+    // [type, key, kind, list, multiple, unit]
+    const fields: Array<[string, string, string, string | null, number, string]> = [
+      ['character', 'gender', 'text', null, 0, ''],
+      ['character', 'occupation', 'text', null, 0, ''],
+      ['character', 'title', 'text', null, 0, ''],
+      ['life-form', 'sapient', 'boolean', null, 0, ''],
+      ['life-form', 'lifespan', 'number', null, 0, ''],
+      ['life-form', 'habitat', 'text', null, 0, ''],
+      ['place', 'place-kind', 'choice', 'place-kind', 0, ''],
+      ['place', 'climate', 'text', null, 0, ''],
+      ['place', 'gravity', 'number', null, 0, 'g'],
+      ['place', 'population', 'number', null, 0, ''],
+      ['organization', 'categories', 'choice', 'organization-category', 1, ''],
+      ['organization', 'members', 'number', null, 0, ''],
+      ['organization', 'motto', 'text', null, 0, ''],
+      ['state', 'government', 'text', null, 0, ''],
+      ['state', 'population', 'number', null, 0, ''],
+      ['state', 'currency', 'text', null, 0, ''],
+      ['event', 'outcome', 'text', null, 0, ''],
+      ['vehicle', 'class', 'text', null, 0, ''],
+      ['vehicle', 'crew', 'number', null, 0, ''],
+      ['vehicle', 'length', 'number', null, 0, 'm'],
+      ['vehicle', 'armed', 'boolean', null, 0, ''],
+      ['item', 'material', 'text', null, 0, ''],
+      ['technology', 'purpose', 'text', null, 0, ''],
+      ['culture', 'language', 'text', null, 0, ''],
+      ['culture', 'beliefs', 'text', null, 0, ''],
+      ['note', 'status', 'choice', 'note-status', 0, ''],
+    ];
+    const insertField = db.prepare(
+      `INSERT INTO field (id, type_id, entry_id, key, name, kind, list_id, multiple, unit, position)
+       VALUES (?, ?, NULL, ?, NULL, ?, ?, ?, ?, ?)`,
+    );
+    const positions = new Map<string, number>();
+    for (const [type, key, kind, list, multiple, unit] of fields) {
+      const pos = positions.get(type) ?? 0;
+      positions.set(type, pos + 1);
+      insertField.run(`${type}.${key}`, type, key, kind, list, multiple, unit, pos);
+    }
+  },
 ];
