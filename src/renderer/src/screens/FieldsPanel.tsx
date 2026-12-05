@@ -2,8 +2,8 @@
 // "Entry page"): every Template Field of the Entry's type, then its Extra Fields,
 // and the "+" for a new one. A click on a value edits it in place.
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { BaseType, ChoiceListInfo, EntryConnections, EntryDetail, EntryTypeInfo, EntryWithTypes, FieldDef, FieldValue, RelationConnection, WorldTypes } from '../../../shared/api';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type { ChoiceListInfo, EntryConnections, EntryDetail, EntryTypeInfo, EntryWithTypes, FieldDef, FieldValue, RelationConnection, WorldTypes } from '../../../shared/api';
 import { readNumber, type NumberProblem } from '../../../shared/validation';
 import { api, codeOf } from '../api/client';
 import { errorText, fieldLabel, formatNumber, optionLabel, t, typeLabel } from '../i18n/i18n';
@@ -31,8 +31,6 @@ export function FieldsPanel({ worldId, entry, type, catalog, fields, references,
   const [adding, setAdding] = useState(false);
   const listOf = (f: FieldDef) => catalog.lists.find((l) => l.id === f.listId);
   const many = type ? typeLabel(type, type.name ? 'one' : 'few') : '';
-  const { entries, types } = connectionContext;
-  const baseTypes = useMemo(() => new Map(entries.map((e) => [e.id, types.get(e.typeId)?.baseType])), [entries, types]);
 
   return (
     <section className="wb-fields text-ui">
@@ -48,7 +46,6 @@ export function FieldsPanel({ worldId, entry, type, catalog, fields, references,
               field={f}
               list={listOf(f)}
               references={references?.[f.id]}
-              baseTypes={baseTypes}
               connectionContext={connectionContext}
               onAllLabel={t('fieldMenu.showOnAll', { types: many })}
               onEntry={onEntry}
@@ -60,7 +57,8 @@ export function FieldsPanel({ worldId, entry, type, catalog, fields, references,
       {adding && type ? (
         <FieldForm
           worldId={worldId}
-          baseType={type.baseType}
+          type={type}
+          fields={fields}
           onAllOfTypeLabel={t('fieldForm.onAllOfType', { types: many })}
           onCancel={() => setAdding(false)}
           onSubmit={async (input, onAllOfType) => {
@@ -87,14 +85,13 @@ interface RowProps {
   field: FieldDef;
   list: ChoiceListInfo | undefined;
   references: RelationConnection[] | undefined;
-  baseTypes: ReadonlyMap<string, BaseType | undefined>;
   connectionContext: ConnectionContext;
   onAllLabel: string;
   onEntry: (entry: EntryDetail) => void;
   onBoth: (result: EntryWithTypes) => void;
 }
 
-function FieldRow({ worldId, entry, field, list, references, baseTypes, connectionContext, onAllLabel, onEntry, onBoth }: RowProps) {
+function FieldRow({ worldId, entry, field, list, references, connectionContext, onAllLabel, onEntry, onBoth }: RowProps) {
   const [error, setError] = useState<string | null>(null);
   const [renaming, setRenaming] = useState<'name' | 'unit' | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -157,8 +154,8 @@ function FieldRow({ worldId, entry, field, list, references, baseTypes, connecti
         {isReference
           ? <ReferenceValue
               label={label}
+              addLabel={addReferenceLabel}
               connections={references ?? []}
-              baseTypes={baseTypes}
               context={connectionContext}
               onAdd={() => setAddingReference(true)}
             />
@@ -230,16 +227,15 @@ function FieldRow({ worldId, entry, field, list, references, baseTypes, connecti
 
 // --- The value ---------------------------------------------------------------------------
 
-function ReferenceValue({ label, connections, baseTypes, context, onAdd }: {
+function ReferenceValue({ label, addLabel, connections, context, onAdd }: {
   label: string;
+  addLabel: string;
   connections: RelationConnection[];
-  baseTypes: ReadonlyMap<string, BaseType | undefined>;
   context: ConnectionContext;
   onAdd: () => void;
 }) {
   const [editing, setEditing] = useState<RelationConnection | null>(null);
   const closeEdit = useCallback(() => setEditing(null), []);
-  const addLabel = t('fieldValue.addReference', { name: label });
 
   if (connections.length === 0) {
     return (
@@ -251,12 +247,13 @@ function ReferenceValue({ label, connections, baseTypes, context, onAdd }: {
 
   return (
     <>
-      <ul className="connection-list field-reference-values">
+      <ul className="connection-list wb-ref-list">
         {connections.map((connection) => (
           <ConnectionRow
             key={connection.relation.id}
             connection={connection}
-            reference={{ baseType: baseTypes.get(connection.entry.id) }}
+            inField
+            baseType={context.baseTypes.get(connection.entry.id)}
             onOpenEntry={context.onOpenEntry}
             onEdit={() => setEditing(connection)}
           />

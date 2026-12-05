@@ -2,30 +2,33 @@
 // the Template settings. Choice Fields get their first options right here.
 
 import { useEffect, useRef, useState } from 'react';
-import { FIELD_KINDS, type BaseType, type FieldKind, type NewFieldInput, type RelationEnd, type RelationTypeInfo } from '../../../shared/api';
-import { checkLabel, checkUnit, relationOtherTypes } from '../../../shared/validation';
+import {
+  FIELD_KINDS, RELATION_ENDS, type EntryTypeInfo, type ExtraReferenceField, type FieldDef,
+  type FieldKind, type NewFieldInput, type RelationEnd, type RelationTypeInfo,
+} from '../../../shared/api';
+import { relationSide } from '../../../shared/relations';
+import { checkLabel, checkUnit, relationOtherTypes, sameName } from '../../../shared/validation';
 import { api, codeOf } from '../api/client';
 import { errorText, relationLabel, t } from '../i18n/i18n';
 import { Button, Checkbox, Input } from '../ui/components';
 
 interface Props {
   worldId: string;
-  baseType: BaseType;
+  type: EntryTypeInfo;
+  fields: FieldDef[];
   /** Shown as "Show on all <types>" on the entry page. Not set in the settings. */
   onAllOfTypeLabel?: string;
   onSubmit: (input: NewFieldInput, onAllOfType: boolean) => Promise<void>;
   onCancel: () => void;
 }
 
-const referenceEnds = ['source', 'target'] as const;
-
-export function FieldForm({ worldId, baseType, onAllOfTypeLabel, onSubmit, onCancel }: Props) {
+export function FieldForm({ worldId, type, fields, onAllOfTypeLabel, onSubmit, onCancel }: Props) {
   const [name, setName] = useState('');
   const [kind, setKind] = useState<FieldKind>('text');
   const [unit, setUnit] = useState('');
   const [options, setOptions] = useState<string[]>(['']);
   const [multiple, setMultiple] = useState(false);
-  const [relationTypes, setRelationTypes] = useState<RelationTypeInfo[] | null>(null);
+  const [referenceOptions, setReferenceOptions] = useState<{ types: RelationTypeInfo[]; extras: ExtraReferenceField[] } | null>(null);
   const [relationTypeId, setRelationTypeId] = useState('');
   const [direction, setDirection] = useState<RelationEnd | null>(null);
   const [relationTypesError, setRelationTypesError] = useState<string | null>(null);
@@ -42,18 +45,31 @@ export function FieldForm({ worldId, baseType, onAllOfTypeLabel, onSubmit, onCan
     if (kind !== 'reference') return;
     let active = true;
     setRelationTypesError(null);
-    api.relationTypes(worldId).then(
-      ({ types }) => { if (active) setRelationTypes(types); },
+    Promise.all([api.relationTypes(worldId), api.extraReferenceFields(worldId, type.id)]).then(
+      ([{ types }, extras]) => { if (active) setReferenceOptions({ types, extras }); },
       (err) => { if (active) setRelationTypesError(errorText(codeOf(err))); },
     );
     return () => { active = false; };
-  }, [worldId, kind]);
+  }, [worldId, type.id, kind]);
 
-  const allowedTypes = (relationTypes ?? []).filter((type) => referenceEnds.some((end) => relationOtherTypes(type, baseType, end)));
-  const relationType = allowedTypes.find((type) => type.id === relationTypeId);
-  const ends = relationType ? referenceEnds.filter((end) => relationOtherTypes(relationType, baseType, end)) : [];
+  const addingToTemplate = onAllOfTypeLabel === undefined || onAll;
+  const occupied = addingToTemplate
+    ? [
+      ...fields.filter((field) => field.typeId !== null),
+      ...(referenceOptions?.extras ?? []).filter((field) => field.name === null || !sameName(field.name, name.trim())),
+    ]
+    : fields;
+  const allowedTypes = (referenceOptions?.types ?? [])
+    .map((relationType) => ({
+      relationType,
+      ends: RELATION_ENDS.filter((end) => relationOtherTypes(relationType, type.baseType, end)
+        && !occupied.some((field) => field.relationTypeId === relationType.id && field.direction === end)),
+    }))
+    .filter(({ ends }) => ends.length > 0);
+  const selected = allowedTypes.find(({ relationType }) => relationType.id === relationTypeId);
+  const ends = selected?.ends ?? [];
   const chosenEnd = direction && ends.includes(direction) ? direction : ends[0];
-  const canSubmit = !busy && (kind !== 'reference' || Boolean(relationType && chosenEnd && !relationTypesError));
+  const canSubmit = !busy && (kind !== 'reference' || Boolean(selected && chosenEnd && !relationTypesError));
 
   const submit = async () => {
     if (!canSubmit) return;
@@ -151,7 +167,7 @@ export function FieldForm({ worldId, baseType, onAllOfTypeLabel, onSubmit, onCan
             <span className="wb-field-label text-label">{t('fieldForm.relationType')}</span>
             <select
               className="wb-input text-ui connection-select"
-              value={relationType?.id ?? ''}
+              value={selected?.relationType.id ?? ''}
               disabled={allowedTypes.length === 0 || Boolean(relationTypesError)}
               onChange={(e) => {
                 setRelationTypeId(e.target.value);
@@ -161,15 +177,15 @@ export function FieldForm({ worldId, baseType, onAllOfTypeLabel, onSubmit, onCan
             >
               <option value="" disabled>
                 {t(relationTypesError ? 'fieldForm.chooseRelationType'
-                  : !relationTypes ? 'app.loading'
+                  : !referenceOptions ? 'app.loading'
                   : allowedTypes.length === 0 ? 'fieldForm.noRelationTypes' : 'fieldForm.chooseRelationType')}
               </option>
-              {allowedTypes.map((type) => (
-                <option key={type.id} value={type.id}>{relationLabel(type, 'forward')}</option>
+              {allowedTypes.map(({ relationType }) => (
+                <option key={relationType.id} value={relationType.id}>{relationLabel(relationType, 'forward')}</option>
               ))}
             </select>
           </label>
-          {relationType && (
+          {selected && (
             <label className="wb-field">
               <span className="wb-field-label text-label">{t('settings.directionLabel')}</span>
               <select
@@ -178,7 +194,7 @@ export function FieldForm({ worldId, baseType, onAllOfTypeLabel, onSubmit, onCan
                 onChange={(e) => { setDirection(e.target.value as RelationEnd); setError(null); }}
               >
                 {ends.map((end) => (
-                  <option key={end} value={end}>{relationLabel(relationType, end === 'source' ? 'forward' : 'backward')}</option>
+                  <option key={end} value={end}>{relationLabel(selected.relationType, relationSide(end))}</option>
                 ))}
               </select>
             </label>

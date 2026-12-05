@@ -19,6 +19,7 @@ import {
   type NewReferenceInput,
   type NewRelationTypeInput,
   type Parentage,
+  type ReferenceFieldConflict,
   type RelationConnection,
   type RelationEnd,
   type RelationGroupInfo,
@@ -30,7 +31,8 @@ import {
   type WorldRelationTypes,
 } from '../shared/api';
 import { builtinName, connectionLabel } from '../shared/builtin-names';
-import { checkLabel, sameName } from '../shared/validation';
+import { relationEndpoints, relationSide } from '../shared/relations';
+import { checkLabel, relationOtherTypes, sameName } from '../shared/validation';
 import en from '../renderer/src/i18n/en.json';
 import { transaction } from './db/transaction';
 import type { WorldDb } from './db/world-db';
@@ -158,15 +160,16 @@ export class RelationStore {
       const isSource = row.source_id === entryId;
       const entry = isSource ? { id: row.target_id, name: row.target_name } : { id: row.source_id, name: row.source_name };
       const connection: RelationConnection = { kind: 'relation', entry, relation: relationInfo(row) };
-      const fields = references.get(`${type.id}:${isSource || !type.directed ? 'source' : 'target'}`);
+      const end = isSource || !type.directed ? 'source' : 'target';
+      const fields = references.get(`${type.id}:${end}`);
       if (fields) {
         for (const values of fields) values.push(connection);
         if (type.key === 'sibling-of') siblingIds.delete(entry.id);
         continue;
       }
       if (type.key === 'sibling-of' && siblingIds.has(entry.id)) continue;
-      const forward = isSource || !type.directed;
-      const label = connectionLabel(type.key, forward ? type.forward_name : type.backward_name, forward ? 'forward' : 'backward');
+      const side = relationSide(end);
+      const label = connectionLabel(type.key, type[`${side}_name`], side);
       add(type.group_id, label, connection);
     }
 
@@ -231,8 +234,7 @@ export class RelationStore {
   addReference(entryId: string, fieldId: string, { otherEntryId, replace }: NewReferenceInput): RelationInfo {
     const field = this.referenceFields(entryId).find((candidate) => candidate.id === fieldId);
     if (!field) throw new WorldError('field_not_found');
-    const [sourceId, targetId] = field.direction === 'source' ? [entryId, otherEntryId] : [otherEntryId, entryId];
-    return this.create({ typeId: field.relation_type_id, sourceId, targetId, replace });
+    return this.create({ typeId: field.relation_type_id, ...relationEndpoints(entryId, otherEntryId, field.direction), replace });
   }
 
   private referenceFields(entryId: string): ReferenceBinding[] {
@@ -469,8 +471,7 @@ export class RelationStore {
 
   /**
    * Changes a Relation Type. Labels and group always. One-way/two-way only while nothing uses
-   * the type. Allowed types and the two rules only when no existing Relation breaks them;
-   * otherwise nothing changes and the answer lists the Relations that would break.
+   * the type. The answer lists the Relations and Reference Fields that a rule change would break.
    */
   updateType(id: string, patch: UpdateRelationTypeInput): void {
     const row = this.typeRow(id);
@@ -500,7 +501,15 @@ export class RelationStore {
       position = this.next('SELECT MAX(position) AS m FROM relation_type WHERE group_id = ?', groupId);
     }
     const conflicts = this.violations(id, next);
-    if (conflicts.length > 0) throw new WorldError('relation_rule_violated', { conflicts });
+    const narrowed = current.sourceTypes.some((type) => !next.sourceTypes.includes(type))
+      || current.targetTypes.some((type) => !next.targetTypes.includes(type));
+    const fieldConflicts = narrowed ? this.referenceViolations(id, current, next) : [];
+    if (conflicts.length > 0 || fieldConflicts.length > 0) {
+      throw new WorldError('relation_rule_violated', {
+        conflicts,
+        ...(fieldConflicts.length ? { fieldConflicts } : {}),
+      });
+    }
     // Labels of start types named like they came keep coming from the language file.
     const stored = (name: string | null, kind: 'relation-forward' | 'relation-backward') =>
       name !== null && name === builtinName(kind, row.key) ? null : name;
@@ -604,6 +613,27 @@ export class RelationStore {
     return broken.map((r) => this.ref(r));
   }
 
+  private referenceViolations(typeId: string, current: TypeRules, next: TypeRules): ReferenceFieldConflict[] {
+    const rows = this.db.prepare(
+      `SELECT f.id, f.key, f.name, f.direction, t.id AS type_id, t.base_type, t.name AS type_name
+       FROM field f
+       LEFT JOIN entry e ON e.id = f.entry_id
+       JOIN entry_type t ON t.id = coalesce(f.type_id, e.type_id)
+       WHERE f.relation_type_id = ? ORDER BY t.position, f.position, f.id`,
+    ).all(typeId) as unknown as Array<{
+      id: string;
+      key: string | null;
+      name: string | null;
+      direction: RelationEnd;
+      type_id: string;
+      base_type: BaseType;
+      type_name: string | null;
+    }>;
+    return rows
+      .filter((f) => relationOtherTypes(current, f.base_type, f.direction) && !relationOtherTypes(next, f.base_type, f.direction))
+      .map((f) => ({ id: f.id, key: f.key, name: f.name, entryType: { id: f.type_id, baseType: f.base_type, name: f.type_name } }));
+  }
+
   private groupRow(id: string): GroupRow {
     const row = this.db.prepare('SELECT id, key, name, position FROM relation_group WHERE id = ?').get(id) as unknown as GroupRow | undefined;
     if (!row) throw new WorldError('relation_group_not_found');
@@ -634,9 +664,7 @@ export class RelationStore {
   }
 
   private typeRow(id: string): TypeRow {
-    const row = this.db.prepare('SELECT * FROM relation_type WHERE id = ?').get(id) as unknown as TypeRow | undefined;
-    if (!row) throw new WorldError('relation_type_not_found');
-    return row;
+    return relationTypeRow(this.db, id);
   }
 
   private groupRows(): GroupRow[] {
@@ -651,6 +679,16 @@ export class RelationStore {
     const rows = this.db.prepare(sql).all() as unknown as Array<{ id: string; n: number }>;
     return new Map(rows.map((r) => [r.id, r.n]));
   }
+}
+
+function relationTypeRow(db: WorldDb, id: string): TypeRow {
+  const row = db.prepare('SELECT * FROM relation_type WHERE id = ?').get(id) as unknown as TypeRow | undefined;
+  if (!row) throw new WorldError('relation_type_not_found');
+  return row;
+}
+
+export function relationTypeRules(db: WorldDb, id: string): TypeRules {
+  return rulesOf(relationTypeRow(db, id));
 }
 
 function typeInfo(r: TypeRow, relationCount: number, fieldCount: number): RelationTypeInfo {

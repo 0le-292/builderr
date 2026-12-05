@@ -372,7 +372,8 @@ function TemplateEditor({ worldId, type, catalog, onTypes, onOpenList, onDeleted
         <div className="settings-add-field">
           <FieldForm
             worldId={worldId}
-            baseType={type.baseType}
+            type={type}
+            fields={fields}
             onCancel={() => setAdding(false)}
             onSubmit={async (input) => {
               onTypes(await api.addTemplateField(worldId, type.id, input));

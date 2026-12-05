@@ -89,6 +89,90 @@ describe('reference fields', () => {
     return { ...s, relationType, entry, view, fill };
   }
 
+  it('rejects a second Reference Field for the same relation and direction on the template or entry', async () => {
+    const s = await setup();
+    const state = await s.create('Andara', 'state');
+    const body = { kind: 'reference', relationTypeId: s.relationType('owns'), direction: 'source' };
+    const templatePath = `${s.base}/types/state/fields`;
+    const entryPath = `${s.entry(state.id)}/fields`;
+    expect((await s.call('POST', templatePath, { ...body, name: 'Flagship' })).status).toBe(201);
+    for (const [path, onAllOfType] of [[templatePath, false], [entryPath, false], [entryPath, true]] as const) {
+      const error = (await s.call('POST', path, { ...body, name: 'Other ship', onAllOfType })).body.error;
+      expect(error.code).toBe('field_reference_duplicate');
+    }
+
+    await s.call('DELETE', `${s.base}/fields/${template(await typesOf(s), 'state').find((f) => f.name === 'Flagship')!.id}`);
+    expect((await s.call('POST', entryPath, { ...body, name: 'Flagship', onAllOfType: false })).status).toBe(201);
+    const duplicate = await s.call('POST', entryPath, { ...body, name: 'Other ship', onAllOfType: false });
+    expect(duplicate.body.error.code).toBe('field_reference_duplicate');
+  });
+
+  it('protects differently named Extra Fields when adding to the template or using Show on all', async () => {
+    const s = await setup();
+    const andara = await s.create('Andara', 'state');
+    const vesper = await s.create('Vesper', 'state');
+    const body = { kind: 'reference', relationTypeId: s.relationType('owns'), direction: 'source' };
+    const andaraFields = `${s.entry(andara.id)}/fields`;
+    const vesperFields = `${s.entry(vesper.id)}/fields`;
+    const first = await s.call('POST', andaraFields, { ...body, name: 'Flagship', onAllOfType: false });
+    const second = await s.call('POST', vesperFields, { ...body, name: 'Fleet', onAllOfType: false });
+    expect(first.status).toBe(201);
+    expect(second.status).toBe(201);
+    const id = first.body.entry.extraFields[0].id;
+
+    const direct = await s.call('POST', `${s.base}/types/state/fields`, { ...body, name: 'Flagship' });
+    const addedOnAll = await s.call('POST', andaraFields, { ...body, name: 'Flagship', onAllOfType: true });
+    const promoted = await s.call('POST', `${andaraFields}/${id}/promote`);
+    for (const result of [direct, addedOnAll, promoted]) expect(result.body.error.code).toBe('field_reference_duplicate');
+    expect(template(await typesOf(s), 'state').some((f) => f.relationTypeId === body.relationTypeId)).toBe(false);
+    expect((await s.call('GET', s.entry(andara.id))).body.extraFields).toMatchObject([{ id, name: 'Flagship' }]);
+    expect((await s.call('GET', s.entry(vesper.id))).body.extraFields).toMatchObject([{ name: 'Fleet' }]);
+
+    await s.call('PATCH', `${vesperFields}/${second.body.entry.extraFields[0].id}`, { name: 'Flagship' });
+    const accepted = await s.call('POST', `${andaraFields}/${id}/promote`);
+    expect(accepted.status).toBe(200);
+    expect(template(accepted.body.types, 'state').filter((f) => f.relationTypeId === body.relationTypeId)).toHaveLength(1);
+    expect((await s.call('GET', s.entry(vesper.id))).body.extraFields).toEqual([]);
+  });
+
+  it('permits a Reference Field of the same type in the opposite direction', async () => {
+    const s = await setup();
+    const relationTypeId = s.relationType('located-in');
+    const result = await s.call('POST', `${s.base}/types/place/fields`, {
+      kind: 'reference', name: 'Parts', relationTypeId, direction: 'target',
+    });
+    expect(result.status).toBe(201);
+    expect(template(result.body, 'place').filter((f) => f.relationTypeId === relationTypeId).map((f) => f.direction))
+      .toEqual(['source', 'target']);
+  });
+
+  it('lists incompatible template and extra Reference Fields when restricting allowed Base Types', async () => {
+    const s = await setup();
+    const kira = await s.create('Kira');
+    const typeId = s.relationType('comes-from');
+    const lifeForm = await s.create('Human', 'life-form');
+    const extra = (await s.call('POST', `${s.entry(lifeForm.id)}/fields`, {
+      kind: 'reference', name: 'Origins', direction: 'source', relationTypeId: typeId, onAllOfType: false,
+    })).body.entry.extraFields[0];
+    const res = await s.call('PATCH', `${s.base}/relation-types/${typeId}`, {
+      sourceTypes: ['state'], forwardName: 'originates on',
+    });
+    expect(res.status).toBe(409);
+    expect(res.body.error).toMatchObject({
+      code: 'relation_rule_violated',
+      conflicts: [],
+      fieldConflicts: [
+        { id: 'character.homeworld', key: 'homeworld', name: null, entryType: { id: 'character', baseType: 'character' } },
+        { id: extra.id, name: 'Origins', entryType: { id: 'life-form', baseType: 'life-form' } },
+      ],
+    });
+    const types: WorldRelationTypes = (await s.call('GET', `${s.base}/relation-types`)).body;
+    expect(types.types.find((type) => type.id === typeId)).toMatchObject({
+      sourceTypes: ['character', 'life-form'], forwardName: null,
+    });
+    expect((await s.view(kira.id)).references['character.homeworld']).toEqual([]);
+  });
+
   it('fills and clears Species through Relations, with no second value or search hit', async () => {
     const s = await setup();
     const kira = await s.create('Kira');
@@ -165,6 +249,11 @@ describe('reference fields', () => {
     expect(added.status).toBe(201);
     const owner = template(added.body, vehicleType.id).find((field) => field.name === 'Owner')!;
     expect(owner).toMatchObject(body);
+    const typePath = `${s.base}/relation-types/${body.relationTypeId}`;
+    expect((await s.call('PATCH', typePath, { sourceTypes: ['state'] })).status).toBe(200);
+    const blocked = await s.call('PATCH', typePath, { targetTypes: ['place'] });
+    expect(blocked.status).toBe(409);
+    expect(blocked.body.error.fieldConflicts).toMatchObject([{ id: owner.id, name: 'Owner', entryType: vehicleType }]);
     const ship = await s.create('Vigilant', vehicleType.id);
     const state = await s.create('Andara Prime', 'state');
     const home = await s.create('Kethra IV', 'place');

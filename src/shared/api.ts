@@ -123,6 +123,13 @@ export interface FieldDef {
   direction: RelationEnd | null;
 }
 
+/** An Extra Reference Field that a new Template Field may merge with. */
+export interface ExtraReferenceField {
+  name: string | null;
+  relationTypeId: string;
+  direction: RelationEnd;
+}
+
 /** Choice lists that belong to the World as a whole and have their own place in the settings. */
 export const BUILTIN_LISTS = ['place-kind', 'organization-category'] as const;
 export type BuiltinList = (typeof BUILTIN_LISTS)[number];
@@ -464,6 +471,7 @@ export const ERROR_CODES = [
   'field_not_found',
   'field_kind_unknown',
   'field_name_duplicate',
+  'field_reference_duplicate',
   'field_value_invalid',
   'text_too_long',
   'number_invalid',
@@ -506,8 +514,17 @@ export interface ApiErrorDetails {
   existing?: RelationRef;
   /** relation_rule_violated: the Relations that break the changed Relation Type. */
   conflicts?: RelationRef[];
+  /** relation_rule_violated: the Reference Fields that would lose their allowed Entry Type. */
+  fieldConflicts?: ReferenceFieldConflict[];
   /** relation_type_in_use: how many Relations deleting the type would delete. */
   count?: number;
+}
+
+export interface ReferenceFieldConflict {
+  id: string;
+  key: string | null;
+  name: string | null;
+  entryType: EntryTypeInfo;
 }
 
 /** Limits shared by validation on both sides. */

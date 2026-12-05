@@ -191,6 +191,9 @@ export function createApp(options: ServerOptions) {
   };
 
   app.get('/api/worlds/:id/types', (c) => c.json(templates(c).all()));
+  app.get('/api/worlds/:id/types/:typeId/extra-reference-fields', (c) =>
+    c.json(templates(c).extraReferenceFields(c.req.param('typeId'))),
+  );
   app.get('/api/worlds/:id/entries', (c) => c.json(entries(c).list()));
   app.get('/api/worlds/:id/search', (c) => {
     const q = c.req.query('q') ?? '';

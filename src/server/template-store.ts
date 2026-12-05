@@ -13,6 +13,7 @@ import {
   type BuiltinList,
   type ChoiceListInfo,
   type EntryTypeInfo,
+  type ExtraReferenceField,
   type FieldDef,
   type FieldKind,
   type NewFieldInput,
@@ -24,6 +25,7 @@ import {
 import { checkLabel, checkUnit, relationOtherTypes, sameName } from '../shared/validation';
 import { transaction } from './db/transaction';
 import type { WorldDb } from './db/world-db';
+import { relationTypeRules } from './relation-store';
 import { WorldError } from './world-store';
 
 export interface FieldRow {
@@ -66,6 +68,16 @@ export function fieldDef(r: FieldRow): FieldDef {
 export function sameFieldName(a: Pick<FieldRow, 'key' | 'name'>, b: Pick<FieldRow, 'key' | 'name'>): boolean {
   if (a.name !== null && b.name !== null) return sameName(a.name, b.name);
   return a.name === null && b.name === null && a.key === b.key;
+}
+
+type FieldReference = Pick<FieldRow, 'relation_type_id' | 'direction'>;
+
+function sameFieldReference(a: FieldReference, b: FieldReference): boolean {
+  return a.relation_type_id !== null && a.relation_type_id === b.relation_type_id && a.direction === b.direction;
+}
+
+export function checkUniqueReference(field: FieldReference, existing: readonly FieldReference[]): void {
+  if (existing.some((other) => sameFieldReference(field, other))) throw new WorldError('field_reference_duplicate');
 }
 
 interface TypeRow {
@@ -126,6 +138,14 @@ export class TemplateStore {
     return this.db.prepare(`SELECT ${FIELD_COLUMNS} FROM field WHERE type_id = ? ORDER BY position`).all(typeId) as unknown as FieldRow[];
   }
 
+  /** Field bindings on Entries of this type, including those in the Trash. */
+  extraReferenceFields(typeId: string): ExtraReferenceField[] {
+    return this.db.prepare(
+      `SELECT DISTINCT f.name, f.relation_type_id AS relationTypeId, f.direction
+       FROM field f JOIN entry e ON e.id = f.entry_id WHERE e.type_id = ? AND f.kind = 'reference'`,
+    ).all(typeId) as unknown as ExtraReferenceField[];
+  }
+
   optionIds(listId: string | null): Set<string> {
     if (!listId) return new Set();
     const rows = this.db.prepare('SELECT id FROM choice_option WHERE list_id = ?').all(listId) as unknown as Array<{ id: string }>;
@@ -147,7 +167,9 @@ export class TemplateStore {
       this.db.prepare('INSERT INTO entry_type (id, base_type, name, position) VALUES (?, ?, ?, ?)').run(id, input.baseType, name, pos);
       // The built-in type of a Base Type has the Base Type as its id.
       const clonedLists = new Map<string, string>();
-      for (const f of this.template(input.baseType)) {
+      const fields = this.template(input.baseType);
+      for (const [index, f] of fields.entries()) {
+        checkUniqueReference(f, fields.slice(0, index));
         let listId = f.list_id;
         if (listId && !this.isBuiltinList(listId)) {
           if (!clonedLists.has(listId)) clonedLists.set(listId, this.cloneList(listId));
@@ -188,10 +210,12 @@ export class TemplateStore {
    * of that type join it: their values move into the new Template Field.
    */
   addTemplateField(typeId: string, input: NewFieldInput): string {
-    const draft = this.checkNewField(typeId, input);
-    if (this.template(typeId).some((f) => sameFieldName(f, draft))) throw new WorldError('field_name_duplicate');
-    if (this.template(typeId).length >= LIMITS.fieldsMax) throw new WorldError('too_many_fields');
     return transaction(this.db, () => {
+      const draft = this.checkNewField(typeId, input);
+      const fields = this.template(typeId);
+      checkUniqueReference(draft, fields);
+      if (fields.some((f) => sameFieldName(f, draft))) throw new WorldError('field_name_duplicate');
+      if (fields.length >= LIMITS.fieldsMax) throw new WorldError('too_many_fields');
       const listId = draft.kind === 'choice' ? this.createList(input.options ?? []) : null;
       const id = randomUUID();
       const pos = this.next('SELECT MAX(position) AS m FROM field WHERE type_id = ?', typeId);
@@ -206,11 +230,13 @@ export class TemplateStore {
    * Fields with the same name and kind on other Entries of that type join it.
    */
   promoteExtraField(fieldId: string): string {
-    const extra = this.field(fieldId);
-    if (!extra.entry_id) throw new WorldError('field_not_found');
-    const typeId = (this.db.prepare('SELECT type_id FROM entry WHERE id = ?').get(extra.entry_id) as { type_id: string }).type_id;
-    if (this.template(typeId).some((f) => sameFieldName(f, extra))) throw new WorldError('field_name_duplicate');
     return transaction(this.db, () => {
+      const extra = this.field(fieldId);
+      if (!extra.entry_id) throw new WorldError('field_not_found');
+      const typeId = (this.db.prepare('SELECT type_id FROM entry WHERE id = ?').get(extra.entry_id) as { type_id: string }).type_id;
+      const fields = this.template(typeId);
+      checkUniqueReference(extra, fields);
+      if (fields.some((f) => sameFieldName(f, extra))) throw new WorldError('field_name_duplicate');
       const id = randomUUID();
       const pos = this.next('SELECT MAX(position) AS m FROM field WHERE type_id = ?', typeId);
       this.insertField({ ...extra, id, type_id: typeId, entry_id: null, position: pos });
@@ -322,15 +348,8 @@ export class TemplateStore {
     if (input.kind === 'reference') {
       const { relationTypeId, direction } = input;
       if (!relationTypeId || (direction !== 'source' && direction !== 'target')) throw new WorldError('invalid_input');
-      const type = this.db.prepare('SELECT directed, source_types, target_types FROM relation_type WHERE id = ?').get(relationTypeId) as
-        { directed: number; source_types: string; target_types: string } | undefined;
-      if (!type) throw new WorldError('relation_type_not_found');
-      const ends = {
-        directed: type.directed === 1,
-        sourceTypes: JSON.parse(type.source_types) as BaseType[],
-        targetTypes: JSON.parse(type.target_types) as BaseType[],
-      };
-      if (!relationOtherTypes(ends, entryType.base_type, direction)) throw new WorldError('relation_type_not_allowed');
+      const rules = relationTypeRules(this.db, relationTypeId);
+      if (!relationOtherTypes(rules, entryType.base_type, direction)) throw new WorldError('relation_type_not_allowed');
       return { key: null, name, kind: input.kind, multiple: 0, unit: '', relation_type_id: relationTypeId, direction };
     }
     for (const o of input.options ?? []) {
@@ -389,7 +408,10 @@ export class TemplateStore {
         x.multiple !== target.multiple ||
         x.relation_type_id !== target.relation_type_id ||
         x.direction !== target.direction;
-      if (!sameFieldName(x, target) || differs) continue;
+      if (!sameFieldName(x, target) || differs) {
+        if (sameFieldReference(x, target)) throw new WorldError('field_reference_duplicate');
+        continue;
+      }
       this.db.prepare('UPDATE field_value SET field_id = ? WHERE field_id = ?').run(fieldId, x.id);
       this.db.prepare('DELETE FROM field WHERE id = ?').run(x.id);
     }

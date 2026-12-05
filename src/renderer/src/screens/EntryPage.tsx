@@ -4,6 +4,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { EntryConnections, EntryDetail, EntrySummary, EntryTypeInfo, RelationInfo, WorldTypes } from '../../../shared/api';
+import { entryBaseTypes } from '../../../shared/find-entries';
 import { api, codeOf } from '../api/client';
 import { EntryEditor, whenSaved } from '../editor/EntryEditor';
 import { errorText, formatRelative, t, typeLabel } from '../i18n/i18n';
@@ -68,6 +69,7 @@ export function EntryPage(props: Props) {
   const [connectionsError, setConnectionsError] = useState<string | null>(null);
   const [retry, setRetry] = useState(0);
   const fields = useMemo(() => entry ? visibleEntryFields(entry, catalog) : [], [entry, catalog]);
+  const baseTypes = useMemo(() => entryBaseTypes(entries, types), [entries, types]);
   const referenceIds = fields.filter((f) => f.kind === 'reference').map((f) => f.id).join(',');
   const ready = entry !== null;
   useEffect(() => {
@@ -101,7 +103,7 @@ export function EntryPage(props: Props) {
   const lastEdit = connections && connections.updatedAt > entry.updatedAt ? connections : entry;
   const favLabel = entry.favorite ? t('entry.favoriteRemove') : t('entry.favoriteAdd');
   const connectionContext = {
-    worldId, entryId, baseType: type?.baseType, types, entries, onOpenEntry,
+    worldId, entryId, baseType: type?.baseType, types, entries, baseTypes, onOpenEntry,
     onCreatedEntry: onChanged,
     onChanged: onConnectionsChanged,
     onRemoved: onConnectionRemoved,

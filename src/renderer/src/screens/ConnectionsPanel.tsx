@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   CERTAINTIES,
   LIMITS,
   PARENTAGES,
+  RELATION_ENDS,
   type BaseType,
   type Certainty,
   type Connection,
@@ -17,6 +18,7 @@ import {
   type RelationTypeInfo,
 } from '../../../shared/api';
 import { fold } from '../../../shared/find-entries';
+import { relationEndpoints, relationSide } from '../../../shared/relations';
 import { relationOtherTypes } from '../../../shared/validation';
 import { api, ApiError, codeOf } from '../api/client';
 import { EntrySuggestionList, suggestEntries, type EntryChoice, type KeyHandler } from '../editor/SuggestionMenus';
@@ -35,6 +37,7 @@ export interface ConnectionContext extends ConnectionActions {
   baseType: BaseType | undefined;
   types: Map<string, EntryTypeInfo>;
   entries: EntrySummary[];
+  baseTypes: ReadonlyMap<string, BaseType | undefined>;
   onOpenEntry: (id: string) => void;
   onCreatedEntry: (entry: EntryDetail) => void;
 }
@@ -47,8 +50,7 @@ interface Props {
 }
 
 export function ConnectionsPanel({ data, error, onRetry, context }: Props) {
-  const { baseType, entries, types, onOpenEntry } = context;
-  const entryTypes = useMemo(() => new Map(entries.map((entry) => [entry.id, types.get(entry.typeId)?.baseType])), [entries, types]);
+  const { baseType, baseTypes, onOpenEntry } = context;
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState<{ label: string; name: string; relation: RelationInfo } | null>(null);
   const closeEdit = useCallback(() => setEditing(null), []);
@@ -76,7 +78,7 @@ export function ConnectionsPanel({ data, error, onRetry, context }: Props) {
                         <ConnectionRow
                           key={connection.kind === 'relation' ? connection.relation.id : connection.entry.id}
                           connection={connection}
-                          baseType={entryTypes.get(connection.entry.id)}
+                          baseType={baseTypes.get(connection.entry.id)}
                           onOpenEntry={onOpenEntry}
                           onEdit={(relation) => setEditing({ label, name: connection.entry.name, relation })}
                         />
@@ -119,18 +121,17 @@ export function ConnectionsPanel({ data, error, onRetry, context }: Props) {
   );
 }
 
-export function ConnectionRow({ connection, baseType, reference, onOpenEntry, onEdit }: {
+export function ConnectionRow({ connection, baseType, inField = false, onOpenEntry, onEdit }: {
   connection: Connection;
   baseType?: BaseType;
-  reference?: { baseType: BaseType | undefined };
+  inField?: boolean;
   onOpenEntry: (id: string) => void;
   onEdit: (relation: RelationInfo) => void;
 }) {
-  const targetType = reference?.baseType ?? baseType;
   const certainty = connection.kind === 'relation' ? connection.relation.certainty : 'confirmed';
   return (
-    <li className={reference ? 'connection-row' : 'connection-row wb-rel-item'}>
-      {!reference && (
+    <li className={inField ? 'connection-row' : 'connection-row wb-rel-item'}>
+      {!inField && (
         <svg className={`wb-certainty-line wb-certainty-${certainty}`} viewBox="0 0 20 8" aria-hidden="true">
           <line x1="1" y1="4" x2="19" y2="4" />
         </svg>
@@ -139,10 +140,10 @@ export function ConnectionRow({ connection, baseType, reference, onOpenEntry, on
         type="button" className="connection-entry wb-entry-link" data-entry-id={connection.entry.id}
         onClick={() => onOpenEntry(connection.entry.id)}
       >
-        {targetType && <TypeIcon type={targetType} size={14} />}
+        {baseType && <TypeIcon type={baseType} />}
         <span className="wb-entry-link-name">{connection.entry.name}</span>
       </button>
-      <ConnectionDetails connection={connection} inField={Boolean(reference)} />
+      <ConnectionDetails connection={connection} inField={inField} />
       {connection.kind === 'relation' && (
         <Button variant="ghost" size="sm" icon="pencil" iconOnly onClick={() => onEdit(connection.relation)}>
           {t('connections.edit', { name: connection.entry.name })}
@@ -173,7 +174,7 @@ function ConnectionDetails({ connection, inField }: { connection: Connection; in
   );
 }
 
-interface Direction {
+interface RelationChoice {
   type: RelationTypeInfo;
   end: RelationEnd;
   label: string;
@@ -187,8 +188,8 @@ type AddProps = Pick<ConnectionContext, 'worldId' | 'entryId' | 'types' | 'entri
 };
 
 export function AddConnectionDialog({ worldId, entryId, baseType, types, entries, reference, onCreatedEntry, onChanged, onClose }: AddProps) {
-  const [directions, setDirections] = useState<Direction[] | null>(null);
-  const [pickedDirection, setPickedDirection] = useState<Direction | null>(null);
+  const [relationChoices, setRelationChoices] = useState<RelationChoice[] | null>(null);
+  const [pickedRelation, setPickedRelation] = useState<RelationChoice | null>(null);
   const [query, setQuery] = useState('');
   const [newName, setNewName] = useState<string | null>(null);
   const [replace, setReplace] = useState<{ existing: RelationRef; otherEntryId: string } | null>(null);
@@ -200,40 +201,43 @@ export function AddConnectionDialog({ worldId, entryId, baseType, types, entries
     let alive = true;
     api.relationTypes(worldId).then(({ types }) => {
       if (!alive) return;
-      const options: Direction[] = [];
+      const options: RelationChoice[] = [];
       for (const type of types) {
-        for (const end of ['source', 'target'] as const) {
+        for (const end of RELATION_ENDS) {
           const otherTypes = relationOtherTypes(type, baseType, end);
-          if (otherTypes) options.push({ type, end, label: relationLabel(type, end === 'source' ? 'forward' : 'backward'), otherTypes });
+          if (otherTypes) options.push({ type, end, label: relationLabel(type, relationSide(end)), otherTypes });
         }
       }
-      setDirections(options);
+      setRelationChoices(options);
     }, (err) => alive && setError(errorText(codeOf(err))));
     return () => { alive = false; };
   }, [worldId, baseType]);
 
-  const direction = reference
-    ? directions?.find(({ type, end }) => type.id === reference.relationTypeId && end === reference.direction)
-    : pickedDirection;
-  const choosingEntry = Boolean(reference || direction);
-  const directionError = reference && directions && !direction ? errorText('relation_type_not_allowed') : null;
+  const relationChoice = reference
+    ? relationChoices?.find(({ type, end }) => type.id === reference.relationTypeId && end === reference.direction)
+    : pickedRelation;
+  const choosingEntry = Boolean(reference || relationChoice);
+  const directionError = reference && relationChoices && !relationChoice ? errorText('relation_type_not_allowed') : null;
   const dismiss = useCallback(() => { if (!busy) onClose(); }, [busy, onClose]);
-  const changeStep = (next: Direction | null) => {
-    setPickedDirection(next);
+  const changeStep = (next: RelationChoice | null) => {
+    setPickedRelation(next);
     setQuery('');
     setError(null);
   };
 
   const save = async (otherEntryId: string, replaceCurrent = false) => {
-    if (busy || !direction) return;
+    if (busy || !relationChoice) return;
     setBusy(true);
     setError(null);
     try {
       if (reference) {
         await api.addReference(worldId, entryId, reference.id, { otherEntryId, replace: replaceCurrent });
       } else {
-        const [sourceId, targetId] = direction.end === 'source' ? [entryId, otherEntryId] : [otherEntryId, entryId];
-        await api.createRelation(worldId, { typeId: direction.type.id, sourceId, targetId, replace: replaceCurrent });
+        await api.createRelation(worldId, {
+          typeId: relationChoice.type.id,
+          ...relationEndpoints(entryId, otherEntryId, relationChoice.end),
+          replace: replaceCurrent,
+        });
       }
       onChanged();
       onClose();
@@ -249,7 +253,7 @@ export function AddConnectionDialog({ worldId, entryId, baseType, types, entries
     }
   };
 
-  const allowedTypes = [...types.values()].filter((type) => direction?.otherTypes.includes(type.baseType));
+  const allowedTypes = [...types.values()].filter((type) => relationChoice?.otherTypes.includes(type.baseType));
   const allowedIds = new Set(allowedTypes.map((type) => type.id));
   const cancelNew = useCallback(() => setNewName(null), []);
   const cancelReplace = useCallback(() => { if (!busy) setReplace(null); }, [busy]);
@@ -271,10 +275,10 @@ export function AddConnectionDialog({ worldId, entryId, baseType, types, entries
     );
   }
 
-  if (replace && direction) {
+  if (replace && relationChoice) {
     const { sourceName: source, targetName: target } = replace.existing;
-    const label = relationLabel(direction.type, 'forward');
-    const key = direction.type.key === 'located-in' && direction.type.forwardName === null ? 'connections.replaceLocatedIn' : 'connections.replaceOther';
+    const label = relationLabel(relationChoice.type, 'forward');
+    const key = relationChoice.type.key === 'located-in' && relationChoice.type.forwardName === null ? 'connections.replaceLocatedIn' : 'connections.replaceOther';
     const confirm = () => void save(replace.otherEntryId, true);
     return (
       <Dialog
@@ -294,8 +298,8 @@ export function AddConnectionDialog({ worldId, entryId, baseType, types, entries
     );
   }
 
-  const matchingDirections = directions?.filter(({ label }) => fold(label).includes(fold(query.trim()))) ?? [];
-  const choices = direction ? suggestEntries(entries.filter((e) => e.id !== entryId && allowedIds.has(e.typeId)), query) : [];
+  const matchingRelations = relationChoices?.filter(({ label }) => fold(label).includes(fold(query.trim()))) ?? [];
+  const choices = relationChoice ? suggestEntries(entries.filter((e) => e.id !== entryId && allowedIds.has(e.typeId)), query) : [];
   const pick = (choice: EntryChoice) => {
     if (busy) return;
     if (choice.kind === 'create') setNewName(choice.name);
@@ -309,14 +313,14 @@ export function AddConnectionDialog({ worldId, entryId, baseType, types, entries
       onClose={dismiss}
       actions={
         <>
-          {direction && !reference && <Button variant="ghost" disabled={busy} onClick={() => changeStep(null)}>{t('connections.back')}</Button>}
+          {relationChoice && !reference && <Button variant="ghost" disabled={busy} onClick={() => changeStep(null)}>{t('connections.back')}</Button>}
           <span className="form-grow" />
           <Button variant="ghost" disabled={busy} onClick={dismiss}>{t('entry.cancel')}</Button>
         </>
       }
     >
       <div className="form-stack">
-        {direction && !reference && <span className="text-ui-strong">{direction.label}</span>}
+        {relationChoice && !reference && <span className="text-ui-strong">{relationChoice.label}</span>}
         <Input
           label={t(choosingEntry ? 'connections.searchEntry' : 'connections.searchType')}
           icon="search"
@@ -324,20 +328,20 @@ export function AddConnectionDialog({ worldId, entryId, baseType, types, entries
           onChange={(e) => { setQuery(e.target.value); setError(null); }}
           onKeyDown={(e) => {
             if (busy) return;
-            if (direction && e.key !== 'Tab' && list.current?.onKeyDown(e.nativeEvent)) e.preventDefault();
-            if (!choosingEntry && e.key === 'Enter' && matchingDirections[0]) {
+            if (relationChoice && e.key !== 'Tab' && list.current?.onKeyDown(e.nativeEvent)) e.preventDefault();
+            if (!choosingEntry && e.key === 'Enter' && matchingRelations[0]) {
               e.preventDefault();
-              changeStep(matchingDirections[0]);
+              changeStep(matchingRelations[0]);
             }
           }}
         />
         {choosingEntry ? (
-          direction && <div className="connection-picker">
+          relationChoice && <div className="connection-picker">
             <EntrySuggestionList items={choices} query={query} command={pick} types={types} inDialog ref={list} />
           </div>
         ) : (
           <div className="connection-type-list wb-scroll">
-            {matchingDirections.map((option) => (
+            {matchingRelations.map((option) => (
               <button
                 key={`${option.type.id}:${option.end}`}
                 type="button"
@@ -347,7 +351,7 @@ export function AddConnectionDialog({ worldId, entryId, baseType, types, entries
                 {option.label}
               </button>
             ))}
-            {directions && matchingDirections.length === 0 && !error && <div className="menu-note">{t('connections.noTypes')}</div>}
+            {relationChoices && matchingRelations.length === 0 && !error && <div className="menu-note">{t('connections.noTypes')}</div>}
           </div>
         )}
         {(directionError || error) && <p className="wb-field-error-text" role="alert">{directionError || error}</p>}

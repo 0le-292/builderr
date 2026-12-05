@@ -118,7 +118,7 @@ body { margin: 0; font-family: var(--font-sans); background: var(--surface); col
 .wb-field-name { color: var(--ink-muted); padding-top: var(--space-1); }
 .wb-field-value { margin: 0; color: var(--ink); padding-top: var(--space-1); }
 .wb-field-empty { color: var(--ink-muted); }
-.wb-ref-list { display: inline-flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); }
+.wb-ref-list { display: flex; flex-direction: column; }
 .wb-date-uncertain { text-decoration: underline dashed var(--time-span); text-underline-offset: 4px; }
 .wb-add-row { margin-top: var(--space-1); }
 

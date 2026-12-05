@@ -11,6 +11,7 @@ import type {
   EntrySummary,
   EntryWithTypes,
   ErrorCode,
+  ExtraReferenceField,
   FieldValue,
   LayoutPrefs,
   NewEntryFieldInput,
@@ -101,6 +102,8 @@ export const api = {
     call<EntryWithTypes>('POST', `/api/worlds/${world}/entries/${id}/fields/${field}/promote`),
 
   // Settings: own types, Templates, choice lists
+  extraReferenceFields: (world: string, type: string) =>
+    call<ExtraReferenceField[]>('GET', `/api/worlds/${world}/types/${type}/extra-reference-fields`),
   createType: (world: string, input: NewTypeInput) => call<WorldTypes>('POST', `/api/worlds/${world}/types`, input),
   renameType: (world: string, type: string, name: string) => call<WorldTypes>('PATCH', `/api/worlds/${world}/types/${type}`, { name }),
   deleteType: (world: string, type: string) => call<WorldTypes>('DELETE', `/api/worlds/${world}/types/${type}`),

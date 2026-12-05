@@ -7,6 +7,7 @@ import {
   BASE_TYPES,
   type BaseType,
   type NewRelationTypeInput,
+  type ReferenceFieldConflict,
   type RelationGroupInfo,
   type RelationRef,
   type RelationTypeInfo,
@@ -14,20 +15,23 @@ import {
 } from '../../../shared/api';
 import { checkLabel } from '../../../shared/validation';
 import { api, ApiError, codeOf } from '../api/client';
-import { errorText, relationGroupLabel, relationLabel, t, type TextKey } from '../i18n/i18n';
+import { errorText, fieldLabel, relationGroupLabel, relationLabel, t, typeLabel, type TextKey } from '../i18n/i18n';
 import { Button, Checkbox, ConfirmDialog, Input, MenuItem, TypeIcon, useMenu } from '../ui/components';
 import { InlineText } from './FieldsPanel';
 
-/** What went wrong with the last change: a text, and for broken rules the Relations that stand in the way. */
+/** The error text and any Relations or Reference Fields affected by a rule change. */
 interface Problem {
   text: string;
   conflicts: RelationRef[];
+  fieldConflicts: ReferenceFieldConflict[];
 }
 
 function problemOf(err: unknown): Problem {
-  const code = codeOf(err);
-  const conflicts = err instanceof ApiError ? (err.details.conflicts ?? []) : [];
-  return { text: conflicts.length > 0 ? t('settings.conflictsIntro') : errorText(code), conflicts };
+  const { conflicts = [], fieldConflicts = [] } = err instanceof ApiError ? err.details : {};
+  const text = conflicts.length > 0 ? t('settings.conflictsIntro')
+    : fieldConflicts.length > 0 ? t('settings.fieldConflictsIntro')
+    : errorText(codeOf(err));
+  return { text, conflicts, fieldConflicts };
 }
 
 /** "parent of / child of" or, for two-way types, "allied with". */
@@ -342,10 +346,13 @@ function ProblemNote({ problem, label }: { problem: Problem; label: (c: Relation
   return (
     <div className="relation-conflicts" role="alert">
       <p className="form-error text-caption">{problem.text}</p>
-      {problem.conflicts.length > 0 && (
+      {problem.conflicts.length + problem.fieldConflicts.length > 0 && (
         <ul className="relation-conflict-list text-ui">
           {problem.conflicts.map((c) => (
             <li key={c.id}>{t('settings.conflictLine', { source: c.sourceName, label: label(c), target: c.targetName })}</li>
+          ))}
+          {problem.fieldConflicts.map((f) => (
+            <li key={f.id}>{t('settings.fieldConflictLine', { field: fieldLabel(f), type: typeLabel(f.entryType) })}</li>
           ))}
         </ul>
       )}
