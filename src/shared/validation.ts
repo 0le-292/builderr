@@ -95,18 +95,36 @@ export function checkUnit(unit: string): ErrorCode | null {
   return unit.trim().length > LIMITS.unitMaxLength ? 'unit_too_long' : null;
 }
 
+/** Why a typed number was not accepted. */
+export type NumberProblem = 'number_invalid' | 'number_decimal_point';
+
 /**
- * Reads a number typed by a person: "1200", "1,200,000", "1 200 000", "0.8", "-3.5".
- * A single comma before one, two or more than three digits counts as decimal comma ("0,8"),
- * because German authors type it that way. Returns null if it is not a number.
+ * Reads a number typed by a person, German style: dot or space between thousands,
+ * comma before decimals. "1.200.000", "1 200 000", "1.200" (= 1200), "0,8", "-3,5", "1.200,5".
+ *
+ * Nothing is guessed: a dot that is not followed by exactly three digits ("1.5", "0.8")
+ * is refused with its own reason, because it would otherwise turn into a wrong value
+ * without anyone noticing. "1,200" is read as 1,2; the preview under the field shows that.
  */
+export function readNumber(text: string): { value: number } | { error: NumberProblem } {
+  const t = text.trim().replace(/^−/, '-').replace(/ | /g, ' ');
+  // Whole part: plain digits, or groups of three with the same separator throughout.
+  const m = /^(-?)(\d+|\d{1,3}(?:([. ])\d{3})(?:\3\d{3})*)?(?:,(\d+))?$/.exec(t);
+  if (!m || (m[2] === undefined && m[4] === undefined)) {
+    // "0.8", "12.5", "1.2345": looks like an English decimal point.
+    if (/^-?\d*\.\d+$/.test(t) || /^-?\d{1,3}(\.\d{3})+\.\d+$/.test(t)) return { error: 'number_decimal_point' };
+    return { error: 'number_invalid' };
+  }
+  const whole = (m[2] ?? '0').replace(/[. ]/g, '');
+  const n = Number(`${m[1]}${whole}${m[4] ? `.${m[4]}` : ''}`);
+  if (!Number.isFinite(n) || Math.abs(n) > LIMITS.numberAbsMax) return { error: 'number_invalid' };
+  return { value: n === 0 ? 0 : n };
+}
+
+/** Same as readNumber, null when it is not accepted. */
 export function parseNumber(text: string): number | null {
-  let t = text.trim().replace(/^−/, '-').replace(/[\s'_]/g, '');
-  if (/^-?\d{1,3}(,\d{3})+(\.\d+)?$/.test(t)) t = t.replace(/,/g, '');
-  else if (/^-?\d+,\d+$/.test(t)) t = t.replace(',', '.');
-  if (!/^-?(\d+(\.\d*)?|\.\d+)$/.test(t)) return null;
-  const n = Number(t);
-  return Number.isFinite(n) && Math.abs(n) <= LIMITS.numberAbsMax ? n : null;
+  const r = readNumber(text);
+  return 'value' in r ? r.value : null;
 }
 
 /**

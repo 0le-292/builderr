@@ -6,11 +6,14 @@ import { createApp } from '../src/server/app';
 import { MIGRATIONS } from '../src/server/db/migrations';
 import { TOKEN, tempDir, testServer, track } from './helpers';
 
-/** Removes what M1.4 added, to turn a file back into an older version. */
-// Undo migration 5 (search) and 4 (texts), to get a file as an older version saved it.
+// Undo migrations 6 (field search), 5 (search) and 4 (texts), to get a file as an older version saved it.
+const DROP_M16 = ['value_insert', 'value_update', 'value_delete', 'field_rename', 'option_rename']
+  .map((t) => `DROP TRIGGER entry_search_${t};`)
+  .concat('DROP VIEW entry_fields_text; DROP TABLE builtin_name;')
+  .join(' ');
 const DROP_M15 = ['insert', 'rename', 'delete', 'alias_insert', 'alias_delete', 'text_insert', 'text_update']
   .map((t) => `DROP TRIGGER entry_search_${t};`)
-  .concat('DROP TABLE entry_search; DROP TABLE search_key;')
+  .concat(DROP_M16, 'DROP TABLE entry_search; DROP TABLE search_key;')
   .join(' ');
 const DROP_M14 = `${DROP_M15} DROP TABLE entry_revision; DROP TABLE mention; DROP TABLE entry_text;`;
 

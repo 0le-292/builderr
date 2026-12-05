@@ -105,6 +105,11 @@ export function SearchPage({ worldId, query, types, onQuery, onOpen }: Props) {
                       {aliasAfter}
                     </span>
                   )}
+                  {hit.field && (
+                    <span className="search-hit-field text-ui">
+                      <Marked text={hit.field} words={words} />
+                    </span>
+                  )}
                   {hit.excerpt && (
                     <span className="search-hit-excerpt text-ui">
                       <Marked text={hit.excerpt} words={words} />

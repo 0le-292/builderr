@@ -63,7 +63,11 @@ export function optionLabel(option: { key: string | null; name: string | null })
   return option.name ?? t(`options.${option.key}` as TextKey);
 }
 
-/** A number as the author reads it: "1,200,000", "0.8". */
+/**
+ * A number as the authors write it: "1.200.000", "0,8". Same format as typing it
+ * (shared/validation.ts readNumber), so a shown number can be typed back unchanged.
+ * Comes from its own key, not the interface language: the English interface still uses German numbers.
+ */
 export function formatNumber(n: number): string {
-  return new Intl.NumberFormat(t('app.locale'), { maximumFractionDigits: 6 }).format(n);
+  return new Intl.NumberFormat(t('app.numberLocale'), { maximumFractionDigits: 6 }).format(n);
 }

@@ -125,6 +125,8 @@ button.start-world-open:focus-visible { outline: 2px solid var(--focus-ring); ou
 .field-value-button:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 .field-unit { color: var(--ink-muted); }
 .field-edit { margin-top: calc(var(--space-1) * -1); }
+.field-number-preview { margin-top: var(--space-1); color: var(--ink-muted); }
+.field-edit .wb-field-error-text { margin-top: var(--space-1); }
 .wb-field-row .wb-field-error-text { margin-top: var(--space-1); }
 .inline-text { width: 100%; }
 .inline-text.is-invalid { border-color: var(--danger); }
@@ -272,5 +274,6 @@ button.start-world-open:focus-visible { outline: 2px solid var(--focus-ring); ou
 .search-hit:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 .search-hit-name { color: var(--ink); }
 .search-hit-alias { color: var(--ink-muted); }
-.search-hit-excerpt { color: var(--ink-secondary); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.search-hit-excerpt, .search-hit-field { color: var(--ink-secondary); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.search-hit-field { -webkit-line-clamp: 1; }
 .search-hit mark { background: var(--accent-soft); color: var(--ink); border-radius: var(--radius-sm); }
