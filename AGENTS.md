@@ -2,7 +2,7 @@
 
 ## Zu Beginn jeder Aufgabe
 
-1. Den Checkout per Fast-Forward auf den neuesten Stand von `main` auf GitHub bringen. Die Codex-Umgebung startet mit einem zwischengespeicherten, oft veralteten Stand. Geht es nicht per Fast-Forward, aufhören und Bescheid sagen. Danach diese Datei neu lesen, falls sie sich geändert hat.
+1. Den Checkout per Fast-Forward auf den neuesten Stand des Branches auf GitHub bringen, der im Issue unter **„Branch:“** steht (fehlt die Zeile: `main`). Auf diesem Branch arbeiten, der Pull Request geht dorthin. Die Codex-Umgebung startet mit einem zwischengespeicherten, oft veralteten Stand. Geht es nicht per Fast-Forward, aufhören und Bescheid sagen. Danach diese Datei neu lesen, falls sie sich geändert hat.
 2. Fehlt `.tools/xvfb` oder hat sich `package-lock.json` geändert: `bash scripts/codex-setup.sh`.
 
 **Lies zuerst [CLAUDE.md](CLAUDE.md) und halte dich an alles dort.** Die Regeln gelten für jeden Coding-Agenten, nicht nur für Claude. Für Aufgaben in der Codex-Cloud gilt zusätzlich:
@@ -13,7 +13,8 @@
 - **Keinen Pull Request selbst anlegen.** Den legt der Nutzer über den Knopf in Codex an.
 - **Nur die Paketmanager sind erreichbar**, sonst kein Internet. Alles Nötige installiert `scripts/codex-setup.sh` vorher. Neue Pakete nur, wenn das Issue es verlangt, und dann im Ergebnis erwähnen.
 - **Xvfb liegt nicht im System**, sondern unter `.tools/xvfb` im Repo-Ordner (kein root in der Umgebung). Deshalb nie `xvfb-run` direkt aufrufen, sondern immer `bash scripts/xvfb.sh <Befehl>`. Die Einrichtung nicht nachbauen, sondern melden, wenn etwas fehlt.
-- **Kein Zugriff auf die Design-Entwürfe** (die liegen bei Claude). Maßgeblich sind `design/tokens.json` und die vorhandenen Bausteine in `src/renderer/`. Braucht ein Issue eine neue Ansicht, die es noch nicht gibt, sag das, statt eine eigene zu erfinden.
+- **Kein Zugriff auf die Design-Fläche** (die liegt bei Claude). Freigegebene Entwürfe, die ein Issue braucht, liegen als Kopie unter `docs/entwuerfe/` (Erklärung in der README dort). Maßgeblich für Farben, Abstände und Schriften sind immer `design/tokens.json` und die vorhandenen Bausteine in `src/renderer/`. Braucht ein Issue eine neue Ansicht, für die es weder Entwurf noch Baustein gibt, sag das, statt eine eigene zu erfinden.
+- **Specs** liegen unter `docs/specs/`, wenn ein Issue darauf verweist. Das Issue im Prompt gilt; die Spec liefert die Einzelheiten.
 
 ## Prüfen, bevor du fertig bist
 

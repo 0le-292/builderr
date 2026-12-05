@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Entry page – Ilya Corrin</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/worldbuilding/tokens.css">
+<link rel="stylesheet" href="ds/worldbuilding/components/bundle.css">
+<script src="ds/worldbuilding/components/bundle.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+a{color:inherit}
+.shell-side>*{flex:1 1 auto;display:flex}
+.shell-side .wb-sidebar{height:auto;min-height:100%}
+.tab{display:inline-flex;align-items:center;height:var(--size-control-sm);padding:0 var(--space-3);border-radius:var(--radius-md);color:var(--ink-secondary);text-decoration:none;transition:background-color 100ms cubic-bezier(.2,.6,.2,1),color 100ms cubic-bezier(.2,.6,.2,1)}
+.tab:hover{background:var(--surface-hover);color:var(--ink)}
+.tab.is-active{background:var(--surface-active);color:var(--accent-text)}
+.tab:focus-visible{outline:2px solid var(--focus-ring);outline-offset:2px}
+.is-on .wb-btn{color:var(--accent-text)}
+.mention-row{transition:background-color 100ms cubic-bezier(.2,.6,.2,1)}
+.mention-row:hover{background:var(--surface-hover)}
+.caret{display:inline-block;width:2px;height:22px;margin-left:1px;vertical-align:-5px;background:var(--ink)}
+</style>
+</helmet>
+<div data-theme="{{theme}}" style="display: flex; flex-wrap: wrap; min-height: 1320px; background: var(--surface); color: var(--ink); font-family: var(--font-sans);">
+
+<sc-if value="{{showLeft}}" hint-placeholder-val="{{ true }}">
+<div class="shell-side" style="flex: 1 1 var(--width-sidebar); max-width: var(--width-sidebar); display: flex; flex-direction: column;">
+<x-import component-from-global-scope="Worldbuilding.Sidebar" world="{{world}}" search="{{search}}" favorites="{{favorites}}" sections="{{sections}}" footer="{{footer}}"></x-import>
+</div>
+</sc-if>
+
+<div style="flex: 999 1 480px; min-width: 0; display: flex; flex-direction: column;">
+
+<sc-if value="{{showChrome}}" hint-placeholder-val="{{ true }}">
+<header style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--space-3); padding: var(--space-2) var(--space-4); border-bottom: 1px solid var(--line);">
+<div style="display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2);">
+<span class="{{leftCls}}"><x-import component-from-global-scope="Worldbuilding.Button" variant="ghost" size="sm" icon="panel-left" icon-only="{{yes}}" aria-label="Toggle sidebar" title="Toggle sidebar" aria-pressed="{{leftOpen}}" on-click="{{toggleLeft}}"></x-import></span>
+<nav aria-label="Views" style="display: flex; flex-wrap: wrap; gap: var(--space-1);">
+<a class="tab is-active text-ui-strong" href="{{hrefEntry}}" aria-current="page">Entries</a>
+<a class="tab text-ui-strong" href="{{hrefTimeline}}">Timeline</a>
+<a class="tab text-ui-strong" href="{{hrefTree}}">Family tree</a>
+<a class="tab text-ui-strong" href="#network">Network</a>
+</nav>
+</div>
+<div style="display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2);">
+<x-import component-from-global-scope="Worldbuilding.Button" variant="ghost" size="sm" icon="feather" title="Writing mode" on-click="{{enterWriting}}">Writing mode</x-import>
+<x-import component-from-global-scope="Worldbuilding.Button" variant="secondary" size="sm" icon="plus">New entry</x-import>
+<span class="{{rightCls}}"><x-import component-from-global-scope="Worldbuilding.Button" variant="ghost" size="sm" icon="panel-right" icon-only="{{yes}}" aria-label="Toggle fields and relations" title="Toggle fields and relations" aria-pressed="{{rightOpen}}" on-click="{{toggleRight}}"></x-import></span>
+</div>
+</header>
+</sc-if>
+
+<sc-if value="{{writing}}" hint-placeholder-val="{{ false }}">
+<div style="display: flex; justify-content: flex-end; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-4);">
+<x-import component-from-global-scope="Worldbuilding.Button" variant="ghost" size="sm" icon="x" on-click="{{exitWriting}}">Exit writing mode</x-import>
+</div>
+</sc-if>
+
+<main class="wb-scroll" style="flex: 1; min-width: 0; padding: var(--space-10) var(--space-12) var(--space-16);">
+<div style="max-width: {{contentMax}}; margin: 0 auto;">
+
+<div style="position: relative;">
+<x-import component-from-global-scope="Worldbuilding.EntryHeader" type="character" type-label="Character" name="Ilya Corrin" aliases-label="Also known as" aliases="{{aliases}}" meta="Last edited by Mara, 2 days ago"></x-import>
+<div style="position: absolute; top: 0; right: 0; display: flex; gap: var(--space-1);">
+<span class="{{favCls}}"><x-import component-from-global-scope="Worldbuilding.Button" variant="ghost" size="sm" icon="{{starIcon}}" icon-only="{{yes}}" aria-label="{{starLabel}}" title="{{starLabel}}" aria-pressed="{{fav}}" on-click="{{toggleFav}}"></x-import></span>
+<x-import component-from-global-scope="Worldbuilding.Button" variant="ghost" size="sm" icon="more" icon-only="{{yes}}" aria-label="More actions" title="More actions"></x-import>
+</div>
+</div>
+
+<div style="display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--space-12); margin-top: var(--space-8);">
+
+<div style="flex: 999 1 520px; min-width: 0; max-width: var(--width-prose);">
+<div class="wb-prose text-prose">
+<p>Ilya Corrin grew up in the dockyards of <x-import component-from-global-scope="Worldbuilding.EntryLink" type="place" name="Kethra IV"></x-import>, where <x-import component-from-global-scope="Worldbuilding.EntryLink" type="character" name="Aren Corrin"></x-import> rebuilt drive cores for the <x-import component-from-global-scope="Worldbuilding.EntryLink" type="organization" name="Kethran Navy"></x-import>. Whether Aren was her father at all is the oldest rumor on the lower decks: some say the smuggler <x-import component-from-global-scope="Worldbuilding.EntryLink" type="character" name="Dace Halvorn"></x-import> wintered on Kethra the year before she was born.</p>
+<h2 class="text-prose-h2" style="margin: var(--space-8) 0 var(--space-3);">Service</h2>
+<p>She enlisted at eighteen and flew picket runs along the Reach until the <x-import component-from-global-scope="Worldbuilding.EntryLink" type="event" name="Siege of Halcyon Gate"></x-import>, where she ignored a direct order to cover the retreat of a civilian convoy. The Navy struck her name from its rolls. Within a year the <x-import component-from-global-scope="Worldbuilding.EntryLink" type="organization" name="Free Lanes Compact"></x-import> had given her a ship.</p>
+<div style="margin: 0 0 var(--space-4);">Her first command was the courier <span style="position: relative; display: inline-block;"><span style="color: var(--accent-text);">@tes</span><span class="caret"></span><span style="position: absolute; left: 0; top: calc(100% + 6px); z-index: 2; display: block;"><x-import component-from-global-scope="Worldbuilding.SuggestionList" label="Link an entry" query="tes" items="{{suggestions}}" active-index="{{zero}}" create-label="Create entry “tes”" hints="{{hints}}"></x-import></span></span></div>
+<h2 class="text-prose-h2" style="margin: var(--space-8) 0 var(--space-3);">The Kethra question</h2>
+<p>Ilya has never asked her mother about Dace. <x-import component-from-global-scope="Worldbuilding.EntryLink" type="character" name="Sel Ombra"></x-import> died in 50197 without a word on it, and <x-import component-from-global-scope="Worldbuilding.EntryLink" type="character" name="Kael Corrin"></x-import> changes the subject whenever it comes up.</p>
+</div>
+
+<sc-if value="{{showChrome}}" hint-placeholder-val="{{ true }}">
+<section aria-labelledby="mentioned-title" style="margin-top: var(--space-16);">
+<div style="display: flex; align-items: baseline; gap: var(--space-2); margin: 0 0 var(--space-2);">
+<h2 id="mentioned-title" class="text-section" style="margin: 0; color: var(--ink);">Mentioned in</h2>
+<span class="text-caption" style="color: var(--ink-muted); font-variant-numeric: tabular-nums;">4</span>
+</div>
+<ul style="list-style: none; margin: 0; padding: 0;">
+<sc-for list="{{mentions}}" as="m" hint-placeholder-count="4">
+<li class="mention-row" style="padding: var(--space-2); border-radius: var(--radius-md);">
+<div class="text-ui" style="display: flex; align-items: center; justify-content: space-between; gap: var(--space-3);">
+<x-import component-from-global-scope="Worldbuilding.EntryLink" type="{{m.type}}" name="{{m.name}}"></x-import>
+<span class="text-caption" style="color: var(--ink-muted);">{{m.typeLabel}}</span>
+</div>
+<p class="text-ui" style="margin: var(--space-1) 0 0 var(--space-5); color: var(--ink-muted);">{{m.before}}<span style="color: var(--ink);">{{m.hit}}</span>{{m.after}}</p>
+</li>
+</sc-for>
+</ul>
+</section>
+</sc-if>
+</div>
+
+<sc-if value="{{showRight}}" hint-placeholder-val="{{ true }}">
+<aside aria-label="Fields and relations" style="flex: 1 1 var(--width-panel); min-width: 0; max-width: var(--width-panel); display: flex; flex-direction: column; gap: var(--space-8);">
+<x-import component-from-global-scope="Worldbuilding.FieldList" title="Fields" fields="{{fields}}" add-label="Add field"></x-import>
+<x-import component-from-global-scope="Worldbuilding.RelationList" title="Relations" groups="{{relations}}" add-label="Add relation"></x-import>
+</aside>
+</sc-if>
+
+</div>
+</div>
+</main>
+</div>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["graphite","ink"],"default":"graphite","section":"Theme"},"$preview":{"width":1440,"height":1320}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const st = this.state || {};
+    const theme = this.props.theme === 'ink' ? 'ink' : 'graphite';
+    const sfx = theme === 'ink' ? 'Ink' : '';
+    const leftOpen = st.left !== false, rightOpen = st.right !== false, writing = !!st.writing, fav = st.fav !== false;
+    const chars = ['Aren Corrin', 'Dace Halvorn', 'Harlan Corrin', 'Ilya Corrin', 'Jory Vance', 'Kael Corrin', 'Lise Ombra', 'Neri Asko', 'Orla Ombra', 'Oren Tal', 'Sel Ombra', 'Tam Asko-Corrin', 'Tesh Varo', 'Tomas Ombra', 'Vesna Corrin'];
+    const favItems = [{ type: 'place', name: 'Kethra IV' }, { type: 'note', name: 'Act II: the betrayal' }];
+    if (fav) favItems.unshift({ type: 'character', name: 'Ilya Corrin', selected: true });
+    return {
+      theme: theme,
+      hrefEntry: 'Main' + sfx + '.dc.html',
+      hrefTimeline: 'Timeline' + sfx + '.dc.html',
+      hrefTree: 'FamilyTree' + sfx + '.dc.html',
+      yes: true,
+      zero: 0,
+      writing: writing,
+      showChrome: !writing,
+      showLeft: leftOpen && !writing,
+      showRight: rightOpen && !writing,
+      contentMax: (rightOpen && !writing) ? '1120px' : 'var(--width-prose)',
+      leftOpen: leftOpen,
+      rightOpen: rightOpen,
+      leftCls: leftOpen ? 'is-on' : '',
+      rightCls: rightOpen ? 'is-on' : '',
+      toggleLeft: () => this.setState({ left: !leftOpen }),
+      toggleRight: () => this.setState({ right: !rightOpen }),
+      enterWriting: () => this.setState({ writing: true }),
+      exitWriting: () => this.setState({ writing: false }),
+      fav: fav,
+      favCls: fav ? 'is-on' : '',
+      starIcon: fav ? 'star-filled' : 'star',
+      starLabel: fav ? 'Remove from favorites' : 'Add to favorites',
+      toggleFav: () => this.setState({ fav: !fav }),
+      world: { name: 'Kethra Reach', label: 'World' },
+      search: { placeholder: 'Search', shortcut: ['Ctrl', 'K'] },
+      favorites: { label: 'Favorites', items: favItems },
+      sections: [
+        { type: 'character', label: 'Characters', count: 15, expanded: true, entries: chars.map(n => ({ name: n, selected: n === 'Ilya Corrin' })) },
+        { type: 'life-form', label: 'Life forms', count: 3 },
+        { type: 'place', label: 'Places', count: 9 },
+        { type: 'organization', label: 'Organizations', count: 5 },
+        { type: 'state', label: 'States', count: 2 },
+        { type: 'event', label: 'Events', count: 11 },
+        { type: 'vehicle', label: 'Vehicles', count: 4 },
+        { type: 'item', label: 'Items', count: 2 },
+        { type: 'technology', label: 'Technology', count: 3 },
+        { type: 'culture', label: 'Cultures', count: 1 },
+        { type: 'concept', label: 'Concepts', count: 2 },
+        { type: 'note', label: 'Notes', count: 6 }
+      ],
+      footer: [{ icon: 'trash', label: 'Trash' }, { icon: 'settings', label: 'Settings' }],
+      aliases: ['The Ashen Pilot', 'Corrin-7'],
+      fields: [
+        { label: 'Species', kind: 'reference', refs: [{ type: 'life-form', name: 'Human' }] },
+        { label: 'Born', kind: 'date', value: 'c. 50161 GZ', uncertain: true },
+        { label: 'Birthplace', kind: 'reference', refs: [{ type: 'place', name: 'Kethra IV' }] },
+        { label: 'Rank', value: 'Captain' },
+        { label: 'Ship', kind: 'reference', refs: [{ type: 'vehicle', name: 'Tessaly’s Wake' }] },
+        { label: 'Height', kind: 'number', value: '1.78 m' },
+        { label: 'Status', value: 'Alive' },
+        { label: 'Eye color', empty: true, value: 'Empty' }
+      ],
+      relations: [
+        { label: 'Child of', items: [
+          { entry: { type: 'character', name: 'Aren Corrin' }, certainty: 'confirmed', certaintyLabel: 'confirmed' },
+          { entry: { type: 'character', name: 'Sel Ombra' }, certainty: 'confirmed', certaintyLabel: 'confirmed' },
+          { entry: { type: 'character', name: 'Dace Halvorn' }, certainty: 'rumor', certaintyLabel: 'rumor' }
+        ] },
+        { label: 'Sibling of', items: [{ entry: { type: 'character', name: 'Kael Corrin' }, certainty: 'confirmed', certaintyLabel: 'confirmed' }] },
+        { label: 'Partner of', items: [{ entry: { type: 'character', name: 'Neri Asko' }, certainty: 'confirmed', certaintyLabel: 'confirmed', span: '50193 GZ – today' }] },
+        { label: 'Parent of', items: [{ entry: { type: 'character', name: 'Tam Asko-Corrin' }, certainty: 'confirmed', certaintyLabel: 'confirmed' }] },
+        { label: 'Member of', items: [
+          { entry: { type: 'organization', name: 'Free Lanes Compact' }, certainty: 'confirmed', certaintyLabel: 'confirmed', span: '50185 GZ – today' },
+          { entry: { type: 'organization', name: 'Kethran Navy' }, certainty: 'confirmed', certaintyLabel: 'confirmed', span: '50179 – 50184 GZ' }
+        ] },
+        { label: 'Rival of', items: [{ entry: { type: 'character', name: 'Oren Tal' }, certainty: 'disputed', certaintyLabel: 'disputed', span: 'c. 50186 GZ – ?', spanUncertain: true }] }
+      ],
+      suggestions: [
+        { type: 'vehicle', typeLabel: 'Ship', name: 'Tessaly’s Wake' },
+        { type: 'event', typeLabel: 'Treaty', name: 'Treaty of Varn', matchedAlias: 'Tessaly Accord' },
+        { type: 'character', typeLabel: 'Character', name: 'Tesh Varo' }
+      ],
+      hints: [{ keys: ['↑', '↓'], label: 'Select' }, { keys: ['Enter'], label: 'Insert' }, { keys: ['Esc'], label: 'Close' }],
+      mentions: [
+        { type: 'event', name: 'Siege of Halcyon Gate', typeLabel: 'Event', before: '…a single picket ship under ', hit: 'Ilya Corrin', after: ' held the gate for forty minutes.' },
+        { type: 'vehicle', name: 'Tessaly’s Wake', typeLabel: 'Ship', before: 'Captained by ', hit: 'Ilya Corrin', after: ' since 50186 GZ.' },
+        { type: 'organization', name: 'Free Lanes Compact', typeLabel: 'Organization', before: '…offered command to the disgraced pilot ', hit: 'Ilya Corrin', after: '.' },
+        { type: 'note', name: 'Act II: the betrayal', typeLabel: 'Note', before: 'Does ', hit: 'Ilya', after: ' learn about Dace before or after the trial?' }
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>
