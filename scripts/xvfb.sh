@@ -5,7 +5,7 @@
 # es ohne Admin-Rechte ablegt (Codex-Cloud). Kein Verlass auf ~/.bashrc:
 # Nicht-interaktive Shells lesen sie unter Debian nicht.
 set -euo pipefail
-XVFB_BIN="$HOME/.worldbuilding-tools/xvfb/usr/bin"
+XVFB_BIN="$(cd "$(dirname "$0")/.." && pwd)/.tools/xvfb/usr/bin"
 if ! command -v xvfb-run >/dev/null 2>&1; then
   if [ -x "$XVFB_BIN/xvfb-run" ]; then
     export PATH="$XVFB_BIN:$PATH"

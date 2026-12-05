@@ -10,3 +10,6 @@ out/
 release/
 
 /screenshots/
+
+# Werkzeuge der Codex-Einrichtung (scripts/codex-setup.sh)
+/.tools/

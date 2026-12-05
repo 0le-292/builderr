@@ -11,16 +11,20 @@
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
-TOOLS="${HOME}/.worldbuilding-tools"
+# Alles landet im Repo-Ordner (.tools/, von Git ignoriert): Der ist in Codex sicher
+# beschreibbar, Home und Systemordner sind es während einer Aufgabe nicht immer.
+TOOLS="$PWD/.tools"
 XVFB_DIR="$TOOLS/xvfb"
+mkdir -p "$TOOLS/tmp"
+export TMPDIR="$TOOLS/tmp"
 
 node -e 'if (Number(process.versions.node.split(".")[0]) !== 24) throw new Error("Node 24 einstellen (wie in den GitHub-Prüfungen)")'
 
 # Node-Pakete. Die Electron-Programmdatei kommt über den Proxy der Umgebung;
 # "npm ci" allein hat sie beim ersten Versuch nicht geladen, deshalb der Installer danach.
 export NODE_USE_ENV_PROXY=1
-export electron_config_cache="${TMPDIR:-/tmp}/worldbuilding-electron-cache"
-npm ci --cache "${TMPDIR:-/tmp}/worldbuilding-npm-cache"
+export electron_config_cache="$TOOLS/electron-cache"
+npm ci --cache "$TOOLS/npm-cache"
 node node_modules/electron/install.js
 ELECTRON_BIN="$(node -p "require('electron')")"
 test -x "$ELECTRON_BIN" || { echo "FEHLER: Electron-Programmdatei fehlt ($ELECTRON_BIN)" >&2; exit 1; }
