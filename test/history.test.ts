@@ -26,6 +26,16 @@ describe('back and forward', () => {
     expect(h.back()).toEqual(entry('A'));
   });
 
+  it('the Network of an Entry is a page of its own: entry → network → other entry, back twice', () => {
+    const h = new NavHistory();
+    h.visit(entry('Kira'));
+    h.visit({ kind: 'network', id: 'Kira' });
+    h.visit({ kind: 'network', id: 'Kira' });
+    h.visit(entry('Mara'));
+    expect(h.back()).toEqual({ kind: 'network', id: 'Kira' });
+    expect(h.back()).toEqual(entry('Kira'));
+  });
+
   it('opening the same page again adds no step', () => {
     const h = new NavHistory();
     h.visit(home);

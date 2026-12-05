@@ -1,5 +1,5 @@
 // The window while a World is open: sidebar, top bar, the open Entry (or the
-// World's home page, its settings or the search page), Writing Mode and the dialogs.
+// World's home page, its settings, the search page or an Entry's Network), Writing Mode and the dialogs.
 // Ctrl+K anywhere opens the Quick Switcher (in the editor only without selected text, see WebLink).
 // The mouse's side buttons go Back/Forward through the pages opened before (navigation/history.ts).
 
@@ -11,6 +11,7 @@ import { NavHistory, type Place } from '../navigation/history';
 import { Button, TypeIcon, useScrollingClass } from '../ui/components';
 import { isTextTarget, requestContextMenu, type MenuEntry } from '../ui/ContextMenu';
 import { EntryPage } from './EntryPage';
+import { NetworkPage, newNetworkMemory, type NetworkMemory } from './NetworkPage';
 import { NewEntryDialog } from './NewEntryDialog';
 import { QuickSwitcher } from './QuickSwitcher';
 import { SearchPage } from './SearchPage';
@@ -53,6 +54,10 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
   const [searchOpen, setSearchOpen] = useState(false);
   /** The words of the search page, kept when an Entry is opened from it. */
   const [searchQuery, setSearchQuery] = useState('');
+  /** The Network of this Entry is shown while this is set. */
+  const [networkId, setNetworkId] = useState<string | null>(null);
+  /** Unfolded nodes, filters and arrangement per Network, so Back returns to it as it was. Not stored. */
+  const networkMemory = useRef(new Map<string, NetworkMemory>());
   const contentRef = useScrollingClass<HTMLDivElement>();
   const history = useRef(new NavHistory());
 
@@ -106,6 +111,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
       setSelectedId(id);
       setSettingsOpen(false);
       setSearchOpen(false);
+      setNetworkId(null);
       const ty = typeId ?? entries?.find((e) => e.id === id)?.typeId;
       if (ty) setExpanded((s) => (s.has(ty) ? s : new Set(s).add(ty)));
     },
@@ -128,10 +134,27 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
       setSelectedId(null);
       setWriting(false);
     }
+    if (networkId === id) setNetworkId(null);
     setConnectionsRevision((n) => n + 1);
     setUndoError(null);
     setUndoNotice({ kind: 'entry', entry: result });
   };
+
+  /** The kept state of an Entry's Network, made on first use. */
+  const memoryOf = (id: string): NetworkMemory => {
+    const known = networkMemory.current.get(id);
+    if (known) return known;
+    const fresh = newNetworkMemory(id);
+    networkMemory.current.set(id, fresh);
+    return fresh;
+  };
+
+  const openNetwork = useCallback((id: string) => {
+    setNetworkId(id);
+    setSettingsOpen(false);
+    setSearchOpen(false);
+    setWriting(false);
+  }, []);
 
   const setFavorite = async (id: string, favorite: boolean) => upsert(await api.setFavorite(world.id, id, favorite));
 
@@ -181,7 +204,9 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
     ? { kind: 'settings' }
     : searchOpen
       ? { kind: 'search', query: searchQuery }
-      : selectedId
+      : networkId
+        ? { kind: 'network', id: networkId }
+        : selectedId
         ? { kind: 'entry', id: selectedId }
         : { kind: 'home' };
   const placeKey = JSON.stringify(place);
@@ -190,7 +215,10 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
   }, [placeKey]);
 
   /** An Entry page that cannot be shown any more: in the Trash or deleted. */
-  const gone = useCallback((p: Place) => p.kind === 'entry' && !!entries && !entries.some((e) => e.id === p.id), [entries]);
+  const gone = useCallback(
+    (p: Place) => (p.kind === 'entry' || p.kind === 'network') && !!entries && !entries.some((e) => e.id === p.id),
+    [entries],
+  );
 
   const show = useCallback(
     (p: Place) => {
@@ -200,10 +228,12 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
       setSearchOpen(p.kind === 'search');
       if (p.kind === 'search') setSearchQuery(p.query);
       if (p.kind === 'home') setSelectedId(null);
+      if (p.kind !== 'network') setNetworkId(null);
       if (p.kind === 'entry') openEntry(p.id);
       else setWriting(false);
+      if (p.kind === 'network') openNetwork(p.id);
     },
-    [openEntry],
+    [openEntry, openNetwork],
   );
 
   const nav = useMemo(
@@ -265,6 +295,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
     const entry = entries?.find((x) => x.id === id);
     return [
       { label: t('contextMenu.open'), icon: 'enter', disabled: !entry, onSelect: () => openEntry(id) },
+      { label: t('contextMenu.showInNetwork'), icon: 'network', disabled: !entry, onSelect: () => openNetwork(id) },
       entry?.favorite
         ? { label: t('contextMenu.favoriteRemove'), icon: 'star-filled', onSelect: () => void setFavorite(id, false) }
         : { label: t('contextMenu.favoriteAdd'), icon: 'star', disabled: !entry, onSelect: () => void setFavorite(id, true) },
@@ -274,13 +305,15 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
   };
 
   const panelOpen = layout.panelOpen && !writing;
-  const entryShown = selected && !settingsOpen && !searchOpen;
+  const networkEntry = networkId ? (entries?.find((e) => e.id === networkId) ?? null) : null;
+  const entryShown = selected && !settingsOpen && !searchOpen && !networkEntry;
 
   const openSearch = (query: string) => {
     setSwitcherOpen(false);
     setSearchQuery(query);
     setSearchOpen(true);
     setSettingsOpen(false);
+    setNetworkId(null);
     setWriting(false);
   };
 
@@ -323,7 +356,10 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
             })
           }
           onOpenEntry={(id) => openEntry(id)}
-          onSettings={() => setSettingsOpen(true)}
+          onSettings={() => {
+            setSettingsOpen(true);
+            setNetworkId(null);
+          }}
           onSwitchWorld={onSwitchWorld}
           onSearch={() => setSwitcherOpen(true)}
         />
@@ -389,6 +425,16 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
             />
           ) : searchOpen ? (
             <SearchPage worldId={world.id} query={searchQuery} types={types} onQuery={setSearchQuery} onOpen={(id) => openEntry(id)} />
+          ) : networkEntry ? (
+            <NetworkPage
+              key={networkEntry.id}
+              worldId={world.id}
+              rootId={networkEntry.id}
+              types={typeById}
+              memory={memoryOf(networkEntry.id)}
+              revision={connectionsRevision}
+              onOpenEntry={(id) => openEntry(id)}
+            />
           ) : selected ? (
             <EntryPage
               key={selected.id}
@@ -403,6 +449,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
               onConnectionsChanged={connectionsChanged}
               onConnectionRemoved={connectionRemoved}
               onOpenEntry={(id) => openEntry(id)}
+              onNetwork={() => openNetwork(selected.id)}
               onCreateEntry={createFromEditor}
               onChanged={upsert}
               onTypes={setCatalog}

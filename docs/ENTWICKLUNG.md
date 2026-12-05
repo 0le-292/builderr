@@ -11,10 +11,13 @@ Kurzer Überblick für Coding-Agenten und Neugierige. Begriffe siehe [GLOSSARY.m
 | `src/server/entry-store.ts` | Einträge: anlegen, umbenennen, Zweitnamen, Feldwerte, Zusatzfelder, Papierkorb, Favoriten. |
 | `src/server/template-store.ts` | Eigene Typen, Vorlagen und Auswahllisten (ADR 0005). |
 | `src/server/relation-store.ts` | Beziehungsgruppen, Beziehungsarten und Verbindungen mit allen Regeln (M2.1, ADR 0005/0006). |
+| `src/server/network.ts` | Netz (M2.4): ein Eintrag, seine Nachbarn und alle Verbindungen zwischen ihnen, auf Wunsch mit Erwähnungen. Ohne Papierkorb. |
 | `src/server/search.ts` | Suche über Namen, Zweitnamen, Texte (M1.5) und Feldwerte (M1.6), mit Rangfolge und Ausschnitt. |
 | `src/renderer/src/editor/` | Der Text-Editor (TipTap, ADR 0004): Bausteine, Vorschlagsliste, /-Menü, Erwähnungen, automatisches Speichern. |
 | `src/renderer/src/ui/ContextMenu.tsx` | Das Rechtsklick-Menü (M1.6): Standardmenü für Text, Anmeldung eigener Menüpunkte. |
 | `src/renderer/src/screens/RelationSettings.tsx` | Einstellungen „Relations“: Gruppen und Beziehungsarten pflegen (M2.1). |
+| `src/renderer/src/network/` | Netz (M2.4) ohne React: `graph.ts` (aufgeklappte Teile zusammenführen, Filter anwenden), `layout.ts` (automatische Anordnung als kleine Kräfte-Simulation). Beides mit schnellen Tests. |
+| `src/renderer/src/screens/NetworkPage.tsx` | Die Netz-Seite: Zeichnen, Ziehen, Zoomen, Schalter. |
 | `src/renderer/src/navigation/history.ts` | Verlauf für Zurück/Vor (M1.6), ohne React, mit schnellen Tests. |
 | `src/main/` | Electron: startet den Server, öffnet das Fenster, nativer Ordner-Dialog, Zwischenablage und Rechtschreibung fürs Rechtsklick-Menü. |
 | `src/preload/` | Schmale Brücke Fenster ↔ Desktop (Ordner wählen/zeigen, Weblink öffnen, Rechtsklick-Details, Ausschneiden/Kopieren/Einfügen). |
@@ -71,6 +74,7 @@ Kurzer Überblick für Coding-Agenten und Neugierige. Begriffe siehe [GLOSSARY.m
 - **Undo einer gelöschten Verbindung:** Löschen antwortet mit der Verbindung, wie sie war; „restore“ legt sie mit derselben ID und demselben „angelegt von“ wieder an und prüft dabei alle Regeln erneut.
 - **Beschriftungen von Beziehungsarten** sind über alle Arten hinweg eindeutig (auch vorwärts ≠ rückwärts), damit die Auswahlliste in M2.2 eindeutig ist. Mitgelieferte Gruppen und Arten haben wie Felder einen Schlüssel; benennt ein Autor sie wieder genau wie in der Sprachdatei, wird kein eigener Name gespeichert.
 - **Verweisfelder bis M2.3:** Die Feldart `reference` steht seit M2.1 in der Welt-Datei (Species, Homeworld, Located in, Capital), die Oberfläche blendet sie bis M2.3 aus (`shownField`). Werte lassen sich darin nicht speichern, ihr Inhalt sind Verbindungen (ADR 0006).
+- **Netz (M2.4):** Der Server liefert zu einem Eintrag die Nachbarn und **alle** Verbindungen zwischen diesen Einträgen, nicht nur die zum Eintrag selbst. So steht etwa „Mara member of Rebellion“ schon im Netz von Kira, ohne dass man aufklappt. Gruppe und Gewissheit filtert die Oberfläche (`network/graph.ts`), weil sie dieselben Daten beim Umschalten neu ordnen muss; ein Eintrag, der nur über eine ausgeblendete Linie erreichbar ist, verschwindet mit ihr. Abgeleitete Geschwister erscheinen nicht als Linie, sie sind über die gemeinsamen Eltern sichtbar. Die Anordnung rechnet eine eigene kleine Simulation (`network/layout.ts`) statt eines Zusatzpakets; aufgeklappte Knoten, Filter und Positionen bleiben nur, solange die Welt offen ist (Zurück führt ins Netz, wie es war).
 - **Jahreszahlen** sind auf ±250 Millionen begrenzt. Grund: ADR 0003 speichert Sekunden seit Jahr 0 als eine Zahl, und JavaScript rechnet ganze Zahlen nur bis etwa 285 Millionen Jahre exakt.
 
 ## Befehle (nur in der Cloud-Umgebung)

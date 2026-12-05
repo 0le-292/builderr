@@ -186,8 +186,19 @@ Ansicht der Abstammungs- und Partner-**Relations** zwischen Characters.
 Die Rangfolge aller **Places** über „located in“.
 
 **Network** (Netz):
-Ansicht eines **Entry** und seiner Nachbarn über **Relations** als Graph. Ein Klick auf einen Nachbarn holt dessen Nachbarn dazu. Wird nicht gespeichert.
+Ansicht eines **Entry** und seiner Nachbarn über **Relations** als Graph. Ein Klick auf einen Nachbarn holt dessen Nachbarn dazu (**Unfold**). Wird nicht gespeichert.
 _Avoid_: Diplomacy Web, Mindmap
+
+**Neighborhood** (Nachbarschaft):
+Ein **Entry**, die **Entries**, die über **Relations** (auf Wunsch auch **Mentions**) direkt mit ihm verbunden sind, und alle **Relations** und **Mentions** zwischen diesen. Das liefert der Server für das **Network**.
+
+**Unfold** (aufklappen):
+Ein Klick auf einen **Entry** im **Network** holt seine **Neighborhood** dazu.
+_Avoid_: expandieren, Knoten öffnen
+
+**Line** (Linie):
+Was eine Ansicht wie das **Network** für eine **Relation** oder eine **Mention** zeichnet. Die Linienart zeigt nur die **Certainty**. Im Code `NetworkLine`.
+_Avoid_: Link, Kante, Edge
 
 **Quick Switcher** (Schnellwechsler):
 Das Fenster nach `Ctrl+K` oder Klick auf „Search“ in der Seitenleiste: Name oder **Alias** tippen, Enter öffnet den **Entry**. Die letzte Zeile führt zur **Search**.
@@ -198,7 +209,7 @@ Die Seite, die Namen, **Aliases**, Feldwerte (Text- und Auswahlfelder) und den T
 _Avoid_: Filter, Volltextsuche (im Code)
 
 **History** (Verlauf):
-Die Folge der Seiten (**Entry**, Startseite der **World**, **Search** mit ihren Suchwörtern, Einstellungen), die nacheinander geöffnet wurden. **Back** und **Forward** gehen darin zurück und vor, über die Seitentasten der Maus oder das **Context Menu**. Gilt pro geöffneter **World** und beginnt beim Öffnen neu.
+Die Folge der Seiten (**Entry**, Startseite der **World**, **Search** mit ihren Suchwörtern, Einstellungen, **Network** eines **Entry**), die nacheinander geöffnet wurden. **Back** und **Forward** gehen darin zurück und vor, über die Seitentasten der Maus oder das **Context Menu**. Gilt pro geöffneter **World** und beginnt beim Öffnen neu.
 _Avoid_: Navigation Stack, Browserverlauf
 
 **Context Menu** (Rechtsklick-Menü):
