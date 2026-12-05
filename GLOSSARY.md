@@ -40,7 +40,7 @@ Eine benannte Angabe an einem **Entry**, z. B. „Schwerkraft“ oder „Staatsf
 _Avoid_: Attribut, Property, Variable
 
 **Field Kind** (Feldart):
-Was ein **Field** aufnimmt: Text, Number (mit optionaler Einheit), Yes/No oder Choice. Wird beim Anlegen festgelegt und danach nicht mehr geändert.
+Was ein **Field** aufnimmt: Text, Number (mit optionaler Einheit), Yes/No, Choice oder Reference. Wird beim Anlegen festgelegt und danach nicht mehr geändert.
 _Avoid_: Datentyp, Feldtyp
 
 **Choice List** (Auswahlliste):
@@ -55,16 +55,28 @@ Ein **Field**, das nur an einem einzelnen **Entry** hängt und nicht im **Templa
 _Avoid_: Custom Field
 
 **Reference Field** (Verweisfeld):
-Ein **Field**, dessen Wert ein anderer **Entry** ist, z. B. „Spezies“ oder „Hauptstadt“. Ist in Wahrheit eine **Relation**.
+Ein **Field** der Feldart Reference, z. B. „Species“ oder „Capital“. Hält einen oder mehrere andere **Entries** und ist in Wahrheit eine **Relation** eines festen **Relation Type** in fester Richtung. Beim Gegenüber erscheint dieselbe **Relation** in der Liste der Verbindungen.
+_Avoid_: Link-Feld, Fremdschlüssel
 
 ## Verbindungen
 
 **Relation** (Verbindung):
-Eine fachliche Beziehung zwischen zwei **Entries** von einem bestimmten **Relation Type**, optional mit **Time Span** und **Certainty**.
+Eine fachliche Beziehung zwischen zwei **Entries** von einem bestimmten **Relation Type**, mit **Certainty**, optional mit **Role** und **Time Span**. Zwischen denselben zwei **Entries** gibt es jede **Relation Type** nur einmal, solange sie sich nicht im **Time Span** unterscheiden.
 _Avoid_: Link, Kante, Edge, Beziehung (im Code)
 
 **Relation Type** (Beziehungsart):
-Die Art einer **Relation**, z. B. „parent of / child of“ oder „allied with“. Legt Richtung, beide Beschriftungen, erlaubte **Entry Types** und ob Kreise verboten sind fest.
+Die Art einer **Relation**, z. B. „parent of / child of“ oder „allied with“. Ist entweder **gerichtet** (zwei Beschriftungen, je eine pro Seite) oder **beidseitig** (eine Beschriftung, keine Richtung). Legt außerdem fest, welche **Base Types** auf jeder Seite erlaubt sind (eigene **Entry Types** zählen als ihr **Base Type**), ob Kreise verboten sind und ob ein **Entry** nur ein Ziel haben darf (ein **Place** liegt direkt in genau einem **Place**).
+
+**Relation Group** (Beziehungsgruppe):
+Eine benannte Sammlung von **Relation Types**, z. B. Family, Personal, Diplomacy. Ordnet die Verbindungen auf der Eintragsseite und dient als Filter im **Network**. Wie die **Relation Types** selbst in den Einstellungen änderbar.
+_Avoid_: Kategorie (Verwechslung mit **Organization Category**)
+
+**Sibling** (Geschwister):
+Characters mit mindestens einem gemeinsamen Elternteil über „parent of“. Werden daraus abgeleitet, nicht gespeichert; mit nur einem gemeinsamen Elternteil sind es Halbgeschwister. Die **Relation** „sibling of“ legt man nur an, wenn die Eltern unbekannt sind.
+
+**Role** (Rolle):
+Kurzer Text an einer **Relation**, der sagt, was der **Entry** in dieser Beziehung ist, z. B. „Commander“ an „member of“. Etwas anderes als das Feld „Title“ eines Characters, das unabhängig von einer Beziehung gilt.
+_Avoid_: Position, Rang, Funktion
 
 **Mention** (Erwähnung):
 Ein Verweis auf einen **Entry** im Fließtext. Zählt als eigene, schwächere Form der Verbindung und erzeugt die Liste „mentioned in“.
@@ -166,7 +178,7 @@ Ansicht der Abstammungs- und Partner-**Relations** zwischen Characters.
 Die Rangfolge aller **Places** über „located in“.
 
 **Network** (Netz):
-Ansicht einer Auswahl von **Entries** und ihren **Relations** als Graph.
+Ansicht eines **Entry** und seiner Nachbarn über **Relations** als Graph. Ein Klick auf einen Nachbarn holt dessen Nachbarn dazu. Wird nicht gespeichert.
 _Avoid_: Diplomacy Web, Mindmap
 
 **Quick Switcher** (Schnellwechsler):
@@ -211,7 +223,7 @@ _Avoid_: Version, Snapshot, Backup
 Zeit, in der ein **Author** an einem **Entry** schreibt, ohne mehr als 10 Minuten Pause. Alles, was er darin speichert, ergibt eine **Revision**.
 
 **Trash** (Papierkorb):
-Wo gelöschte **Entries** liegen, bis man sie wiederherstellt oder endgültig löscht.
+Wo gelöschte **Entries** liegen, bis man sie wiederherstellt oder endgültig löscht. **Relations** und **Mentions** zu einem **Entry** im Papierkorb sind ausgeblendet und kommen beim Wiederherstellen zurück.
 
 **Favorite** (Favorit):
 Ein **Entry**, den ein **Author** mit dem Stern markiert hat. Steht für diesen Autor oben in der Seitenleiste unter „Favorites“. Jeder Autor hat seine eigenen Favoriten.
