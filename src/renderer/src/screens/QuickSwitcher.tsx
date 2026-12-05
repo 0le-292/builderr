@@ -110,10 +110,12 @@ export function QuickSwitcher({ entries, types, onOpen, onSearchTexts, onClose }
                     role="option"
                     aria-selected={i === active}
                     className={`wb-suggest-item${i === active ? ' is-active' : ''}`}
+                    data-entry-id={r.entry.id}
                     onMouseEnter={() => setActive(i)}
                     onMouseDown={(e) => {
                       e.preventDefault();
-                      pick(r);
+                      // Only the left button opens; the right one shows the menu (Issue #21).
+                      if (e.button === 0) pick(r);
                     }}
                   >
                     {type && <TypeIcon type={type.baseType} />}
@@ -140,7 +142,7 @@ export function QuickSwitcher({ entries, types, onOpen, onSearchTexts, onClose }
               onMouseEnter={() => setActive(textsIndex)}
               onMouseDown={(e) => {
                 e.preventDefault();
-                onSearchTexts(q);
+                if (e.button === 0) onSearchTexts(q);
               }}
             >
               <span className="wb-side-icon">

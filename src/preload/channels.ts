@@ -6,4 +6,9 @@ export const IPC = {
   beforeClose: 'wb:before-close',
   /** Window → main: everything is saved, close now. */
   readyToClose: 'wb:ready-to-close',
+  /** Main → window: details of a right-click (spelling, what Cut/Copy/Paste can do). */
+  contextInfo: 'wb:context-info',
+  /** Window → main: Cut, Copy, Paste or Select all in the focused text. */
+  edit: 'wb:edit',
+  replaceMisspelling: 'wb:replace-misspelling',
 } as const;

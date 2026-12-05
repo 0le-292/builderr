@@ -144,7 +144,7 @@ function Option({ active, onHover, onPick, className, as = 'li', children }: Opt
       // mousedown, not click: the editor must not lose its selection first.
       onMouseDown={(e) => {
         e.preventDefault();
-        onPick();
+        if (e.button === 0) onPick();
       }}
     >
       {children}

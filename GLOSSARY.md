@@ -174,8 +174,16 @@ Das Fenster nach `Ctrl+K` oder Klick auf „Search“ in der Seitenleiste: Name 
 _Avoid_: Command Palette, Befehlspalette, Spotlight
 
 **Search** (Suche):
-Die Seite, die Namen, **Aliases** und den Text aller **Entries** durchsucht und die Treffer nach **Entry Type** gruppiert, mit einem Ausschnitt aus dem Text.
+Die Seite, die Namen, **Aliases**, Feldwerte (Text- und Auswahlfelder) und den Text aller **Entries** durchsucht und die Treffer nach **Entry Type** gruppiert, mit einem Ausschnitt aus dem Text oder dem gefundenen Feld.
 _Avoid_: Filter, Volltextsuche (im Code)
+
+**History** (Verlauf):
+Die Folge der Seiten (**Entry**, Startseite der **World**, **Search** mit ihren Suchwörtern, Einstellungen), die nacheinander geöffnet wurden. **Back** und **Forward** gehen darin zurück und vor, über die Seitentasten der Maus oder das **Context Menu**. Gilt pro geöffneter **World** und beginnt beim Öffnen neu.
+_Avoid_: Navigation Stack, Browserverlauf
+
+**Context Menu** (Rechtsklick-Menü):
+Das Menü, das ein Rechtsklick öffnet. Sein Inhalt hängt davon ab, worauf geklickt wurde: Text, **Entry**, **Web Link** oder leere Fläche.
+_Avoid_: Popup, Kontextmenü (im Code)
 
 **Writing Mode** (Schreibmodus):
 Ansicht der Eintragsseite ohne Seitenleiste, rechte Spalte und Kopfzeile, nur mit dem Text. Wird über einen Knopf in der Kopfzeile ein- und ausgeschaltet.

@@ -94,7 +94,7 @@ export function SearchPage({ worldId, query, types, onQuery, onOpen }: Props) {
           <ul className="search-hits">
             {hits.map((hit) => (
               <li key={hit.entry.id}>
-                <button type="button" className="search-hit" onClick={() => onOpen(hit.entry.id)}>
+                <button type="button" className="search-hit" data-entry-id={hit.entry.id} onClick={() => onOpen(hit.entry.id)}>
                   <span className="search-hit-name text-ui-strong">
                     <Marked text={hit.entry.name} words={words} />
                   </span>

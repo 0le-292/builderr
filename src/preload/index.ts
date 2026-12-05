@@ -3,7 +3,7 @@
 
 import { contextBridge, ipcRenderer } from 'electron';
 import { IPC } from './channels';
-import type { DesktopBridge } from './api';
+import type { ContextInfo, DesktopBridge } from './api';
 
 const serverArg = process.argv.find((a) => a.startsWith('--wb-server='));
 
@@ -12,6 +12,13 @@ const bridge: DesktopBridge = {
   pickFolder: (title, defaultPath) => ipcRenderer.invoke(IPC.pickFolder, title, defaultPath),
   showFolder: (path) => ipcRenderer.invoke(IPC.showFolder, path),
   openWebLink: (url) => ipcRenderer.invoke(IPC.openWebLink, url),
+  onContextInfo: (listener) => {
+    const handler = (_e: unknown, info: ContextInfo) => listener(info);
+    ipcRenderer.on(IPC.contextInfo, handler);
+    return () => void ipcRenderer.removeListener(IPC.contextInfo, handler);
+  },
+  edit: (command) => ipcRenderer.invoke(IPC.edit, command),
+  replaceMisspelling: (word) => ipcRenderer.invoke(IPC.replaceMisspelling, word),
   onBeforeClose: (save) => {
     ipcRenderer.on(IPC.beforeClose, () => {
       void save()

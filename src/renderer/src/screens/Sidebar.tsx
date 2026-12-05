@@ -67,6 +67,7 @@ export function Sidebar(p: Props) {
                   key={e.id}
                   className={`wb-side-row wb-side-fav${e.id === p.selectedId ? ' is-selected' : ''}`}
                   aria-current={e.id === p.selectedId ? 'page' : undefined}
+                  data-entry-id={e.id}
                   onClick={() => p.onOpenEntry(e.id)}
                 >
                   {type && <TypeIcon type={type.baseType} />}
@@ -99,6 +100,7 @@ export function Sidebar(p: Props) {
                     key={e.id}
                     className={`wb-side-row wb-side-entry${e.id === p.selectedId ? ' is-selected' : ''}`}
                     aria-current={e.id === p.selectedId ? 'page' : undefined}
+                    data-entry-id={e.id}
                     onClick={() => p.onOpenEntry(e.id)}
                   >
                     <span className="wb-side-label">{e.name}</span>

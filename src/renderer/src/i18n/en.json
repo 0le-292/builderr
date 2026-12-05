@@ -423,5 +423,27 @@
     "shortWords": "Texts are searched from 3 letters on. For now only names and aliases were searched.",
     "more": "Showing the first {count} results. Add a word to narrow them down.",
     "alsoCalled": "Also called {alias}"
+  },
+  "contextMenu": {
+    "label": "Context menu",
+    "cut": "Cut",
+    "cutKey": "Ctrl+X",
+    "copy": "Copy",
+    "copyKey": "Ctrl+C",
+    "paste": "Paste",
+    "pasteKey": "Ctrl+V",
+    "selectAll": "Select all",
+    "selectAllKey": "Ctrl+A",
+    "noSuggestions": "No spelling suggestions",
+    "open": "Open",
+    "favoriteAdd": "Add to favorites",
+    "favoriteRemove": "Remove from favorites",
+    "trash": "Move to trash",
+    "openLink": "Open link",
+    "copyAddress": "Copy address",
+    "editLink": "Edit link",
+    "removeLink": "Remove link",
+    "back": "Back",
+    "forward": "Forward"
   }
 }

@@ -1,3 +1,16 @@
+/** What the desktop part knows about a right-click (Electron's context-menu details). */
+export interface ContextInfo {
+  /** The word under the mouse if the spell checker marked it, else ''. */
+  misspelledWord: string;
+  suggestions: string[];
+  canCut: boolean;
+  canCopy: boolean;
+  canPaste: boolean;
+  canSelectAll: boolean;
+}
+
+export type EditCommand = 'cut' | 'copy' | 'paste' | 'selectAll';
+
 export interface DesktopBridge {
   /** Address of the internal server. Null when the interface runs in a plain browser. */
   serverUrl: string | null;
@@ -9,6 +22,12 @@ export interface DesktopBridge {
   openWebLink(url: string): Promise<void>;
   /** Runs `save` when the window is about to close; the window closes once it is done. */
   onBeforeClose(save: () => Promise<unknown>): void;
+  /** Calls `listener` with the details of every right-click. Returns a function that stops it. */
+  onContextInfo(listener: (info: ContextInfo) => void): () => void;
+  /** Cut, Copy, Paste or Select all in the focused text, like the keys do. */
+  edit(command: EditCommand): Promise<void>;
+  /** Replaces the misspelled word under the last right-click. */
+  replaceMisspelling(word: string): Promise<void>;
 }
 
 declare global {

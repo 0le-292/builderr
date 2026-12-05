@@ -53,6 +53,12 @@ export function EntryPage(props: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [worldId, entryId]);
 
+  // The star can also change from a right-click elsewhere (sidebar, search): follow the list.
+  const listedFavorite = entries.find((e) => e.id === entryId)?.favorite;
+  useEffect(() => {
+    if (listedFavorite !== undefined) setEntry((e) => (e && e.favorite !== listedFavorite ? { ...e, favorite: listedFavorite } : e));
+  }, [listedFavorite]);
+
   if (!entry) return <div className="entry-page" />;
 
   const apply = (e: EntryDetail) => {

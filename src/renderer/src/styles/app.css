@@ -277,3 +277,14 @@ button.start-world-open:focus-visible { outline: 2px solid var(--focus-ring); ou
 .search-hit-excerpt, .search-hit-field { color: var(--ink-secondary); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .search-hit-field { -webkit-line-clamp: 1; }
 .search-hit mark { background: var(--accent-soft); color: var(--ink); border-radius: var(--radius-sm); }
+
+/* Right-click menu (Issue #21): same look as the other menus, placed at the mouse */
+.menu.context-menu { position: fixed; top: auto; z-index: 30; width: max-content; min-width: var(--width-field-label); max-width: calc(100vw - var(--space-4)); max-height: calc(100vh - var(--space-4)); overflow-y: auto; }
+.context-menu .menu-item { box-sizing: border-box; cursor: default; }
+.context-menu .menu-item-label { flex: 1 0 auto; }
+.context-menu .menu-item.is-active { background: var(--surface-hover); color: var(--ink); }
+.context-menu .menu-item[aria-disabled='true'] { color: var(--ink-faint); }
+.context-menu .menu-item[aria-disabled='true'] .wb-icon, .context-menu .menu-item[aria-disabled='true'] .menu-item-hint { color: var(--ink-faint); }
+.context-menu .menu-item[aria-disabled='true']:hover { background: transparent; color: var(--ink-faint); }
+.menu-item-hint { margin-left: var(--space-4); color: var(--ink-muted); flex: none; }
+.has-context-menu .link-card-view { visibility: hidden; }
