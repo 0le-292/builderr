@@ -10,10 +10,11 @@ Kurzer Überblick für Coding-Agenten und Neugierige. Begriffe siehe [GLOSSARY.m
 | `src/server/db/` | Welt-Datei öffnen, Struktur-Versionen (`migrations.ts`). |
 | `src/server/entry-store.ts` | Einträge: anlegen, umbenennen, Zweitnamen, Feldwerte, Zusatzfelder, Papierkorb, Favoriten. |
 | `src/server/template-store.ts` | Eigene Typen, Vorlagen und Auswahllisten (ADR 0005). |
+| `src/renderer/src/editor/` | Der Text-Editor (TipTap, ADR 0004): Bausteine, Vorschlagsliste, /-Menü, Erwähnungen, automatisches Speichern. |
 | `src/main/` | Electron: startet den Server, öffnet das Fenster, nativer Ordner-Dialog. |
 | `src/preload/` | Schmale Brücke Fenster ↔ Desktop (nur Ordner wählen/zeigen). |
 | `src/renderer/` | Die Oberfläche (React). Holt alle Daten über den Server. |
-| `src/shared/` | Was beide Seiten brauchen: Datentypen, Prüfregeln, Fehlercodes. |
+| `src/shared/` | Was beide Seiten brauchen: Datentypen, Prüfregeln, Fehlercodes. `text.ts` (Text prüfen, Erwähnungen, Textfassung), `find-entries.ts` (Einträge nach Name/Zweitname finden). |
 | `design/tokens.json` | Export aus dem Design System. `npm run tokens` macht daraus `styles/tokens.css`. |
 | `test/` | Schnelle Logik-Tests (unter 1 Sekunde). |
 | `scripts/screenshots.mjs` | Startet das echte Programm in der Cloud, klickt alles durch und macht Screenshots. |
@@ -39,6 +40,15 @@ Kurzer Überblick für Coding-Agenten und Neugierige. Begriffe siehe [GLOSSARY.m
 - **Eigene Typen** starten mit einer Kopie der Vorlage ihres Grundtyps. Ortsarten und Organisationskategorien bleiben gemeinsam, eigene Auswahllisten werden mitkopiert. Gelöscht werden kann ein eigener Typ nur, solange es keine Einträge davon gibt (auch nicht im Papierkorb).
 - **Feldart und „mehrere gleichzeitig“** sind nach dem Anlegen fest. Änderbar sind Name und Einheit. Grund: Vorhandene Werte müssten sonst umgerechnet werden.
 - **Zahlen eintippen:** „1,200,000“, „1 200 000“ und „0,8“ (Dezimalkomma) werden verstanden. Gespeichert wird die Zahl, angezeigt im Format der Oberflächensprache.
+- **Text eines Eintrags** (M1.4) liegt in einer eigenen Tabelle `entry_text`, damit die Eintragsliste nie Texte mitliest. Gespeichert wird das JSON des Editors und eine reine Textfassung für die Suche (ADR 0004).
+- **Erwähnungen speichern nur die ID.** Den Namen schaut der Editor beim Anzeigen nach. Die Tabelle `mention` merkt sich bei jedem Speichern, welcher Text welchen Eintrag erwähnt. Wird ein Eintrag umbenannt, baut der Server damit die Textfassungen aller erwähnenden Einträge neu (für die Suche). Das zählt nicht als Änderung dieser Einträge.
+- **Erwähnte Einträge im Papierkorb** zeigen weiter ihren Namen (durchgestrichen) und öffnen sich nicht. Gibt es den Eintrag gar nicht mehr, steht „Deleted entry“.
+- **Eine Fassung pro Schreibsitzung:** Jedes Speichern mit echter Änderung legt still eine Fassung ab. Speichert derselbe Autor innerhalb von 10 Minuten wieder, wird die letzte Fassung überschrieben statt eine neue angelegt (`REVISION_SESSION_MS`). Grund: Automatisches Speichern läuft beim Tippen etwa jede Sekunde, sonst gäbe es Tausende fast gleiche Fassungen. Die Ansicht früherer Fassungen kommt nach dem MVP.
+- **Automatisch speichern:** 0,8 Sekunden nach dem letzten Tastendruck, wenn der Editor den Fokus verliert, beim Wechsel zu einem anderen Eintrag und beim Schließen. Immer nur ein Speichervorgang gleichzeitig; scheitert er, bleibt der Text erhalten, es erscheint ein Hinweis, und alle 5 Sekunden wird es erneut versucht. Wer einen Eintrag öffnet, dessen Speichern noch läuft, bekommt ihn erst danach.
+- **Beim Schließen speichern:** Das Programm fragt das Fenster vor dem Schließen „alles gespeichert?“ und schließt erst nach der Antwort, höchstens nach 5 Sekunden. Das `beforeunload` des Browsers reicht dafür nicht: Im Test war das Fenster 15 ms nach dem Schließen weg und die letzten Wörter verloren. Das Screenshot-Skript prüft genau diesen Fall (tippen, sofort schließen, neu starten).
+- **Vorschlagsliste:** `@` und `[[` suchen in Namen und Zweitnamen, Groß-/Kleinschreibung und Akzente egal; der eigene Eintrag fehlt. Bei `@` schließt die Liste, wenn ein Leerzeichen getippt wird und nichts mehr passt („meet @ noon“ bleibt Text). Bei `[[` bleibt sie offen; `]]` wählt wie Enter. Ohne Suchtext stehen die zuletzt geänderten Einträge oben. „Create entry …“ öffnet den bekannten Dialog mit dem Namen; der Autor wählt nur den Typ und bleibt auf seiner Seite.
+- **Was der Editor kann:** Überschrift und Unterüberschrift (Ebene 2 und 3; Ebene 1 ist der Eintragsname), Listen, Zitat, Trennlinie, Tabelle, fett/kursiv/durchgestrichen/unterstrichen. Bewusst nicht: Code-Blöcke und Web-Links (ein Klick würde das Programm verlassen). Die Markdown-Kürzel (`## `, `- `, `> `, `---`) funktionieren beim Tippen. In einer Tabelle bietet das /-Menü Zeilen und Spalten hinzufügen/löschen.
+- **Satzzeichen nach Erwähnungen:** Nach einer Erwähnung setzt der Editor ein Leerzeichen. Ein direkt folgendes Satzzeichen ersetzt es („Kethra IV.“ statt „Kethra IV .“).
 - **Jahreszahlen** sind auf ±250 Millionen begrenzt. Grund: ADR 0003 speichert Sekunden seit Jahr 0 als eine Zahl, und JavaScript rechnet ganze Zahlen nur bis etwa 285 Millionen Jahre exakt.
 
 ## Befehle (nur in der Cloud-Umgebung)

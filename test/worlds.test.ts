@@ -6,6 +6,9 @@ import { createApp } from '../src/server/app';
 import { MIGRATIONS } from '../src/server/db/migrations';
 import { TOKEN, tempDir, testServer, track } from './helpers';
 
+/** Removes what M1.4 added, to turn a file back into an older version. */
+const DROP_M14 = 'DROP TABLE entry_revision; DROP TABLE mention; DROP TABLE entry_text;';
+
 const newWorld = (parentDir: string, extra: Record<string, unknown> = {}) => ({
   parentDir,
   name: 'Andara Reach',
@@ -123,7 +126,7 @@ describe('opening a world', () => {
     s.worlds.closeAll();
     // Turn it back into a version-2 file, as M1.2 saved it.
     const db = new DatabaseSync(join(created.body.path, 'world.sqlite'));
-    db.exec('DROP TABLE field_value; DROP TABLE field; DROP TABLE choice_option; DROP TABLE choice_list; PRAGMA user_version = 2');
+    db.exec(`${DROP_M14} DROP TABLE field_value; DROP TABLE field; DROP TABLE choice_option; DROP TABLE choice_list; PRAGMA user_version = 2`);
     db.close();
     const opened = await s.call('POST', '/api/worlds/open', { path: created.body.path });
     const base = `/api/worlds/${opened.body.id}`;
@@ -131,6 +134,24 @@ describe('opening a world', () => {
     expect(entry.name).toBe('Kethra IV');
     const res = await s.call('PUT', `${base}/entries/${entry.id}/fields/place.climate`, { value: 'cold' });
     expect(res.body.values['place.climate']).toBe('cold');
+  });
+
+  it('brings a world from M1.3 up to date, so its entries can get a text', async () => {
+    const s = testServer();
+    await s.call('PUT', '/api/app/author', { name: 'Mara' });
+    const created = await s.call('POST', '/api/worlds', newWorld(s.worldsDir));
+    await s.call('POST', `/api/worlds/${created.body.id}/entries`, { typeId: 'place', name: 'Kethra IV' });
+    s.worlds.closeAll();
+    const db = new DatabaseSync(join(created.body.path, 'world.sqlite'));
+    db.exec(`${DROP_M14} PRAGMA user_version = 3`);
+    db.close();
+    const opened = await s.call('POST', '/api/worlds/open', { path: created.body.path });
+    const base = `/api/worlds/${opened.body.id}`;
+    const [entry] = (await s.call('GET', `${base}/entries`)).body;
+    expect(entry.aliases).toEqual([]);
+    const text = { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Cold.' }] }] };
+    const res = await s.call('PUT', `${base}/entries/${entry.id}/text`, { text });
+    expect(res.body.text).toEqual(text);
   });
 
   it('marks recent worlds whose folder is gone', async () => {

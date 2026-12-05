@@ -1,0 +1,100 @@
+// The text of an Entry (ADR 0004): stored as the editor's JSON, plus a plain
+// text version for the search. Mentions keep only the id of the Entry they
+// point to; the name is looked up whenever the text is shown or searched.
+// Used by the server (authoritative) and the interface.
+
+import { LIMITS } from './api';
+
+/** One node of the editor's JSON (TipTap/ProseMirror). Only the parts we read are typed. */
+export interface TextNode {
+  type: string;
+  attrs?: Record<string, unknown>;
+  content?: TextNode[];
+  text?: string;
+  marks?: Array<{ type: string; attrs?: Record<string, unknown> }>;
+}
+
+/** The whole text of an Entry. */
+export interface TextDoc extends TextNode {
+  type: 'doc';
+}
+
+/** Name of the editor node that holds a Mention. Its `id` attribute is the Entry id. */
+export const MENTION_NODE = 'mention';
+
+/** Nodes that start a new line in the plain text. */
+const BLOCKS = new Set(['paragraph', 'heading', 'blockquote', 'listItem', 'bulletList', 'orderedList', 'tableRow', 'horizontalRule']);
+const CELLS = new Set(['tableCell', 'tableHeader']);
+const MAX_DEPTH = 40;
+
+/**
+ * Checks that a value looks like editor JSON and is not too big. Returns the document or null.
+ * The editor itself decides which nodes it understands; unknown nodes are dropped when it loads.
+ */
+export function checkTextDoc(value: unknown): TextDoc | null {
+  if (!isNode(value, 0) || value.type !== 'doc') return null;
+  return value as TextDoc;
+}
+
+function isNode(value: unknown, depth: number): value is TextNode {
+  if (depth > MAX_DEPTH || !value || typeof value !== 'object' || Array.isArray(value)) return false;
+  const n = value as Record<string, unknown>;
+  if (typeof n.type !== 'string' || n.type.length === 0) return false;
+  if (n.text !== undefined && typeof n.text !== 'string') return false;
+  if (n.attrs !== undefined && (typeof n.attrs !== 'object' || n.attrs === null || Array.isArray(n.attrs))) return false;
+  if (n.marks !== undefined && !Array.isArray(n.marks)) return false;
+  if (n.content !== undefined) {
+    if (!Array.isArray(n.content)) return false;
+    for (const child of n.content) if (!isNode(child, depth + 1)) return false;
+  }
+  return true;
+}
+
+/** Size of the stored JSON. The server refuses texts above LIMITS.textMaxChars. */
+export function textSize(doc: TextDoc): number {
+  return JSON.stringify(doc).length;
+}
+
+export function isTextTooLong(doc: TextDoc): boolean {
+  return textSize(doc) > LIMITS.textMaxChars;
+}
+
+/** Every Entry the text mentions, each once, in order of first appearance. */
+export function mentionIds(doc: TextNode): string[] {
+  const ids = new Set<string>();
+  walk(doc, (n) => {
+    const id = n.type === MENTION_NODE ? n.attrs?.id : undefined;
+    if (typeof id === 'string' && id) ids.add(id);
+  });
+  return [...ids];
+}
+
+/**
+ * The plain text for the search: one line per block, Mentions as the current
+ * name of their Entry (or nothing if it no longer exists).
+ */
+export function plainText(doc: TextNode, nameOf: (id: string) => string | null): string {
+  const out: string[] = [];
+  const visit = (n: TextNode) => {
+    if (n.type === 'text') out.push(n.text ?? '');
+    else if (n.type === MENTION_NODE) {
+      const id = n.attrs?.id;
+      out.push(typeof id === 'string' ? (nameOf(id) ?? '') : '');
+    } else if (n.type === 'hardBreak') out.push('\n');
+    if (CELLS.has(n.type) && out.length > 0 && !out[out.length - 1]!.endsWith('\n')) out.push(' ');
+    n.content?.forEach(visit);
+    if (BLOCKS.has(n.type)) out.push('\n');
+  };
+  visit(doc);
+  return out
+    .join('')
+    .split('\n')
+    .map((line) => line.replace(/[ \t]+/g, ' ').trim())
+    .filter(Boolean)
+    .join('\n');
+}
+
+function walk(n: TextNode, visit: (n: TextNode) => void): void {
+  visit(n);
+  n.content?.forEach((c) => walk(c, visit));
+}

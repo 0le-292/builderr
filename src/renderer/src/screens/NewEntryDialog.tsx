@@ -1,6 +1,6 @@
 // Dialog for a new Entry: name and Entry Type.
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { EntryDetail, EntryTypeInfo } from '../../../shared/api';
 import { checkEntryName } from '../../../shared/validation';
 import { api, codeOf } from '../api/client';
@@ -11,15 +11,23 @@ interface Props {
   worldId: string;
   types: EntryTypeInfo[];
   initialTypeId: string;
+  /** Name typed in the editor's suggestion list. The author then only picks the type. */
+  initialName?: string;
   onClose: () => void;
   onCreated: (entry: EntryDetail) => void;
 }
 
-export function NewEntryDialog({ worldId, types, initialTypeId, onClose, onCreated }: Props) {
-  const [name, setName] = useState('');
+export function NewEntryDialog({ worldId, types, initialTypeId, initialName, onClose, onCreated }: Props) {
+  const [name, setName] = useState(initialName ?? '');
   const [typeId, setTypeId] = useState(initialTypeId);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const typesRef = useRef<HTMLDivElement>(null);
+
+  // With the name given, the type is all that is left: start there.
+  useEffect(() => {
+    if (initialName) typesRef.current?.querySelector<HTMLElement>('[aria-checked="true"]')?.focus();
+  }, [initialName]);
 
   const submit = async () => {
     const problem = checkEntryName(name);
@@ -62,7 +70,7 @@ export function NewEntryDialog({ worldId, types, initialTypeId, onClose, onCreat
         />
         <div className="wb-field" role="radiogroup" aria-label={t('newEntry.typeLabel')}>
           <span className="wb-field-label text-label">{t('newEntry.typeLabel')}</span>
-          <div className="type-grid">
+          <div className="type-grid" ref={typesRef}>
             {types.map((ty) => (
               <button
                 type="button"
@@ -73,6 +81,12 @@ export function NewEntryDialog({ worldId, types, initialTypeId, onClose, onCreat
                 className="type-option text-ui"
                 onClick={() => setTypeId(ty.id)}
                 onKeyDown={(e) => {
+                  // Enter on a type creates the Entry, like everywhere else in the dialog.
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    void submit();
+                    return;
+                  }
                   // Arrow keys move through the types like any radio group.
                   const step = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0;
                   if (!step) return;

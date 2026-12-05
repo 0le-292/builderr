@@ -1,10 +1,11 @@
 // The entry page (approved design "Entry page"): type, name, Aliases, who edited
-// it last, the text column and the right column with the Fields. Text editor
-// follows in M1.4, Relations in M2.
+// it last, the text column with the editor (M1.4) and the right column with the
+// Fields. Relations follow in M2.
 
 import { useEffect, useRef, useState } from 'react';
-import type { EntryDetail, EntryTypeInfo, WorldTypes } from '../../../shared/api';
+import type { EntryDetail, EntrySummary, EntryTypeInfo, WorldTypes } from '../../../shared/api';
 import { api, codeOf } from '../api/client';
+import { EntryEditor, whenSaved } from '../editor/EntryEditor';
 import { errorText, formatRelative, t, typeLabel } from '../i18n/i18n';
 import { Button, Icon, Input, TypeTag, useDismiss } from '../ui/components';
 import { FieldsPanel } from './FieldsPanel';
@@ -14,7 +15,13 @@ interface Props {
   entryId: string;
   type: EntryTypeInfo | undefined;
   catalog: WorldTypes;
+  /** All Entries not in the Trash: for the suggestion list and the names in Mentions. */
+  entries: EntrySummary[];
+  types: Map<string, EntryTypeInfo>;
   panelOpen: boolean;
+  onOpenEntry: (id: string) => void;
+  /** "Create entry" in the suggestion list: asks for the type, resolves to the new Entry or null. */
+  onCreateEntry: (name: string) => Promise<EntrySummary | null>;
   onChanged: (entry: EntryDetail) => void;
   /** A change on the page also changed a Template (e.g. "show on all"). */
   onTypes: (types: WorldTypes) => void;
@@ -23,7 +30,8 @@ interface Props {
   onMissing: () => void;
 }
 
-export function EntryPage({ worldId, entryId, type, catalog, panelOpen, onChanged, onTypes, onTrash, onMissing }: Props) {
+export function EntryPage(props: Props) {
+  const { worldId, entryId, type, catalog, entries, types, panelOpen, onOpenEntry, onCreateEntry, onChanged, onTypes, onTrash, onMissing } = props;
   const [entry, setEntry] = useState<EntryDetail | null>(null);
   const [renaming, setRenaming] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -31,7 +39,10 @@ export function EntryPage({ worldId, entryId, type, catalog, panelOpen, onChange
 
   useEffect(() => {
     let alive = true;
-    api.entry(worldId, entryId).then(
+    // A save of this Entry's text may still be running from a moment ago.
+    whenSaved(entryId)
+      .then(() => api.entry(worldId, entryId))
+      .then(
       (e) => alive && (e.trashedAt ? onMissing() : setEntry(e)),
       () => alive && onMissing(),
     );
@@ -95,8 +106,13 @@ export function EntryPage({ worldId, entryId, type, catalog, panelOpen, onChange
       </header>
 
       <div className="entry-body">
-        <div className="entry-text wb-prose text-prose">
-          <p className="entry-placeholder">{t('entry.noText')}</p>
+        <div className="entry-text">
+          <EntryEditor
+            worldId={worldId}
+            entry={entry}
+            world={{ entryId: entry.id, entries, mentioned: entry.mentioned, types, openEntry: onOpenEntry, createEntry: onCreateEntry }}
+            onSaved={apply}
+          />
         </div>
         {panelOpen && (
           <aside className="entry-panel" aria-label={t('entry.fieldsTitle')}>

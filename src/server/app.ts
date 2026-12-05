@@ -23,6 +23,7 @@ import {
   type UpdateFieldInput,
   type UpdateWorldInput,
 } from '../shared/api';
+import { checkTextDoc } from '../shared/text';
 import { checkAuthorName } from '../shared/validation';
 import { AppSettingsStore } from './app-settings';
 import { EntryStore } from './entry-store';
@@ -184,6 +185,13 @@ export function createApp(options: ServerOptions) {
     const patch = asEntryPatch(await readJson(c));
     if (!patch) return fail(c, 'invalid_input');
     return c.json(entries(c).update(c.req.param('entryId'), patch));
+  });
+
+  app.put('/api/worlds/:id/entries/:entryId/text', async (c) => {
+    const body = await readJson(c);
+    const text = checkTextDoc(body?.text);
+    if (!text) return fail(c, 'invalid_input');
+    return c.json(entries(c).setText(c.req.param('entryId'), text));
   });
 
   app.post('/api/worlds/:id/entries/:entryId/trash', (c) => c.json(entries(c).trash(c.req.param('entryId'))));

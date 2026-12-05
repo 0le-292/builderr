@@ -21,6 +21,22 @@ const launch = async () => {
   await page.evaluate(() => document.fonts.ready);
   return { app, page };
 };
+/** Closes the app and waits until the process has really ended (it may first finish saving). */
+const quit = async (app) => {
+  const proc = app.process();
+  const exited = proc.exitCode !== null ? Promise.resolve() : new Promise((resolve) => proc.once('exit', resolve));
+  await app.close();
+  const timeout = new Promise((_, reject) => setTimeout(() => reject(new Error('app did not exit within 15 s')), 15000));
+  await Promise.race([exited, timeout]);
+};
+/** Closes the window like a click on its X, then waits until the app has ended. */
+const closeWindow = async (app) => {
+  const proc = app.process();
+  const exited = new Promise((resolve) => proc.once('exit', resolve));
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.close());
+  const timeout = new Promise((_, reject) => setTimeout(() => reject(new Error('app did not exit within 15 s')), 15000));
+  await Promise.race([exited, timeout]);
+};
 const shot = async (page, name) => {
   await page.waitForTimeout(250);
   await page.screenshot({ path: join(outDir, `${name}.png`) });
@@ -74,7 +90,7 @@ try {
   check(true, 'present changed in world settings');
 
   // 5. Close the app with the world open, start again: world opens by itself
-  await app.close();
+  await quit(app);
   ({ app, page } = await launch());
   await page.locator('.shell-world-title', { hasText: 'Andara Reach' }).waitFor();
   check((await page.locator('.shell-world-meta').textContent()) === 'Present 50220 GZ', 'world reopened after restart with saved settings');
@@ -149,7 +165,7 @@ try {
   await shot(page, '18-writing-mode');
   await page.getByRole('button', { name: 'Exit writing mode' }).click();
 
-  await app.close();
+  await quit(app);
   ({ app, page } = await launch());
   await page.locator('.shell-world-title', { hasText: 'Andara Reach' }).waitFor();
   check((await page.locator('.wb-sidebar').count()) === 0, 'closed sidebar remembered after restart');
@@ -275,10 +291,95 @@ try {
   check((await page.locator('.wb-field-row dt').allTextContents()).join('|') === 'Class|Crew|Length|Armed', 'own type starts with the vehicle template');
   await shot(page, '31-own-type-entry');
 
-  // Everything is still there after a restart
-  await app.close();
+  // --- M1.4: the text editor with mentions, blocks and autosave ---
+  // A getter: after a restart `page` is a new window.
+  const ed = () => page.locator('.entry-editor');
+  const type = (text) => page.keyboard.type(text, { delay: 15 });
+  const saved = () => page.waitForTimeout(1500);
+  await page.locator('.wb-side-fav', { hasText: 'Ilya Corrin' }).click();
+  await page.locator('.entry-title-button', { hasText: 'Ilya Corrin' }).waitFor();
+  check((await ed().locator('p.is-editor-empty').getAttribute('data-placeholder')).startsWith('Write about Ilya Corrin'), 'empty text shows a hint');
+  await ed().click();
+  await type('## Youth');
+  await page.keyboard.press('Enter');
+  await type('Ilya grew up in the dockyards of @keth');
+  await page.locator('.wb-suggest').waitFor();
+  await shot(page, '32-mention-list');
+  const listed = (await page.locator('.wb-suggest-name').allTextContents()).join('|');
+  check(listed.startsWith('Kethra IV|Kethran Navy'), `suggestion list finds names (${listed})`);
+  await page.keyboard.press('Enter');
+  await type('where she learned to fly for the [[kethran');
+  await page.keyboard.press('Enter');
+  await type('until she joined the [[Free Lanes Compact');
+  await page.locator('.wb-suggest-create').waitFor();
+  await shot(page, '33-create-from-list');
+  await page.keyboard.press('Enter');
+  await page.getByRole('dialog').getByLabel('Name').waitFor();
+  check((await page.getByRole('dialog').getByLabel('Name').inputValue()) === 'Free Lanes Compact', 'new entry dialog has the typed name');
+  await page.getByRole('radio', { name: 'Organization' }).click();
+  await shot(page, '34-create-dialog');
+  await page.keyboard.press('Enter');
+  await page.getByRole('dialog').waitFor({ state: 'detached' });
+  await ed().locator('.mention', { hasText: 'Free Lanes Compact' }).waitFor();
+  check((await page.locator('.entry-title-button').textContent()) === 'Ilya Corrin', 'author stays on the entry after creating one from the list');
+  await type('. Every dock knows her, meet her there @ noon.');
+  check((await page.locator('.wb-suggest').count()) === 0, '"@" followed by a space and no match is just text');
+  await page.keyboard.press('Enter');
+  await type('/');
+  await page.locator('.block-menu').waitFor();
+  await shot(page, '35-block-menu');
+  await type('quo');
+  await page.keyboard.press('Enter');
+  await type('Nobody flies the Reach like Corrin.');
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Enter');
+  await type('/table');
+  await page.keyboard.press('Enter');
+  for (const cell of ['Ship', 'Role', 'Years', 'Vigilant', 'Picket', '50179-50184']) {
+    await type(cell);
+    await page.keyboard.press('Tab');
+  }
+  await saved();
+  check((await ed().locator('h2').textContent()) === 'Youth', 'markdown shortcut makes a heading');
+  check((await ed().locator('blockquote').count()) === 1 && (await ed().locator('table').count()) === 1, 'quote and table from the / menu');
+  const mentionNames = async () => (await ed().locator('.mention').allTextContents()).map((x) => x.trim()).join('|');
+  const mentions = await mentionNames();
+  check(mentions === 'Kethra IV|Kethran Navy|Free Lanes Compact', `three mentions in the text (${mentions})`);
+  await page.mouse.click(5, 790);
+  await shot(page, '36-entry-text');
+
+  // Renaming an entry changes every mention of it; a click on a mention opens the entry
+  await ed().locator('.mention', { hasText: 'Kethra IV' }).click();
+  await page.locator('.entry-title-button', { hasText: 'Kethra IV' }).waitFor();
+  check(true, 'click on a mention opens the entry');
+  await page.locator('.entry-title-button').click();
+  await page.locator('.entry-title-input').fill('Kethra Prime');
+  await page.locator('.entry-title-input').press('Enter');
+  // Kethra's own text links back to Ilya through her alias
+  await ed().click();
+  await type('Home of @the ash');
+  check((await page.locator('.wb-suggest-alias').first().textContent()) === 'The Ashen Pilot', 'aliases are found too');
+  await page.keyboard.press('Enter');
+  await ed().locator('.mention', { hasText: 'Ilya Corrin' }).waitFor();
+  await page.locator('.wb-side-fav', { hasText: 'Ilya Corrin' }).click();
+  await ed().locator('.mention', { hasText: 'Kethra Prime' }).waitFor();
+  check(true, 'renamed entry shows its new name in the mention');
+  await page.getByRole('button', { name: 'Writing mode' }).click();
+  await shot(page, '37-writing-mode-text');
+  await page.getByRole('button', { name: 'Exit writing mode' }).click();
+
+  // Typing and closing the app right away: the last words are still saved
+  await ed().locator('p').last().click();
+  await page.keyboard.press('End');
+  await type(' Last words before closing.');
+  await closeWindow(app);
   ({ app, page } = await launch());
-  await page.locator('.wb-side-fav', { hasText: 'Kethra IV' }).click();
+  await page.locator('.wb-side-fav', { hasText: 'Ilya Corrin' }).click();
+  await ed().getByText('Last words before closing.').waitFor();
+  check((await mentionNames()) === 'Kethra Prime|Kethran Navy|Free Lanes Compact', 'text and mentions still there after restart');
+
+  // Everything is still there after a restart
+  await page.locator('.wb-side-fav', { hasText: 'Kethra Prime' }).click();
   await row('Discovered by').getByText('Survey ship Halcyon').waitFor();
   check((await row('Population').locator('dd').textContent()).trim() === '1,200,000', 'field values still there after restart');
 
@@ -296,12 +397,12 @@ try {
   await shot(page, '09-start-recent');
 
   // 7. A world folder that disappeared
-  await app.close();
+  await quit(app);
   rmSync(join(worldsDir, 'Worldbuilding', 'Andara Reach'), { recursive: true });
   ({ app, page } = await launch());
   await page.getByText('Folder not found').waitFor();
   await shot(page, '10-start-missing');
-  await app.close();
+  await quit(app);
   console.log('all checks passed');
 } finally {
   rmSync(userData, { recursive: true, force: true });

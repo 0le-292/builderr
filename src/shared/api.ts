@@ -2,6 +2,7 @@
 // Shared by both sides so they can never drift apart.
 
 import type { ThemeId } from './design.generated';
+import type { TextDoc } from './text';
 
 /** A World as the interface sees it. */
 export interface WorldInfo {
@@ -179,6 +180,8 @@ export interface EntrySummary {
   id: string;
   typeId: string;
   name: string;
+  /** Other names the Entry is found and linked by. */
+  aliases: string[];
   updatedAt: string;
   /** Marked with the star by the Author of this installation. */
   favorite: boolean;
@@ -186,7 +189,6 @@ export interface EntrySummary {
 
 /** An Entry with everything the entry page shows. */
 export interface EntryDetail extends EntrySummary {
-  aliases: string[];
   createdAt: string;
   createdBy: string;
   updatedBy: string;
@@ -196,6 +198,26 @@ export interface EntryDetail extends EntrySummary {
   extraFields: FieldDef[];
   /** Values by Field id. Empty Fields are missing. */
   values: Record<string, FieldValue>;
+  /** The text in the editor's JSON (ADR 0004). Null until something was written. */
+  text: TextDoc | null;
+  /**
+   * Every Entry the text mentions, with its current name. Includes Entries in the
+   * Trash, so their Mentions can still show a name. Ids of Entries that no longer
+   * exist at all are missing.
+   */
+  mentioned: MentionedEntry[];
+}
+
+/** An Entry a text points to, as a Mention shows it. */
+export interface MentionedEntry {
+  id: string;
+  typeId: string;
+  name: string;
+  trashed: boolean;
+}
+
+export interface SetTextInput {
+  text: TextDoc;
 }
 
 export interface CreateEntryInput {
@@ -246,6 +268,7 @@ export const ERROR_CODES = [
   'option_not_found',
   'too_many_fields',
   'too_many_options',
+  'entry_text_too_long',
   'unauthorized',
   'internal',
 ] as const;
@@ -268,6 +291,8 @@ export const LIMITS = {
   /** Field values beyond this lose precision in JavaScript. */
   numberAbsMax: 1e15,
   fieldsMax: 100,
+  /** Size of an Entry's text as stored (editor JSON). Roughly 300,000 words. */
+  textMaxChars: 2_000_000,
   optionsMax: 200,
   /**
    * Largest year (positive or negative) a World can use. A World Date is seconds

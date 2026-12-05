@@ -1,7 +1,7 @@
 // The window while a World is open: sidebar, top bar, the open Entry (or the
 // World's home page or its settings), Writing Mode and the dialogs.
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { EntryDetail, EntrySummary, EntryTypeInfo, LayoutPrefs, WorldInfo, WorldTypes } from '../../../shared/api';
 import { api } from '../api/client';
 import { formatRelative, formatYear, t, typeLabel } from '../i18n/i18n';
@@ -31,6 +31,9 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
   const [menuOpen, setMenuOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [newEntryOpen, setNewEntryOpen] = useState(false);
+  /** Set while the "New entry" dialog was opened from the editor's suggestion list. */
+  const [newEntryName, setNewEntryName] = useState<string | null>(null);
+  const fromEditor = useRef<((created: EntrySummary | null) => void) | null>(null);
   const [trashed, setTrashed] = useState<EntryDetail | null>(null);
   const contentRef = useScrollingClass<HTMLDivElement>();
 
@@ -76,7 +79,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
   );
 
   const upsert = (e: EntryDetail) => {
-    const summary: EntrySummary = { id: e.id, typeId: e.typeId, name: e.name, updatedAt: e.updatedAt, favorite: e.favorite };
+    const summary: EntrySummary = { id: e.id, typeId: e.typeId, name: e.name, aliases: e.aliases, updatedAt: e.updatedAt, favorite: e.favorite };
     setEntries((list) => {
       const rest = (list ?? []).filter((x) => x.id !== e.id);
       return e.trashedAt ? rest : [...rest, summary];
@@ -100,6 +103,24 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
   };
 
   const panelOpen = layout.panelOpen && !writing;
+
+  /** "Create entry" in the editor: the dialog asks for the type; the author stays on the current Entry. */
+  const createFromEditor = (name: string) =>
+    new Promise<EntrySummary | null>((resolve) => {
+      fromEditor.current = resolve;
+      setNewEntryName(name);
+      setNewEntryOpen(true);
+    });
+
+  const closeNewEntry = (created: EntryDetail | null) => {
+    setNewEntryOpen(false);
+    setNewEntryName(null);
+    const resolve = fromEditor.current;
+    fromEditor.current = null;
+    if (created) upsert(created);
+    if (resolve) resolve(created);
+    else if (created) openEntry(created.id, created.typeId);
+  };
 
   return (
     <div className={`shell${writing ? ' is-writing' : ''}`}>
@@ -191,7 +212,11 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
               entryId={selected.id}
               type={typeById.get(selected.typeId)}
               catalog={catalog}
+              entries={entries ?? []}
+              types={typeById}
               panelOpen={panelOpen}
+              onOpenEntry={(id) => openEntry(id)}
+              onCreateEntry={createFromEditor}
               onChanged={upsert}
               onTypes={setCatalog}
               onTrash={(e) => void moveToTrash(e)}
@@ -219,13 +244,11 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
         <NewEntryDialog
           worldId={world.id}
           types={types}
-          initialTypeId={selected?.typeId ?? types[0]?.id ?? 'character'}
-          onClose={() => setNewEntryOpen(false)}
-          onCreated={(e) => {
-            setNewEntryOpen(false);
-            upsert(e);
-            openEntry(e.id, e.typeId);
-          }}
+          initialName={newEntryName ?? undefined}
+          // From the editor the new Entry is usually something else than the current one: no preselected type then.
+          initialTypeId={newEntryName === null ? (selected?.typeId ?? types[0]?.id ?? 'character') : (types[0]?.id ?? 'character')}
+          onClose={() => closeNewEntry(null)}
+          onCreated={closeNewEntry}
         />
       )}
 

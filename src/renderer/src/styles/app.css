@@ -75,7 +75,6 @@ button.start-world-open:focus-visible { outline: 2px solid var(--focus-ring); ou
 .entry-page.no-panel { max-width: calc(var(--width-prose) + 2 * var(--space-12)); }
 .entry-body { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--space-12); margin-top: var(--space-8); }
 .entry-text { flex: 999 1 var(--width-panel); min-width: 0; }
-.entry-placeholder { color: var(--ink-muted); }
 .entry-panel { flex: 1 1 var(--width-panel); min-width: 0; max-width: var(--width-panel); display: flex; flex-direction: column; gap: var(--space-8); }
 .entry-panel-empty { padding: 0 var(--space-2); color: var(--ink-muted); }
 
@@ -197,3 +196,41 @@ button.start-world-open:focus-visible { outline: 2px solid var(--focus-ring); ou
 .options-add { display: flex; align-items: center; gap: var(--space-2); margin-top: var(--space-3); }
 .field-row .wb-field-name, .field-row .wb-field-value { min-width: 0; }
 .inline-text input { width: 100%; }
+
+/* ---------- Text editor (M1.4, ADR 0004) ---------- */
+.entry-editor { min-height: calc(var(--size-control) * 6); outline: none; }
+.entry-editor > :first-child { margin-top: 0; }
+.entry-editor > :last-child { margin-bottom: 0; }
+.entry-editor p.is-editor-empty:first-child::before { content: attr(data-placeholder); float: left; height: 0; color: var(--ink-muted); pointer-events: none; }
+.wb-prose h2 { margin: var(--space-8) 0 var(--space-3); color: var(--ink); }
+.wb-prose h3 { margin: var(--space-6) 0 var(--space-2); color: var(--ink); }
+.wb-prose ul, .wb-prose ol { margin: 0 0 var(--space-4); padding-left: var(--space-6); }
+.wb-prose li > p { margin: 0 0 var(--space-1); }
+.wb-prose li::marker { color: var(--ink-muted); }
+.wb-prose blockquote { margin: 0 0 var(--space-4); padding-left: var(--space-4); border-left: 2px solid var(--line-strong); color: var(--ink-secondary); }
+.wb-prose blockquote > :last-child { margin-bottom: 0; }
+.wb-prose hr { margin: var(--space-8) 0; border: 0; border-top: 1px solid var(--line); }
+.wb-prose hr.ProseMirror-selectednode { border-top-color: var(--accent); }
+.wb-prose .tableWrapper { margin: 0 0 var(--space-4); overflow-x: auto; }
+.wb-prose table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.wb-prose th, .wb-prose td { position: relative; padding: var(--space-1) var(--space-2); border: 1px solid var(--line-strong); text-align: left; vertical-align: top; }
+.wb-prose th { background: var(--surface-raised); color: var(--ink-secondary); }
+.wb-prose th > p, .wb-prose td > p { margin: 0; }
+.wb-prose .selectedCell::after { content: ''; position: absolute; inset: 0; background: var(--accent-soft); pointer-events: none; }
+/* The text typed after "@", "[[" or "/" while the list is open */
+.wb-prose .suggestion { color: var(--accent-text); }
+
+/* Mentions: the Design System's entry link, with the current name */
+.wb-prose .mention { cursor: pointer; }
+.wb-prose .mention .wb-type-icon { align-self: center; }
+.wb-prose .mention.ProseMirror-selectednode { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.wb-prose .mention.is-trashed { color: var(--ink-muted); cursor: default; }
+.wb-prose .mention.is-trashed .wb-entry-link-name { text-decoration-line: line-through; }
+.wb-prose .mention.is-missing { color: var(--ink-faint); cursor: default; }
+
+.editor-status { display: flex; align-items: center; gap: var(--space-3); margin-top: var(--space-4); padding: var(--space-2) var(--space-2) var(--space-2) var(--space-3); border-radius: var(--radius-md); background: var(--danger-soft); color: var(--ink); }
+
+/* Suggestion list and block menu (additions to the Design System's .wb-suggest) */
+.wb-suggest-create.is-active { background: var(--surface-active); color: var(--ink); }
+.wb-suggest-create.is-only { margin-top: 0; border-top: 0; border-radius: var(--radius-md); }
+.wb-suggest .wb-side-icon { display: inline-flex; color: var(--ink-muted); }

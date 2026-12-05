@@ -1,0 +1,232 @@
+// The editor's building blocks (TipTap): which blocks exist, Mentions after "@"
+// and "[[", and the block menu after "/". Everything else in the text is plain
+// writing: bold, italic, lists, quotes, tables.
+
+import { Extension, mergeAttributes, type Editor, type Range } from '@tiptap/core';
+import Heading from '@tiptap/extension-heading';
+import Mention, { type MentionOptions } from '@tiptap/extension-mention';
+import { TableKit } from '@tiptap/extension-table';
+import { Placeholder } from '@tiptap/extensions';
+import { Plugin, PluginKey } from '@tiptap/pm/state';
+import { ReactNodeViewRenderer, ReactRenderer } from '@tiptap/react';
+import StarterKit from '@tiptap/starter-kit';
+import Suggestion, { findSuggestionMatch, type SuggestionOptions, type SuggestionProps } from '@tiptap/suggestion';
+import type { ComponentType, RefAttributes, RefObject } from 'react';
+import { findEntries, fold } from '../../../shared/find-entries';
+import { MENTION_NODE } from '../../../shared/text';
+import { t, type TextKey } from '../i18n/i18n';
+import { MentionView } from './MentionView';
+import { BlockMenu, CLOSE_BRACKETS, EntrySuggestList, type BlockChoice, type EntryChoice, type KeyHandler } from './SuggestionMenus';
+import type { EditorWorld } from './world';
+
+const SUGGESTIONS_MAX = 8;
+
+interface Options {
+  /** Always the current World; read when the suggestion list opens or changes. */
+  world: RefObject<EditorWorld>;
+  /** Name of the Entry, for the empty-text hint. */
+  entryName: string;
+}
+
+export function editorExtensions({ world, entryName }: Options) {
+  return [
+    StarterKit.configure({
+      // The Entry's name is the only first-level title; the text starts at level 2.
+      heading: false,
+      // Writers, not programmers: no code blocks. No web links either: a click on one would leave the app.
+      code: false,
+      codeBlock: false,
+      link: false,
+    }),
+    ProseHeading.configure({ levels: [2, 3] }),
+    TableKit.configure({ table: { resizable: false } }),
+    Placeholder.configure({ placeholder: t('editor.placeholder', { name: entryName }) }),
+    Mention.extend({
+      name: MENTION_NODE,
+      addNodeView: () => ReactNodeViewRenderer(MentionView, { as: 'span' }),
+    }).configure({
+      // Plain text (copy, search) shows the current name, never the trigger character.
+      renderText: ({ node }) => nameFor(world.current, node.attrs.id),
+      // Our list items are richer than the extension's default ({ id, label }); the command handles them.
+      suggestions: [mentionTrigger(world, '[['), mentionTrigger(world, '@')] as unknown as MentionOptions['suggestions'],
+    }),
+    BlockCommands,
+    TightPunctuation,
+  ];
+}
+
+/** Headings carry the Design System's prose type styles. */
+const ProseHeading = Heading.extend({
+  renderHTML({ node, HTMLAttributes }) {
+    const level = node.attrs.level as number;
+    return [`h${level}`, mergeAttributes(HTMLAttributes, { class: level === 2 ? 'text-prose-h2' : 'text-prose-h3' }), 0];
+  },
+});
+
+function nameFor(world: EditorWorld, id: unknown): string {
+  if (typeof id !== 'string') return '';
+  return world.entries.find((e) => e.id === id)?.name ?? world.mentioned.find((m) => m.id === id)?.name ?? '';
+}
+
+// --- Mentions ---------------------------------------------------------------------------------
+
+type MentionTrigger = Omit<SuggestionOptions<EntryChoice, EntryChoice>, 'editor'>;
+
+function mentionTrigger(world: RefObject<EditorWorld>, char: '@' | '[['): MentionTrigger {
+  const candidates = () => world.current.entries.filter((e) => e.id !== world.current.entryId);
+  return {
+    char,
+    pluginKey: new PluginKey(char === '@' ? 'mention-at' : 'mention-brackets'),
+    // Names have spaces ("Kethra IV").
+    allowSpaces: true,
+    // After "@" a space with nothing matching means the author is just writing, e.g. "meet @ noon".
+    findSuggestionMatch: (config) => {
+      const match = findSuggestionMatch(config);
+      if (match && char === '@' && /\s/.test(match.query) && findEntries(candidates(), match.query, 1).length === 0) return null;
+      return match;
+    },
+    items: ({ query }) => {
+      const typed = query.endsWith(CLOSE_BRACKETS) ? query.slice(0, -CLOSE_BRACKETS.length) : query;
+      const list = candidates();
+      // Without a query, the latest edited Entries come first: most likely what the author means.
+      const found = typed.trim()
+        ? findEntries(list, typed, SUGGESTIONS_MAX)
+        : [...list]
+            .sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : -1))
+            .slice(0, SUGGESTIONS_MAX)
+            .map((entry) => ({ entry, alias: null }));
+      const choices: EntryChoice[] = found.map((f) => ({ kind: 'entry', ...f }));
+      const name = typed.trim();
+      if (name && !list.some((e) => fold(e.name) === fold(name))) choices.push({ kind: 'create', name });
+      return choices;
+    },
+    command: ({ editor, range, props }) => {
+      if (props.kind === 'entry') return insertMention(editor, range, props.entry.id, char);
+      // A new Entry needs a type: the "New entry" dialog asks for it. The typed text stays until then.
+      void world.current.createEntry(props.name).then((created) => {
+        if (created) insertMention(editor, range, created.id, char);
+        else editor.commands.focus(range.to);
+      });
+    },
+    render: popup(EntrySuggestList),
+  };
+}
+
+function insertMention(editor: Editor, range: Range, id: string, char: string): void {
+  // A space after the Mention, unless one follows already, so the author can keep typing.
+  const after = editor.state.doc.textBetween(range.to, Math.min(range.to + 1, editor.state.doc.content.size), ' ');
+  editor
+    .chain()
+    .focus()
+    .insertContentAt(range, [
+      { type: MENTION_NODE, attrs: { id, mentionSuggestionChar: char } },
+      ...(after === ' ' ? [] : [{ type: 'text', text: ' ' }]),
+    ])
+    .run();
+}
+
+/**
+ * A Mention is followed by a space so the author can keep typing. A punctuation mark
+ * typed right after it replaces that space: "Kethra IV." instead of "Kethra IV .".
+ */
+const TightPunctuation = Extension.create({
+  name: 'tightPunctuation',
+  addProseMirrorPlugins() {
+    return [
+      new Plugin({
+        key: new PluginKey('tight-punctuation'),
+        props: {
+          handleTextInput(view, from, to, text) {
+            if (from !== to || !/^[.,;:!?)]$/.test(text)) return false;
+            const { doc } = view.state;
+            if (doc.resolve(from).nodeBefore?.text !== ' ') return false;
+            if (doc.resolve(from - 1).nodeBefore?.type.name !== MENTION_NODE) return false;
+            view.dispatch(view.state.tr.insertText(text, from - 1, from));
+            return true;
+          },
+        },
+      }),
+    ];
+  },
+});
+
+// --- Blocks after "/" --------------------------------------------------------------------------
+
+interface Block extends BlockChoice {
+  /** Only offered when this is true, e.g. table actions inside a table. */
+  when?: (editor: Editor) => boolean;
+  run: (editor: Editor) => void;
+}
+
+const inTable = (e: Editor) => e.isActive('table');
+const outsideTable = (e: Editor) => !e.isActive('table');
+
+const BLOCKS: Block[] = [
+  { id: 'paragraph', label: 'editor.blocks.paragraph', icon: 'pilcrow', run: (e) => e.chain().focus().setParagraph().run() },
+  { id: 'heading', label: 'editor.blocks.heading', icon: 'heading-2', shortcut: '##', run: (e) => e.chain().focus().setHeading({ level: 2 }).run() },
+  { id: 'subheading', label: 'editor.blocks.subheading', icon: 'heading-3', shortcut: '###', run: (e) => e.chain().focus().setHeading({ level: 3 }).run() },
+  { id: 'bulletList', label: 'editor.blocks.bulletList', icon: 'list', shortcut: '-', run: (e) => e.chain().focus().toggleBulletList().run() },
+  { id: 'orderedList', label: 'editor.blocks.orderedList', icon: 'list-ordered', shortcut: '1.', run: (e) => e.chain().focus().toggleOrderedList().run() },
+  { id: 'quote', label: 'editor.blocks.quote', icon: 'text-quote', shortcut: '>', run: (e) => e.chain().focus().toggleBlockquote().run() },
+  { id: 'divider', label: 'editor.blocks.divider', icon: 'minus', shortcut: '---', run: (e) => e.chain().focus().setHorizontalRule().run() },
+  {
+    id: 'table',
+    label: 'editor.blocks.table',
+    icon: 'table',
+    when: outsideTable,
+    run: (e) => e.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run(),
+  },
+  { id: 'addRow', label: 'editor.blocks.addRow', icon: 'rows-3', when: inTable, run: (e) => e.chain().focus().addRowAfter().run() },
+  { id: 'addColumn', label: 'editor.blocks.addColumn', icon: 'columns-3', when: inTable, run: (e) => e.chain().focus().addColumnAfter().run() },
+  { id: 'deleteRow', label: 'editor.blocks.deleteRow', icon: 'trash', when: inTable, run: (e) => e.chain().focus().deleteRow().run() },
+  { id: 'deleteColumn', label: 'editor.blocks.deleteColumn', icon: 'trash', when: inTable, run: (e) => e.chain().focus().deleteColumn().run() },
+  { id: 'deleteTable', label: 'editor.blocks.deleteTable', icon: 'trash', when: inTable, run: (e) => e.chain().focus().deleteTable().run() },
+];
+
+const BlockCommands = Extension.create({
+  name: 'blockCommands',
+  addProseMirrorPlugins() {
+    return [
+      Suggestion<BlockChoice, BlockChoice>({
+        editor: this.editor,
+        char: '/',
+        pluginKey: new PluginKey('block-commands'),
+        items: ({ query, editor }) => {
+          const q = fold(query);
+          return BLOCKS.filter((b) => !b.when || b.when(editor))
+            .map((b) => ({ ...b, label: t(b.label as TextKey) }))
+            .filter((b) => fold(b.label).includes(q));
+        },
+        command: ({ editor, range, props }) => {
+          editor.chain().focus().deleteRange(range).run();
+          BLOCKS.find((b) => b.id === props.id)?.run(editor);
+        },
+        render: popup(BlockMenu),
+      }),
+    ];
+  },
+});
+
+// --- Popup ---------------------------------------------------------------------------------------
+
+/** Shows a list component next to the cursor while a suggestion is open, and passes keys to it. */
+function popup<I, S>(Component: ComponentType<SuggestionProps<I, S> & RefAttributes<KeyHandler>>) {
+  return () => {
+    let renderer: ReactRenderer<KeyHandler, SuggestionProps<I, S>> | null = null;
+    let unmount: (() => void) | null = null;
+    return {
+      onStart: (props: SuggestionProps<I, S>) => {
+        renderer = new ReactRenderer<KeyHandler, SuggestionProps<I, S>>(Component, { props, editor: props.editor });
+        unmount = props.mount(renderer.element as HTMLElement);
+      },
+      onUpdate: (props: SuggestionProps<I, S>) => renderer?.updateProps(props),
+      onKeyDown: ({ event }: { event: KeyboardEvent }) => renderer?.ref?.onKeyDown(event) ?? false,
+      onExit: () => {
+        unmount?.();
+        renderer?.destroy();
+        renderer = null;
+        unmount = null;
+      },
+    };
+  };
+}
