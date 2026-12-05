@@ -9,7 +9,8 @@ import type { TextDoc } from '../../../shared/text';
 import { api } from '../api/client';
 import { t } from '../i18n/i18n';
 import { Button } from '../ui/components';
-import { editorExtensions } from './extensions';
+import { requestContextMenu } from '../ui/ContextMenu';
+import { editorExtensions, requestLinkCard } from './extensions';
 import { LinkCard, openWebLink } from './LinkCard';
 import { EditorWorldContext, type EditorWorld } from './world';
 
@@ -95,7 +96,36 @@ export function EntryEditor({ worldId, entry, world, onSaved }: Props) {
 
   return (
     <EditorWorldContext.Provider value={world}>
-      <div className="editor-frame" ref={frame}>
+      <div
+        className="editor-frame"
+        ref={frame}
+        // Right-click on a Web Link (Issue #21). The rest of the text gets the usual text menu.
+        onContextMenu={(e) => {
+          const link = (e.target as Element).closest('a.web-link');
+          const href = link?.getAttribute('href');
+          if (!editor || !link || !href) return;
+          // A place inside the link, so Edit and Remove act on this link.
+          const inside = editor.view.posAtDOM(link, 0) + 1;
+          requestContextMenu(e, () => [
+            { label: t('contextMenu.openLink'), icon: 'external-link', onSelect: () => openWebLink(href) },
+            { label: t('contextMenu.copyAddress'), icon: 'link', onSelect: () => void navigator.clipboard.writeText(href).catch(() => undefined) },
+            'separator',
+            {
+              label: t('contextMenu.editLink'),
+              icon: 'pencil',
+              onSelect: () => {
+                editor.chain().focus().setTextSelection(inside).run();
+                requestLinkCard(editor);
+              },
+            },
+            {
+              label: t('contextMenu.removeLink'),
+              icon: 'unlink',
+              onSelect: () => editor.chain().focus().setTextSelection(inside).extendMarkRange('link').unsetLink().run(),
+            },
+          ]);
+        }}
+      >
         <EditorContent editor={editor} />
         {editor && <LinkCard editor={editor} frame={frame} />}
       </div>

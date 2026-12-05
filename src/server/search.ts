@@ -1,6 +1,6 @@
-// Search over names, Aliases and texts of a World (M1.5). Uses the full-text index
-// of the World file (migration 5), so it stays fast with thousands of Entries.
-// Every search word must appear somewhere (name, an Alias or the text), as a whole
+// Search over names, Aliases, Field values (M1.6) and texts of a World (M1.5). Uses the
+// full-text index of the World file (migrations 5 and 6), so it stays fast with thousands of Entries.
+// Every search word must appear somewhere (name, an Alias, a Field or the text), as a whole
 // word or part of one; case and accents do not matter. Entries in the Trash are left out.
 
 import { SEARCH_LIMIT, SEARCH_MIN_TEXT_CHARS, type EntrySummary, type SearchHit, type SearchResult } from '../shared/api';
@@ -14,6 +14,7 @@ interface Row {
   favorite: number;
   name: string;
   aliases: string;
+  fields: string;
   plain: string;
 }
 
@@ -36,7 +37,7 @@ export function searchWorld(db: WorldDb, author: string, query: string): SearchR
       ? db
           .prepare(
             `${SELECT} WHERE entry_search MATCH ? AND e.trashed_at IS NULL
-             ORDER BY bm25(entry_search, 10.0, 5.0, 1.0) LIMIT ${CANDIDATES}`,
+             ORDER BY bm25(entry_search, 10.0, 5.0, 3.0, 1.0) LIMIT ${CANDIDATES}`,
           )
           .all(author, long.map(phrase).join(' AND '))
       : db.prepare(`${SELECT} WHERE e.trashed_at IS NULL`).all(author)
@@ -46,18 +47,24 @@ export function searchWorld(db: WorldDb, author: string, query: string): SearchR
   rows.forEach((r, order) => {
     const name = fold(r.name);
     const aliases = r.aliases ? r.aliases.split('\n') : [];
-    const folded = { name, aliases: aliases.map(fold), plain: textSearched ? fold(r.plain) : '' };
-    const all = [folded.name, ...folded.aliases, folded.plain].join('\n');
+    const fieldLines = textSearched && r.fields ? r.fields.split('\n') : [];
+    const folded = { name, aliases: aliases.map(fold), fields: fieldLines.map(fold), plain: textSearched ? fold(r.plain) : '' };
+    const all = [folded.name, ...folded.aliases, ...folded.fields, folded.plain].join('\n');
     // The index only knows the long words; short ones are checked here.
     if (!short.every((w) => all.includes(w))) return;
 
     const inName = words.every((w) => name.includes(w));
     const aliasIndex = inName ? -1 : folded.aliases.findIndex((a) => words.every((w) => a.includes(w) || name.includes(w)));
     const alias = aliasIndex >= 0 ? aliases[aliasIndex]! : null;
-    const excerpt = inName || alias || !textSearched ? null : excerptOf(r.plain, words);
-    // Name before Alias before text; within that the order of the full-text index.
-    const tier = inName ? nameRank(name, words) : alias ? 5 : 6;
-    hits.push({ hit: { entry: summary(r), alias, excerpt }, tier, order });
+    // Found through Fields: every word is in the name, an Alias or a Field, and at least one in a Field.
+    const known = [folded.name, ...folded.aliases, ...folded.fields].join('\n');
+    const fieldIndex =
+      inName || alias || !words.every((w) => known.includes(w)) ? -1 : folded.fields.findIndex((f) => words.some((w) => f.includes(w)));
+    const field = fieldIndex >= 0 ? fieldLines[fieldIndex]! : null;
+    const excerpt = inName || alias || field || !textSearched ? null : excerptOf(r.plain, words);
+    // Name before Alias before Field before text; within that the order of the full-text index.
+    const tier = inName ? nameRank(name, words) : alias ? 5 : field ? 6 : 7;
+    hits.push({ hit: { entry: summary(r), alias, field, excerpt }, tier, order });
   });
 
   hits.sort((a, b) => a.tier - b.tier || a.order - b.order || a.hit.entry.name.localeCompare(b.hit.entry.name));
@@ -65,7 +72,7 @@ export function searchWorld(db: WorldDb, author: string, query: string): SearchR
 }
 
 const SELECT = `
-  SELECT e.id, e.type_id, e.updated_at, s.name, s.aliases, s.plain,
+  SELECT e.id, e.type_id, e.updated_at, s.name, s.aliases, s.fields, s.plain,
          EXISTS (SELECT 1 FROM favorite f WHERE f.entry_id = e.id AND f.author = ?) AS favorite
   FROM entry_search s
   JOIN search_key k ON k.doc = s.rowid

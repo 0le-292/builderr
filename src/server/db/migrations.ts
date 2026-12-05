@@ -267,4 +267,96 @@ export const MIGRATIONS: ReadonlyArray<(db: WorldDb) => void> = [
         FROM search_key k JOIN entry e ON e.id = k.entry_id;
     `);
   },
+
+  // 6: Field values in the search (M1.6, Issue #24). Text Fields with their value,
+  // choice Fields with the names of the chosen options ("Climate: Cold desert").
+  // Like step 5 only derived data, kept up to date by triggers.
+  (db) => {
+    db.exec(`
+      -- English names of the Fields and options that came with the World (they have a
+      -- key and no name). Copied from the language file each time the World is opened
+      -- (syncBuiltinNames), because the World file cannot read the language file itself.
+      CREATE TABLE builtin_name (
+        kind TEXT NOT NULL CHECK (kind IN ('field', 'option')),
+        key  TEXT NOT NULL,
+        name TEXT NOT NULL,
+        PRIMARY KEY (kind, key)
+      ) STRICT;
+
+      -- One line per filled text or choice Field: "Name: value". Numbers, yes/no and
+      -- (later) dates are left out, searching them brings nothing.
+      CREATE VIEW entry_fields_text AS
+        SELECT entry_id, group_concat(line, char(10)) AS text FROM (
+          SELECT v.entry_id,
+                 coalesce(f.name, fn.name, f.key) || ': ' ||
+                 CASE f.kind
+                   WHEN 'text' THEN json_extract(v.value, '$')
+                   ELSE (SELECT group_concat(n, ', ') FROM (
+                           SELECT coalesce(o.name, onm.name, o.key) AS n
+                           FROM json_each(v.value) j
+                           JOIN choice_option o ON o.id = j.value
+                           LEFT JOIN builtin_name onm ON onm.kind = 'option' AND onm.key = o.key
+                           ORDER BY o.position))
+                 END AS line
+          FROM field_value v
+          JOIN field f ON f.id = v.field_id
+          LEFT JOIN builtin_name fn ON fn.kind = 'field' AND fn.key = f.key
+          WHERE f.kind IN ('text', 'choice')
+          ORDER BY v.entry_id, f.entry_id IS NOT NULL, f.position
+        )
+        WHERE line IS NOT NULL
+        GROUP BY entry_id;
+
+      -- A full-text table cannot get a new column: build it again with 'fields'.
+      DROP TABLE entry_search;
+      CREATE VIRTUAL TABLE entry_search USING fts5(name, aliases, fields, plain, tokenize = 'trigram remove_diacritics 1');
+
+      DROP TRIGGER entry_search_insert;
+      CREATE TRIGGER entry_search_insert AFTER INSERT ON entry BEGIN
+        INSERT INTO search_key (entry_id) VALUES (new.id);
+        INSERT INTO entry_search (rowid, name, aliases, fields, plain)
+          VALUES ((SELECT doc FROM search_key WHERE entry_id = new.id), new.name, '', '', '');
+      END;
+
+      CREATE TRIGGER entry_search_value_insert AFTER INSERT ON field_value BEGIN
+        UPDATE entry_search SET fields = coalesce((SELECT text FROM entry_fields_text WHERE entry_id = new.entry_id), '')
+          WHERE rowid = (SELECT doc FROM search_key WHERE entry_id = new.entry_id);
+      END;
+
+      CREATE TRIGGER entry_search_value_update AFTER UPDATE ON field_value BEGIN
+        UPDATE entry_search SET fields = coalesce((SELECT text FROM entry_fields_text WHERE entry_id = new.entry_id), '')
+          WHERE rowid = (SELECT doc FROM search_key WHERE entry_id = new.entry_id);
+      END;
+
+      -- Also fires when a Field or an Entry is deleted (the values go with them).
+      CREATE TRIGGER entry_search_value_delete AFTER DELETE ON field_value BEGIN
+        UPDATE entry_search SET fields = coalesce((SELECT text FROM entry_fields_text WHERE entry_id = old.entry_id), '')
+          WHERE rowid = (SELECT doc FROM search_key WHERE entry_id = old.entry_id);
+      END;
+
+      CREATE TRIGGER entry_search_field_rename AFTER UPDATE OF name ON field BEGIN
+        UPDATE entry_search SET fields = coalesce((SELECT text FROM entry_fields_text t
+                                                   JOIN search_key k ON k.entry_id = t.entry_id
+                                                   WHERE k.doc = entry_search.rowid), '')
+          WHERE rowid IN (SELECT k.doc FROM field_value v JOIN search_key k ON k.entry_id = v.entry_id WHERE v.field_id = new.id);
+      END;
+
+      CREATE TRIGGER entry_search_option_rename AFTER UPDATE OF name ON choice_option BEGIN
+        UPDATE entry_search SET fields = coalesce((SELECT text FROM entry_fields_text t
+                                                   JOIN search_key k ON k.entry_id = t.entry_id
+                                                   WHERE k.doc = entry_search.rowid), '')
+          WHERE rowid IN (SELECT k.doc FROM field_value v, json_each(v.value) j
+                          JOIN search_key k ON k.entry_id = v.entry_id
+                          JOIN field f ON f.id = v.field_id
+                          WHERE f.kind = 'choice' AND j.value = new.id);
+      END;
+
+      INSERT INTO entry_search (rowid, name, aliases, fields, plain)
+        SELECT k.doc, e.name,
+               coalesce((SELECT group_concat(name, char(10)) FROM (SELECT name FROM entry_alias a WHERE a.entry_id = e.id ORDER BY position)), ''),
+               coalesce((SELECT text FROM entry_fields_text f WHERE f.entry_id = e.id), ''),
+               coalesce((SELECT plain FROM entry_text t WHERE t.entry_id = e.id), '')
+        FROM search_key k JOIN entry e ON e.id = k.entry_id;
+    `);
+  },
 ];

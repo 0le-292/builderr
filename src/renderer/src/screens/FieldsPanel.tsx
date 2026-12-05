@@ -4,7 +4,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import type { ChoiceListInfo, EntryDetail, EntryTypeInfo, EntryWithTypes, FieldDef, FieldValue, WorldTypes } from '../../../shared/api';
-import { parseNumber } from '../../../shared/validation';
+import { readNumber, type NumberProblem } from '../../../shared/validation';
 import { api, codeOf } from '../api/client';
 import { errorText, fieldLabel, formatNumber, optionLabel, t, typeLabel } from '../i18n/i18n';
 import { Button, ConfirmDialog, MenuItem, useMenu } from '../ui/components';
@@ -201,9 +201,10 @@ function ValueCell({ field, value, list, label, onSave, onTyping }: ValueProps) 
 /** Text and numbers: the value is a button; a click turns it into a box. Enter or clicking away saves, Escape cancels. */
 function TypedValue({ field, value, label, onSave, onTyping }: Omit<ValueProps, 'list'>) {
   const [draft, setDraft] = useState<string | null>(null);
-  const [invalid, setInvalid] = useState(false);
+  const [problem, setProblem] = useState<NumberProblem | null>(null);
+  const isNumber = field.kind === 'number';
 
-  const shown = value === undefined ? null : field.kind === 'number' ? formatNumber(value as number) : String(value);
+  const shown = value === undefined ? null : isNumber ? formatNumber(value as number) : String(value);
 
   if (draft === null)
     return (
@@ -211,14 +212,15 @@ function TypedValue({ field, value, label, onSave, onTyping }: Omit<ValueProps, 
         type="button"
         className="field-value-button"
         aria-label={t('fieldValue.edit', { name: label })}
-        onClick={() => setDraft(value === undefined ? '' : String(value))}
+        // A number starts in the same format it is shown in, so saving it unchanged reads it back unchanged.
+        onClick={() => setDraft(shown ?? '')}
       >
         {shown === null ? (
           <span className="wb-field-empty">{t('fieldValue.empty')}</span>
         ) : (
-          <span className={field.kind === 'number' ? 'wb-number' : 'field-value-text'}>
+          <span className={isNumber ? 'wb-number' : 'field-value-text'}>
             {shown}
-            {field.kind === 'number' && field.unit && <span className="field-unit"> {field.unit}</span>}
+            {isNumber && field.unit && <span className="field-unit"> {field.unit}</span>}
           </span>
         )}
       </button>
@@ -227,34 +229,49 @@ function TypedValue({ field, value, label, onSave, onTyping }: Omit<ValueProps, 
   const commit = async () => {
     const text = draft.trim();
     let next: FieldValue | null = text === '' ? null : text;
-    if (field.kind === 'number' && text !== '') {
-      const n = parseNumber(text);
-      if (n === null) return setInvalid(true);
-      next = n;
+    if (isNumber && text !== '') {
+      const r = readNumber(text);
+      if ('error' in r) return setProblem(r.error);
+      next = r.value;
     }
     if (await onSave(next)) setDraft(null);
   };
+
+  // While typing, show what the number will be read as, so "1.200" vs "1,200" cannot go wrong unnoticed.
+  const read = isNumber && draft.trim() !== '' ? readNumber(draft) : null;
+  const preview = read && 'value' in read ? formatNumber(read.value) : null;
 
   return (
     <div className="field-edit">
       <InlineText
         initial={draft}
         label={label}
-        invalid={invalid}
-        suffix={field.kind === 'number' ? field.unit : undefined}
+        invalid={problem !== null}
+        suffix={isNumber ? field.unit : undefined}
         onChange={(text) => {
           setDraft(text);
-          setInvalid(false);
+          setProblem(null);
           onTyping();
         }}
         onCancel={() => {
           setDraft(null);
-          setInvalid(false);
+          setProblem(null);
           onTyping();
         }}
         onSave={() => void commit()}
       />
-      {invalid && <p className="wb-field-error-text text-caption">{t('fieldValue.numberInvalid')}</p>}
+      {problem !== null ? (
+        <p className="wb-field-error-text text-caption">
+          {t(problem === 'number_decimal_point' ? 'fieldValue.numberDecimalPoint' : 'fieldValue.numberInvalid')}
+        </p>
+      ) : (
+        preview !== null && (
+          <p className="field-number-preview text-caption wb-number" aria-live="polite">
+            {t('fieldValue.numberPreview', { value: preview })}
+            {field.unit && ` ${field.unit}`}
+          </p>
+        )
+      )}
     </div>
   );
 }

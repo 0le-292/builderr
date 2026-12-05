@@ -1,4 +1,4 @@
-// Starts the built app (npm run build first), clicks through the M1.1 to M1.5 flows and
+// Starts the built app (npm run build first), clicks through the M1.1 to M1.6 flows and
 // saves screenshots to screenshots/. Runs in the cloud with a virtual display
 // (xvfb-run), never on the author's PC. Usage: xvfb-run -a npm run screenshots
 import { _electron as electron } from 'playwright-core';
@@ -16,6 +16,13 @@ delete env.ELECTRON_RENDERER_URL;
 const launch = async () => {
   const app = await electron.launch({ args: ['--no-sandbox', '.'], env });
   const page = await app.firstWindow();
+  if (process.env.WB_DEBUG) {
+    page.on('crash', () => console.log('DEBUG renderer crashed'));
+    page.on('pageerror', (err) => console.log('DEBUG pageerror', err.message));
+    page.on('console', (m) => m.type() === 'error' && console.log('DEBUG console', m.text()));
+    page.on('framenavigated', (f) => console.log('DEBUG navigated', f.url()));
+    app.process().stderr?.on('data', (d) => console.log('DEBUG stderr', String(d).slice(0, 300)));
+  }
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.waitForLoadState('domcontentloaded');
   await page.evaluate(() => document.fonts.ready);
@@ -214,15 +221,28 @@ try {
   await page.getByRole('menuitemradio', { name: 'Planet' }).click();
   await typeValue('Climate', 'Cold desert, thin air');
   await typeValue('Gravity', '0,8');
-  await typeValue('Population', '1200000');
-  await row('Population').getByText('1,200,000').waitFor();
-  check((await row('Gravity').locator('dd').textContent()).trim() === '0.8 g', 'number with decimal comma and unit');
+  // German numbers (M1.6): dot between thousands, comma before decimals, preview while typing
+  await page.getByRole('button', { name: 'Edit Population' }).click();
+  await page.getByRole('textbox', { name: 'Population' }).fill('1.200');
+  await page.locator('.field-number-preview', { hasText: '= 1.200' }).waitFor();
+  await page.getByRole('textbox', { name: 'Population' }).fill('1.200.000');
+  await page.locator('.field-number-preview', { hasText: '= 1.200.000' }).waitFor();
+  await shot(page, '22b-number-preview');
+  await page.getByRole('textbox', { name: 'Population' }).press('Enter');
+  await row('Population').getByText('1.200.000').waitFor();
+  check(true, '1.200.000 is read as one million two hundred thousand');
+  check((await row('Gravity').locator('dd').textContent()).trim() === '0,8 g', 'number with decimal comma and unit');
   check((await row('Kind').locator('dd').textContent()).trim() === 'Planet', 'kind picked from the place kinds');
   await page.getByRole('button', { name: 'Edit Population' }).click();
   await page.getByRole('textbox', { name: 'Population' }).fill('lots');
   await page.getByRole('textbox', { name: 'Population' }).press('Enter');
-  await page.getByText('Enter a number, e.g. 1200 or 0.8').waitFor();
+  await page.getByText('Enter a number, e.g. 1.200.000 or 0,8').waitFor();
   await shot(page, '23-field-error');
+  await page.getByRole('textbox', { name: 'Population' }).fill('0.8');
+  await page.getByRole('textbox', { name: 'Population' }).press('Enter');
+  await page.getByText('Use a comma for decimals').waitFor();
+  check(true, 'a decimal point is refused with a hint instead of guessed');
+  await shot(page, '23b-number-decimal-point');
   await page.getByRole('textbox', { name: 'Population' }).press('Escape');
 
   // "+": an extra field, and one with "show on all places"
@@ -282,7 +302,7 @@ try {
   // The deleted Gravity is still on Kethra IV, now as an extra field; the own type works for entries
   await page.locator('.wb-side-fav', { hasText: 'Kethra IV' }).click();
   await row('Gravity').waitFor();
-  check((await row('Gravity').locator('dd').textContent()).trim() === '0.8 g', 'value of a deleted template field kept as extra field');
+  check((await row('Gravity').locator('dd').textContent()).trim() === '0,8 g', 'value of a deleted template field kept as extra field');
   await page.locator('.shell-bar').getByRole('button', { name: 'New entry' }).click();
   await page.getByLabel('Name').fill('Vigilant');
   await page.getByRole('radio', { name: 'Starship class' }).click();
@@ -419,7 +439,7 @@ try {
   // Everything is still there after a restart
   await page.locator('.wb-side-fav', { hasText: 'Kethra Prime' }).click();
   await row('Discovered by').getByText('Survey ship Halcyon').waitFor();
-  check((await row('Population').locator('dd').textContent()).trim() === '1,200,000', 'field values still there after restart');
+  check((await row('Population').locator('dd').textContent()).trim() === '1.200.000', 'field values still there after restart');
 
   // --- M1.5: quick switcher and search ---
   await page.locator('.side-search').click();
@@ -459,12 +479,159 @@ try {
   await page.getByText('Texts are searched from 3 letters on').waitFor();
   check(true, 'short words search names only and say so');
   await page.getByLabel('Search', { exact: true }).fill('corrin halcyon');
-  await page.getByText('Nothing found for “corrin halcyon”.').waitFor();
+  // Since M1.6 Kethra Prime is found: "Corrin" in its text, "Halcyon" in its field "Discovered by".
+  await page.locator('.search-hit-name', { hasText: 'Kethra Prime' }).waitFor();
+  await page.getByLabel('Search', { exact: true }).fill('corrin zephyr');
+  await page.getByText('Nothing found for “corrin zephyr”.').waitFor();
   await shot(page, '44-search-nothing');
   await page.getByLabel('Search', { exact: true }).fill('pilot');
   await hit('Ilya Corrin').click();
   await page.locator('.entry-title-button', { hasText: 'Ilya Corrin' }).waitFor();
   check(true, 'click on a hit opens the entry');
+
+  // --- M1.6: field values in the search, Back/Forward, right-click menu ---
+  await page.locator('.side-search').click();
+  await type('thin air');
+  await page.keyboard.press('ArrowUp');
+  await page.keyboard.press('Enter');
+  await hit('Kethra Prime').waitFor();
+  const fieldLine = (await hit('Kethra Prime').locator('.search-hit-field').textContent()) ?? '';
+  check(fieldLine === 'Climate: Cold desert, thin air', `field value found and shown with its field (${fieldLine})`);
+  await shot(page, '45-search-field');
+
+  // Back/Forward with the mouse side buttons (sent as the browser gets them: button 3 back, 4 forward)
+  const sideButton = (button) =>
+    page.evaluate((b) => {
+      const at = document.querySelector('.shell-content');
+      for (const type of ['mousedown', 'mouseup']) at.dispatchEvent(new MouseEvent(type, { button: b, bubbles: true, cancelable: true }));
+    }, button);
+  const title = () => page.locator('.entry-title-button').first().textContent();
+  const titleIs = async (name) => {
+    await page.locator('.entry-title-button', { hasText: new RegExp(`^${name}$`) }).waitFor();
+    return true;
+  };
+  await hit('Kethra Prime').click();
+  await titleIs('Kethra Prime');
+  await page.locator('.wb-side-fav', { hasText: 'Ilya Corrin' }).click(); // A
+  await titleIs('Ilya Corrin');
+  await ed().locator('.mention', { hasText: 'Kethran Navy' }).first().click(); // B
+  await titleIs('Kethran Navy');
+  await page.keyboard.press('Control+k');
+  await type('vigilant');
+  await page.keyboard.press('Enter'); // C
+  await titleIs('Vigilant');
+  await sideButton(3);
+  await titleIs('Kethran Navy');
+  await sideButton(3);
+  await titleIs('Ilya Corrin');
+  check(true, 'two steps back from C lead to A');
+  await sideButton(4);
+  await titleIs('Kethran Navy');
+  check(true, 'forward leads to B');
+  await sideButton(3);
+  await sideButton(3);
+  await sideButton(3);
+  await page.getByLabel('Search', { exact: true }).waitFor();
+  check((await page.getByLabel('Search', { exact: true }).inputValue()) === 'thin air', 'back to the search page keeps the search words');
+  await hit('Kethra Prime').waitFor();
+  check(true, 'back to the search page shows the hits again');
+  await sideButton(4);
+  await titleIs('Kethra Prime');
+
+  // Right-click menu: in the text
+  const menu = page.locator('.context-menu');
+  const item = (name) => menu.getByRole('menuitem', { name, exact: true });
+  const disabled = async (name) => (await item(name).getAttribute('aria-disabled')) === 'true';
+  await page.locator('.wb-side-fav', { hasText: 'Ilya Corrin' }).click();
+  await titleIs('Ilya Corrin');
+  const firstP = ed().locator('p').first();
+  await firstP.click();
+  await page.keyboard.press('End');
+  // Paste is only offered when there is something to paste.
+  await app.evaluate(({ clipboard }) => clipboard.writeText('x'));
+  await firstP.click({ button: 'right', position: { x: 4, y: 6 } });
+  await menu.waitFor();
+  check((await menu.locator('.menu-item-label').allTextContents()).join('|') === 'Cut|Copy|Paste|Select all', 'text menu: Cut, Copy, Paste, Select all');
+  check((await disabled('Cut')) && (await disabled('Copy')) && !(await disabled('Paste')), 'Cut and Copy greyed out without a selection, Paste available');
+  await shot(page, '46-context-text');
+  await page.keyboard.press('Escape');
+  await menu.waitFor({ state: 'detached' });
+  check(await page.evaluate(() => !!document.activeElement?.closest('.entry-editor')), 'Esc closes the menu, the cursor stays in the text');
+  // Copy and Paste through the menu, with the keyboard
+  await page.keyboard.press('End');
+  await page.keyboard.press('Shift+Home');
+  // The page's selection text has line breaks around Mentions; the clipboard gets the plain line.
+  const flat = (text) => text.replace(/\s+/g, ' ').trim();
+  const line = flat((await page.evaluate(() => window.getSelection()?.toString())) ?? '');
+  await firstP.click({ button: 'right', position: { x: 4, y: 6 } });
+  await menu.waitFor();
+  check(!(await disabled('Copy')), 'Copy available with selected text');
+  await page.keyboard.press('ArrowDown'); // Cut
+  await page.keyboard.press('ArrowDown'); // Copy
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(200);
+  check(flat(await app.evaluate(({ clipboard }) => clipboard.readText())) === line, 'Copy in the menu (arrow keys + Enter) copies the selected text');
+  await app.evaluate(({ clipboard }) => clipboard.writeText(' PASTED'));
+  await page.keyboard.press('End');
+  await firstP.click({ button: 'right', position: { x: 4, y: 6 } });
+  await item('Paste').click();
+  await firstP.filter({ hasText: 'PASTED' }).waitFor();
+  check(await page.evaluate(() => !!document.activeElement?.closest('.entry-editor')), 'Paste puts the text where the cursor was');
+  await page.keyboard.press('Control+z');
+
+  // On a Web Link
+  const reach = ed().locator('a.web-link', { hasText: 'Reach survey' });
+  await reach.click({ button: 'right' });
+  await menu.waitFor();
+  check((await menu.locator('.menu-item-label').allTextContents()).join('|') === 'Open link|Copy address|Edit link|Remove link', 'link menu');
+  await shot(page, '47-context-link');
+  await item('Copy address').click();
+  await page.waitForTimeout(200);
+  check((await app.evaluate(({ clipboard }) => clipboard.readText())) === 'https://example.com/reach', 'Copy address copies the full address');
+  await reach.click({ button: 'right' });
+  await item('Edit link').click();
+  // `card` belongs to the window before the restart.
+  const linkForm = page.locator('.link-card');
+  await linkForm.getByLabel('Web address').waitFor();
+  check((await linkForm.getByLabel('Web address').inputValue()) === 'https://example.com/reach', 'Edit link opens the link form');
+  await page.keyboard.press('Escape');
+
+  // On an Entry: sidebar, Mention in the text
+  const navy = page.locator('.wb-side-entry', { hasText: 'Kethran Navy' });
+  await navy.click({ button: 'right' });
+  await menu.waitFor();
+  check((await menu.locator('.menu-item-label').allTextContents()).join('|') === 'Open|Add to favorites|Move to trash', 'entry menu');
+  await shot(page, '48-context-entry');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await page.locator('.wb-side-fav', { hasText: 'Kethran Navy' }).waitFor();
+  check(true, 'Add to favorites from the right-click menu');
+  await ed().locator('.mention', { hasText: 'Kethran Navy' }).first().click({ button: 'right' });
+  await menu.waitFor();
+  check((await menu.locator('.menu-item-label').allTextContents()).join('|') === 'Open|Remove from favorites|Move to trash', 'a Mention gets the entry menu');
+  await item('Open').click();
+  await titleIs('Kethran Navy');
+
+  // On empty space: Back / Forward
+  await page.locator('.shell-bar').click({ button: 'right', position: { x: 400, y: 20 } });
+  await menu.waitFor();
+  check((await menu.locator('.menu-item-label').allTextContents()).join('|') === 'Back|Forward', 'empty space has Back and Forward');
+  check(await disabled('Forward'), 'Forward greyed out at the newest page');
+  await shot(page, '49-context-empty');
+  await item('Back').click();
+  await titleIs('Ilya Corrin');
+  check(true, 'Back in the menu goes back');
+
+  // Right-click in an input field
+  await page.locator('.side-search').click();
+  await type('abc');
+  await page.locator('.switcher input').click({ button: 'right' });
+  await menu.waitFor();
+  check(!(await disabled('Paste')), 'input fields get the text menu');
+  await page.keyboard.press('Escape');
+  check((await page.locator('.switcher').count()) === 1, 'Esc closes only the menu, not the switcher underneath');
+  await page.keyboard.press('Escape');
 
   // 6. Switch world: start screen with recent list
   await page.locator('.wb-world').click();

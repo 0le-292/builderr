@@ -1,12 +1,15 @@
 // The window while a World is open: sidebar, top bar, the open Entry (or the
 // World's home page, its settings or the search page), Writing Mode and the dialogs.
 // Ctrl+K anywhere opens the Quick Switcher (in the editor only without selected text, see WebLink).
+// The mouse's side buttons go Back/Forward through the pages opened before (navigation/history.ts).
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { EntryDetail, EntrySummary, EntryTypeInfo, LayoutPrefs, WorldInfo, WorldTypes } from '../../../shared/api';
 import { api } from '../api/client';
 import { formatRelative, formatYear, t, typeLabel } from '../i18n/i18n';
+import { NavHistory, type Place } from '../navigation/history';
 import { Button, TypeIcon, useScrollingClass } from '../ui/components';
+import { isTextTarget, requestContextMenu, type MenuEntry } from '../ui/ContextMenu';
 import { EntryPage } from './EntryPage';
 import { NewEntryDialog } from './NewEntryDialog';
 import { QuickSwitcher } from './QuickSwitcher';
@@ -44,6 +47,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
   /** The words of the search page, kept when an Entry is opened from it. */
   const [searchQuery, setSearchQuery] = useState('');
   const contentRef = useScrollingClass<HTMLDivElement>();
+  const history = useRef(new NavHistory());
 
   useEffect(() => {
     document.title = t('app.windowTitleWorld', { world: world.name });
@@ -109,13 +113,18 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
     });
   };
 
-  const moveToTrash = async (e: EntryDetail) => {
-    const result = await api.trashEntry(world.id, e.id);
+  /** Into the Trash, from its page or a right-click anywhere. Undo is offered for a while. */
+  const moveToTrash = async (id: string) => {
+    const result = await api.trashEntry(world.id, id);
     upsert(result);
-    setSelectedId(null);
-    setWriting(false);
+    if (selectedId === id) {
+      setSelectedId(null);
+      setWriting(false);
+    }
     setTrashed(result);
   };
+
+  const setFavorite = async (id: string, favorite: boolean) => upsert(await api.setFavorite(world.id, id, favorite));
 
   const undoTrash = async () => {
     if (!trashed) return;
@@ -123,6 +132,104 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
     setTrashed(null);
     upsert(restored);
     openEntry(restored.id, restored.typeId);
+  };
+
+  // The page shown right now, as the history sees it. Every change the author makes is a step;
+  // Back/Forward move the history first, so the page they show is no new step.
+  const place: Place = settingsOpen
+    ? { kind: 'settings' }
+    : searchOpen
+      ? { kind: 'search', query: searchQuery }
+      : selectedId
+        ? { kind: 'entry', id: selectedId }
+        : { kind: 'home' };
+  const placeKey = JSON.stringify(place);
+  useEffect(() => {
+    history.current.visit(JSON.parse(placeKey) as Place);
+  }, [placeKey]);
+
+  /** An Entry page that cannot be shown any more: in the Trash or deleted. */
+  const gone = useCallback((p: Place) => p.kind === 'entry' && !!entries && !entries.some((e) => e.id === p.id), [entries]);
+
+  const show = useCallback(
+    (p: Place) => {
+      setMenuOpen(false);
+      setSwitcherOpen(false);
+      setSettingsOpen(p.kind === 'settings');
+      setSearchOpen(p.kind === 'search');
+      if (p.kind === 'search') setSearchQuery(p.query);
+      if (p.kind === 'home') setSelectedId(null);
+      if (p.kind === 'entry') openEntry(p.id);
+      else setWriting(false);
+    },
+    [openEntry],
+  );
+
+  const nav = useMemo(
+    () => ({
+      canBack: () => history.current.canGoBack(gone),
+      canForward: () => history.current.canGoForward(gone),
+      back: () => {
+        const p = history.current.back(gone);
+        if (p) show(p);
+      },
+      forward: () => {
+        const p = history.current.forward(gone);
+        if (p) show(p);
+      },
+    }),
+    [gone, show],
+  );
+  const navRef = useRef(nav);
+  navRef.current = nav;
+
+  // Mouse side buttons: back (button 3) and forward (button 4), like in a browser.
+  // No keyboard shortcut and no arrows in the top bar: the author decided so (Issue #22).
+  useEffect(() => {
+    const side = (e: MouseEvent) => e.button === 3 || e.button === 4;
+    const onDown = (e: MouseEvent) => {
+      if (side(e)) e.preventDefault();
+    };
+    const onUp = (e: MouseEvent) => {
+      if (!side(e)) return;
+      e.preventDefault();
+      // Not underneath an open dialog.
+      if (document.querySelector('[aria-modal="true"]')) return;
+      if (e.button === 3) navRef.current.back();
+      else navRef.current.forward();
+    };
+    window.addEventListener('mousedown', onDown);
+    window.addEventListener('mouseup', onUp);
+    return () => {
+      window.removeEventListener('mousedown', onDown);
+      window.removeEventListener('mouseup', onUp);
+    };
+  }, []);
+
+  // Right-click on an Entry anywhere (sidebar, Favorites, search hits, Quick Switcher, a Mention
+  // in the text, recent edits) and on empty space. Text and Web Links have their own menus.
+  const onContextMenu = (e: React.MouseEvent) => {
+    const row = (e.target as Element).closest('[data-entry-id]');
+    const id = row?.getAttribute('data-entry-id');
+    if (id) return requestContextMenu(e, () => entryMenu(id));
+    if (!isTextTarget(e.target))
+      requestContextMenu(e, () => [
+        { label: t('contextMenu.back'), disabled: !nav.canBack(), onSelect: nav.back },
+        { label: t('contextMenu.forward'), disabled: !nav.canForward(), onSelect: nav.forward },
+      ]);
+  };
+
+  const entryMenu = (id: string): MenuEntry[] => {
+    // A Mention may point to an Entry in the Trash or one that is gone: nothing to do with it then.
+    const entry = entries?.find((x) => x.id === id);
+    return [
+      { label: t('contextMenu.open'), icon: 'enter', disabled: !entry, onSelect: () => openEntry(id) },
+      entry?.favorite
+        ? { label: t('contextMenu.favoriteRemove'), icon: 'star-filled', onSelect: () => void setFavorite(id, false) }
+        : { label: t('contextMenu.favoriteAdd'), icon: 'star', disabled: !entry, onSelect: () => void setFavorite(id, true) },
+      'separator',
+      { label: t('contextMenu.trash'), icon: 'trash', disabled: !entry, onSelect: () => void moveToTrash(id) },
+    ];
   };
 
   const panelOpen = layout.panelOpen && !writing;
@@ -155,7 +262,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
   };
 
   return (
-    <div className={`shell${writing ? ' is-writing' : ''}`}>
+    <div className={`shell${writing ? ' is-writing' : ''}`} onContextMenu={onContextMenu}>
       {layout.sidebarOpen && !writing && entries && (
         <Sidebar
           world={world}
@@ -255,7 +362,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
               onCreateEntry={createFromEditor}
               onChanged={upsert}
               onTypes={setCatalog}
-              onTrash={(e) => void moveToTrash(e)}
+              onTrash={(e) => void moveToTrash(e.id)}
               onMissing={() => setSelectedId(null)}
             />
           ) : (
@@ -340,7 +447,7 @@ function WorldHome({ world, types, entries, onOpen, onNew }: HomeProps) {
               const ty = types.get(e.typeId);
               return (
                 <li key={e.id}>
-                  <button type="button" className="start-world-open" onClick={() => onOpen(e.id)}>
+                  <button type="button" className="start-world-open" data-entry-id={e.id} onClick={() => onOpen(e.id)}>
                     {ty && <TypeIcon type={ty.baseType} />}
                     <span className="start-world-text">
                       <span className="start-world-name text-ui-strong">{e.name}</span>

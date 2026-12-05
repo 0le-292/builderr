@@ -52,6 +52,8 @@ export function App() {
   if (world)
     return (
       <WorldShell
+        // A new World window for every World, so its history (Back/Forward) starts new.
+        key={world.id}
         world={world}
         authorName={state.authorName}
         layout={state.layout}

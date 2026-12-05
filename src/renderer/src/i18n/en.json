@@ -4,7 +4,8 @@
     "windowTitleWorld": "{world} – Worldbuilding",
     "loading": "Loading",
     "serverUnreachable": "The app could not start its data service. Close it and open it again",
-    "locale": "en"
+    "locale": "en",
+    "numberLocale": "de-DE"
   },
   "welcome": {
     "title": "Welcome to Worldbuilding",
@@ -205,7 +206,7 @@
     "field_name_duplicate": "A field with this name already exists here",
     "field_value_invalid": "This value does not fit the field",
     "text_too_long": "Use at most 2000 characters",
-    "number_invalid": "Enter a number, e.g. 1200 or 0.8",
+    "number_invalid": "Enter a number, e.g. 1.200.000 or 0,8",
     "unit_too_long": "Use at most 12 characters",
     "option_required": "An option cannot be empty. Remove it instead",
     "option_duplicate": "This option already exists",
@@ -277,7 +278,9 @@
     "no": "No",
     "clear": "Clear",
     "edit": "Edit {name}",
-    "numberInvalid": "Enter a number, e.g. 1200 or 0.8",
+    "numberInvalid": "Enter a number, e.g. 1.200.000 or 0,8",
+    "numberDecimalPoint": "Use a comma for decimals, e.g. 0,8. A dot separates thousands",
+    "numberPreview": "= {value}",
     "noOptions": "This list has no options yet. Add them in the settings",
     "deleteExtraBody": "The field and its value are removed from this entry. This cannot be undone."
   },
@@ -420,5 +423,27 @@
     "shortWords": "Texts are searched from 3 letters on. For now only names and aliases were searched.",
     "more": "Showing the first {count} results. Add a word to narrow them down.",
     "alsoCalled": "Also called {alias}"
+  },
+  "contextMenu": {
+    "label": "Context menu",
+    "cut": "Cut",
+    "cutKey": "Ctrl+X",
+    "copy": "Copy",
+    "copyKey": "Ctrl+C",
+    "paste": "Paste",
+    "pasteKey": "Ctrl+V",
+    "selectAll": "Select all",
+    "selectAllKey": "Ctrl+A",
+    "noSuggestions": "No spelling suggestions",
+    "open": "Open",
+    "favoriteAdd": "Add to favorites",
+    "favoriteRemove": "Remove from favorites",
+    "trash": "Move to trash",
+    "openLink": "Open link",
+    "copyAddress": "Copy address",
+    "editLink": "Edit link",
+    "removeLink": "Remove link",
+    "back": "Back",
+    "forward": "Forward"
   }
 }

@@ -158,6 +158,27 @@ describe('search', () => {
     }
   });
 
+  it('indexes field values of worlds made before field search (version 5)', () => {
+    const file = join(tempDir(), 'world.sqlite');
+    const old = new DatabaseSync(file);
+    MIGRATIONS.slice(0, 5).forEach((m) => m(old));
+    old.exec('PRAGMA user_version = 5');
+    const t = '2026-01-01T00:00:00.000Z';
+    old.prepare(`INSERT INTO entry (id, type_id, name, created_at, created_by, updated_at, updated_by) VALUES ('e1', 'place', 'Kethra', ?, 'M', ?, 'M')`).run(t, t);
+    old.prepare(`INSERT INTO field_value (entry_id, field_id, value) VALUES ('e1', 'place.climate', '"Cold desert"')`).run();
+    old.prepare(`INSERT INTO field_value (entry_id, field_id, value) VALUES ('e1', 'place.place-kind', '["place-kind.planet"]')`).run();
+    old.close();
+
+    const db = openWorldDb(file, { create: false });
+    try {
+      expect(searchWorld(db, 'M', 'cold desert').hits.map((h) => h.field)).toEqual(['Climate: Cold desert']);
+      // The built-in option has no name in the file, only in the language file.
+      expect(searchWorld(db, 'M', 'planet').hits.map((h) => h.field)).toEqual(['Kind: Planet']);
+    } finally {
+      db.close();
+    }
+  });
+
   it('stays fast with thousands of entries', () => {
     const db = openWorldDb(join(tempDir(), 'world.sqlite'), { create: true });
     try {
@@ -186,5 +207,75 @@ describe('search', () => {
     } finally {
       db.close();
     }
+  });
+});
+
+describe('search in field values', () => {
+  const fields = async (s: Awaited<ReturnType<typeof setup>>, q: string) =>
+    (await s.search(q)).hits.map((h) => [h.entry.name, h.field]);
+
+  it('finds text fields and shows the field with its value', async () => {
+    const s = await setup();
+    const kethra = await s.create('Kethra IV', 'place');
+    await s.call('PUT', `${s.base}/entries/${kethra.id}/fields/place.climate`, { value: 'Cold desert' });
+    expect(await fields(s, 'desert')).toEqual([['Kethra IV', 'Climate: Cold desert']]);
+    expect(await fields(s, 'kethra cold')).toEqual([['Kethra IV', 'Climate: Cold desert']]);
+
+    await s.call('PUT', `${s.base}/entries/${kethra.id}/fields/place.climate`, { value: 'Jungle' });
+    expect(await fields(s, 'desert')).toEqual([]);
+  });
+
+  it('finds the name of a chosen option, also after renaming it', async () => {
+    const s = await setup();
+    const kethra = await s.create('Kethra IV', 'place');
+    await s.call('PUT', `${s.base}/entries/${kethra.id}/fields/place.place-kind`, { value: ['place-kind.planet'] });
+    expect(await fields(s, 'planet')).toEqual([['Kethra IV', 'Kind: Planet']]);
+
+    await s.call('PATCH', `${s.base}/lists/place-kind/options/place-kind.planet`, { name: 'Homeworld' });
+    expect(await fields(s, 'planet')).toEqual([]);
+    expect(await fields(s, 'homeworld')).toEqual([['Kethra IV', 'Kind: Homeworld']]);
+
+    await s.call('DELETE', `${s.base}/lists/place-kind/options/place-kind.planet`);
+    expect(await fields(s, 'homeworld')).toEqual([]);
+  });
+
+  it('follows renamed and deleted fields', async () => {
+    const s = await setup();
+    const kethra = await s.create('Kethra IV', 'place');
+    await s.call('PUT', `${s.base}/entries/${kethra.id}/fields/place.climate`, { value: 'Cold desert' });
+    await s.call('PATCH', `${s.base}/fields/place.climate`, { name: 'Weather' });
+    expect(await fields(s, 'desert')).toEqual([['Kethra IV', 'Weather: Cold desert']]);
+
+    // Deleting from the template keeps the value as Extra Field, so it is still found.
+    await s.call('DELETE', `${s.base}/fields/place.climate`);
+    expect(await fields(s, 'desert')).toEqual([['Kethra IV', 'Weather: Cold desert']]);
+    const extra = (await s.call('GET', `${s.base}/entries/${kethra.id}`)).body.extraFields[0];
+    await s.call('DELETE', `${s.base}/entries/${kethra.id}/fields/${extra.id}`);
+    expect(await fields(s, 'desert')).toEqual([]);
+  });
+
+  it('leaves out numbers, yes/no and entries in the trash', async () => {
+    const s = await setup();
+    const ship = await s.create('Varn Dawn', 'vehicle');
+    await s.call('PUT', `${s.base}/entries/${ship.id}/fields/vehicle.crew`, { value: 1200 });
+    await s.call('PUT', `${s.base}/entries/${ship.id}/fields/vehicle.armed`, { value: true });
+    await s.call('PUT', `${s.base}/entries/${ship.id}/fields/vehicle.class`, { value: 'Frigate' });
+    expect(await fields(s, '1200')).toEqual([]);
+    expect(await fields(s, 'armed')).toEqual([]);
+    expect(await fields(s, 'frigate')).toEqual([['Varn Dawn', 'Class: Frigate']]);
+    await s.call('POST', `${s.base}/entries/${ship.id}/trash`);
+    expect(await fields(s, 'frigate')).toEqual([]);
+  });
+
+  it('ranks name > alias > field > text', async () => {
+    const s = await setup();
+    const text = await s.create('Archive', 'note');
+    await s.write(text.id, doc(p(txt('A frigate was seen.'))));
+    const field = await s.create('Varn Dawn', 'vehicle');
+    await s.call('PUT', `${s.base}/entries/${field.id}/fields/vehicle.class`, { value: 'Frigate' });
+    const alias = await s.create('Old Bell', 'vehicle');
+    await s.call('PATCH', `${s.base}/entries/${alias.id}`, { aliases: ['The Frigate'] });
+    await s.create('Frigate Nine', 'vehicle');
+    expect(await s.names('frigate')).toEqual(['Frigate Nine', 'Old Bell', 'Varn Dawn', 'Archive']);
   });
 });

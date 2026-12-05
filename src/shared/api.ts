@@ -227,13 +227,15 @@ export interface SearchHit {
   entry: EntrySummary;
   /** Set when the Entry was found through this Alias and not through its name. */
   alias: string | null;
+  /** Set when the Entry was found through a Field value: that Field's line, "Climate: Cold desert". */
+  field: string | null;
   /** A piece of the text around the first match. Null when the text did not match or the name already does. */
   excerpt: string | null;
 }
 
 export interface SearchResult {
   query: string;
-  /** Best first: name, then Alias, then text. The interface groups them by type. */
+  /** Best first: name, then Alias, then Field value, then text. The interface groups them by type. */
   hits: SearchHit[];
   /** True when there were more hits than SEARCH_LIMIT. */
   more: boolean;

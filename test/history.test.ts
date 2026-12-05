@@ -1,0 +1,70 @@
+import { describe, expect, it } from 'vitest';
+import { HISTORY_MAX, NavHistory, type Place } from '../src/renderer/src/navigation/history';
+
+const entry = (id: string): Place => ({ kind: 'entry', id });
+const home: Place = { kind: 'home' };
+
+describe('back and forward', () => {
+  it('A → B → C, back twice gives A, forward gives B', () => {
+    const h = new NavHistory();
+    h.visit(entry('A'));
+    h.visit(entry('B'));
+    h.visit(entry('C'));
+    expect(h.back()).toEqual(entry('B'));
+    expect(h.back()).toEqual(entry('A'));
+    expect(h.back()).toBeNull();
+    expect(h.forward()).toEqual(entry('B'));
+  });
+
+  it('opening a page after going back drops what was ahead', () => {
+    const h = new NavHistory();
+    h.visit(entry('A'));
+    h.visit(entry('B'));
+    h.back();
+    h.visit(entry('D'));
+    expect(h.forward()).toBeNull();
+    expect(h.back()).toEqual(entry('A'));
+  });
+
+  it('opening the same page again adds no step', () => {
+    const h = new NavHistory();
+    h.visit(home);
+    h.visit(entry('A'));
+    h.visit(entry('A'));
+    expect(h.back()).toEqual(home);
+  });
+
+  it('keeps the search words; typing changes the current step instead of adding one per key', () => {
+    const h = new NavHistory();
+    h.visit(home);
+    h.visit({ kind: 'search', query: 'k' });
+    h.visit({ kind: 'search', query: 'ke' });
+    h.visit({ kind: 'search', query: 'kethra' });
+    h.visit(entry('A'));
+    expect(h.back()).toEqual({ kind: 'search', query: 'kethra' });
+    expect(h.back()).toEqual(home);
+  });
+
+  it('skips entries that went to the trash, and the copy that leaves behind', () => {
+    const h = new NavHistory();
+    h.visit(entry('A'));
+    h.visit(entry('T'));
+    h.visit(entry('A'));
+    h.visit(entry('B'));
+    const gone = (p: Place) => p.kind === 'entry' && p.id === 'T';
+    expect(h.back(gone)).toEqual(entry('A'));
+    // Further back is T (gone), then A again: nothing new to show.
+    expect(h.canGoBack(gone)).toBe(false);
+    expect(h.back(gone)).toBeNull();
+    expect(h.current).toEqual(entry('A'));
+    expect(h.canGoForward(gone)).toBe(true);
+  });
+
+  it('stays small', () => {
+    const h = new NavHistory();
+    for (let i = 0; i < HISTORY_MAX + 50; i++) h.visit(entry(String(i)));
+    let steps = 0;
+    while (h.back()) steps++;
+    expect(steps).toBe(HISTORY_MAX - 1);
+  });
+});

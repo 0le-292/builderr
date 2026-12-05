@@ -1,5 +1,6 @@
 // Electron main process: starts the internal server, opens the window and
-// offers the few things only the desktop can do (native folder picker).
+// offers the few things only the desktop can do (native folder picker, clipboard,
+// spelling suggestions for the right-click menu).
 
 import { app, BrowserWindow, dialog, ipcMain, Menu, session, shell } from 'electron';
 import { randomBytes } from 'node:crypto';
@@ -91,6 +92,30 @@ async function start(): Promise<void> {
     // A window that does not answer must not keep the app open.
     setTimeout(finish, CLOSE_SAVE_TIMEOUT_MS);
     win?.webContents.send(IPC.beforeClose);
+  });
+
+  // Right-click: Electron shows no menu itself. The window draws its own (ui/ContextMenu.tsx)
+  // and gets from here what only the desktop part knows: spelling and what Cut/Copy/Paste can do.
+  win.webContents.on('context-menu', (_e, p) => {
+    win?.webContents.send(IPC.contextInfo, {
+      misspelledWord: p.misspelledWord,
+      suggestions: p.dictionarySuggestions,
+      canCut: p.editFlags.canCut,
+      canCopy: p.editFlags.canCopy,
+      canPaste: p.editFlags.canPaste,
+      canSelectAll: p.editFlags.canSelectAll,
+    });
+  });
+  ipcMain.handle(IPC.edit, (_e, command: unknown) => {
+    const wc = win?.webContents;
+    if (!wc) return;
+    if (command === 'cut') wc.cut();
+    else if (command === 'copy') wc.copy();
+    else if (command === 'paste') wc.paste();
+    else if (command === 'selectAll') wc.selectAll();
+  });
+  ipcMain.handle(IPC.replaceMisspelling, (_e, word: unknown) => {
+    if (typeof word === 'string') win?.webContents.replaceMisspelling(word);
   });
 
   // Nothing but our own interface opens inside the window.

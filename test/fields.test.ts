@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { FieldDef, WorldTypes } from '../src/shared/api';
-import { normalizeFieldValue, parseNumber } from '../src/shared/validation';
+import { normalizeFieldValue, parseNumber, readNumber } from '../src/shared/validation';
 import { worldServer } from './helpers';
 
 type S = Awaited<ReturnType<typeof worldServer>>;
@@ -286,18 +286,36 @@ describe('choice lists', () => {
 });
 
 describe('reading numbers and values', () => {
+  // German style since M1.6 (Issue #23): dot between thousands, comma before decimals.
   it.each([
     ['1200', 1200],
-    ['1,200,000', 1200000],
+    ['1.200.000', 1200000],
+    ['1.200', 1200], // was 1.2 until M1.6, without any warning
     ['1 200 000', 1200000],
-    ['0.8', 0.8],
+    ['1 200', 1200],
     ['0,8', 0.8],
-    ['-3.5', -3.5],
+    ['-3,5', -3.5],
+    ['1.200,5', 1200.5],
     ['−12', -12],
-    ['.5', 0.5],
+    [',5', 0.5],
+    ['-0', 0],
+    ['1,200', 1.2], // German reading; the preview under the field shows "= 1,2"
   ])('reads %s as %d', (text, n) => expect(parseNumber(text)).toBe(n));
 
-  it.each(['', 'abc', '1.2.3', '1,2,3', '12e3', '1e99'])('rejects %s', (text) => expect(parseNumber(text)).toBeNull());
+  it.each(['', 'abc', '1.2.3', '1,2,3', '1,200,000', '12e3', '1e99', '1.200 000', '12.00.000', '-', '1200,'])(
+    'rejects %s',
+    (text) => expect(readNumber(text)).toEqual({ error: 'number_invalid' }),
+  );
+
+  // Used to be read as English decimals. Refused with a hint instead of guessing.
+  it.each(['0.8', '-3.5', '.5', '12.5', '1.20', '1.2345', '1.200.5'])('refuses the decimal point in %s', (text) =>
+    expect(readNumber(text)).toEqual({ error: 'number_decimal_point' }),
+  );
+
+  it('reads back what it shows', () => {
+    const de = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 6 });
+    for (const n of [0, 0.8, -3.5, 1200, 1200000, 1234567.125, -50214]) expect(parseNumber(de.format(n))).toBe(n);
+  });
 
   it('a single-choice field takes at most one option', () => {
     const ids = new Set(['a', 'b']);
