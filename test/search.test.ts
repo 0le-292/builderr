@@ -60,6 +60,12 @@ describe('search', () => {
     await s.create('Iron Fleet', 'organization');
 
     expect(await s.names('iron fleet')).toEqual(['Iron Fleet', 'Second Iron Fleet', 'Navy of Varn', 'Archive']);
+
+    // A whole word at the start beats the start of a longer word.
+    await s.create('Kethran Navy', 'organization');
+    await s.create('Kethra Prime', 'place');
+    await s.create('Old Kethran', 'place');
+    expect(await s.names('kethra')).toEqual(['Kethra Prime', 'Kethran Navy', 'Old Kethran']);
   });
 
   it('needs every word, wherever it is', async () => {

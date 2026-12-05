@@ -70,7 +70,9 @@ export function editorExtensions({ world, entryName }: Options) {
 
 /**
  * A Web Link: text that points to a web page. Typing right after it does not extend
- * it. Ctrl+K (or "/link") asks the page to open the link card through `request`.
+ * it. "/link" asks the page to open the link card through `request`. Ctrl+K does the
+ * same, but only on selected text or inside a link (like Notion); otherwise the key is
+ * left to the window, where it opens the Quick Switcher.
  */
 export const WebLink = Link.extend<LinkOptions, { request: (() => void) | null }>({
   inclusive: () => false,
@@ -78,6 +80,7 @@ export const WebLink = Link.extend<LinkOptions, { request: (() => void) | null }
   addKeyboardShortcuts() {
     return {
       'Mod-k': () => {
+        if (this.editor.state.selection.empty && !this.editor.isActive('link')) return false;
         this.storage.request?.();
         return true;
       },

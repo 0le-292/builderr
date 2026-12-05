@@ -1,5 +1,6 @@
 // The window while a World is open: sidebar, top bar, the open Entry (or the
-// World's home page or its settings), Writing Mode and the dialogs.
+// World's home page, its settings or the search page), Writing Mode and the dialogs.
+// Ctrl+K anywhere opens the Quick Switcher (in the editor only without selected text, see WebLink).
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { EntryDetail, EntrySummary, EntryTypeInfo, LayoutPrefs, WorldInfo, WorldTypes } from '../../../shared/api';
@@ -8,6 +9,8 @@ import { formatRelative, formatYear, t, typeLabel } from '../i18n/i18n';
 import { Button, TypeIcon, useScrollingClass } from '../ui/components';
 import { EntryPage } from './EntryPage';
 import { NewEntryDialog } from './NewEntryDialog';
+import { QuickSwitcher } from './QuickSwitcher';
+import { SearchPage } from './SearchPage';
 import { Sidebar } from './Sidebar';
 import { SettingsPage } from './SettingsPage';
 
@@ -35,6 +38,11 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
   const [newEntryName, setNewEntryName] = useState<string | null>(null);
   const fromEditor = useRef<((created: EntrySummary | null) => void) | null>(null);
   const [trashed, setTrashed] = useState<EntryDetail | null>(null);
+  const [switcherOpen, setSwitcherOpen] = useState(false);
+  /** The search page is open while this is set. */
+  const [searchOpen, setSearchOpen] = useState(false);
+  /** The words of the search page, kept when an Entry is opened from it. */
+  const [searchQuery, setSearchQuery] = useState('');
   const contentRef = useScrollingClass<HTMLDivElement>();
 
   useEffect(() => {
@@ -50,6 +58,20 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
       setEntries(en);
     });
   }, [world.id]);
+
+  // Ctrl+K: the editor uses it first for links on selected text and then marks the key as handled.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || !(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || e.key.toLowerCase() !== 'k') return;
+      e.preventDefault();
+      // Not on top of another dialog (new entry, "are you sure?"); a second Ctrl+K closes the switcher.
+      if (document.querySelector('[aria-modal="true"]:not(.switcher)')) return;
+      setMenuOpen(false);
+      setSwitcherOpen((open) => !open);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
 
   // The "moved to trash" notice goes away by itself.
   useEffect(() => {
@@ -72,6 +94,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
     (id: string, typeId?: string) => {
       setSelectedId(id);
       setSettingsOpen(false);
+      setSearchOpen(false);
       const ty = typeId ?? entries?.find((e) => e.id === id)?.typeId;
       if (ty) setExpanded((s) => (s.has(ty) ? s : new Set(s).add(ty)));
     },
@@ -103,6 +126,15 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
   };
 
   const panelOpen = layout.panelOpen && !writing;
+  const entryShown = selected && !settingsOpen && !searchOpen;
+
+  const openSearch = (query: string) => {
+    setSwitcherOpen(false);
+    setSearchQuery(query);
+    setSearchOpen(true);
+    setSettingsOpen(false);
+    setWriting(false);
+  };
 
   /** "Create entry" in the editor: the dialog asks for the type; the author stays on the current Entry. */
   const createFromEditor = (name: string) =>
@@ -130,7 +162,8 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
           authorName={authorName}
           types={types}
           entries={entries}
-          selectedId={selectedId}
+          // Only marked while its page is shown, not under the settings or the search page.
+          selectedId={entryShown ? selectedId : null}
           expanded={expanded}
           menuOpen={menuOpen}
           onToggleMenu={setMenuOpen}
@@ -144,6 +177,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
           onOpenEntry={(id) => openEntry(id)}
           onSettings={() => setSettingsOpen(true)}
           onSwitchWorld={onSwitchWorld}
+          onSearch={() => setSwitcherOpen(true)}
         />
       )}
 
@@ -170,7 +204,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
               </Button>
             </div>
             <div className="shell-bar-group">
-              {selected && !settingsOpen && (
+              {entryShown && (
                 <Button variant="ghost" size="sm" icon="feather" onClick={() => setWriting(true)}>
                   {t('shell.writingMode')}
                 </Button>
@@ -178,7 +212,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
               <Button variant="secondary" size="sm" icon="plus" onClick={() => setNewEntryOpen(true)}>
                 {t('shell.newEntry')}
               </Button>
-              {selected && !settingsOpen && (
+              {entryShown && (
                 <Button
                   variant="ghost"
                   size="sm"
@@ -205,6 +239,8 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
               onTypes={setCatalog}
               onClose={() => setSettingsOpen(false)}
             />
+          ) : searchOpen ? (
+            <SearchPage worldId={world.id} query={searchQuery} types={types} onQuery={setSearchQuery} onOpen={(id) => openEntry(id)} />
           ) : selected ? (
             <EntryPage
               key={selected.id}
@@ -238,6 +274,19 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
             {t('entry.dismiss')}
           </Button>
         </div>
+      )}
+
+      {switcherOpen && entries && (
+        <QuickSwitcher
+          entries={entries}
+          types={typeById}
+          onOpen={(id) => {
+            setSwitcherOpen(false);
+            openEntry(id);
+          }}
+          onSearchTexts={openSearch}
+          onClose={() => setSwitcherOpen(false)}
+        />
       )}
 
       {newEntryOpen && (

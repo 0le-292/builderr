@@ -56,7 +56,7 @@ export function searchWorld(db: WorldDb, author: string, query: string): SearchR
     const alias = aliasIndex >= 0 ? aliases[aliasIndex]! : null;
     const excerpt = inName || alias || !textSearched ? null : excerptOf(r.plain, words);
     // Name before Alias before text; within that the order of the full-text index.
-    const tier = inName ? (name === words.join(' ') ? 0 : name.startsWith(words[0]!) ? 1 : 2) : alias ? 3 : 4;
+    const tier = inName ? nameRank(name, words) : alias ? 5 : 6;
     hits.push({ hit: { entry: summary(r), alias, excerpt }, tier, order });
   });
 
@@ -70,6 +70,19 @@ const SELECT = `
   FROM entry_search s
   JOIN search_key k ON k.doc = s.rowid
   JOIN entry e ON e.id = k.entry_id`;
+
+/**
+ * How well a (folded) name that contains every word fits them, lower is better:
+ * 0 exactly the words, 1 starts with them as whole words ("Kethra Prime" for "kethra"),
+ * 2 starts with them ("Kethran Navy"), 3 a word starts with the first one, 4 somewhere inside.
+ */
+function nameRank(name: string, words: readonly string[]): number {
+  const q = words.join(' ');
+  if (name === q) return 0;
+  if (name.startsWith(q)) return /[\p{L}\p{N}]/u.test(name.charAt(q.length)) ? 2 : 1;
+  if (name.split(/[\s\-–—_'’.,:;()]+/).some((w) => w.startsWith(words[0]!))) return 3;
+  return 4;
+}
 
 /** The query as folded words, each once. */
 export function searchWords(query: string): string[] {

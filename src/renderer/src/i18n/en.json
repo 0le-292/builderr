@@ -402,5 +402,23 @@
       "edit": "Edit link",
       "remove": "Remove link"
     }
+  },
+  "search": {
+    "open": "Search",
+    "keyCtrl": "Ctrl",
+    "keyK": "K",
+    "switcherLabel": "Go to an entry",
+    "switcherPlaceholder": "Type a name to jump to it",
+    "recent": "Recently edited",
+    "noNames": "No entry has this name or alias",
+    "inTexts": "Search all texts for “{query}”",
+    "hintOpen": "Open",
+    "pageTitle": "Search",
+    "pagePlaceholder": "Search names, aliases and texts",
+    "pageIntro": "Finds entries by name, alias and anything written in their text. Parts of words count too: “ship” finds “Starship”.",
+    "noResults": "Nothing found for “{query}”.",
+    "shortWords": "Texts are searched from 3 letters on. For now only names and aliases were searched.",
+    "more": "Showing the first {count} results. Add a word to narrow them down.",
+    "alsoCalled": "Also called {alias}"
   }
 }

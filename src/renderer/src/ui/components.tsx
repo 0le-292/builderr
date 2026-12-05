@@ -4,6 +4,7 @@
 
 import { useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type RefObject } from 'react';
 import type { BaseType } from '../../../shared/api';
+import { matchRanges } from '../../../shared/find-entries';
 import { ICONS, type IconName } from './icons';
 
 const cx = (...parts: Array<string | false | null | undefined>) => parts.filter(Boolean).join(' ');
@@ -250,4 +251,33 @@ export function ConfirmDialog({ title, body, confirm, cancel, onConfirm, onClose
       <p>{body}</p>
     </Dialog>
   );
+}
+
+/** Keycaps with an optional label, e.g. "↑ ↓ Select" under a list. */
+export function Keys({ keys, label }: { keys: string[]; label?: string }) {
+  return (
+    <span className="wb-hint">
+      {keys.map((k) => (
+        <kbd key={k} className="wb-keycap text-caption">
+          {k}
+        </kbd>
+      ))}
+      {label && <span>{label}</span>}
+    </span>
+  );
+}
+
+/** Text with every search word marked. */
+export function Marked({ text, words }: { text: string; words: readonly string[] }) {
+  const ranges = matchRanges(text, words);
+  if (ranges.length === 0) return <>{text}</>;
+  const parts: ReactNode[] = [];
+  let at = 0;
+  ranges.forEach(([from, to], i) => {
+    if (from > at) parts.push(text.slice(at, from));
+    parts.push(<mark key={i}>{text.slice(from, to)}</mark>);
+    at = to;
+  });
+  if (at < text.length) parts.push(text.slice(at));
+  return <>{parts}</>;
 }

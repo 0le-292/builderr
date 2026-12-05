@@ -244,3 +244,33 @@ button.start-world-open:focus-visible { outline: 2px solid var(--focus-ring); ou
 .wb-suggest-create.is-active { background: var(--surface-active); color: var(--ink); }
 .wb-suggest-create.is-only { margin-top: 0; border-top: 0; border-radius: var(--radius-md); }
 .wb-suggest .wb-side-icon { display: inline-flex; color: var(--ink-muted); }
+
+/* ---------- Search (M1.5) ---------- */
+/* Sidebar: looks like the Design System's search field, opens the Quick Switcher. */
+.side-search { width: 100%; border-color: var(--line); color: var(--ink-muted); font-family: var(--font-sans); text-align: left; cursor: pointer; }
+.side-search:hover { color: var(--ink-secondary); }
+.side-search:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.side-search-label { flex: 1; min-width: 0; }
+
+/* Quick Switcher: the suggestion list as a window near the top. */
+.switcher-scrim { align-items: flex-start; padding-top: var(--space-16); }
+.switcher { width: var(--width-dialog); max-width: 100%; box-shadow: var(--shadow-dialog); }
+.switcher-input { margin-bottom: var(--space-1); background: var(--surface); }
+.switcher-head { padding: var(--space-2) var(--space-2) var(--space-1); color: var(--ink-muted); }
+.switcher-list { max-height: 60vh; overflow: auto; }
+.wb-suggest-item mark, .wb-suggest-alias mark { background: transparent; color: var(--accent-text); }
+
+/* Search page */
+.search-title { color: var(--ink); margin-bottom: var(--space-4); }
+.search-note { margin-top: var(--space-4); color: var(--ink-muted); }
+.search-group { margin-top: var(--space-8); }
+.search-group-head { display: flex; align-items: center; gap: var(--space-2); margin: 0 0 var(--space-2); color: var(--ink-secondary); }
+.search-group-count { color: var(--ink-muted); }
+.search-hits { list-style: none; margin: 0 calc(var(--space-2) * -1); padding: 0; }
+.search-hit { display: flex; flex-direction: column; gap: var(--space-1); width: 100%; padding: var(--space-2); border: 0; border-radius: var(--radius-md); background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; box-sizing: border-box; transition: background-color var(--duration-fast) var(--ease); }
+.search-hit:hover { background: var(--surface-hover); }
+.search-hit:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.search-hit-name { color: var(--ink); }
+.search-hit-alias { color: var(--ink-muted); }
+.search-hit-excerpt { color: var(--ink-secondary); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.search-hit mark { background: var(--accent-soft); color: var(--ink); border-radius: var(--radius-sm); }
