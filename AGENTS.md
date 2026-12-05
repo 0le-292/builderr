@@ -9,7 +9,7 @@
 
 ## Was in der Codex-Umgebung anders ist
 
-- **Kein Zugriff auf GitHub.** Der Abschnitt „GitHub aus der Cloud-Sitzung“ in CLAUDE.md gilt hier nicht. Der Text des Issues steht im Prompt. Fehlt dort etwas, frag nach, statt zu raten.
+- **Kein Zugriff auf GitHub-Issues und -Pull-Requests** (nur auf den Code). Der Abschnitt „GitHub aus der Cloud-Sitzung“ in CLAUDE.md gilt hier nicht. Der Text des Issues steht im Prompt. Fehlt dort etwas, frag nach, statt zu raten.
 - **Keinen Pull Request selbst anlegen.** Den legt der Nutzer über den Knopf in Codex an.
 - **Nur die Paketmanager sind erreichbar**, sonst kein Internet. Alles Nötige installiert `scripts/codex-setup.sh` vorher. Neue Pakete nur, wenn das Issue es verlangt, und dann im Ergebnis erwähnen.
 - **Xvfb liegt nicht im System**, sondern unter `.tools/xvfb` im Repo-Ordner (kein root in der Umgebung). Deshalb nie `xvfb-run` direkt aufrufen, sondern immer `bash scripts/xvfb.sh <Befehl>`. Die Einrichtung nicht nachbauen, sondern melden, wenn etwas fehlt.
