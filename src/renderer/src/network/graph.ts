@@ -2,7 +2,7 @@
 // author unfolded; this joins them and applies the switches. Kept apart from React so it
 // can be tested quickly.
 
-import type { EntryNeighborhood, NetworkLink, NetworkNode } from '../../../shared/api';
+import type { EntryNeighborhood, NetworkLine, NetworkEntry } from '../../../shared/api';
 
 export interface NetworkFilter {
   /** "Hide uncertain": leave out rumor and disputed Relations. */
@@ -14,12 +14,12 @@ export interface NetworkFilter {
 }
 
 export interface VisibleNetwork {
-  nodes: NetworkNode[];
-  links: NetworkLink[];
+  entries: NetworkEntry[];
+  lines: NetworkLine[];
 }
 
-export function linkKey(link: NetworkLink): string {
-  return link.kind === 'relation' ? link.id : `mention:${link.sourceId}:${link.targetId}`;
+export function lineKey(line: NetworkLine): string {
+  return line.kind === 'relation' ? line.id : `mention:${line.sourceId}:${line.targetId}`;
 }
 
 /**
@@ -33,29 +33,29 @@ export function visibleNetwork(
   filter: NetworkFilter,
   groupOf: (relationTypeId: string) => string | undefined,
 ): VisibleNetwork {
-  const nodes = new Map<string, NetworkNode>();
-  const links = new Map<string, NetworkLink>();
+  const entries = new Map<string, NetworkEntry>();
+  const lines = new Map<string, NetworkLine>();
   for (const part of parts) {
-    for (const n of part.nodes) nodes.set(n.id, n);
-    for (const l of part.links) links.set(linkKey(l), l);
+    for (const e of part.entries) entries.set(e.id, e);
+    for (const l of part.lines) lines.set(lineKey(l), l);
   }
 
-  const shown = [...links.values()].filter((l) => {
+  const shown = [...lines.values()].filter((l) => {
     if (l.kind === 'mention') return filter.mentions;
     if (filter.hideUncertain && l.certainty !== 'confirmed') return false;
     return filter.groupId === null || groupOf(l.typeId) === filter.groupId;
   });
 
-  const around = new Map<string, string[]>();
+  const neighbors = new Map<string, string[]>();
   for (const l of shown) {
-    around.set(l.sourceId, [...(around.get(l.sourceId) ?? []), l.targetId]);
-    around.set(l.targetId, [...(around.get(l.targetId) ?? []), l.sourceId]);
+    neighbors.set(l.sourceId, [...(neighbors.get(l.sourceId) ?? []), l.targetId]);
+    neighbors.set(l.targetId, [...(neighbors.get(l.targetId) ?? []), l.sourceId]);
   }
-  const reached = new Set<string>(nodes.has(rootId) ? [rootId] : []);
+  const reached = new Set<string>(entries.has(rootId) ? [rootId] : []);
   const queue = [...reached];
   while (queue.length > 0) {
-    for (const next of around.get(queue.shift()!) ?? []) {
-      if (nodes.has(next) && !reached.has(next)) {
+    for (const next of neighbors.get(queue.shift()!) ?? []) {
+      if (entries.has(next) && !reached.has(next)) {
         reached.add(next);
         queue.push(next);
       }
@@ -63,7 +63,7 @@ export function visibleNetwork(
   }
 
   return {
-    nodes: [...nodes.values()].filter((n) => reached.has(n.id)),
-    links: shown.filter((l) => reached.has(l.sourceId) && reached.has(l.targetId)),
+    entries: [...entries.values()].filter((e) => reached.has(e.id)),
+    lines: shown.filter((l) => reached.has(l.sourceId) && reached.has(l.targetId)),
   };
 }

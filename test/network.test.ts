@@ -21,7 +21,7 @@ async function setup() {
     const result = await s.call('PUT', `${s.base}/entries/${id}/text`, { text: { type: 'doc', content: [{ type: 'paragraph', content }] } });
     expect(result.status).toBe(200);
   };
-  const names = (n: EntryNeighborhood) => n.nodes.map((node) => node.name);
+  const names = (n: EntryNeighborhood) => n.entries.map((entry) => entry.name);
   return { ...s, catalog, connect, network, mention, write, names };
 }
 
@@ -44,14 +44,14 @@ describe('Network: neighbors of an Entry', () => {
     const n = await s.network(kira.id);
     expect(n.entryId).toBe(kira.id);
     expect(s.names(n)).toEqual(['Kethra IV', 'Kira', 'Mara', 'Rebellion']);
-    expect(n.nodes.find((node) => node.id === rebellion.id)).toEqual({ id: rebellion.id, typeId: 'organization', name: 'Rebellion' });
-    expect(n.links).toHaveLength(4);
-    expect(n.links).toContainEqual({
+    expect(n.entries.find((entry) => entry.id === rebellion.id)).toEqual({ id: rebellion.id, typeId: 'organization', name: 'Rebellion' });
+    expect(n.lines).toHaveLength(4);
+    expect(n.lines).toContainEqual({
       kind: 'relation', id: member.id, typeId: member.typeId, sourceId: kira.id, targetId: rebellion.id,
       certainty: 'rumor', role: 'Commander', parentage: null,
     });
-    expect(n.links).toContainEqual(expect.objectContaining({ id: parent.id, sourceId: mara.id, targetId: kira.id, parentage: 'adopted' }));
-    expect(n.links).toContainEqual(expect.objectContaining({ id: maraMember.id }));
+    expect(n.lines).toContainEqual(expect.objectContaining({ id: parent.id, sourceId: mara.id, targetId: kira.id, parentage: 'adopted' }));
+    expect(n.lines).toContainEqual(expect.objectContaining({ id: maraMember.id }));
 
     const fromRebellion = await s.network(rebellion.id);
     expect(s.names(fromRebellion)).toEqual(['Kira', 'Mara', 'Rebellion', 'Tovan']);
@@ -70,7 +70,7 @@ describe('Network: neighbors of an Entry', () => {
     expect(s.names(await s.network(kira.id))).toEqual(['Kira', 'Mara']);
     const n = await s.network(kira.id, true);
     expect(s.names(n)).toEqual(['Kira', 'Mara', 'Saga', 'Vigilant']);
-    const mentions = n.links.filter((link) => link.kind === 'mention');
+    const mentions = n.lines.filter((line) => line.kind === 'mention');
     expect(mentions).toHaveLength(4);
     expect(mentions).toContainEqual({ kind: 'mention', sourceId: saga.id, targetId: kira.id });
     expect(mentions).toContainEqual({ kind: 'mention', sourceId: kira.id, targetId: ship.id });
@@ -90,7 +90,7 @@ describe('Network: neighbors of an Entry', () => {
 
     const n = await s.network(kira.id, true);
     expect(s.names(n)).toEqual(['Kira']);
-    expect(n.links).toEqual([]);
+    expect(n.lines).toEqual([]);
     expect((await s.call('GET', `${s.base}/entries/${mara.id}/network`)).status).toBe(404);
 
     await s.call('POST', `${s.base}/entries/${mara.id}/restore`);

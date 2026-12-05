@@ -78,13 +78,14 @@
   --width-field-label: 160px;
   --width-dialog: 480px;
   --width-popover: 320px;
-  --network-link-width: 1.5px;
+  --network-line-width: 1.5px;
   --network-dot-width: 2.5px;
   --network-mention-width: 1px;
   --network-dash-rumor: 6 4;
   --network-dash-disputed: 0.1 5;
   --network-arrow: 8px;
-  --width-network-node: 200px;
+  --network-line-length: 170px;
+  --width-network-entry: 200px;
 }
 
 :root, [data-theme="graphite"] {
@@ -137,8 +138,8 @@
   --certainty-confirmed: var(--ink-secondary);
   --certainty-rumor: #e4b572;
   --certainty-disputed: #e1878a;
-  --network-link: var(--ink-faint);
-  --network-link-active: var(--ink-secondary);
+  --network-line: var(--ink-faint);
+  --network-line-active: var(--ink-secondary);
   --network-mention: var(--line-strong);
   --time-span: #7e8792;
   --time-uncertain: #7e879266;
@@ -200,8 +201,8 @@
   --certainty-confirmed: var(--ink-secondary);
   --certainty-rumor: #e4b572;
   --certainty-disputed: #e1878a;
-  --network-link: var(--ink-faint);
-  --network-link-active: var(--ink-secondary);
+  --network-line: var(--ink-faint);
+  --network-line-active: var(--ink-secondary);
   --network-mention: var(--line-strong);
   --time-span: #7e8792;
   --time-uncertain: #7e879266;

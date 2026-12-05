@@ -1,8 +1,8 @@
 // The Network (M2.4): an Entry with its direct neighbors, for the graph view. The interface
-// asks again for every node the author unfolds. Nothing here is stored; Entries in the
+// asks again for every Entry the author unfolds. Nothing here is stored; Entries in the
 // Trash and everything that touches them are left out, like everywhere else.
 
-import type { Certainty, EntryNeighborhood, NetworkLink, NetworkNode, Parentage } from '../shared/api';
+import type { Certainty, EntryNeighborhood, NetworkLine, NetworkEntry, Parentage } from '../shared/api';
 import en from '../renderer/src/i18n/en.json';
 import type { WorldDb } from './db/world-db';
 import { WorldError } from './world-store';
@@ -26,8 +26,8 @@ export function neighborhood(db: WorldDb, entryId: string, mentions: boolean): E
     )`;
 
   const order = new Intl.Collator(en.app.locale);
-  const nodes = (db.prepare(`${members} SELECT e.id, e.type_id AS typeId, e.name FROM members JOIN entry e ON e.id = members.id`)
-    .all({ id: entryId }) as unknown as NetworkNode[])
+  const entries = (db.prepare(`${members} SELECT e.id, e.type_id AS typeId, e.name FROM members JOIN entry e ON e.id = members.id`)
+    .all({ id: entryId }) as unknown as NetworkEntry[])
     .sort((a, b) => order.compare(a.name, b.name) || a.id.localeCompare(b.id));
 
   const relations = db.prepare(
@@ -37,7 +37,7 @@ export function neighborhood(db: WorldDb, entryId: string, mentions: boolean): E
   ).all({ id: entryId }) as unknown as Array<{
     id: string; type_id: string; source_id: string; target_id: string; certainty: string; role: string; parentage: string | null;
   }>;
-  const links: NetworkLink[] = relations.map((r) => ({
+  const lines: NetworkLine[] = relations.map((r) => ({
     kind: 'relation',
     id: r.id,
     typeId: r.type_id,
@@ -55,8 +55,8 @@ export function neighborhood(db: WorldDb, entryId: string, mentions: boolean): E
          AND m.entry_id IN (SELECT id FROM members) AND m.target_id IN (SELECT id FROM members)
        ORDER BY m.entry_id, m.target_id`,
     ).all({ id: entryId }) as unknown as Array<{ sourceId: string; targetId: string }>;
-    for (const r of rows) links.push({ kind: 'mention', sourceId: r.sourceId, targetId: r.targetId });
+    for (const r of rows) lines.push({ kind: 'mention', sourceId: r.sourceId, targetId: r.targetId });
   }
 
-  return { entryId, nodes, links };
+  return { entryId, entries, lines };
 }

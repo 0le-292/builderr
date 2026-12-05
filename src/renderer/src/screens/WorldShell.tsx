@@ -140,8 +140,16 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
     setUndoNotice({ kind: 'entry', entry: result });
   };
 
+  /** The kept state of an Entry's Network, made on first use. */
+  const memoryOf = (id: string): NetworkMemory => {
+    const known = networkMemory.current.get(id);
+    if (known) return known;
+    const fresh = newNetworkMemory(id);
+    networkMemory.current.set(id, fresh);
+    return fresh;
+  };
+
   const openNetwork = useCallback((id: string) => {
-    if (!networkMemory.current.has(id)) networkMemory.current.set(id, newNetworkMemory(id));
     setNetworkId(id);
     setSettingsOpen(false);
     setSearchOpen(false);
@@ -423,7 +431,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
               worldId={world.id}
               rootId={networkEntry.id}
               types={typeById}
-              memory={networkMemory.current.get(networkEntry.id) ?? newNetworkMemory(networkEntry.id)}
+              memory={memoryOf(networkEntry.id)}
               revision={connectionsRevision}
               onOpenEntry={(id) => openEntry(id)}
             />

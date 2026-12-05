@@ -4,21 +4,21 @@ import { NetworkLayout } from '../src/renderer/src/network/layout';
 const distance = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.hypot(a.x - b.x, a.y - b.y);
 
 describe('Network layout', () => {
-  it('spreads a network out without overlapping nodes and comes to rest', () => {
+  it('spreads a network out without overlapping Entries and comes to rest', () => {
     const layout = new NetworkLayout();
-    const nodes = ['Kira', 'Mara', 'Rebellion', 'Kethra IV', 'Tovan', 'Free Worlds', 'Saga'].map((id) => ({ id, radius: 50 }));
-    const links: Array<[string, string]> = [['Mara', 'Kira'], ['Kira', 'Rebellion'], ['Kira', 'Kethra IV'], ['Mara', 'Rebellion'], ['Tovan', 'Rebellion'], ['Free Worlds', 'Rebellion'], ['Saga', 'Kira']];
-    layout.update(nodes, links, () => 'Kira');
+    const entries = ['Kira', 'Mara', 'Rebellion', 'Kethra IV', 'Tovan', 'Free Worlds', 'Saga'].map((id) => ({ id, radius: 50 }));
+    const lines: Array<[string, string]> = [['Mara', 'Kira'], ['Kira', 'Rebellion'], ['Kira', 'Kethra IV'], ['Mara', 'Rebellion'], ['Tovan', 'Rebellion'], ['Free Worlds', 'Rebellion'], ['Saga', 'Kira']];
+    layout.update(entries, lines, () => 'Kira');
 
     expect(layout.settle(1000)).toBe(true);
-    for (const a of nodes)
-      for (const b of nodes)
+    for (const a of entries)
+      for (const b of entries)
         if (a.id < b.id) expect(distance(layout.position(a.id)!, layout.position(b.id)!)).toBeGreaterThanOrEqual(99);
     // Linked Entries stay close enough to read the network.
-    for (const [a, b] of links) expect(distance(layout.position(a)!, layout.position(b)!)).toBeLessThan(400);
+    for (const [a, b] of lines) expect(distance(layout.position(a)!, layout.position(b)!)).toBeLessThan(400);
   });
 
-  it('keeps a dragged node where it was dropped and places unfolded nodes next to their Entry', () => {
+  it('keeps a dragged Entry where it was dropped and places unfolded Entries next to their Entry', () => {
     const layout = new NetworkLayout();
     layout.update([{ id: 'Kira', radius: 40 }, { id: 'Mara', radius: 40 }], [['Kira', 'Mara']], () => 'Kira');
     layout.settle(1000);

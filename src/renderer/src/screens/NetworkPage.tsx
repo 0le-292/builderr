@@ -1,16 +1,16 @@
-// The Network (M2.4): an Entry and its neighbors as a graph. A click on a node brings that
-// Entry's neighbors in, a double-click opens it. Nodes can be dragged; the view zooms with
-// the wheel and moves by dragging the empty space. The arrangement comes about by itself
+// The Network (M2.4): an Entry and its neighbors as a graph. A click on an Entry unfolds it
+// (brings its neighbors in), a double-click opens it. Entries can be dragged; the view zooms
+// with the wheel and moves by dragging the empty space. The arrangement comes about by itself
 // (network/layout.ts) and is not stored. No Relations are made here.
 // The line style shows the Certainty only; the label appears when the mouse is over a line.
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
-import type { EntryNeighborhood, EntryTypeInfo, NetworkLink, NetworkNode, WorldRelationTypes } from '../../../shared/api';
+import type { EntryNeighborhood, EntryTypeInfo, NetworkLine, WorldRelationTypes } from '../../../shared/api';
 import { api, codeOf } from '../api/client';
 import { errorText, relationGroupLabel, relationLabel, t, typeLabel } from '../i18n/i18n';
-import { linkKey, visibleNetwork, type NetworkFilter } from '../network/graph';
-import { NetworkLayout, type LayoutPoint } from '../network/layout';
-import { Button, Icon, MenuItem, TypeIcon, useMenu } from '../ui/components';
+import { lineKey, visibleNetwork, type NetworkFilter } from '../network/graph';
+import { NetworkLayout, type LayoutLine, type LayoutPoint } from '../network/layout';
+import { Button, MenuItem, TypeIcon, useMenu } from '../ui/components';
 
 /** What the Network around one Entry keeps while the World is open, so Back returns to it as it was. */
 export interface NetworkMemory {
@@ -30,6 +30,24 @@ interface View {
   zoom: number;
 }
 
+interface Size {
+  w: number;
+  h: number;
+}
+
+/** Design variables the drawing needs as numbers, read once when the page opens. */
+interface Metrics {
+  arrow: number;
+  /** How far apart several lines between the same two Entries bend. */
+  bend: number;
+  /** Space between a line's end and the Entry box. */
+  lineGap: number;
+  /** Space kept around everything by "Fit to view". */
+  fitMargin: number;
+  /** Width of an Entry box before it has been measured. */
+  entryWidth: number;
+}
+
 interface Props {
   worldId: string;
   rootId: string;
@@ -42,14 +60,19 @@ interface Props {
 
 const ZOOM_MIN = 0.2;
 const ZOOM_MAX = 3;
-/** A press that moves less than this is a click, not a drag. */
+/** A press that moves less than this (screen pixels) is a click, not a drag. */
 const DRAG_THRESHOLD = 4;
 /** Simulation steps per drawn frame. */
 const STEPS_PER_FRAME = 2;
+/** A second click within this time on the same Entry belongs to a double-click. */
+const DOUBLE_CLICK_MS = 500;
 
 type Gesture =
-  | { kind: 'node'; id: string; x: number; y: number; moved: boolean }
+  | { kind: 'entry'; id: string; x: number; y: number; moved: boolean }
   | { kind: 'pan'; x: number; y: number; view: View };
+
+/** One loaded neighborhood, for the Mentions setting and the data state it was asked with. */
+const partKey = (id: string, mentions: boolean, revision: number) => `${revision}|${mentions ? 'm' : '-'}|${id}`;
 
 export function NetworkPage({ worldId, rootId, types, memory, revision, onOpenEntry }: Props) {
   const [catalog, setCatalog] = useState<WorldRelationTypes | null>(null);
@@ -57,19 +80,30 @@ export function NetworkPage({ worldId, rootId, types, memory, revision, onOpenEn
   const [unfolded, setUnfolded] = useState(memory.unfolded);
   const [filter, setFilter] = useState(memory.filter);
   const [view, setView] = useState<View | null>(memory.view);
+  const [metrics, setMetrics] = useState<Metrics | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [retry, setRetry] = useState(0);
   const [, setFrame] = useState(0);
-  const [hoverLink, setHoverLink] = useState<string | null>(null);
-  const [hoverNode, setHoverNode] = useState<string | null>(null);
+  const [hoverLine, setHoverLine] = useState<string | null>(null);
+  const [hoverEntry, setHoverEntry] = useState<string | null>(null);
   const canvasRef = useRef<HTMLDivElement>(null);
-  const nodeRefs = useRef(new Map<string, HTMLElement>());
-  const sizes = useRef(new Map<string, { w: number; h: number }>());
+  const measured = useRef(false);
+  const sizes = useRef(new Map<string, Size>());
+  const requested = useRef(new Set<string>());
   const gesture = useRef<Gesture | null>(null);
   const suppressClick = useRef(false);
+  const lastUnfold = useRef<{ id: string; at: number } | null>(null);
   const running = useRef(false);
+  const alive = useRef(true);
   const layout = memory.layout;
   const groupMenu = useMenu();
+
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
 
   useEffect(() => {
     memory.unfolded = unfolded;
@@ -77,55 +111,65 @@ export function NetworkPage({ worldId, rootId, types, memory, revision, onOpenEn
     memory.view = view;
   }, [memory, unfolded, filter, view]);
 
+  // Measures from the Design System, once.
+  useLayoutEffect(() => {
+    const canvas = canvasRef.current!;
+    const px = (name: string) => parseFloat(getComputedStyle(canvas).getPropertyValue(name)) || 0;
+    layout.spacing = { lineLength: px('--network-line-length'), gap: px('--space-2') };
+    setMetrics({ arrow: px('--network-arrow'), bend: px('--space-12'), lineGap: px('--space-1'), fitMargin: px('--space-12'), entryWidth: px('--width-network-entry') });
+  }, [layout]);
+
   useEffect(() => {
-    api.relationTypes(worldId).then(setCatalog, (err) => setError(errorText(codeOf(err))));
+    api.relationTypes(worldId).then(setCatalog, (err) => alive.current && setError(errorText(codeOf(err))));
   }, [worldId, retry]);
 
-  // The neighborhood of every unfolded Entry, again after changes elsewhere.
-  const partKey = (id: string) => `${id}|${filter.mentions ? 'm' : ''}`;
-  const [fetched, setFetched] = useState(revision);
+  // The neighborhood of every unfolded Entry. Each is asked for once per Mentions setting and
+  // data state; a change elsewhere (revision) asks again.
   useEffect(() => {
-    if (fetched !== revision) {
-      setFetched(revision);
-      setParts(new Map());
-    }
-  }, [fetched, revision]);
-  useEffect(() => {
-    let alive = true;
-    const missing = unfolded.filter((id) => !parts.has(partKey(id)));
-    for (const id of missing) {
+    for (const id of unfolded) {
+      const key = partKey(id, filter.mentions, revision);
+      if (requested.current.has(key)) continue;
+      requested.current.add(key);
       api.network(worldId, id, filter.mentions).then(
-        (part) => alive && setParts((current) => new Map(current).set(partKey(id), part)),
+        (part) => {
+          if (!alive.current) return;
+          setParts((current) => {
+            const next = new Map([...current].filter(([k]) => k.startsWith(`${revision}|`)));
+            return next.set(key, part);
+          });
+        },
         (err) => {
-          if (!alive) return;
+          requested.current.delete(key);
+          if (!alive.current) return;
           // An unfolded neighbor that went to the Trash meanwhile is simply folded again.
           if (id !== rootId && codeOf(err) === 'entry_not_found') setUnfolded((list) => list.filter((x) => x !== id));
           else setError(errorText(codeOf(err)));
         },
       );
     }
-    return () => {
-      alive = false;
-    };
-    // partKey only depends on filter.mentions.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [worldId, rootId, unfolded, parts, filter.mentions, retry]);
+  }, [worldId, rootId, unfolded, filter.mentions, revision, retry]);
 
   const groupOf = useMemo(() => {
     const byType = new Map(catalog?.types.map((type) => [type.id, type.groupId]));
     return (typeId: string) => byType.get(typeId);
   }, [catalog]);
-  const loaded = unfolded.map((id) => parts.get(partKey(id))).filter((p): p is EntryNeighborhood => p !== undefined);
-  const visible = useMemo(() => visibleNetwork(rootId, loaded, filter, groupOf), [rootId, loaded.length, parts, filter, groupOf]); // eslint-disable-line react-hooks/exhaustive-deps
-  const nodeById = useMemo(() => new Map(visible.nodes.map((n) => [n.id, n])), [visible]);
-  const ready = catalog !== null && parts.has(partKey(rootId));
+  const visible = useMemo(() => {
+    const loaded = unfolded
+      .map((id) => parts.get(partKey(id, filter.mentions, revision)))
+      .filter((p): p is EntryNeighborhood => p !== undefined);
+    return visibleNetwork(rootId, loaded, filter, groupOf);
+  }, [rootId, unfolded, parts, filter, revision, groupOf]);
+  const entryById = useMemo(() => new Map(visible.entries.map((e) => [e.id, e])), [visible]);
+  const ready = catalog !== null && metrics !== null && parts.has(partKey(rootId, filter.mentions, revision));
 
-  // Which unfolded Entry brought a node in first: new nodes appear next to it.
+  // Which unfolded Entry brought an Entry in first: new Entries appear next to it.
   const anchors = useMemo(() => {
     const result = new Map<string, string>();
-    for (const id of unfolded) for (const n of parts.get(partKey(id))?.nodes ?? []) if (!result.has(n.id)) result.set(n.id, id);
+    for (const id of unfolded) {
+      for (const e of parts.get(partKey(id, filter.mentions, revision))?.entries ?? []) if (!result.has(e.id)) result.set(e.id, id);
+    }
     return result;
-  }, [unfolded, parts]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [unfolded, parts, filter.mentions, revision]);
 
   // --- The simulation runs frame by frame until it rests ---
   const run = useCallback(() => {
@@ -134,6 +178,10 @@ export function NetworkPage({ worldId, rootId, types, memory, revision, onOpenEn
     const frame = () => {
       let moving = false;
       for (let i = 0; i < STEPS_PER_FRAME; i++) moving = layout.tick();
+      if (!alive.current) {
+        running.current = false;
+        return;
+      }
       setFrame((n) => n + 1);
       if (moving) requestAnimationFrame(frame);
       else running.current = false;
@@ -142,74 +190,78 @@ export function NetworkPage({ worldId, rootId, types, memory, revision, onOpenEn
   }, [layout]);
 
   const syncLayout = useCallback(() => {
+    if (!metrics) return;
     layout.update(
-      visible.nodes.map((n) => ({ id: n.id, radius: radiusOf(n, sizes.current.get(n.id)) })),
-      visible.links.map((l) => [l.sourceId, l.targetId] as [string, string]),
+      visible.entries.map((e) => ({ id: e.id, radius: (sizes.current.get(e.id)?.w ?? metrics.entryWidth) / 2 })),
+      visible.lines.map((l): LayoutLine => [l.sourceId, l.targetId]),
       (id) => anchors.get(id),
     );
     run();
-  }, [layout, visible, anchors, run]);
+  }, [layout, metrics, visible, anchors, run]);
   useEffect(() => {
     if (ready) syncLayout();
   }, [ready, syncLayout]);
 
-  // Real node sizes, measured after drawing: arrows stop at the node's edge, nodes keep apart.
-  useLayoutEffect(() => {
-    let changed = false;
-    for (const [id, el] of nodeRefs.current) {
-      const size = { w: el.offsetWidth, h: el.offsetHeight };
-      const known = sizes.current.get(id);
-      if (!known || known.w !== size.w || known.h !== size.h) {
-        sizes.current.set(id, size);
-        changed = true;
-      }
-    }
-    if (changed && ready) syncLayout();
+  // Real box sizes, measured when an Entry's box first appears: arrows stop at the box, boxes
+  // keep apart. The layout learns them right after that drawing (a cheap check per frame).
+  const measure = (id: string, el: HTMLElement | null) => {
+    if (!el || sizes.current.has(id)) return;
+    sizes.current.set(id, { w: el.offsetWidth, h: el.offsetHeight });
+    measured.current = true;
+  };
+  useEffect(() => {
+    if (!measured.current) return;
+    measured.current = false;
+    syncLayout();
   });
+  const drawn = ready && view !== null;
 
   // --- View: start centred, fit once the first arrangement rests ---
   const fit = useCallback(() => {
     const canvas = canvasRef.current;
-    if (!canvas || visible.nodes.length === 0) return;
+    if (!canvas || !metrics || visible.entries.length === 0) return;
     let [minX, minY, maxX, maxY] = [Infinity, Infinity, -Infinity, -Infinity];
-    for (const n of visible.nodes) {
-      const p = layout.position(n.id);
-      const s = sizes.current.get(n.id) ?? { w: 0, h: 0 };
+    for (const e of visible.entries) {
+      const p = layout.position(e.id);
+      const s = sizes.current.get(e.id) ?? { w: 0, h: 0 };
       if (!p) continue;
       minX = Math.min(minX, p.x - s.w / 2);
       maxX = Math.max(maxX, p.x + s.w / 2);
       minY = Math.min(minY, p.y - s.h / 2);
       maxY = Math.max(maxY, p.y + s.h / 2);
     }
-    const margin = cssPx(canvas, '--space-12');
     const width = canvas.clientWidth;
     const height = canvas.clientHeight;
+    const margin = metrics.fitMargin;
     const zoom = clamp(Math.min((width - 2 * margin) / Math.max(maxX - minX, 1), (height - 2 * margin) / Math.max(maxY - minY, 1), 1), ZOOM_MIN, ZOOM_MAX);
     setView({ zoom, x: width / 2 - ((minX + maxX) / 2) * zoom, y: height / 2 - ((minY + maxY) / 2) * zoom });
-  }, [layout, visible]);
+  }, [layout, metrics, visible]);
 
   const fitted = useRef(memory.view !== null);
+  const settled = ready && layout.settled;
   useLayoutEffect(() => {
     const canvas = canvasRef.current;
     if (!view && canvas) setView({ x: canvas.clientWidth / 2, y: canvas.clientHeight / 2, zoom: 1 });
-    if (ready && !fitted.current && layout.settled) {
+  }, [view]);
+  useLayoutEffect(() => {
+    if (settled && !fitted.current) {
       fitted.current = true;
       fit();
     }
-  });
+  }, [settled, fit]);
 
-  // --- Mouse: drag nodes, move and zoom the view ---
+  // --- Mouse: drag Entries, move and zoom the view ---
   const toWorld = (clientX: number, clientY: number): LayoutPoint => {
     const rect = canvasRef.current!.getBoundingClientRect();
     const v = view ?? { x: 0, y: 0, zoom: 1 };
     return { x: (clientX - rect.left - v.x) / v.zoom, y: (clientY - rect.top - v.y) / v.zoom };
   };
 
-  const onNodeDown = (e: ReactPointerEvent, id: string) => {
+  const onEntryDown = (e: ReactPointerEvent, id: string) => {
     if (e.button !== 0) return;
     e.stopPropagation();
     e.currentTarget.setPointerCapture(e.pointerId);
-    gesture.current = { kind: 'node', id, x: e.clientX, y: e.clientY, moved: false };
+    gesture.current = { kind: 'entry', id, x: e.clientX, y: e.clientY, moved: false };
   };
   const onCanvasDown = (e: ReactPointerEvent) => {
     if (e.button !== 0 || !view) return;
@@ -232,7 +284,7 @@ export function NetworkPage({ worldId, rootId, types, memory, revision, onOpenEn
   const onUp = () => {
     const g = gesture.current;
     gesture.current = null;
-    if (g?.kind === 'node' && g.moved) {
+    if (g?.kind === 'entry' && g.moved) {
       layout.drop(g.id);
       suppressClick.current = true;
     }
@@ -262,35 +314,54 @@ export function NetworkPage({ worldId, rootId, types, memory, revision, onOpenEn
       suppressClick.current = false;
       return;
     }
-    setUnfolded((list) => (list.includes(id) ? list : [...list, id]));
+    if (unfolded.includes(id)) return;
+    lastUnfold.current = { id, at: Date.now() };
+    setUnfolded([...unfolded, id]);
+  };
+
+  /** A double-click starts with a click; that click's unfolding is taken back before the Entry opens. */
+  const open = (id: string) => {
+    const last = lastUnfold.current;
+    if (last?.id === id && Date.now() - last.at < DOUBLE_CLICK_MS) memory.unfolded = unfolded.filter((x) => x !== id);
+    onOpenEntry(id);
   };
 
   // --- Drawing ---
-  const rootNode = nodeById.get(rootId) ?? parts.get(partKey(rootId))?.nodes.find((n) => n.id === rootId);
-  const rootType = rootNode ? types.get(rootNode.typeId) : undefined;
-  const typeById = new Map(catalog?.types.map((type) => [type.id, type]));
-  const arrow = canvasRef.current ? cssPx(canvasRef.current, '--network-arrow') : 0;
+  const rootEntry = entryById.get(rootId) ?? parts.get(partKey(rootId, filter.mentions, revision))?.entries.find((e) => e.id === rootId);
+  const rootType = rootEntry ? types.get(rootEntry.typeId) : undefined;
+  const relationTypes = useMemo(() => new Map(catalog?.types.map((type) => [type.id, type])), [catalog]);
   const filtered = filter.hideUncertain || filter.groupId !== null;
-  const lonely = ready && visible.nodes.length <= 1;
+  const onlyRoot = ready && visible.entries.length <= 1;
 
   // Several lines between the same two Entries bend apart so each can be seen and pointed at.
   const lines = useMemo(() => {
-    const pairs = new Map<string, NetworkLink[]>();
-    for (const l of visible.links) {
-      const key = [l.sourceId, l.targetId].sort().join('|');
-      pairs.set(key, [...(pairs.get(key) ?? []), l]);
-    }
-    return visible.links.map((l) => {
-      const siblings = pairs.get([l.sourceId, l.targetId].sort().join('|'))!;
-      return { link: l, bend: siblings.indexOf(l) - (siblings.length - 1) / 2 };
+    const pairKey = (l: NetworkLine) => [l.sourceId, l.targetId].sort().join('|');
+    const pairs = new Map<string, NetworkLine[]>();
+    for (const l of visible.lines) pairs.set(pairKey(l), [...(pairs.get(pairKey(l)) ?? []), l]);
+    return visible.lines.map((line) => {
+      const same = pairs.get(pairKey(line))!;
+      return { line, bend: same.indexOf(line) - (same.length - 1) / 2 };
     });
   }, [visible]);
 
-  const describe = (l: NetworkLink): { line: string; details: string } => {
-    const source = nodeById.get(l.sourceId)?.name ?? '';
-    const target = nodeById.get(l.targetId)?.name ?? '';
+  const shapeOf = (l: NetworkLine, bend: number) => {
+    const p = layout.position(l.sourceId);
+    const q = layout.position(l.targetId);
+    if (!p || !q || !metrics) return null;
+    const d = direction(p, q);
+    const control = { x: (p.x + q.x) / 2 - d.y * bend * metrics.bend, y: (p.y + q.y) / 2 + d.x * bend * metrics.bend };
+    const start = boxEdge(control, p, sizes.current.get(l.sourceId), metrics.lineGap);
+    const end = boxEdge(control, q, sizes.current.get(l.targetId), metrics.lineGap);
+    // The middle of the curve, where the label appears.
+    const mid = { x: (start.x + 2 * control.x + end.x) / 4, y: (start.y + 2 * control.y + end.y) / 4 };
+    return { start, control, end, mid };
+  };
+
+  const describe = (l: NetworkLine): { line: string; details: string } => {
+    const source = entryById.get(l.sourceId)?.name ?? '';
+    const target = entryById.get(l.targetId)?.name ?? '';
     if (l.kind === 'mention') return { line: t('network.mentionLine', { source, target }), details: '' };
-    const type = typeById.get(l.typeId);
+    const type = relationTypes.get(l.typeId);
     const details = [
       l.certainty !== 'confirmed' ? t(`connections.certainty.${l.certainty}`) : '',
       // Like on the entry page: only a Parentage other than biological is worth a word.
@@ -303,38 +374,21 @@ export function NetworkPage({ worldId, rootId, types, memory, revision, onOpenEn
     };
   };
 
-  const hovered = lines.find(({ link }) => linkKey(link) === hoverLink);
-  const tooltip = hovered && view ? (() => {
-    const g = geometry(hovered.link, hovered.bend);
-    if (!g) return null;
-    return { ...describe(hovered.link), x: view.x + g.mid.x * view.zoom, y: view.y + g.mid.y * view.zoom };
-  })() : null;
-
-  function geometry(l: NetworkLink, bend: number) {
-    const p = layout.position(l.sourceId);
-    const q = layout.position(l.targetId);
-    if (!p || !q) return null;
-    const dx = q.x - p.x;
-    const dy = q.y - p.y;
-    const length = Math.max(Math.hypot(dx, dy), 1);
-    const spread = cssPx(canvasRef.current!, '--space-6');
-    const c = { x: (p.x + q.x) / 2 - (dy / length) * bend * spread * 2, y: (p.y + q.y) / 2 + (dx / length) * bend * spread * 2 };
-    const start = edge(c, p, sizes.current.get(l.sourceId));
-    const end = edge(c, q, sizes.current.get(l.targetId));
-    // The middle of the curve, where the label appears.
-    const mid = { x: (start.x + 2 * c.x + end.x) / 4, y: (start.y + 2 * c.y + end.y) / 4 };
-    return { start, c, end, mid };
-  }
+  const hovered = lines.find(({ line }) => lineKey(line) === hoverLine);
+  const hoveredShape = hovered && shapeOf(hovered.line, hovered.bend);
+  const tooltip = hovered && hoveredShape && view
+    ? { ...describe(hovered.line), x: view.x + hoveredShape.mid.x * view.zoom, y: view.y + hoveredShape.mid.y * view.zoom }
+    : null;
 
   const groups = catalog?.groups ?? [];
-  const groupName = filter.groupId ? groups.find((g) => g.id === filter.groupId) : undefined;
+  const chosenGroup = filter.groupId ? groups.find((g) => g.id === filter.groupId) : undefined;
 
   return (
     <div className="network-page">
       <header className="network-head">
         <h1 className="network-title text-title">
           {rootType && <TypeIcon type={rootType.baseType} />}
-          <span>{t('network.title', { name: rootNode?.name ?? '' })}</span>
+          <span>{t('network.title', { name: rootEntry?.name ?? '' })}</span>
         </h1>
         <div className="network-tools">
           <div className="menu-anchor" ref={groupMenu.ref}>
@@ -348,7 +402,7 @@ export function NetworkPage({ worldId, rootId, types, memory, revision, onOpenEn
               aria-label={t('network.group')}
               onClick={() => groupMenu.setOpen(!groupMenu.open)}
             >
-              {groupName ? relationGroupLabel(groupName) : t('network.allGroups')}
+              {chosenGroup ? relationGroupLabel(chosenGroup) : t('network.allGroups')}
             </Button>
             {groupMenu.open && (
               <div className="menu menu-start" role="menu" aria-label={t('network.group')}>
@@ -389,8 +443,8 @@ export function NetworkPage({ worldId, rootId, types, memory, revision, onOpenEn
         ref={canvasRef}
         className="network-canvas"
         role="application"
-        aria-label={t('network.canvas', { name: rootNode?.name ?? '' })}
-        data-settled={ready && layout.settled ? 'true' : 'false'}
+        aria-label={t('network.canvas', { name: rootEntry?.name ?? '' })}
+        data-settled={settled ? 'true' : 'false'}
         onPointerDown={onCanvasDown}
         onPointerMove={onMove}
         onPointerUp={onUp}
@@ -399,66 +453,70 @@ export function NetworkPage({ worldId, rootId, types, memory, revision, onOpenEn
         {error ? (
           <div className="network-note text-ui" role="alert">
             <span>{t('network.loadError')} {error}</span>
-            <Button variant="ghost" size="sm" onClick={() => { setError(null); setRetry((n) => n + 1); }}>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => {
+                setError(null);
+                setRetry((n) => n + 1);
+              }}
+            >
               {t('network.retry')}
             </Button>
           </div>
-        ) : lonely && rootNode ? (
-          <p className="network-note text-ui">{filtered ? t('network.nothingShown') : t('network.noRelations', { name: rootNode.name })}</p>
+        ) : onlyRoot && rootEntry ? (
+          <p className="network-note text-ui">{filtered ? t('network.nothingShown') : t('network.noRelations', { name: rootEntry.name })}</p>
         ) : null}
 
-        {ready && view && (
+        {drawn && (
           <div className="network-stage" style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.zoom})` }}>
             <svg className="network-lines" aria-hidden="true">
-              {lines.map(({ link, bend }) => {
-                const g = geometry(link, bend);
-                if (!g) return null;
-                const key = linkKey(link);
-                const active = key === hoverLink || (hoverNode !== null && (link.sourceId === hoverNode || link.targetId === hoverNode));
-                const d = `M ${g.start.x} ${g.start.y} Q ${g.c.x} ${g.c.y} ${g.end.x} ${g.end.y}`;
-                const kind = link.kind === 'mention' ? 'network-mention' : `network-link is-${link.certainty}`;
-                const directed = link.kind === 'mention' || typeById.get(link.typeId)?.directed;
+              {lines.map(({ line, bend }) => {
+                const shape = shapeOf(line, bend);
+                if (!shape) return null;
+                const key = lineKey(line);
+                const active = key === hoverLine || (hoverEntry !== null && (line.sourceId === hoverEntry || line.targetId === hoverEntry));
+                const d = `M ${shape.start.x} ${shape.start.y} Q ${shape.control.x} ${shape.control.y} ${shape.end.x} ${shape.end.y}`;
+                const className = line.kind === 'mention' ? 'network-mention' : `network-relation is-${line.certainty}`;
+                const directed = line.kind === 'mention' || relationTypes.get(line.typeId)?.directed;
                 return (
-                  <g key={key} className={`${kind}${active ? ' is-active' : ''}`} data-link={key}>
+                  <g key={key} className={`${className}${active ? ' is-active' : ''}`} data-line={key}>
                     <path className="network-line" d={d} />
-                    {directed && arrow > 0 && <path className="network-arrow" d={arrowHead(g.c, g.end, arrow)} />}
+                    {directed && metrics && <path className="network-arrow" d={arrowHead(shape.control, shape.end, metrics.arrow)} />}
                     <path
                       className="network-hit"
                       d={d}
-                      onPointerEnter={() => setHoverLink(key)}
-                      onPointerLeave={() => setHoverLink((k) => (k === key ? null : k))}
+                      onPointerEnter={() => setHoverLine(key)}
+                      onPointerLeave={() => setHoverLine((k) => (k === key ? null : k))}
                     />
                   </g>
                 );
               })}
             </svg>
-            {visible.nodes.map((n) => {
-              const p = layout.position(n.id);
-              const type = types.get(n.typeId);
+            {visible.entries.map((entry) => {
+              const p = layout.position(entry.id);
+              const type = types.get(entry.typeId);
               if (!p) return null;
-              const isRoot = n.id === rootId;
-              const isUnfolded = unfolded.includes(n.id);
+              const isRoot = entry.id === rootId;
+              const isUnfolded = unfolded.includes(entry.id);
               return (
                 <button
-                  key={n.id}
+                  key={entry.id}
                   type="button"
-                  ref={(el) => {
-                    if (el) nodeRefs.current.set(n.id, el);
-                    else nodeRefs.current.delete(n.id);
-                  }}
-                  className={`network-node text-ui${isRoot ? ' is-root' : ''}${isUnfolded ? ' is-unfolded' : ''}`}
+                  ref={(el) => measure(entry.id, el)}
+                  className={`network-entry text-ui${isRoot ? ' is-root' : ''}${isUnfolded ? ' is-unfolded' : ''}`}
                   style={{ left: p.x, top: p.y }}
-                  data-entry-id={n.id}
-                  aria-label={t('network.node', { name: n.name, type: type ? typeLabel(type) : '' })}
+                  data-entry-id={entry.id}
+                  aria-label={t('network.entry', { name: entry.name, type: type ? typeLabel(type) : '' })}
                   aria-pressed={isUnfolded}
-                  onPointerDown={(e) => onNodeDown(e, n.id)}
-                  onPointerEnter={() => setHoverNode(n.id)}
-                  onPointerLeave={() => setHoverNode((h) => (h === n.id ? null : h))}
-                  onClick={() => unfold(n.id)}
-                  onDoubleClick={() => onOpenEntry(n.id)}
+                  onPointerDown={(e) => onEntryDown(e, entry.id)}
+                  onPointerEnter={() => setHoverEntry(entry.id)}
+                  onPointerLeave={() => setHoverEntry((h) => (h === entry.id ? null : h))}
+                  onClick={() => unfold(entry.id)}
+                  onDoubleClick={() => open(entry.id)}
                 >
                   {type && <TypeIcon type={type.baseType} />}
-                  <span className="network-node-name">{n.name}</span>
+                  <span className="network-entry-name">{entry.name}</span>
                 </button>
               );
             })}
@@ -489,60 +547,49 @@ function Legend({ mentions }: { mentions: boolean }) {
   return (
     <ul className="network-legend text-caption">
       {(['confirmed', 'rumor', 'disputed'] as const).map((certainty) => (
-        <li key={certainty} className={`wb-certainty wb-certainty-${certainty}`}>
-          <svg className="wb-certainty-line" viewBox="0 0 20 8" aria-hidden="true">
-            <line x1="1" y1="4" x2="19" y2="4" />
-          </svg>
-          <span className="wb-certainty-label">{t(`connections.certainty.${certainty}`)}</span>
-        </li>
+        <LegendItem key={certainty} className={`wb-certainty-${certainty}`} label={t(`connections.certainty.${certainty}`)} />
       ))}
-      {mentions && (
-        <li className="wb-certainty network-legend-mention">
-          <svg className="wb-certainty-line" viewBox="0 0 20 8" aria-hidden="true">
-            <line x1="1" y1="4" x2="19" y2="4" />
-          </svg>
-          <span>{t('network.legendMention')}</span>
-        </li>
-      )}
+      {mentions && <LegendItem className="network-legend-mention" label={t('network.legendMention')} />}
     </ul>
   );
 }
 
-/** Half the width of a node, as the layout keeps nodes apart. Estimated until it has been measured. */
-function radiusOf(node: NetworkNode, size: { w: number; h: number } | undefined): number {
-  return size ? size.w / 2 : 24 + node.name.length * 3.5;
+function LegendItem({ className, label }: { className: string; label: string }) {
+  return (
+    <li className={`wb-certainty ${className}`}>
+      <svg className="wb-certainty-line" viewBox="0 0 20 8" aria-hidden="true">
+        <line x1="1" y1="4" x2="19" y2="4" />
+      </svg>
+      <span className="wb-certainty-label">{label}</span>
+    </li>
+  );
 }
 
-/** Where a line from `from` towards the centre `to` meets the edge of the node drawn there. */
-function edge(from: LayoutPoint, to: LayoutPoint, size: { w: number; h: number } | undefined): LayoutPoint {
-  if (!size) return to;
-  const dx = from.x - to.x;
-  const dy = from.y - to.y;
+/** Unit direction from p to q (any direction when both are the same point). */
+function direction(p: LayoutPoint, q: LayoutPoint): LayoutPoint {
+  const dx = q.x - p.x;
+  const dy = q.y - p.y;
   const length = Math.hypot(dx, dy);
-  if (length === 0) return to;
-  const ux = dx / length;
-  const uy = dy / length;
-  const reach = Math.min(ux === 0 ? Infinity : size.w / 2 / Math.abs(ux), uy === 0 ? Infinity : size.h / 2 / Math.abs(uy));
-  const gap = Math.min(reach + 2, length);
-  return { x: to.x + ux * gap, y: to.y + uy * gap };
+  return length === 0 ? { x: 1, y: 0 } : { x: dx / length, y: dy / length };
+}
+
+/** Where a line coming from `from` meets the box of the Entry centred at `centre`, plus `gap`. */
+function boxEdge(from: LayoutPoint, centre: LayoutPoint, size: Size | undefined, gap: number): LayoutPoint {
+  if (!size) return centre;
+  const d = direction(centre, from);
+  const reach = Math.min(d.x === 0 ? Infinity : size.w / 2 / Math.abs(d.x), d.y === 0 ? Infinity : size.h / 2 / Math.abs(d.y));
+  const length = Math.hypot(from.x - centre.x, from.y - centre.y);
+  const distance = Math.min(reach + gap, length);
+  return { x: centre.x + d.x * distance, y: centre.y + d.y * distance };
 }
 
 /** A small filled triangle at `tip`, pointing away from `from`. */
 function arrowHead(from: LayoutPoint, tip: LayoutPoint, size: number): string {
-  const dx = tip.x - from.x;
-  const dy = tip.y - from.y;
-  const length = Math.max(Math.hypot(dx, dy), 1);
-  const ux = dx / length;
-  const uy = dy / length;
-  const bx = tip.x - ux * size;
-  const by = tip.y - uy * size;
+  const d = direction(from, tip);
+  const bx = tip.x - d.x * size;
+  const by = tip.y - d.y * size;
   const half = size / 2;
-  return `M ${tip.x} ${tip.y} L ${bx - uy * half} ${by + ux * half} L ${bx + uy * half} ${by - ux * half} Z`;
-}
-
-/** A design variable in pixels, e.g. --space-6. */
-function cssPx(el: Element, name: string): number {
-  return parseFloat(getComputedStyle(el).getPropertyValue(name)) || 0;
+  return `M ${tip.x} ${tip.y} L ${bx - d.y * half} ${by + d.x * half} L ${bx + d.y * half} ${by - d.x * half} Z`;
 }
 
 function clamp(n: number, min: number, max: number): number {

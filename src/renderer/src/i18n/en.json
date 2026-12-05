@@ -745,7 +745,7 @@
     "relationLine": "{source} {label} {target}",
     "mentionLine": "{source} mentions {target}",
     "detailsSeparator": " · ",
-    "node": "{name} ({type})",
+    "entry": "{name} ({type})",
     "noRelations": "{name} has no relations yet. Add them on the entry page.",
     "nothingShown": "No relations match the filters.",
     "loadError": "The network could not be loaded.",

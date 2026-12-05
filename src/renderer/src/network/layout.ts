@@ -1,127 +1,137 @@
 // Automatic arrangement of the Network (M2.4): a small force simulation. Lines pull their
-// Entries together, all Entries push each other apart, and nodes never overlap. Nothing is
-// stored: the arrangement starts new every time the Network opens. A node the author drags
-// stays where it was dropped. Measures are in screen pixels at zoom 1.
+// Entries together, all Entries push each other apart, and their boxes never overlap. Nothing
+// is stored: the arrangement starts new every time the Network opens. An Entry the author
+// drags stays where it was dropped. Measures are in screen pixels at zoom 1; the two
+// distances come from design variables (NetworkPage passes them in), the defaults are for tests.
 
 export interface LayoutPoint {
   x: number;
   y: number;
 }
 
-interface SimNode extends LayoutPoint {
+/** The ids of the two Entries a line joins. */
+export type LayoutLine = readonly [string, string];
+
+/** One Entry as the simulation moves it. */
+interface Body extends LayoutPoint {
   vx: number;
   vy: number;
   radius: number;
   fixed: boolean;
 }
 
-/** Length a line settles at. */
-const LINK_LENGTH = 170;
+export interface LayoutSpacing {
+  /** Length a line settles at. */
+  lineLength: number;
+  /** Free space kept between two Entry boxes. */
+  gap: number;
+}
+
+const DEFAULT_SPACING: LayoutSpacing = { lineLength: 170, gap: 8 };
 const SPRING = 0.06;
 const REPULSION = 12000;
 /** Pull towards the middle, so loose parts do not drift away. */
 const GRAVITY = 0.004;
-/** Free space kept between two nodes. */
-const GAP = 8;
 const FRICTION = 0.55;
 const COOLING = 0.975;
 /** Below this the arrangement counts as at rest. */
 const ALPHA_MIN = 0.02;
-/** New nodes are spread around their Entry by this angle (the golden angle), so they rarely land on each other. */
+/** New Entries are spread around their anchor by this angle (the golden angle), so they rarely land on each other. */
 const SPREAD = Math.PI * (3 - Math.sqrt(5));
 
 export class NetworkLayout {
-  private nodes = new Map<string, SimNode>();
+  private bodies = new Map<string, Body>();
   private visible: string[] = [];
-  private links: Array<[string, string]> = [];
+  private lines: LayoutLine[] = [];
   private alpha = 1;
+  spacing: LayoutSpacing = DEFAULT_SPACING;
 
   /**
-   * The nodes and lines shown now. A node seen for the first time is placed next to the
-   * Entry `anchorOf` names for it (the one that was unfolded). Hidden nodes keep their
-   * place and come back there.
+   * The Entries and lines shown now; `radius` is half the width of an Entry's box. An Entry
+   * seen for the first time is placed next to the one `anchorOf` names for it (the one that
+   * was unfolded). Hidden Entries keep their place and come back there.
    */
-  update(nodes: ReadonlyArray<{ id: string; radius: number }>, links: ReadonlyArray<[string, string]>, anchorOf: (id: string) => string | undefined): void {
+  update(entries: ReadonlyArray<{ id: string; radius: number }>, lines: readonly LayoutLine[], anchorOf: (id: string) => string | undefined): void {
     let added = 0;
     const placed = new Map<string, number>();
-    for (const { id, radius } of nodes) {
-      const known = this.nodes.get(id);
+    for (const { id, radius } of entries) {
+      const known = this.bodies.get(id);
       if (known) {
         known.radius = radius;
         continue;
       }
       const anchorId = anchorOf(id);
-      const anchor = anchorId !== undefined && anchorId !== id ? this.nodes.get(anchorId) : undefined;
+      const anchor = anchorId !== undefined && anchorId !== id ? this.bodies.get(anchorId) : undefined;
       const n = placed.get(anchorId ?? '') ?? 0;
       placed.set(anchorId ?? '', n + 1);
       const angle = n * SPREAD;
-      // The very first node is the start Entry: it goes into the middle.
-      const distance = !anchor && this.nodes.size === 0 ? 0 : LINK_LENGTH;
+      // The very first Entry is the start Entry: it goes into the middle.
+      const distance = !anchor && this.bodies.size === 0 ? 0 : this.spacing.lineLength;
       const centre = anchor ?? { x: 0, y: 0 };
-      this.nodes.set(id, { x: centre.x + Math.cos(angle) * distance, y: centre.y + Math.sin(angle) * distance, vx: 0, vy: 0, radius, fixed: false });
+      this.bodies.set(id, { x: centre.x + Math.cos(angle) * distance, y: centre.y + Math.sin(angle) * distance, vx: 0, vy: 0, radius, fixed: false });
       added++;
     }
-    this.visible = nodes.map((n) => n.id);
+    this.visible = entries.map((e) => e.id);
     const shown = new Set(this.visible);
-    this.links = links.filter(([a, b]) => shown.has(a) && shown.has(b));
+    this.lines = lines.filter(([a, b]) => shown.has(a) && shown.has(b));
     this.alpha = Math.max(this.alpha, added > 0 ? 0.8 : 0.3);
   }
 
   position(id: string): LayoutPoint | undefined {
-    const n = this.nodes.get(id);
-    return n && { x: n.x, y: n.y };
+    const b = this.bodies.get(id);
+    return b && { x: b.x, y: b.y };
   }
 
   get settled(): boolean {
     return this.alpha < ALPHA_MIN;
   }
 
-  /** Moves a node with the mouse. It stays there after the drop. */
+  /** Moves an Entry with the mouse. It stays there after the drop. */
   drag(id: string, x: number, y: number): void {
-    const n = this.nodes.get(id);
-    if (!n) return;
-    Object.assign(n, { x, y, vx: 0, vy: 0, fixed: true });
+    const b = this.bodies.get(id);
+    if (!b) return;
+    Object.assign(b, { x, y, vx: 0, vy: 0, fixed: true });
     this.alpha = Math.max(this.alpha, 0.3);
   }
 
   drop(id: string): void {
-    const n = this.nodes.get(id);
-    if (n) Object.assign(n, { vx: 0, vy: 0 });
+    const b = this.bodies.get(id);
+    if (b) Object.assign(b, { vx: 0, vy: 0 });
   }
 
   /** One step of the simulation. Returns false once the arrangement is at rest. */
   tick(): boolean {
     if (this.settled) return false;
-    const nodes = this.visible.map((id) => this.nodes.get(id)!);
+    const bodies = this.visible.map((id) => this.bodies.get(id)!);
     const a = this.alpha;
 
-    for (let i = 0; i < nodes.length; i++) {
-      for (let j = i + 1; j < nodes.length; j++) {
-        const p = nodes[i]!;
-        const q = nodes[j]!;
-        const [dx, dy, d] = apart(p, q, i, j);
+    for (let i = 0; i < bodies.length; i++) {
+      for (let j = i + 1; j < bodies.length; j++) {
+        const p = bodies[i]!;
+        const q = bodies[j]!;
+        const [dx, dy, d] = between(p, q, i, j);
         const f = (REPULSION * a) / (d * d);
         push(p, -dx / d * f, -dy / d * f);
         push(q, dx / d * f, dy / d * f);
       }
     }
-    for (const [s, t] of this.links) {
-      const p = this.nodes.get(s)!;
-      const q = this.nodes.get(t)!;
-      const [dx, dy, d] = apart(p, q, 0, 1);
-      const f = (d - LINK_LENGTH) * SPRING * a;
+    for (const [s, t] of this.lines) {
+      const p = this.bodies.get(s)!;
+      const q = this.bodies.get(t)!;
+      const [dx, dy, d] = between(p, q, 0, 1);
+      const f = (d - this.spacing.lineLength) * SPRING * a;
       push(p, dx / d * f, dy / d * f);
       push(q, -dx / d * f, -dy / d * f);
     }
-    for (const n of nodes) {
-      push(n, -n.x * GRAVITY * a, -n.y * GRAVITY * a);
-      if (n.fixed) continue;
-      n.vx *= FRICTION;
-      n.vy *= FRICTION;
-      n.x += n.vx;
-      n.y += n.vy;
+    for (const b of bodies) {
+      push(b, -b.x * GRAVITY * a, -b.y * GRAVITY * a);
+      if (b.fixed) continue;
+      b.vx *= FRICTION;
+      b.vy *= FRICTION;
+      b.x += b.vx;
+      b.y += b.vy;
     }
-    this.separate(nodes);
+    this.separate(bodies);
     this.alpha *= COOLING;
     return !this.settled;
   }
@@ -132,15 +142,15 @@ export class NetworkLayout {
     return this.settled;
   }
 
-  /** Pushes overlapping nodes apart directly, a few rounds, so no two ever cover each other. */
-  private separate(nodes: SimNode[]): void {
+  /** Pushes overlapping Entry boxes apart directly, a few rounds, so no two ever cover each other. */
+  private separate(bodies: Body[]): void {
     for (let round = 0; round < 4; round++) {
-      for (let i = 0; i < nodes.length; i++) {
-        for (let j = i + 1; j < nodes.length; j++) {
-          const p = nodes[i]!;
-          const q = nodes[j]!;
-          const [dx, dy, d] = apart(p, q, i, j);
-          const overlap = p.radius + q.radius + GAP - d;
+      for (let i = 0; i < bodies.length; i++) {
+        for (let j = i + 1; j < bodies.length; j++) {
+          const p = bodies[i]!;
+          const q = bodies[j]!;
+          const [dx, dy, d] = between(p, q, i, j);
+          const overlap = p.radius + q.radius + this.spacing.gap - d;
           if (overlap <= 0) continue;
           const share = p.fixed ? (q.fixed ? 0 : 1) : q.fixed ? 0 : 0.5;
           if (!p.fixed) { p.x -= dx / d * overlap * (1 - share); p.y -= dy / d * overlap * (1 - share); }
@@ -151,14 +161,14 @@ export class NetworkLayout {
   }
 }
 
-function push(n: SimNode, fx: number, fy: number): void {
-  if (n.fixed) return;
-  n.vx += fx;
-  n.vy += fy;
+function push(b: Body, fx: number, fy: number): void {
+  if (b.fixed) return;
+  b.vx += fx;
+  b.vy += fy;
 }
 
-/** Direction and distance from p to q. Nodes on the same spot are told apart by their order. */
-function apart(p: LayoutPoint, q: LayoutPoint, i: number, j: number): [number, number, number] {
+/** Direction and distance from p to q. Two Entries on the same spot are told apart by their order. */
+function between(p: LayoutPoint, q: LayoutPoint, i: number, j: number): [number, number, number] {
   let dx = q.x - p.x;
   let dy = q.y - p.y;
   if (dx === 0 && dy === 0) {

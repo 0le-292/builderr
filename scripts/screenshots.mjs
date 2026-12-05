@@ -1075,9 +1075,9 @@ try {
   await relate('allied-with', 'Free Worlds', 'Rebellion');
   await openByName('Kira');
   const canvas = page.locator('.network-canvas');
-  const node = (name) => canvas.locator('.network-node', { has: page.locator('.network-node-name', { hasText: new RegExp(`^${name}$`) }) });
+  const box = (name) => canvas.locator('.network-entry', { has: page.locator('.network-entry-name', { hasText: new RegExp(`^${name}$`) }) });
   const settled = () => page.locator('.network-canvas[data-settled="true"]').waitFor();
-  const shownNodes = async () => (await canvas.locator('.network-node-name').allTextContents()).sort();
+  const shownNodes = async () => (await canvas.locator('.network-entry-name').allTextContents()).sort();
 
   await page.locator('.wb-entry-head-actions').getByRole('button', { name: 'Network', exact: true }).click();
   await page.getByRole('heading', { name: 'Network of Kira' }).waitFor();
@@ -1085,12 +1085,12 @@ try {
   const fromKira = await shownNodes();
   check(['Mara', 'Rebellion', 'Kethra IV', 'Dace Halvarn', 'Oren Tal'].every((name) => fromKira.includes(name)), `Kira's network shows her neighbors (${fromKira.join(', ')})`);
   check(!fromKira.includes('Tovan') && !fromKira.includes('Neri'), 'neighbors of neighbors wait until unfolded');
-  check((await canvas.locator('g.network-link.is-rumor').count()) >= 2, 'rumors are drawn as rumor lines');
-  check((await canvas.locator('g.network-link.is-disputed').count()) === 1, 'the dispute is drawn as a dotted line');
+  check((await canvas.locator('g.network-relation.is-rumor').count()) >= 2, 'rumors are drawn as rumor lines');
+  check((await canvas.locator('g.network-relation.is-disputed').count()) === 1, 'the dispute is drawn as a dotted line');
   await shot(page, '71-network');
 
   // The label appears over a line: the rumor between Dace Halvarn and Kira.
-  const rumorLines = canvas.locator('g.network-link.is-rumor .network-hit');
+  const rumorLines = canvas.locator('g.network-relation.is-rumor .network-hit');
   const tooltip = page.locator('.network-tooltip');
   let label = '';
   for (let i = 0; i < (await rumorLines.count()) && !label.startsWith('Dace Halvarn'); i++) {
@@ -1102,15 +1102,15 @@ try {
   await shot(page, '72-network-label');
   await page.locator('.network-head').hover();
 
-  await node('Rebellion').click();
-  await node('Tovan').waitFor();
-  await node('Free Worlds').waitFor();
+  await box('Rebellion').click();
+  await box('Tovan').waitFor();
+  await box('Free Worlds').waitFor();
   await settled();
-  check(await node('Rebellion').getAttribute('aria-pressed') === 'true', 'the unfolded Rebellion is marked');
+  check(await box('Rebellion').getAttribute('aria-pressed') === 'true', 'the unfolded Rebellion is marked');
   await shot(page, '73-network-unfolded');
 
   await page.getByRole('button', { name: 'Hide uncertain' }).click();
-  await node('Dace Halvarn').waitFor({ state: 'detached' });
+  await box('Dace Halvarn').waitFor({ state: 'detached' });
   await settled();
   const certainOnly = await shownNodes();
   check(!certainOnly.includes('Oren Tal'), 'the disputed rival disappears with Hide uncertain');
@@ -1118,52 +1118,53 @@ try {
   check((await canvas.locator('g.is-rumor, g.is-disputed').count()) === 0, 'no uncertain lines are left');
   await shot(page, '74-network-hide-uncertain');
   await page.getByRole('button', { name: 'Hide uncertain' }).click();
-  await node('Dace Halvarn').waitFor();
+  await box('Dace Halvarn').waitFor();
 
   await page.getByRole('button', { name: 'Relation group' }).click();
   await page.getByRole('menuitemradio', { name: 'Family' }).click();
-  await node('Rebellion').waitFor({ state: 'detached' });
+  await box('Rebellion').waitFor({ state: 'detached' });
   await settled();
   const family = await shownNodes();
   check(family.join('|') === ['Dace Halvarn', 'Kira', 'Mara', 'Sel Ombra', 'Tam Asher-Corrin', 'Tessaly Venn'].join('|'), `Family shows only family lines (${family.join(', ')})`);
   await shot(page, '75-network-family');
   await page.getByRole('button', { name: 'Relation group' }).click();
   await page.getByRole('menuitemradio', { name: 'All groups' }).click();
-  await node('Rebellion').waitFor();
+  await box('Rebellion').waitFor();
 
   await page.getByRole('button', { name: 'Mentions', exact: true }).click();
-  await node('Neri').waitFor();
+  await box('Neri').waitFor();
   check((await canvas.locator('g.network-mention').count()) >= 1, 'Mentions appear as thin lines when switched on');
   await settled();
   await shot(page, '76-network-mentions');
   await page.getByRole('button', { name: 'Mentions', exact: true }).click();
-  await node('Neri').waitFor({ state: 'detached' });
+  await box('Neri').waitFor({ state: 'detached' });
 
   // Drag a node: it stays where it is dropped.
-  const before = await node('Tovan').boundingBox();
+  const before = await box('Tovan').boundingBox();
   await page.mouse.move(before.x + before.width / 2, before.y + before.height / 2);
   await page.mouse.down();
   await page.mouse.move(before.x + before.width / 2 + 60, before.y + before.height / 2 + 40, { steps: 6 });
   await page.mouse.up();
   await settled();
-  const after = await node('Tovan').boundingBox();
+  const after = await box('Tovan').boundingBox();
   check(Math.abs(after.x - before.x - 60) < 3 && Math.abs(after.y - before.y - 40) < 3, 'a dragged node stays where it was dropped');
-  check(await node('Tovan').getAttribute('aria-pressed') === 'false', 'dragging does not unfold');
+  check(await box('Tovan').getAttribute('aria-pressed') === 'false', 'dragging does not unfold');
 
   // Double-click opens the Entry; Back returns to the Network as it was.
-  await node('Mara').dblclick();
+  await box('Mara').dblclick();
   await titleIs('Mara');
   await page.locator('.shell-content').click({ button: 'right', position: { x: 8, y: 8 } });
   await page.getByRole('menuitem', { name: 'Back' }).click();
   await page.getByRole('heading', { name: 'Network of Kira' }).waitFor();
-  await node('Tovan').waitFor();
+  await box('Tovan').waitFor();
   check(true, 'Back returns to the Network with the Rebellion still unfolded');
+  check(await box('Mara').getAttribute('aria-pressed') === 'false', 'a double-click opens Mara without unfolding her');
 
   // Right-click on a node offers "Show in network" for that Entry.
-  await node('Kethra IV').click({ button: 'right' });
+  await box('Kethra IV').click({ button: 'right' });
   await page.getByRole('menuitem', { name: 'Show in network' }).click();
   await page.getByRole('heading', { name: 'Network of Kethra IV' }).waitFor();
-  await node('Kira').waitFor();
+  await box('Kira').waitFor();
   await openByName('Kira');
 
   // 6. Switch world: start screen with recent list

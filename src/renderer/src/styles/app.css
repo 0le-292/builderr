@@ -347,7 +347,7 @@ button.start-world-open:focus-visible { outline: 2px solid var(--focus-ring); ou
 .menu.menu-start { width: max-content; min-width: var(--width-field-label); }
 .network-legend { display: flex; flex-wrap: wrap; gap: var(--space-4); margin: 0 0 0 auto; padding: 0; list-style: none; color: var(--ink-muted); }
 .network-legend .wb-certainty-label, .network-legend-mention span { color: var(--ink-muted); }
-.network-legend .wb-certainty-line line { stroke: var(--network-link); stroke-width: var(--network-link-width); stroke-linecap: butt; }
+.network-legend .wb-certainty-line line { stroke: var(--network-line); stroke-width: var(--network-line-width); stroke-linecap: butt; }
 .network-legend .wb-certainty-rumor line { stroke-dasharray: var(--network-dash-rumor); }
 .network-legend .wb-certainty-disputed line { stroke-dasharray: var(--network-dash-disputed); stroke-linecap: round; stroke-width: var(--network-dot-width); }
 .network-legend-mention .wb-certainty-line line { stroke: var(--network-mention); stroke-width: var(--network-mention-width); }
@@ -356,22 +356,22 @@ button.start-world-open:focus-visible { outline: 2px solid var(--focus-ring); ou
 .network-canvas:active { cursor: grabbing; }
 .network-stage { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
 .network-lines { position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: visible; pointer-events: none; }
-.network-line { fill: none; stroke: var(--network-link); stroke-width: var(--network-link-width); transition: stroke var(--duration-fast) var(--ease); }
-.network-arrow { fill: var(--network-link); transition: fill var(--duration-fast) var(--ease); }
-.network-link.is-rumor .network-line { stroke-dasharray: var(--network-dash-rumor); }
-.network-link.is-disputed .network-line { stroke-dasharray: var(--network-dash-disputed); stroke-linecap: round; stroke-width: var(--network-dot-width); }
+.network-line { fill: none; stroke: var(--network-line); stroke-width: var(--network-line-width); transition: stroke var(--duration-fast) var(--ease); }
+.network-arrow { fill: var(--network-line); transition: fill var(--duration-fast) var(--ease); }
+.network-relation.is-rumor .network-line { stroke-dasharray: var(--network-dash-rumor); }
+.network-relation.is-disputed .network-line { stroke-dasharray: var(--network-dash-disputed); stroke-linecap: round; stroke-width: var(--network-dot-width); }
 .network-mention .network-line { stroke: var(--network-mention); stroke-width: var(--network-mention-width); }
 .network-mention .network-arrow { fill: var(--network-mention); }
-.is-active .network-line { stroke: var(--network-link-active); }
-.is-active .network-arrow { fill: var(--network-link-active); }
+.is-active .network-line { stroke: var(--network-line-active); }
+.is-active .network-arrow { fill: var(--network-line-active); }
 .network-hit { fill: none; stroke: transparent; stroke-width: var(--space-3); pointer-events: stroke; cursor: default; }
 
-.network-node { position: absolute; transform: translate(-50%, -50%); display: inline-flex; align-items: center; gap: var(--space-2); max-width: var(--width-network-node); height: var(--size-control); padding: 0 var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--surface-raised); color: var(--ink-secondary); font-family: var(--font-sans); white-space: nowrap; cursor: pointer; box-sizing: border-box; transition: background-color var(--duration-fast) var(--ease), border-color var(--duration-fast) var(--ease), color var(--duration-fast) var(--ease); }
-.network-node:hover { background: var(--surface-hover); border-color: var(--line-strong); color: var(--ink); }
-.network-node.is-unfolded { border-color: var(--line-strong); color: var(--ink); }
-.network-node.is-root { border-color: var(--accent); background: var(--accent-soft); color: var(--ink); }
-.network-node:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
-.network-node-name { overflow: hidden; text-overflow: ellipsis; }
+.network-entry { position: absolute; transform: translate(-50%, -50%); display: inline-flex; align-items: center; gap: var(--space-2); max-width: var(--width-network-entry); height: var(--size-control); padding: 0 var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--surface-raised); color: var(--ink-secondary); font-family: var(--font-sans); white-space: nowrap; cursor: pointer; box-sizing: border-box; transition: background-color var(--duration-fast) var(--ease), border-color var(--duration-fast) var(--ease), color var(--duration-fast) var(--ease); }
+.network-entry:hover { background: var(--surface-hover); border-color: var(--line-strong); color: var(--ink); }
+.network-entry.is-unfolded { border-color: var(--line-strong); color: var(--ink); }
+.network-entry.is-root { border-color: var(--accent); background: var(--accent-soft); color: var(--ink); }
+.network-entry:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.network-entry-name { overflow: hidden; text-overflow: ellipsis; }
 
 .network-tooltip { position: absolute; z-index: 2; transform: translate(-50%, calc(-100% - var(--space-2))); display: flex; flex-direction: column; gap: var(--space-1); max-width: var(--width-popover); padding: var(--space-2) var(--space-3); border-radius: var(--radius-lg); background: var(--surface-raised); box-shadow: var(--shadow-popover); color: var(--ink); pointer-events: none; white-space: nowrap; }
 .network-tooltip-details { color: var(--ink-muted); }

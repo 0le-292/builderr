@@ -410,15 +410,15 @@ export interface EntryConnections {
 
 // --- Network (M2.4) ----------------------------------------------------------------------
 
-/** An Entry as a node of the Network. typeId says its Entry Type, so the interface can show the icon. */
-export interface NetworkNode {
+/** An Entry as the Network shows it. typeId says its Entry Type, so the interface can show the icon. */
+export interface NetworkEntry {
   id: string;
   typeId: string;
   name: string;
 }
 
 /** A stored Relation as a line of the Network. Label and group come from the Relation Type. */
-export interface NetworkRelationLink {
+export interface NetworkRelationLine {
   kind: 'relation';
   id: string;
   typeId: string;
@@ -430,13 +430,13 @@ export interface NetworkRelationLink {
 }
 
 /** The text of `sourceId` mentions `targetId`. */
-export interface NetworkMentionLink {
+export interface NetworkMentionLine {
   kind: 'mention';
   sourceId: string;
   targetId: string;
 }
 
-export type NetworkLink = NetworkRelationLink | NetworkMentionLink;
+export type NetworkLine = NetworkRelationLine | NetworkMentionLine;
 
 /**
  * An Entry with its direct neighbors (over Relations, with Mentions on request) and every
@@ -445,8 +445,8 @@ export type NetworkLink = NetworkRelationLink | NetworkMentionLink;
 export interface EntryNeighborhood {
   entryId: string;
   /** The Entry itself and its neighbors, by name. */
-  nodes: NetworkNode[];
-  links: NetworkLink[];
+  entries: NetworkEntry[];
+  lines: NetworkLine[];
 }
 
 /** A Relation with the names of both Entries, for messages: "Kethra IV is already located in Andara". */
