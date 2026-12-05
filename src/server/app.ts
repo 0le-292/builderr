@@ -37,6 +37,7 @@ import { checkTextDoc } from '../shared/text';
 import { checkAuthorName } from '../shared/validation';
 import { AppSettingsStore } from './app-settings';
 import { EntryStore } from './entry-store';
+import { neighborhood } from './network';
 import { RelationStore } from './relation-store';
 import { searchWorld } from './search';
 import { TemplateStore } from './template-store';
@@ -372,6 +373,10 @@ export function createApp(options: ServerOptions) {
   app.get('/api/worlds/:id/entries/:entryId/relations', (c) => c.json(relations(c).forEntry(c.req.param('entryId'))));
   app.get('/api/worlds/:id/entries/:entryId/connections', (c) =>
     c.json(relations(c).connections(c.req.param('entryId'))),
+  );
+  /** The Network around an Entry (M2.4). `?mentions=1` adds Mentions in both directions. */
+  app.get('/api/worlds/:id/entries/:entryId/network', (c) =>
+    c.json(neighborhood(worlds.db(c.req.param('id')), c.req.param('entryId'), c.req.query('mentions') === '1')),
   );
   app.post('/api/worlds/:id/relations', async (c) => {
     const input = asNewRelation(await readJson(c));
