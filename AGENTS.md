@@ -7,7 +7,7 @@
 - **Kein Zugriff auf GitHub.** Der Abschnitt „GitHub aus der Cloud-Sitzung“ in CLAUDE.md gilt hier nicht. Der Text des Issues steht im Prompt. Fehlt dort etwas, frag nach, statt zu raten.
 - **Keinen Pull Request selbst anlegen.** Den legt der Nutzer über den Knopf in Codex an.
 - **Nur die Paketmanager sind erreichbar**, sonst kein Internet. Alles Nötige installiert `scripts/codex-setup.sh` vorher. Neue Pakete nur, wenn das Issue es verlangt, und dann im Ergebnis erwähnen.
-- **Xvfb liegt nicht im System**, sondern unter `~/.worldbuilding-tools/xvfb` (kein root in der Umgebung). Der Pfad steht in `~/.bashrc`. Findet die Shell `xvfb-run` nicht: `source ~/.bashrc`. Die Einrichtung nicht nachbauen, sondern melden, wenn etwas fehlt.
+- **Xvfb liegt nicht im System**, sondern unter `~/.worldbuilding-tools/xvfb` (kein root in der Umgebung). Deshalb nie `xvfb-run` direkt aufrufen, sondern immer `bash scripts/xvfb.sh <Befehl>`. Die Einrichtung nicht nachbauen, sondern melden, wenn etwas fehlt.
 - **Kein Zugriff auf die Design-Entwürfe** (die liegen bei Claude). Maßgeblich sind `design/tokens.json` und die vorhandenen Bausteine in `src/renderer/`. Braucht ein Issue eine neue Ansicht, die es noch nicht gibt, sag das, statt eine eigene zu erfinden.
 
 ## Prüfen, bevor du fertig bist
@@ -16,7 +16,7 @@
 npm test
 npm run typecheck
 npm run build
-xvfb-run -a npm run screenshots
+bash scripts/xvfb.sh npm run screenshots
 ```
 
 `npm run screenshots` startet das echte Programm und prüft die Oberfläche. Neue Funktionen bekommen dort ihre Klicks und Prüfungen dazu. Sieh dir die neuen Bilder unter `screenshots/` an, wenn du kannst.

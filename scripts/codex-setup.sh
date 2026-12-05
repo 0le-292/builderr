@@ -50,12 +50,7 @@ if [ ! -x "$XVFB_DIR/usr/bin/Xvfb" ]; then
   dpkg-deb -x "$apt_root"/debs/xvfb_*.deb "$XVFB_DIR"
 fi
 
-# "export" aus diesem Skript gilt nicht für den Agenten (eigene Shell).
-# Deshalb kommt der Pfad in ~/.bashrc, die der Agent lädt.
-LINE="export PATH=\"$XVFB_DIR/usr/bin:\$PATH\""
-grep -qxF "$LINE" "$HOME/.bashrc" 2>/dev/null || echo "$LINE" >> "$HOME/.bashrc"
-export PATH="$XVFB_DIR/usr/bin:$PATH"
-
+# Den Pfad kennt scripts/xvfb.sh, ein "export" hier käme beim Agenten nicht an.
 command -v xauth >/dev/null || { echo "FEHLER: xauth fehlt" >&2; exit 1; }
-xvfb-run -a true
+bash scripts/xvfb.sh true
 echo "Einrichtung fertig: Node $(node -v), Electron unter $ELECTRON_BIN, Xvfb unter $XVFB_DIR"
