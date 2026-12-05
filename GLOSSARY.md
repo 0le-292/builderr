@@ -61,7 +61,7 @@ _Avoid_: Link-Feld, Fremdschlüssel
 ## Verbindungen
 
 **Relation** (Verbindung):
-Eine fachliche Beziehung zwischen zwei **Entries** von einem bestimmten **Relation Type**, mit **Certainty**, optional mit **Role** und **Time Span**. Zwischen denselben zwei **Entries** gibt es jede **Relation Type** nur einmal, solange sie sich nicht im **Time Span** unterscheiden.
+Eine fachliche Beziehung zwischen zwei **Entries** von einem bestimmten **Relation Type**, mit **Certainty**, optional mit **Role** und **Time Span**. Zwischen denselben zwei **Entries** darf es dieselbe **Relation Type** mehrmals geben, wenn sich ihre **Time Spans** nicht überschneiden (ausgetreten und später wieder eingetreten). Ohne **Time Span** gibt es sie nur einmal.
 _Avoid_: Link, Kante, Edge, Beziehung (im Code)
 
 **Connection** (Listeneintrag unter „Relations“):
@@ -69,7 +69,7 @@ Ein Listeneintrag auf der Eintragsseite. Zeigt eine gespeicherte **Relation** od
 In der Oberfläche heißt sie „relation“. „Connection“ ist dem Code vorbehalten.
 
 **Relation Type** (Beziehungsart):
-Die Art einer **Relation**, z. B. „parent of / child of“ oder „allied with“. Ist entweder **gerichtet** (zwei Beschriftungen, je eine pro Seite) oder **beidseitig** (eine Beschriftung, keine Richtung); in Code und Oberfläche „directed“ bzw. „one-way“ / „two-way“, die Beschriftungen heißen im Code `forward` (aus Sicht der **Source**) und `backward` (aus Sicht des **Target**). Legt außerdem fest, welche **Base Types** auf jeder Seite erlaubt sind (eigene **Entry Types** zählen als ihr **Base Type**), ob Kreise verboten sind und ob ein **Entry** nur ein Ziel haben darf (ein **Place** liegt direkt in genau einem **Place**).
+Die Art einer **Relation**, z. B. „parent of / child of“ oder „allied with“. Ist entweder **gerichtet** (zwei Beschriftungen, je eine pro Seite) oder **beidseitig** (eine Beschriftung, keine Richtung); in Code und Oberfläche „directed“ bzw. „one-way“ / „two-way“, die Beschriftungen heißen im Code `forward` (aus Sicht der **Source**) und `backward` (aus Sicht des **Target**). Legt außerdem fest, welche **Base Types** auf jeder Seite erlaubt sind (eigene **Entry Types** zählen als ihr **Base Type**), ob Kreise verboten sind und ob ein **Entry** nur ein Ziel gleichzeitig haben darf (ein **State** hat zu jeder Zeit genau eine Hauptstadt, nacheinander aber mehrere).
 
 **Source** / **Target** (Quelle / Ziel):
 Die beiden Enden einer **Relation**. In „Mara parent of Kira“ ist Mara die Quelle, Kira das Ziel. Bei beidseitigen **Relation Types** ist die Reihenfolge ohne Bedeutung. Ein **Reference Field** legt fest, welches Ende sein **Entry** ist.
@@ -144,40 +144,51 @@ Wenn aus einem **Entry** ein anderer hervorgeht (eine Rebellion wird ein **State
 ## Zeit
 
 **Calendar** (Kalender):
-Die Zeitrechnung einer **World**: Monate, Tage und Stunden wie auf der Erde, eine eigene Jahreszählung mit **Era Suffix**, keine Untergrenze.
+Die Zeitrechnung einer **World**: Monate, Tage und Stunden wie auf der Erde, eine eigene Jahreszählung mit **Era Suffix**, keine Untergrenze. Jahre vor dem Nullpunkt sind negativ (-3000000 GZ).
 
 **Era Suffix** (Ära-Kürzel):
-Die Bezeichnung hinter der Jahreszahl, z. B. „GZ“ in „50.214 GZ“.
+Die Bezeichnung hinter der Jahreszahl, z. B. „GZ“ in „50214 GZ“. Jahre stehen immer ohne Tausenderpunkt, sonst wären sie mit einem Datum verwechselbar.
 
 **Present** (Gegenwart):
-Das Jahr, in dem die Geschichte der **World** gerade steht, z. B. 50.214 GZ. Welt-Einstellung neben dem **Era Suffix**. Offene Grenzen („today“) enden hier, und die **Timeline** zeigt an dieser Stelle eine Linie.
+Das Jahr, in dem die Geschichte der **World** gerade steht, z. B. 50214 GZ. Welt-Einstellung neben dem **Era Suffix**. Offene Grenzen („today“) enden hier, und die **Timeline** zeigt an dieser Stelle eine Linie.
 _Avoid_: heute (als Datum des Rechners), Now
 
 **World Date** (Weltdatum):
-Ein Zeitpunkt im **Calendar** einer **World** mit einer **Date Precision**.
+Ein Zeitpunkt im **Calendar** einer **World** mit einer **Date Precision**. So fein angegeben, wie er bekannt ist: nur Jahr, Monat, Tag oder mit Uhrzeit.
 _Avoid_: Timestamp, Datum (ohne Präzision)
 
 **Date Precision** (Datumsgenauigkeit):
-Wie genau ein **World Date** bekannt ist: exact, circa, between, before, after oder undated.
+Wie genau ein **World Date** bekannt ist: exact, circa, between, before oder after. Hat etwas gar kein Datum, ist es **Undated**.
 
 **Time Span** (Zeitraum):
-Anfang und Ende einer **Relation** oder eines **Event**. Jede Grenze ist bekannt, **open** oder **unknown**.
+Anfang und Ende einer **Relation**, eines **Event**, einer **Lifespan** oder einer **Existence**. Der Anfang ist ein **World Date** oder **unknown**, nie **open**: Alles hat einmal angefangen. Das Ende ist ein **World Date**, **open** oder **unknown**. Ein **Event** ohne Ende ist ein einzelner Zeitpunkt.
 
 **Open** (offen):
-Eine Grenze, die es nicht gibt: Das Bündnis besteht bis zur **Present**.
+Ein Ende, das es noch nicht gibt: Das Bündnis besteht bis zur **Present**. In der Oberfläche „today“.
 _Avoid_: unbekannt
 
 **Unknown** (unbekannt):
 Eine Grenze, die es gibt, deren Zeitpunkt aber niemand kennt.
 _Avoid_: offen, leer
 
+**Lifespan** (Lebensspanne):
+Der **Time Span** eines Characters von Geburt bis Tod („Born – Died“). Gehört fest zum **Base Type** Character und ist kein **Field**.
+_Avoid_: Lebensdauer. Wie alt eine **Life Form** typischerweise wird, heißt „Life expectancy“.
+
+**Existence** (Bestehen):
+Der **Time Span** einer **Organization** oder eines **State** von Gründung bis Auflösung („Founded – Dissolved“). Gehört fest zum **Base Type** und ist kein **Field**. Sagt nur, wann; wer gegründet hat, sagt die **Relation** „founded by“.
+_Avoid_: Lebensdauer, Gründungsdatum-Feld
+
+**Undated** (undatiert):
+Ein Character, Event, Organization oder State ohne Zeitangabe. Steht auf der **Timeline** im Bereich „Undated“. Eine **Relation** ohne **Time Span** heißt nicht undated, sondern zeitlos und erscheint nicht auf der **Timeline**.
+
 **Event** (Ereignis):
-Ein **Entry**, der zu einem **World Date** oder in einem **Time Span** passiert.
+Ein **Entry**, der zu einem **World Date** oder in einem **Time Span** passiert. Die Zeitangabe gehört fest zum **Base Type** Event und ist kein **Field**.
 
 ## Ansichten
 
 **Timeline** (Zeitleiste):
-Ansicht aller **Events**, Lebensspannen und **Time Spans** auf einer Zeitachse.
+Ansicht aller **Events**, **Lifespans**, **Existences** und **Relations** mit **Time Span** auf einer Zeitachse, in einklappbaren Gruppen.
 
 **Family Tree** (Stammbaum):
 Ansicht der Abstammungs- und Partner-**Relations** zwischen Characters.

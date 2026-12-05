@@ -1,0 +1,369 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Timeline</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/worldbuilding/tokens.css">
+<link rel="stylesheet" href="ds/worldbuilding/components/bundle.css">
+<script src="ds/worldbuilding/components/bundle.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+a{color:inherit}
+.shell-side>*{flex:1 1 auto;display:flex}
+.shell-side .wb-sidebar{height:auto;min-height:100%}
+.tab{display:inline-flex;align-items:center;height:var(--size-control-sm);padding:0 var(--space-3);border-radius:var(--radius-md);color:var(--ink-secondary);text-decoration:none;transition:background-color 100ms cubic-bezier(.2,.6,.2,1),color 100ms cubic-bezier(.2,.6,.2,1)}
+.tab:hover{background:var(--surface-hover);color:var(--ink)}
+.tab.is-active{background:var(--surface-active);color:var(--accent-text)}
+.tab:focus-visible,.grp:focus-visible{outline:2px solid var(--focus-ring);outline-offset:-2px}
+.is-on .wb-btn{color:var(--accent-text)}
+.tl-scroll{cursor:grab;user-select:none}
+.tl-scroll.is-dragging{cursor:grabbing;user-select:none}
+.tl-scroll.is-dragging .wb-entry-link{pointer-events:none}
+.sticky-l{position:sticky;left:0;z-index:2;background:var(--surface)}
+.lane:hover .sticky-l{background:var(--surface-hover)}
+.grp{display:flex;align-items:center;gap:var(--space-2);width:100%;height:32px;padding:0 var(--space-4) 0 var(--space-6);border:0;background:transparent;color:var(--ink-secondary);font:inherit;text-align:left;cursor:pointer;border-radius:0}
+.grp:hover{color:var(--ink)}
+.tick-label{position:absolute;top:8px;transform:translateX(-50%);white-space:nowrap}
+.gridline{position:absolute;top:0;bottom:0;width:1px;background:var(--line)}
+.seg{position:absolute;top:16px;height:12px}
+.core{background:var(--time-span);border-radius:2px}
+.fuzz{background:repeating-linear-gradient(-45deg,var(--time-span) 0 1.5px,transparent 1.5px 4px)}
+.tick{top:12px;height:20px;width:4px;margin-left:-2px;border-radius:2px;background:var(--time-span)}
+.edge{top:12px;height:20px;width:0;border-left:1.5px dashed var(--time-span)}
+.arrow{top:18px;width:7px;height:7px;margin-left:-9px;border-top:1.5px solid var(--time-span);border-right:1.5px solid var(--time-span);transform:rotate(45deg)}
+.mini .seg{top:21px;height:6px}
+.mini .tick,.mini .edge{top:18px;height:12px}
+.mini .arrow{display:none}
+.is-focus .core,.is-focus .tick{background:var(--accent)}
+.is-focus .fuzz{background:repeating-linear-gradient(-45deg,var(--accent) 0 1.5px,transparent 1.5px 4px)}
+.is-focus .edge,.is-focus .arrow{border-color:var(--accent)}
+</style>
+</helmet>
+<div data-theme="{{theme}}" style="display: flex; flex-wrap: wrap; min-height: 1000px; background: var(--surface); color: var(--ink); font-family: var(--font-sans);">
+
+<sc-if value="{{leftOpen}}" hint-placeholder-val="{{ true }}">
+<div class="shell-side" style="flex: 1 1 var(--width-sidebar); max-width: var(--width-sidebar); display: flex; flex-direction: column;">
+<x-import component-from-global-scope="Worldbuilding.Sidebar" world="{{world}}" search="{{search}}" favorites="{{favorites}}" sections="{{sections}}" footer="{{footer}}"></x-import>
+</div>
+</sc-if>
+
+<div style="flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column;">
+
+<header style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--space-3); padding: var(--space-2) var(--space-4); border-bottom: 1px solid var(--line);">
+<div style="display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2);">
+<span class="{{leftCls}}"><x-import component-from-global-scope="Worldbuilding.Button" variant="ghost" size="sm" icon="panel-left" icon-only="{{yes}}" aria-label="Toggle sidebar" title="Toggle sidebar" aria-pressed="{{leftOpen}}" on-click="{{toggleLeft}}"></x-import></span>
+<nav aria-label="Views" style="display: flex; flex-wrap: wrap; gap: var(--space-1);">
+<a class="tab text-ui-strong" href="{{hrefEntry}}">Entries</a>
+<a class="tab is-active text-ui-strong" href="{{hrefTimeline}}" aria-current="page">Timeline</a>
+<a class="tab text-ui-strong" href="{{hrefTree}}">Family tree</a>
+<a class="tab text-ui-strong" href="#network">Network</a>
+</nav>
+</div>
+<x-import component-from-global-scope="Worldbuilding.Button" variant="secondary" size="sm" icon="plus">New entry</x-import>
+</header>
+
+<main style="flex: 1; min-width: 0; display: flex; flex-direction: column;">
+
+<div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--space-4); padding: var(--space-6) var(--space-6) var(--space-4);">
+<div style="display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--space-3);">
+<h1 class="text-title" style="margin: 0; color: var(--ink);">Timeline</h1>
+<span class="text-caption" style="color: var(--ink-muted); font-variant-numeric: tabular-nums;">Present 50214 GZ</span>
+</div>
+<div style="display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-4);">
+<sc-if value="{{focus}}" hint-placeholder-val="{{ true }}">
+<div class="text-ui" style="display: flex; align-items: center; gap: var(--space-2); height: var(--size-control-sm); padding: 0 0 0 var(--space-3); border-radius: var(--radius-md); background: var(--accent-soft);">
+<span aria-hidden="true" style="width: 8px; height: 8px; border-radius: 2px; background: var(--accent);"></span>
+<span style="color: var(--ink-secondary);">Highlighted</span>
+<span style="color: var(--ink);">Ilya Corrin</span>
+<x-import component-from-global-scope="Worldbuilding.Button" variant="ghost" size="sm" icon="x" icon-only="{{yes}}" aria-label="Clear highlight" on-click="{{clearFocus}}"></x-import>
+</div>
+</sc-if>
+<sc-if value="{{noFocus}}" hint-placeholder-val="{{ false }}">
+<x-import component-from-global-scope="Worldbuilding.Button" variant="ghost" size="sm" on-click="{{setFocus}}">Highlight Ilya Corrin</x-import>
+</sc-if>
+<div role="group" aria-label="Zoom" style="display: flex; gap: var(--space-1);">
+<sc-for list="{{zooms}}" as="z" hint-placeholder-count="4">
+<x-import component-from-global-scope="Worldbuilding.Button" variant="{{z.variant}}" size="sm" aria-pressed="{{z.pressed}}" on-click="{{z.pick}}">{{z.label}}</x-import>
+</sc-for>
+</div>
+</div>
+</div>
+
+<div class="text-caption" style="display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-6); padding: 0 var(--space-6) var(--space-4); color: var(--ink-muted);">
+<span style="display: inline-flex; align-items: center; gap: var(--space-2);"><span style="width: 24px; height: 12px; border-radius: 2px; background: var(--time-span);"></span>Known</span>
+<span style="display: inline-flex; align-items: center; gap: var(--space-2);"><span class="fuzz" style="width: 24px; height: 12px;"></span>Uncertain (circa, between, before, after)</span>
+<span style="display: inline-flex; align-items: center; gap: var(--space-2);"><span style="display: inline-flex; align-items: center;"><span style="width: 16px; height: 12px; border-radius: 2px; background: var(--time-span);"></span><span style="width: 7px; height: 7px; margin-left: -6px; border-top: 1.5px solid var(--time-span); border-right: 1.5px solid var(--time-span); transform: rotate(45deg);"></span><span style="width: 1px; height: 20px; margin-left: 3px; background: var(--time-present);"></span></span>Until the present</span>
+<span style="display: inline-flex; align-items: center; gap: var(--space-2);"><span style="display: inline-flex; align-items: center;"><span class="fuzz" style="width: 16px; height: 12px;"></span><span style="width: 0; height: 20px; border-left: 1.5px dashed var(--time-span);"></span></span>Unknown end</span>
+<span style="display: inline-flex; align-items: center; gap: var(--space-2);"><span style="width: 4px; height: 16px; border-radius: 2px; background: var(--time-span);"></span>Single date</span>
+<span>Drag to move, scroll in both directions</span>
+</div>
+
+<div class="wb-scroll tl-scroll" ref="{{scrollRef}}" onScroll="{{onScroll}}" onPointerDown="{{onDown}}" onPointerMove="{{onMove}}" onPointerUp="{{onUp}}" onPointerCancel="{{onUp}}" style="position: relative; overflow: auto; max-height: 600px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line);">
+<div style="position: relative; width: {{totalW}}px;">
+
+<div style="position: sticky; top: 0; z-index: 3; display: flex; height: 32px; background: var(--surface); border-bottom: 1px solid var(--line);">
+<div class="sticky-l" style="z-index: 4; width: 300px; flex: none; display: flex; align-items: center; padding: 0 var(--space-4) 0 var(--space-4); box-sizing: border-box;">
+<x-import component-from-global-scope="Worldbuilding.Button" variant="ghost" size="sm" icon="{{allIcon}}" on-click="{{toggleAll}}">{{allLabel}}</x-import>
+</div>
+<div style="position: relative; flex: none; width: {{trackW}}px;">
+<div aria-hidden="true" style="position: absolute; top: 0; bottom: 0; left: {{presentX}}px; right: 0; background: var(--surface-sunken);"></div>
+<sc-for list="{{ticks}}" as="t" hint-placeholder-count="12">
+<span class="tick-label text-caption" style="left: {{t.x}}px; color: var(--ink-muted); font-variant-numeric: tabular-nums;">{{t.label}}</span>
+</sc-for>
+<span class="text-caption" style="position: absolute; top: 8px; left: {{presentLabelX}}px; color: var(--time-present); white-space: nowrap;">Present</span>
+</div>
+</div>
+
+<div style="position: relative;">
+<div aria-hidden="true" style="position: absolute; top: 0; bottom: 0; left: 300px; width: {{trackW}}px; pointer-events: none;">
+<div style="position: absolute; top: 0; bottom: 0; left: {{presentX}}px; right: 0; background: var(--surface-sunken);"></div>
+<sc-for list="{{ticks}}" as="t" hint-placeholder-count="12">
+<span class="gridline" style="left: {{t.x}}px;"></span>
+</sc-for>
+<span style="position: absolute; top: 0; bottom: 0; width: 1px; left: {{presentX}}px; background: var(--time-present);"></span>
+</div>
+
+<sc-for list="{{groups}}" as="g" hint-placeholder-count="3">
+<div class="lane" style="position: relative; display: flex; min-height: 40px;">
+<div class="sticky-l" style="width: 300px; flex: none; padding-top: var(--space-2); box-sizing: border-box;">
+<button type="button" class="grp" aria-expanded="{{g.open}}" onClick="{{g.toggle}}">
+<x-import component-from-global-scope="Worldbuilding.Icon" name="{{g.chevron}}"></x-import>
+<span class="text-label">{{g.label}}</span>
+<span class="text-caption" style="color: var(--ink-muted); font-variant-numeric: tabular-nums;">{{g.count}}</span>
+</button>
+</div>
+<div style="position: relative; flex: none; width: {{trackW}}px;">
+<sc-if value="{{g.closed}}" hint-placeholder-val="{{ false }}">
+<sc-for list="{{g.lanes}}" as="lane" hint-placeholder-count="3">
+<div class="mini {{lane.cls}}" style="position: absolute; inset: 0;">
+<sc-for list="{{lane.segs}}" as="s" hint-placeholder-count="2">
+<span class="{{s.cls}}" style="{{s.style}}"></span>
+</sc-for>
+</div>
+</sc-for>
+</sc-if>
+</div>
+</div>
+<sc-if value="{{g.open}}" hint-placeholder-val="{{ true }}">
+<sc-for list="{{g.lanes}}" as="lane" hint-placeholder-count="4">
+<div class="lane {{lane.cls}}" style="position: relative; display: flex; min-height: 44px;">
+<div class="sticky-l" title="{{lane.name}}" style="width: 300px; flex: none; box-sizing: border-box; display: flex; flex-direction: column; justify-content: center; gap: 2px; padding: var(--space-1) var(--space-4) var(--space-1) var(--space-10); min-width: 0;">
+<sc-if value="{{lane.isRelation}}" hint-placeholder-val="{{ false }}">
+<div class="text-ui" style="display: flex; align-items: center; gap: var(--space-2); color: var(--ink); white-space: nowrap; overflow: hidden;">
+<x-import component-from-global-scope="Worldbuilding.CertaintyMark" certainty="confirmed" label="confirmed"></x-import>
+<span style="overflow: hidden; text-overflow: ellipsis;">{{lane.name}}</span>
+</div>
+</sc-if>
+<sc-if value="{{lane.isEntry}}" hint-placeholder-val="{{ true }}">
+<div class="text-ui" style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis;"><x-import component-from-global-scope="Worldbuilding.EntryLink" type="{{lane.type}}" name="{{lane.name}}"></x-import></div>
+</sc-if>
+<span class="text-caption" style="color: var(--ink-muted); font-variant-numeric: tabular-nums; padding-left: {{lane.dateIndent}}; white-space: nowrap;">{{lane.date}}</span>
+</div>
+<div style="position: relative; flex: none; width: {{trackW}}px;">
+<sc-for list="{{lane.segs}}" as="s" hint-placeholder-count="2">
+<span class="{{s.cls}}" style="{{s.style}}"></span>
+</sc-for>
+</div>
+</div>
+</sc-for>
+</sc-if>
+</sc-for>
+<div style="display: flex; height: 16px;"><div class="sticky-l" style="width: 300px; flex: none;"></div></div>
+</div>
+
+</div>
+</div>
+
+<section aria-labelledby="undated-title" style="margin: 0 var(--space-6) var(--space-10); padding-top: var(--space-6);">
+<div style="display: flex; align-items: baseline; gap: var(--space-2);">
+<h2 id="undated-title" class="text-section" style="margin: 0; color: var(--ink);">Undated</h2>
+<span class="text-caption" style="color: var(--ink-muted); font-variant-numeric: tabular-nums;">4</span>
+</div>
+<p class="text-caption" style="margin: var(--space-1) 0 var(--space-4); color: var(--ink-muted);">Entries without a date. Drag one onto the timeline to give it a date.</p>
+<div style="display: flex; flex-wrap: wrap; gap: var(--space-2);">
+<sc-for list="{{undated}}" as="u" hint-placeholder-count="4">
+<span class="text-ui" style="display: inline-flex; align-items: center; gap: var(--space-3); height: var(--size-control); padding: 0 var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--surface-raised);">
+<x-import component-from-global-scope="Worldbuilding.EntryLink" type="{{u.type}}" name="{{u.name}}"></x-import>
+<span class="text-caption" style="color: var(--ink-muted);">{{u.typeLabel}}</span>
+</span>
+</sc-for>
+</div>
+</section>
+
+</main>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["graphite","ink"],"default":"graphite","section":"Theme"},"$preview":{"width":1440,"height":1000}}'>
+class Component extends DCLogic {
+  componentDidMount() { this.revealPresent(); }
+  componentDidUpdate(prevProps, prevState) {
+    const z = (this.state && this.state.zoom) || 'decades', pz = (prevState && prevState.zoom) || 'decades';
+    if (z !== pz) this.revealPresent();
+  }
+  revealPresent() {
+    setTimeout(() => {
+      const sc = this.sc;
+      if (!sc || this.lastPresentX == null) return;
+      sc.scrollLeft = Math.max(0, this.lastPresentX - (sc.clientWidth - 300) * 0.85);
+    }, 60);
+  }
+  renderVals() {
+    const st = this.state || {};
+    const theme = this.props.theme === 'ink' ? 'ink' : 'graphite';
+    const sfx = theme === 'ink' ? 'Ink' : '';
+    const zoomId = st.zoom || 'decades';
+    const focus = st.focus !== false;
+    const leftOpen = st.left !== false;
+    const closed = st.closed || { relations: true };
+    const PRESENT = 50214, DATA_MIN = 50090, PAD = 24, MIN_TRACK = 1100;
+    const levels = {
+      millennia: { label: 'Millennia', ppy: 0.6, step: 100 },
+      centuries: { label: 'Centuries', ppy: 3, step: 50 },
+      decades: { label: 'Decades', ppy: 7, step: 10 },
+      years: { label: 'Years', ppy: 40, step: 5 }
+    };
+    const L = levels[zoomId];
+    const max = PRESENT + 16;
+    const min = Math.min(DATA_MIN, Math.floor(max - (MIN_TRACK - 2 * PAD) / L.ppy));
+    const X = y => Math.round(PAD + (y - min) * L.ppy);
+    const trackW = X(max) + PAD;
+    const presentX = X(PRESENT);
+    this.lastPresentX = presentX;
+    const segs = parts => parts.map(p => {
+      const k = p[0];
+      if (k === 'core' || k === 'fuzz') return { cls: 'seg ' + k, style: 'left:' + X(p[1]) + 'px;width:' + Math.max(2, X(p[2]) - X(p[1])) + 'px' };
+      if (k === 'open') return [{ cls: 'seg core', style: 'left:' + X(p[1]) + 'px;width:' + Math.max(2, presentX - X(p[1]) - 4) + 'px' }, { cls: 'seg arrow', style: 'left:' + presentX + 'px' }];
+      return { cls: 'seg ' + k, style: 'left:' + X(p[1]) + 'px' };
+    }).flat();
+    const lane = o => Object.assign({ isEntry: !o.relation, isRelation: !!o.relation, dateIndent: o.relation ? '28px' : '18px', cls: (o.focus && focus) ? 'is-focus' : '' }, o, { segs: segs(o.parts) });
+    const defs = [
+      { id: 'events', label: 'Events', lanes: [
+        lane({ type: 'event', name: 'Founding of the Free Lanes Compact', date: '50171 GZ', parts: [['tick', 50171]] }),
+        lane({ type: 'event', name: 'The Lane Wars', date: 'between 50175 and 50177 – 50189 GZ', parts: [['fuzz', 50175, 50177], ['core', 50177, 50189]] }),
+        lane({ type: 'event', name: 'Siege of Halcyon Gate', date: '50184 GZ', parts: [['tick', 50184]] }),
+        lane({ type: 'event', name: 'Treaty of Varn', date: 'c. 50190 GZ', parts: [['fuzz', 50188, 50192], ['tick', 50190]] })
+      ] },
+      { id: 'lifespans', label: 'Lifespans', lanes: [
+        lane({ type: 'character', name: 'Harlan Corrin', date: '50098 – 50170 GZ', parts: [['core', 50098, 50170]] }),
+        lane({ type: 'character', name: 'Aren Corrin', date: '50128 – 50179 GZ', parts: [['core', 50128, 50179]] }),
+        lane({ type: 'character', name: 'Sel Ombra', date: '50134 – 50197 GZ', parts: [['core', 50134, 50197]] }),
+        lane({ type: 'character', name: 'Dace Halvorn', date: 'before 50140 – after 50186 GZ', parts: [['fuzz', 50130, 50140], ['core', 50140, 50186], ['fuzz', 50186, 50194]] }),
+        lane({ type: 'character', name: 'Ilya Corrin', date: 'c. 50161 GZ – today', focus: true, parts: [['fuzz', 50159, 50163], ['open', 50163]] }),
+        lane({ type: 'character', name: 'Kael Corrin', date: '50164 GZ – unknown', parts: [['core', 50164, 50188], ['fuzz', 50188, 50196], ['edge', 50196]] }),
+        lane({ type: 'character', name: 'Neri Asko', date: '50166 GZ – today', parts: [['open', 50166]] })
+      ] },
+      { id: 'relations', label: 'Relations', lanes: [
+        lane({ relation: true, name: 'Harlan Corrin, married to Vesna Corrin', date: '50120 – 50139 GZ', parts: [['core', 50120, 50139]] }),
+        lane({ relation: true, name: 'Aren Corrin, married to Sel Ombra', date: '50158 – 50179 GZ', parts: [['core', 50158, 50179]] }),
+        lane({ relation: true, name: 'Ilya Corrin, member of Kethran Navy', date: '50179 – 50184 GZ', focus: true, parts: [['core', 50179, 50184]] }),
+        lane({ relation: true, name: 'Ilya Corrin, member of Free Lanes Compact', date: '50185 GZ – today', focus: true, parts: [['open', 50185]] }),
+        lane({ relation: true, name: 'Ilya Corrin, partner of Neri Asko', date: '50193 GZ – today', focus: true, parts: [['open', 50193]] })
+      ] }
+    ];
+    const allClosed = defs.every(g => closed[g.id]);
+    const groups = defs.map(g => {
+      const isClosed = !!closed[g.id];
+      return Object.assign(g, {
+        count: g.lanes.length, open: !isClosed, closed: isClosed,
+        chevron: isClosed ? 'chevron-right' : 'chevron-down',
+        toggle: () => this.setState({ closed: Object.assign({}, closed, { [g.id]: !isClosed }) })
+      });
+    });
+    const ticks = [];
+    for (let y = Math.ceil(min / L.step) * L.step; y <= max; y += L.step) {
+      const x = X(y), near = x > presentX - 36 && x < presentX + 72;
+      ticks.push({ x: x, label: near ? '' : String(y) });
+    }
+    const order = ['millennia', 'centuries', 'decades', 'years'];
+    if (!this.scrollRef) {
+      this.scrollRef = el => { this.sc = el; };
+      this.onScroll = () => {
+        if (!this.sc) return;
+        this.sc.classList.add('is-scrolling');
+        clearTimeout(this.scrollTimer);
+        this.scrollTimer = setTimeout(() => this.sc && this.sc.classList.remove('is-scrolling'), 800);
+      };
+      this.onDown = e => {
+        if (e.button !== 0 || !this.sc || (e.target.closest && e.target.closest('button'))) return;
+        this.drag = { x: e.clientX, y: e.clientY, l: this.sc.scrollLeft, t: this.sc.scrollTop, moved: false, id: e.pointerId };
+      };
+      this.onMove = e => {
+        const d = this.drag;
+        if (!d || !this.sc) return;
+        const dx = e.clientX - d.x, dy = e.clientY - d.y;
+        if (!d.moved && Math.abs(dx) + Math.abs(dy) < 5) return;
+        if (!d.moved) { d.moved = true; this.sc.classList.add('is-dragging'); try { this.sc.setPointerCapture(d.id); } catch (err) {} }
+        this.sc.scrollLeft = d.l - dx;
+        this.sc.scrollTop = d.t - dy;
+      };
+      this.onUp = () => {
+        if (this.sc) this.sc.classList.remove('is-dragging');
+        this.drag = null;
+      };
+    }
+    return {
+      theme: theme,
+      hrefEntry: 'Main' + sfx + '.dc.html',
+      hrefTimeline: 'Timeline' + sfx + '.dc.html',
+      hrefTree: 'FamilyTree' + sfx + '.dc.html',
+      yes: true,
+      leftOpen: leftOpen,
+      leftCls: leftOpen ? 'is-on' : '',
+      toggleLeft: () => this.setState({ left: !leftOpen }),
+      focus: focus,
+      noFocus: !focus,
+      clearFocus: () => this.setState({ focus: false }),
+      setFocus: () => this.setState({ focus: true }),
+      zooms: order.map(id => ({ label: levels[id].label, variant: id === zoomId ? 'secondary' : 'ghost', pressed: id === zoomId, pick: () => this.setState({ zoom: id }) })),
+      allIcon: allClosed ? 'chevrons-up-down' : 'chevrons-down-up',
+      allLabel: allClosed ? 'Expand all' : 'Collapse all',
+      toggleAll: () => this.setState({ closed: allClosed ? {} : { events: true, lifespans: true, relations: true } }),
+      totalW: 300 + trackW,
+      trackW: trackW,
+      presentX: presentX,
+      presentLabelX: presentX + 6,
+      ticks: ticks,
+      groups: groups,
+      scrollRef: this.scrollRef,
+      onScroll: this.onScroll,
+      onDown: this.onDown,
+      onMove: this.onMove,
+      onUp: this.onUp,
+      undated: [
+        { type: 'event', name: 'The Drowned Fleet', typeLabel: 'Event' },
+        { type: 'event', name: 'First contact with the Vey', typeLabel: 'Event' },
+        { type: 'event', name: 'Founding of the Ashen Choir', typeLabel: 'Event' },
+        { type: 'character', name: 'Orla Ombra', typeLabel: 'Character' }
+      ],
+      world: { name: 'Kethra Reach', label: 'World' },
+      search: { placeholder: 'Search', shortcut: ['Ctrl', 'K'] },
+      favorites: { label: 'Favorites', items: [{ type: 'character', name: 'Ilya Corrin' }, { type: 'place', name: 'Kethra IV' }, { type: 'note', name: 'Act II: the betrayal' }] },
+      sections: [
+        { type: 'character', label: 'Characters', count: 15 },
+        { type: 'life-form', label: 'Life forms', count: 3 },
+        { type: 'place', label: 'Places', count: 9 },
+        { type: 'organization', label: 'Organizations', count: 5 },
+        { type: 'state', label: 'States', count: 2 },
+        { type: 'event', label: 'Events', count: 11, expanded: true, entries: [
+          { name: 'Burning of the Kethra yards' }, { name: 'First contact with the Vey' }, { name: 'Founding of the Ashen Choir' }, { name: 'Founding of the Free Lanes Compact' }, { name: 'Raid on Varn Station' }, { name: 'Siege of Halcyon Gate' }, { name: 'The Drowned Fleet' }, { name: 'The Lane Wars' }, { name: 'The Long Blackout' }, { name: 'Treaty of Varn' }, { name: 'Wedding of Aren and Sel' }
+        ] },
+        { type: 'vehicle', label: 'Vehicles', count: 4 },
+        { type: 'item', label: 'Items', count: 2 },
+        { type: 'technology', label: 'Technology', count: 3 },
+        { type: 'culture', label: 'Cultures', count: 1 },
+        { type: 'concept', label: 'Concepts', count: 2 },
+        { type: 'note', label: 'Notes', count: 6 }
+      ],
+      footer: [{ icon: 'trash', label: 'Trash' }, { icon: 'settings', label: 'Settings' }]
+    };
+  }
+}
+</script>
+</body>
+</html>

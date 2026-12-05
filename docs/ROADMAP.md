@@ -1,6 +1,6 @@
 # Roadmap
 
-Stand: 2026-12-05 (M1 abgenommen, M2 fertig gebaut: M2.1 bis M2.4, Abnahme steht aus). Begriffe siehe [GLOSSARY.md](../GLOSSARY.md), Grundsatzentscheidungen siehe [docs/adr/](adr/).
+Stand: 2026-12-05 (M1 abgenommen, M2 fertig gebaut: M2.1 bis M2.4, Abnahme steht aus; M3 durchgeplant). Begriffe siehe [GLOSSARY.md](../GLOSSARY.md), Grundsatzentscheidungen siehe [docs/adr/](adr/).
 
 ## Aktueller Stand
 
@@ -9,7 +9,7 @@ Stand: 2026-12-05 (M1 abgenommen, M2 fertig gebaut: M2.1 bis M2.4, Abnahme steht
 | Aktueller Meilenstein | **M2 Verbindungen** (M0 Design abgeschlossen am 02.12.2026, M1 Fundament abgenommen am 05.12.2026) |
 | Erledigt in M1 | M1.1 Programmgerüst (Issue #3): Programm startet, Name beim ersten Start, Welt anlegen/öffnen, zuletzt geöffnete Welt öffnet sich von selbst, Welt-Einstellungen (Name, Ära-Kürzel, Present), Windows-Installer über GitHub<br>M1.2 Einträge (Issue #4): Einträge anlegen, umbenennen, in den Papierkorb (mit Rückgängig), alle 12 Grundtypen, Seitenleiste nach Typ, Favoriten pro Autor, Zweitnamen, „zuletzt geändert von“, Eintragsseite nach Entwurf, Seitenleisten einklappbar (wird gemerkt), Schreibmodus<br>M1.3 Vorlagen, Felder und eigene Typen (Issue #5): Start-Vorlagen für alle Grundtypen, Feldarten Text/Zahl (mit Einheit)/Ja-Nein/Auswahl, „+ Add field“ am Eintrag mit „Show on all …“, Zusatzfelder umbenennen/übernehmen/löschen, Einstellungsseite mit Allgemein, Typen und Vorlagen (umbenennen, sortieren, löschen, anlegen), eigene Typen, Ortsarten, Organisationskategorien; gelöschte Vorlagenfelder bleiben als Zusatzfeld erhalten<br>M1.4 Editor mit Erwähnungen (Issue #6): TipTap-Editor in der Textspalte, /-Menü (Überschrift, Listen, Zitat, Trennlinie, Tabelle samt Zeilen/Spalten), Weblinks mit eigenem Text (öffnen im normalen Browser), `@` und `[[` mit Vorschlagsliste über Namen und Zweitnamen, neuen Eintrag direkt aus der Liste anlegen, Erwähnungen über ID (Umbenennen ändert alle Erwähnungen mit), Klick öffnet den Eintrag, automatisches Speichern (auch beim Schließen), eine stille Fassung pro Schreibsitzung, Textfassung für die Suche<br>M1.5 Suche und Schnellwechsel (Issue #7): Suchindex in der Welt-Datei über Namen, Zweitnamen und Text (findet Wortteile, Akzente und Groß-/Kleinschreibung egal, 5.000 Einträge in wenigen Millisekunden), Schnellwechsler mit `Ctrl+K` (im Text nur ohne Markierung, sonst Weblink), Suchseite mit Treffern nach Typ gruppiert und Textausschnitt<br>M1.6 Nachbesserungen aus der Abnahme (Issues #21–#24): Rechtsklick-Menü im Stil des Programms (Text mit Rechtschreibvorschlägen, Eintrag, Weblink, leere Fläche; per Tastatur bedienbar), Verlauf mit Zurück/Vor über die Maus-Seitentasten und das Rechtsklick-Menü, Zahlen im deutschen Format mit Vorschau beim Tippen, Suche findet Feldwerte („Climate: Cold desert“) |
 | Erledigt in M2 | M2.1 Speichern und Regeln (Issue #33): Welt-Datei Struktur-Version 7 mit Gruppen, Beziehungsarten und Verbindungen, Startliste (8 Gruppen, 34 Arten) und Start-Verweisfelder (Species, Homeworld, Located in, Capital) auch in Welten aus M1, alle Regeln im Server (erlaubte Grundtypen, keine Doppel, keine Kreise, nur ein Ziel mit Ersetzen, Papierkorb, zuletzt geändert bei beiden Einträgen, Undo), Einstellungen „Relations“ (Gruppen und Arten pflegen, Liste der Verstöße, Löschen mit Anzahl). Verweisfelder bis M2.3 ausgeblendet<br>M2.2 Eintragsseite (Issue #34): Verbindungen anlegen, bearbeiten (Gewissheit, Role, Abstammungsart) und löschen mit Undo, nach Gruppen und Richtung sortiert, abgeleitete Geschwister, „Mentioned in“<br>M2.3 Verweisfelder (Issue #35): Species, Homeworld, Located in, Capital und eigene Verweisfelder zeigen Verbindungen im Formular, Gegenrichtung beim anderen Eintrag, Nachfrage vor dem Ersetzen<br>M2.4 Netz (Issue #36): Netz ab einem Eintrag (Knopf „Network“, Rechtsklick „Show in network“, eigene Seite im Verlauf), Nachbarn per Klick aufklappen, Doppelklick öffnet, Knoten ziehen, zoomen, automatische Anordnung, Linienart nach Gewissheit, Beschriftung beim Drüberfahren, „Hide uncertain“, Filter nach Gruppe, Erwähnungen als dünne Linien |
-| Nächster Schritt | **Abnahme M2 durch den Nutzer** mit der Klick-Liste [docs/abnahme/m2.md](abnahme/m2.md), danach M3 Zeit |
+| Nächster Schritt | **Abnahme M2 durch den Nutzer** mit der Klick-Liste [docs/abnahme/m2.md](abnahme/m2.md). Parallel: M3 ist durchgeplant (Spec #42), #43 M3.1 kann auf dem Branch `m3` starten |
 | Vorgemerkt | Rechtschreibung auf Windows prüfen (in der Cloud nicht testbar) |
 | Echte Inhalte schreiben erlaubt | ab Abschluss von M3 |
 
@@ -47,9 +47,11 @@ Spec: Issue #32 (Befragung vom 05.12.2026). Umsetzung: #33 M2.1 Speichern und Re
 - **Fertig, wenn:** Ein Charakter zeigt seine Familie, Organisation und Heimat. Der Planet zeigt automatisch die Gegenrichtung.
 
 ### M3 Zeit
-- Kalender (gregorianisch, 24 Stunden, Ära-Kürzel, keine Untergrenze). Datumsgenauigkeit: exact, circa, between, before, after, undated. Welt-Einstellung **Present**: „today“ endet dort.
-- Ereignisse, Lebensspannen von Charakteren, Zeiträume an Verbindungen mit offenen und unbekannten Grenzen.
-- Timeline: zoombar von Jahrmillionen bis Stunden, unsichere Angaben als Schraffur, Linie bei der Present, Gruppen (Events, Lifespans, Relations) einklappbar, in beide Richtungen scrollbar und mit der Maus verschiebbar, Bereich „undated“.
+Spec: Issue #42 und `docs/specs/m3-zeit.md` (Befragung vom 05.12.2026). Umsetzung auf dem Branch `m3`, überwiegend mit Codex: #43 M3.1 Zeitangaben an Einträgen (Datenbank: ja, zuerst) → #44 M3.2 Timeline und #45 M3.3 Verbindungen mit Zeitraum (Datenbank: ja, erst nach der M2-Abnahme) parallel → #46 M3.4 Verbindungen auf der Timeline. Danach Code-Review über `m3` und Klick-Liste mit Claude.
+- Kalender (gregorianisch, Jahr 0, negative Jahre, kein Tausenderpunkt). Datum so genau wie bekannt (Jahr, Monat, Tag, optional Uhrzeit), Datumsgenauigkeit exact, circa, between, before, after. Welt-Einstellung **Present**: „today“ endet dort.
+- Feste Zeitangaben (ADR 0007): **Lifespan** bei Characters (mit Alter), **Existence** bei Organizations und States, Zeitpunkt oder Zeitraum bei Events. Anfang: Datum oder unknown; Ende: Datum, today oder unknown.
+- Zeiträume an Verbindungen. Dieselbe Verbindung mehrmals, wenn sich die Zeiträume nicht überschneiden; „nur ein Ziel gleichzeitig“; Verweisfelder zeigen das aktuelle Ziel und „earlier: …“; beendete Verbindungen blasser in Liste und Netz.
+- Timeline über die Seitenleiste: Gruppen Events, Lifespans, Organizations & States, Relations; Zoom von Jahrmillionen bis Monate (`Ctrl` + Mausrad, Knöpfe), unsichere Angaben als Schraffur, Present-Linie, Hervorheben, „Show on timeline“, „Hide uncertain“, Bereich „Undated“.
 - **Fertig, wenn:** Eine Lebensspanne, ein Krieg und eine Mitgliedschaft mit Zeitraum erscheinen richtig auf der Timeline. **Ab hier dürfen echte Inhalte geschrieben werden.**
 
 ### M4 Spezialansichten
@@ -76,3 +78,6 @@ Spec: Issue #32 (Befragung vom 05.12.2026). Umsetzung: #33 M2.1 Speichern und Re
 - Interaktive Karten
 - Live gemeinsam tippen
 - Zusammenführen beim Import
+- Zeitregler im Netz („Netz im Jahr 50150“)
+- Feldart „Date“ für einfache Daten ohne Timeline (ADR 0007)
+- Uhrzeit auf der Timeline, Zoom feiner als Monate
