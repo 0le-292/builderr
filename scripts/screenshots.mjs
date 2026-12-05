@@ -1,4 +1,4 @@
-// Starts the built app (npm run build first), clicks through the M1.1 to M2.2 flows and
+// Starts the built app (npm run build first), clicks through the M1.1 to M2.3 flows and
 // saves screenshots to screenshots/. Runs in the cloud with a virtual display
 // (Xvfb), never on the author's PC. Usage: bash scripts/xvfb.sh npm run screenshots
 import { _electron as electron } from 'playwright-core';
@@ -742,14 +742,14 @@ try {
     await titleIs(name);
   };
   const chooseDirection = async (label, query = label) => {
-    await page.getByRole('button', { name: 'Add connection', exact: true }).click();
+    await page.getByRole('button', { name: 'Add relation', exact: true }).click();
     await connectionDialog().getByLabel('Find a connection type').fill(query);
     await connectionDialog().getByRole('button', { name: label, exact: true }).click();
   };
   const lookFor = async (name) => connectionDialog().getByLabel('Find an entry').fill(name);
   const chooseEntry = async (name) => connectionDialog().getByRole('option', { name: new RegExp(name) }).click();
   const connection = (name) => page.locator('.connection-group .connection-row', {
-    has: page.locator('.connection-entry', { hasText: new RegExp(`^${name}$`) }),
+    has: page.locator('.connection-entry .wb-entry-link-name', { hasText: new RegExp(`^${name}$`) }),
   });
   const referenceValue = (field, name) => row(field).getByRole('button', { name, exact: true });
   const addReference = (field) => row(field).getByRole('button', { name: `Add to ${field}` }).click();
@@ -771,7 +771,7 @@ try {
   await page.locator('.wb-entry-aliases').getByText('Rebel Fleet', { exact: false }).waitFor();
   await openByName('Kira');
 
-  await page.getByRole('button', { name: 'Add connection', exact: true }).click();
+  await page.getByRole('button', { name: 'Add relation', exact: true }).click();
   const typeSearch = connectionDialog().getByLabel('Find a connection type');
   await typeSearch.fill(' of');
   await connectionDialog().getByRole('button', { name: 'parent of', exact: true }).waitFor();
@@ -806,7 +806,7 @@ try {
   await lookFor('Kethra IV');
   await chooseEntry('Kethra IV');
   await referenceValue('Homeworld', 'Kethra IV').waitFor();
-  check((await headings()).join('|') === 'Parents|Member of', 'comes from appears only in Homeworld');
+  check((await headings()).join('|') === 'Child of|Member of', 'comes from appears only in Homeworld');
   await shot(page, '59-kira-connections');
 
   await chooseDirection('comes from');
@@ -992,6 +992,39 @@ try {
   await page.getByRole('button', { name: 'Close settings' }).click();
   await referenceValue('Flagship', 'Vigilant').waitFor();
   check((await connection('Vigilant').count()) === 0, 'new template field picks up the existing connection');
+
+  // Show the Relations layout with several directions and all three certainties.
+  const examples = [
+    { name: 'Sel Ombra', type: 'parent-of', fromKira: false, certainty: 'confirmed' },
+    { name: 'Dace Halvarn', type: 'parent-of', fromKira: false, certainty: 'rumor' },
+    { name: 'Tessaly Venn', type: 'partner-of', fromKira: true, certainty: 'confirmed' },
+    { name: 'Tam Asher-Corrin', type: 'parent-of', fromKira: true, certainty: 'confirmed' },
+    { name: 'Oren Tal', type: 'rival-of', fromKira: true, certainty: 'disputed' },
+  ];
+  for (const { name } of examples) await makeEntry(name, 'Character');
+  const sceneEntries = await apiCall('GET', `/api/worlds/${worldId}/entries`);
+  const idOf = (name) => sceneEntries.find((e) => e.name === name).id;
+  for (const { name, type, fromKira, certainty } of examples) {
+    const typeId = relTypes.types.find((relationType) => relationType.key === type).id;
+    const sourceId = idOf(fromKira ? 'Kira' : name);
+    const targetId = idOf(fromKira ? name : 'Kira');
+    const result = await apiCall('POST', `/api/worlds/${worldId}/relations`, { typeId, sourceId, targetId, certainty });
+    check(result.certainty === certainty, `relation to ${name} stored with certainty ${certainty}`);
+  }
+  await openByName('Kira');
+  const relationsPanel = page.getByRole('region', { name: 'Relations', exact: true });
+  for (const { name, certainty } of examples) {
+    const relation = connection(name);
+    await relation.locator(`.wb-certainty-${certainty}`).waitFor();
+    await relation.getByRole('button', { name, exact: true }).locator('.wb-type-icon').waitFor();
+    if (certainty !== 'confirmed') await relation.getByText(certainty, { exact: true }).waitFor();
+  }
+  const relationHeadings = await headings();
+  check(['Child of', 'Sibling of', 'Parent of', 'Partner of', 'Member of', 'Rival of'].every((label) => relationHeadings.includes(label)),
+    'Relations shows direction labels');
+  await page.getByRole('heading', { name: 'Fields', exact: true }).hover();
+  await relationsPanel.screenshot({ path: join(outDir, '69-relations-panel.png') });
+  console.log('saved 69-relations-panel');
 
   // 6. Switch world: start screen with recent list
   await page.locator('.wb-world').click();

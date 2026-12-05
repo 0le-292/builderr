@@ -64,7 +64,7 @@ _Avoid_: Link-Feld, Fremdschlüssel
 Eine fachliche Beziehung zwischen zwei **Entries** von einem bestimmten **Relation Type**, mit **Certainty**, optional mit **Role** und **Time Span**. Zwischen denselben zwei **Entries** gibt es jede **Relation Type** nur einmal, solange sie sich nicht im **Time Span** unterscheiden.
 _Avoid_: Link, Kante, Edge, Beziehung (im Code)
 
-**Connection** (Listeneintrag unter „Connections“):
+**Connection** (Listeneintrag unter „Relations“):
 Ein Listeneintrag auf der Eintragsseite. Zeigt eine gespeicherte **Relation** oder ein abgeleitetes **Sibling** aus Sicht des geöffneten **Entry**.
 
 **Relation Type** (Beziehungsart):

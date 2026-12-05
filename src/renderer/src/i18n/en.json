@@ -305,7 +305,7 @@
     "numberPreview": "= {value}",
     "noOptions": "This list has no options yet. Add them in the settings",
     "deleteExtraBody": "The field and its value are removed from this entry. This cannot be undone.",
-    "deleteReferenceBody": "The field is removed from this entry. Its connections stay and are shown under Connections.",
+    "deleteReferenceBody": "The field is removed from this entry. Its connections stay and are shown under Relations.",
     "addReference": "Add to {name}"
   },
   "fieldForm": {
@@ -371,7 +371,7 @@
     "kindChoiceFrom": "Choice from {list}",
     "deleteFieldTitle": "Delete {name}?",
     "deleteFieldBody": "The field is removed from the {type} template. Entries that already have a value keep it as an extra field.",
-    "deleteReferenceFieldBody": "The field is removed from the {type} template. Its connections stay and are shown under Connections.",
+    "deleteReferenceFieldBody": "The field is removed from the {type} template. Its connections stay and are shown under Relations.",
     "delete": "Delete",
     "placeKindsIntro": "How big a place is, from galaxy to building. Every place type picks its kind from this list.",
     "categoriesIntro": "Roles an organization can have. An organization can have several at once.",
@@ -544,18 +544,18 @@
   },
   "connectionLabels": {
     "parent-of": {
-      "forward": "Children",
-      "backward": "Parents"
+      "forward": "Parent of",
+      "backward": "Child of"
     },
     "sibling-of": {
-      "forward": "Siblings"
+      "forward": "Sibling of"
     }
   },
   "connections": {
     "panel": "Entry details",
     "retry": "Retry",
-    "title": "Connections",
-    "add": "Add connection",
+    "title": "Relations",
+    "add": "Add relation",
     "searchType": "Find a connection type",
     "noTypes": "No matching connection types",
     "searchEntry": "Find an entry",

@@ -27,7 +27,7 @@ export function builtinName(kind: BuiltinNameKind, key: string | null): string |
   return builtinNames().find((n) => n.kind === kind && n.key === key)?.name ?? null;
 }
 
-/** A short heading for the entry page, e.g. "Parents" for the backward label "child of". */
+/** A direction heading for the entry page. */
 export function connectionLabel(
   key: string | null,
   ownName: string | null,

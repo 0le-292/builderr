@@ -44,10 +44,10 @@ describe('Connections on the entry page', () => {
     const groups = (await s.view(kira.id)).groups;
     expect(groups.map((g) => [g.label, g.sections.map((section) => [section.label, section.connections.map((c) => c.entry.name)])])).toEqual([
       ['Places', [['Lives in', ['Kethra IV']]]],
-      ['Family', [['Children', ['Sena']], ['Parents', ['Mara']]]],
+      ['Family', [['Child of', ['Mara']], ['Parent of', ['Sena']]]],
       ['Organization', [['Member of', ['Alliance', 'Rebellion']]]],
     ]);
-    expect(groups[1]!.sections[1]!.connections[0]).toMatchObject({ kind: 'relation', relation: { parentage: 'adopted' } });
+    expect(groups[1]!.sections[0]!.connections[0]).toMatchObject({ kind: 'relation', relation: { parentage: 'adopted' } });
     expect(groups[2]!.sections[0]!.connections[1]).toMatchObject({ kind: 'relation', relation: { role: 'Commander', certainty: 'rumor' } });
     expect((await s.view(kethra.id)).groups[0]!.sections.map((section) => section.label)).toEqual(['Contains', 'Home of', 'Home to']);
     expect((await s.view(rebellion.id)).groups[0]!.sections[0]).toMatchObject({ label: 'Has member', connections: [{ entry: { name: 'Kira' } }] });
@@ -80,7 +80,7 @@ describe('Connections on the entry page', () => {
 
     for (const [child, sibling] of [[kira, sena], [sena, kira]]) {
       const family = (await s.view(child.id)).groups.find((group) => group.label === 'Family');
-      expect(family?.sections.find((section) => section.label === 'Siblings')?.connections).toEqual([
+      expect(family?.sections.find((section) => section.label === 'Sibling of')?.connections).toEqual([
         { kind: 'sibling', entry: { id: sibling.id, name: sibling.name }, half: false },
       ]);
     }
@@ -102,7 +102,7 @@ describe('Connections on the entry page', () => {
     await s.connect('sibling-of', kira.id, zed.id);
     await s.connect('sibling-of', kira.id, ari.id);
     const siblings = async (id: string) => (await s.view(id)).groups
-      .find((group) => group.label === 'Family')?.sections.find((section) => section.label === 'Siblings')?.connections ?? [];
+      .find((group) => group.label === 'Family')?.sections.find((section) => section.label === 'Sibling of')?.connections ?? [];
 
     expect(await siblings(kira.id)).toMatchObject([
       { kind: 'relation', entry: { name: 'Ari' } },

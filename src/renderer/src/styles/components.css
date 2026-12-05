@@ -23,7 +23,7 @@ body { margin: 0; font-family: var(--font-sans); background: var(--surface); col
 
 /* Certainty: line style is the meaning */
 .wb-certainty { display: inline-flex; align-items: center; gap: var(--space-2); }
-.wb-certainty-line { flex: none; }
+.wb-certainty-line { flex: none; inline-size: var(--space-5); block-size: var(--space-2); }
 .wb-certainty-line line { stroke-width: 2; stroke-linecap: round; }
 .wb-certainty-confirmed line { stroke: var(--certainty-confirmed); }
 .wb-certainty-rumor line { stroke: var(--certainty-rumor); stroke-dasharray: 5 4; stroke-linecap: butt; }

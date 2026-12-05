@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   CERTAINTIES,
   LIMITS,
@@ -47,7 +47,8 @@ interface Props {
 }
 
 export function ConnectionsPanel({ data, error, onRetry, context }: Props) {
-  const { baseType, onOpenEntry } = context;
+  const { baseType, entries, types, onOpenEntry } = context;
+  const entryTypes = useMemo(() => new Map(entries.map((entry) => [entry.id, types.get(entry.typeId)?.baseType])), [entries, types]);
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState<{ label: string; name: string; relation: RelationInfo } | null>(null);
   const closeEdit = useCallback(() => setEditing(null), []);
@@ -55,7 +56,7 @@ export function ConnectionsPanel({ data, error, onRetry, context }: Props) {
 
   return (
     <>
-      <section className="wb-fields text-ui">
+      <section className="wb-fields text-ui" aria-label={t('connections.title')}>
         <h2 className="wb-section-title text-section">{t('connections.title')}</h2>
         {error && (
           <div className="connections-error" role="alert">
@@ -64,18 +65,18 @@ export function ConnectionsPanel({ data, error, onRetry, context }: Props) {
           </div>
         )}
         {data?.groups.map((group) => (
-          <section className="connection-group" key={group.id}>
-            <h3 className="text-ui-strong">{group.label}</h3>
+          <section className="connection-group" key={group.id} aria-label={group.label}>
             <dl className="connection-sections">
               {group.sections.map(({ label, connections }) => (
-                <div key={label}>
-                  <dt className="connection-label text-caption">{label}</dt>
+                <div key={label} className="wb-rel-group">
+                  <dt className="connection-label wb-rel-label">{label}</dt>
                   <dd>
-                    <ul className="connection-list">
+                    <ul className="wb-rel-items">
                       {connections.map((connection) => (
                         <ConnectionRow
                           key={connection.kind === 'relation' ? connection.relation.id : connection.entry.id}
                           connection={connection}
+                          baseType={entryTypes.get(connection.entry.id)}
                           onOpenEntry={onOpenEntry}
                           onEdit={(relation) => setEditing({ label, name: connection.entry.name, relation })}
                         />
@@ -118,22 +119,30 @@ export function ConnectionsPanel({ data, error, onRetry, context }: Props) {
   );
 }
 
-export function ConnectionRow({ connection, reference, onOpenEntry, onEdit }: {
+export function ConnectionRow({ connection, baseType, reference, onOpenEntry, onEdit }: {
   connection: Connection;
+  baseType?: BaseType;
   reference?: { baseType: BaseType | undefined };
   onOpenEntry: (id: string) => void;
   onEdit: (relation: RelationInfo) => void;
 }) {
+  const targetType = reference?.baseType ?? baseType;
+  const certainty = connection.kind === 'relation' ? connection.relation.certainty : 'confirmed';
   return (
-    <li className="connection-row">
+    <li className={reference ? 'connection-row' : 'connection-row wb-rel-item'}>
+      {!reference && (
+        <svg className={`wb-certainty-line wb-certainty-${certainty}`} viewBox="0 0 20 8" aria-hidden="true">
+          <line x1="1" y1="4" x2="19" y2="4" />
+        </svg>
+      )}
       <button
-        type="button" className={reference ? 'connection-entry wb-entry-link' : 'connection-entry'} data-entry-id={connection.entry.id}
+        type="button" className="connection-entry wb-entry-link" data-entry-id={connection.entry.id}
         onClick={() => onOpenEntry(connection.entry.id)}
       >
-        {reference?.baseType && <TypeIcon type={reference.baseType} size={14} />}
+        {targetType && <TypeIcon type={targetType} size={14} />}
         <span className="wb-entry-link-name">{connection.entry.name}</span>
       </button>
-      <ConnectionDetails connection={connection} />
+      <ConnectionDetails connection={connection} inField={Boolean(reference)} />
       {connection.kind === 'relation' && (
         <Button variant="ghost" size="sm" icon="pencil" iconOnly onClick={() => onEdit(connection.relation)}>
           {t('connections.edit', { name: connection.entry.name })}
@@ -143,7 +152,7 @@ export function ConnectionRow({ connection, reference, onOpenEntry, onEdit }: {
   );
 }
 
-function ConnectionDetails({ connection }: { connection: Connection }) {
+function ConnectionDetails({ connection, inField }: { connection: Connection; inField: boolean }) {
   if (connection.kind === 'sibling') {
     return (
       <span className="connection-details text-caption">
@@ -157,7 +166,9 @@ function ConnectionDetails({ connection }: { connection: Connection }) {
     <span className="connection-details text-caption">
       {role && <span>{role}</span>}
       {parentage && parentage !== 'biological' && <span>{t(`connections.parentage.${parentage}`)}</span>}
-      {certainty !== 'confirmed' && <span>{t(`connections.certainty.${certainty}`)}</span>}
+      {certainty !== 'confirmed' && (
+        <span className={inField ? undefined : `wb-certainty-text-${certainty}`}>{t(`connections.certainty.${certainty}`)}</span>
+      )}
     </span>
   );
 }
