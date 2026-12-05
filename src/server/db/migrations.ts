@@ -207,4 +207,64 @@ export const MIGRATIONS: ReadonlyArray<(db: WorldDb) => void> = [
       CREATE INDEX entry_revision_by_entry ON entry_revision(entry_id, id);
     `);
   },
+
+  // 5: Search over names, Aliases and texts (M1.5). Derived data only: kept up to date
+  // by triggers, so no code path can forget it, and rebuilt from the tables here.
+  (db) => {
+    db.exec(`
+      -- The full-text table needs whole numbers as row ids; Entries have text ids.
+      -- An explicit INTEGER PRIMARY KEY keeps these numbers stable (also after VACUUM).
+      CREATE TABLE search_key (
+        doc      INTEGER PRIMARY KEY,
+        entry_id TEXT NOT NULL UNIQUE
+      ) STRICT;
+
+      -- trigram: finds any part of a word ("schiff" in "Raumschiff"), ignores case and
+      -- accents. Needs at least 3 characters per search word.
+      CREATE VIRTUAL TABLE entry_search USING fts5(name, aliases, plain, tokenize = 'trigram remove_diacritics 1');
+
+      CREATE TRIGGER entry_search_insert AFTER INSERT ON entry BEGIN
+        INSERT INTO search_key (entry_id) VALUES (new.id);
+        INSERT INTO entry_search (rowid, name, aliases, plain)
+          VALUES ((SELECT doc FROM search_key WHERE entry_id = new.id), new.name, '', '');
+      END;
+
+      CREATE TRIGGER entry_search_rename AFTER UPDATE OF name ON entry BEGIN
+        UPDATE entry_search SET name = new.name WHERE rowid = (SELECT doc FROM search_key WHERE entry_id = new.id);
+      END;
+
+      CREATE TRIGGER entry_search_delete AFTER DELETE ON entry BEGIN
+        DELETE FROM entry_search WHERE rowid = (SELECT doc FROM search_key WHERE entry_id = old.id);
+        DELETE FROM search_key WHERE entry_id = old.id;
+      END;
+
+      CREATE TRIGGER entry_search_alias_insert AFTER INSERT ON entry_alias BEGIN
+        UPDATE entry_search
+          SET aliases = (SELECT group_concat(name, char(10)) FROM (SELECT name FROM entry_alias WHERE entry_id = new.entry_id ORDER BY position))
+          WHERE rowid = (SELECT doc FROM search_key WHERE entry_id = new.entry_id);
+      END;
+
+      CREATE TRIGGER entry_search_alias_delete AFTER DELETE ON entry_alias BEGIN
+        UPDATE entry_search
+          SET aliases = coalesce((SELECT group_concat(name, char(10)) FROM (SELECT name FROM entry_alias WHERE entry_id = old.entry_id ORDER BY position)), '')
+          WHERE rowid = (SELECT doc FROM search_key WHERE entry_id = old.entry_id);
+      END;
+
+      CREATE TRIGGER entry_search_text_insert AFTER INSERT ON entry_text BEGIN
+        UPDATE entry_search SET plain = new.plain WHERE rowid = (SELECT doc FROM search_key WHERE entry_id = new.entry_id);
+      END;
+
+      CREATE TRIGGER entry_search_text_update AFTER UPDATE OF plain ON entry_text BEGIN
+        UPDATE entry_search SET plain = new.plain WHERE rowid = (SELECT doc FROM search_key WHERE entry_id = new.entry_id);
+      END;
+
+      -- Worlds from M1.2 to M1.4 already have Entries.
+      INSERT INTO search_key (entry_id) SELECT id FROM entry ORDER BY rowid;
+      INSERT INTO entry_search (rowid, name, aliases, plain)
+        SELECT k.doc, e.name,
+               coalesce((SELECT group_concat(name, char(10)) FROM (SELECT name FROM entry_alias a WHERE a.entry_id = e.id ORDER BY position)), ''),
+               coalesce((SELECT plain FROM entry_text t WHERE t.entry_id = e.id), '')
+        FROM search_key k JOIN entry e ON e.id = k.entry_id;
+    `);
+  },
 ];

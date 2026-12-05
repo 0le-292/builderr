@@ -4,7 +4,7 @@
 import { useMemo, useRef } from 'react';
 import type { EntrySummary, EntryTypeInfo, WorldInfo } from '../../../shared/api';
 import { t, typeLabel } from '../i18n/i18n';
-import { Icon, TypeIcon, useDismiss, useScrollingClass } from '../ui/components';
+import { Icon, Keys, TypeIcon, useDismiss, useScrollingClass } from '../ui/components';
 
 interface Props {
   world: WorldInfo;
@@ -19,6 +19,8 @@ interface Props {
   onOpenEntry: (id: string) => void;
   onSettings: () => void;
   onSwitchWorld: () => void;
+  /** Opens the Quick Switcher. */
+  onSearch: () => void;
 }
 
 export function Sidebar(p: Props) {
@@ -39,6 +41,13 @@ export function Sidebar(p: Props) {
           onSettings={p.onSettings}
           onSwitchWorld={p.onSwitchWorld}
         />
+        <button type="button" className="wb-input wb-input-sm side-search text-ui" onClick={p.onSearch}>
+          <span className="wb-input-icon">
+            <Icon name="search" />
+          </span>
+          <span className="side-search-label">{t('search.open')}</span>
+          <Keys keys={[t('search.keyCtrl'), t('search.keyK')]} />
+        </button>
       </div>
 
       <div className="wb-sidebar-sections wb-scroll" ref={sectionsRef}>

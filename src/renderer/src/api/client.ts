@@ -14,6 +14,7 @@ import type {
   NewEntryFieldInput,
   NewFieldInput,
   NewTypeInput,
+  SearchResult,
   SetTextInput,
   UpdateEntryInput,
   UpdateFieldInput,
@@ -59,6 +60,7 @@ export const api = {
 
   types: (world: string) => call<WorldTypes>('GET', `/api/worlds/${world}/types`),
   entries: (world: string) => call<EntrySummary[]>('GET', `/api/worlds/${world}/entries`),
+  search: (world: string, query: string) => call<SearchResult>('GET', `/api/worlds/${world}/search?q=${encodeURIComponent(query)}`),
   entry: (world: string, id: string) => call<EntryDetail>('GET', `/api/worlds/${world}/entries/${id}`),
   createEntry: (world: string, input: CreateEntryInput) => call<EntryDetail>('POST', `/api/worlds/${world}/entries`, input),
   updateEntry: (world: string, id: string, patch: UpdateEntryInput) =>

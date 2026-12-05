@@ -1,4 +1,4 @@
-// Starts the built app (npm run build first), clicks through the M1.1 to M1.3 flows and
+// Starts the built app (npm run build first), clicks through the M1.1 to M1.5 flows and
 // saves screenshots to screenshots/. Runs in the cloud with a virtual display
 // (xvfb-run), never on the author's PC. Usage: xvfb-run -a npm run screenshots
 import { _electron as electron } from 'playwright-core';
@@ -324,15 +324,18 @@ try {
   check((await page.locator('.entry-title-button').textContent()) === 'Ilya Corrin', 'author stays on the entry after creating one from the list');
   await type('. Every dock knows her, meet her there @ noon.');
   check((await page.locator('.wb-suggest').count()) === 0, '"@" followed by a space and no match is just text');
-  // Web Links: Ctrl+K with text and address, typed addresses become links, open in the normal browser
+  // Web Links: Ctrl+K on selected text, typed addresses become links, open in the normal browser
   await app.evaluate(({ shell }) => {
     globalThis.opened = [];
     shell.openExternal = async (url) => void globalThis.opened.push(url);
   });
-  await type(' Details in the ');
+  await type(' Details in the Reach survey');
+  for (let i = 0; i < 'Reach survey'.length; i++) await page.keyboard.press('Shift+ArrowLeft');
   await page.keyboard.press('Control+k');
   const card = page.locator('.link-card');
-  await card.getByLabel('Text').fill('Reach survey');
+  await card.getByLabel('Text').waitFor();
+  check((await card.getByLabel('Text').inputValue()) === 'Reach survey', 'Ctrl+K on selected text opens the link form with that text');
+  check((await page.locator('.switcher').count()) === 0, 'Ctrl+K on selected text does not open the quick switcher');
   await card.getByLabel('Web address').fill('javascript:alert(1)');
   await page.keyboard.press('Enter');
   await card.getByText('Enter a web address').waitFor();
@@ -357,6 +360,8 @@ try {
   check((await app.evaluate(() => globalThis.opened)).length === 2, 'Ctrl+click opens a link right away');
   await saved();
 
+  // The click put the cursor inside the link; go on writing at the end of the text.
+  await page.keyboard.press('Control+End');
   await page.keyboard.press('Enter');
   await type('/');
   await page.locator('.block-menu').waitFor();
@@ -415,6 +420,51 @@ try {
   await page.locator('.wb-side-fav', { hasText: 'Kethra Prime' }).click();
   await row('Discovered by').getByText('Survey ship Halcyon').waitFor();
   check((await row('Population').locator('dd').textContent()).trim() === '1,200,000', 'field values still there after restart');
+
+  // --- M1.5: quick switcher and search ---
+  await page.locator('.side-search').click();
+  const switcher = page.locator('.switcher');
+  await switcher.waitFor();
+  await shot(page, '40-switcher-recent');
+  await type('ashen');
+  check((await switcher.locator('.wb-suggest-alias').first().textContent()) === 'The Ashen Pilot', 'quick switcher finds aliases');
+  await shot(page, '41-switcher');
+  await page.keyboard.press('Enter');
+  await page.locator('.entry-title-button', { hasText: 'Ilya Corrin' }).waitFor();
+  check((await switcher.count()) === 0, 'Enter opens the entry and closes the switcher');
+  // In the text without a selection, Ctrl+K is the quick switcher, not a link
+  await ed().locator('p').first().click();
+  await page.keyboard.press('Control+k');
+  await switcher.waitFor();
+  check((await page.locator('.link-card').count()) === 0, 'Ctrl+K in the text without selection opens the switcher');
+  await page.keyboard.press('Escape');
+  await switcher.waitFor({ state: 'detached' });
+  check(await page.evaluate(() => !!document.activeElement?.closest('.entry-editor')), 'Esc closes the switcher and goes back to the text');
+  await page.keyboard.press('Control+k');
+  await switcher.waitFor();
+  await type('dockyard');
+  await switcher.locator('.wb-suggest-create', { hasText: 'Search all texts for “dockyard”' }).waitFor();
+  await shot(page, '42-switcher-texts');
+  await page.keyboard.press('Enter');
+  const hit = (name) => page.locator('.search-hit', { has: page.locator('.search-hit-name', { hasText: new RegExp(`^${name}$`) }) });
+  await hit('Ilya Corrin').waitFor();
+  check((await hit('Ilya Corrin').locator('.search-hit-excerpt').textContent()).includes('dockyards of Kethra Prime'), 'text hit shows a piece of the text with the current names');
+  // Several types: grouped, in sidebar order; parts of words count
+  await page.getByLabel('Search', { exact: true }).fill('kethra');
+  await hit('Kethran Navy').waitFor();
+  const heads = (await page.locator('.search-group-name').allTextContents()).join('|');
+  check(heads === 'Places|Organizations|Characters', `hits grouped by type, best hit first (${heads})`);
+  await shot(page, '43-search');
+  await page.getByLabel('Search', { exact: true }).fill('ka');
+  await page.getByText('Texts are searched from 3 letters on').waitFor();
+  check(true, 'short words search names only and say so');
+  await page.getByLabel('Search', { exact: true }).fill('corrin halcyon');
+  await page.getByText('Nothing found for “corrin halcyon”.').waitFor();
+  await shot(page, '44-search-nothing');
+  await page.getByLabel('Search', { exact: true }).fill('pilot');
+  await hit('Ilya Corrin').click();
+  await page.locator('.entry-title-button', { hasText: 'Ilya Corrin' }).waitFor();
+  check(true, 'click on a hit opens the entry');
 
   // 6. Switch world: start screen with recent list
   await page.locator('.wb-world').click();

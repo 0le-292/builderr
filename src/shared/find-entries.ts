@@ -72,3 +72,28 @@ export function matchRange(text: string, query: string): [number, number] | null
   }
   return null;
 }
+
+/**
+ * Every place in `text` where one of `words` appears, ignoring case and accents,
+ * sorted and without overlaps. For highlighting search words in names and text pieces.
+ */
+export function matchRanges(text: string, words: readonly string[]): Array<[number, number]> {
+  const found: Array<[number, number]> = [];
+  for (const word of words) {
+    let offset = 0;
+    while (offset < text.length) {
+      const range = matchRange(text.slice(offset), word);
+      if (!range) break;
+      found.push([offset + range[0], offset + range[1]]);
+      offset += Math.max(range[1], 1);
+    }
+  }
+  found.sort((a, b) => a[0] - b[0] || b[1] - a[1]);
+  const merged: Array<[number, number]> = [];
+  for (const r of found) {
+    const last = merged[merged.length - 1];
+    if (last && r[0] <= last[1]) last[1] = Math.max(last[1], r[1]);
+    else merged.push([r[0], r[1]]);
+  }
+  return merged;
+}

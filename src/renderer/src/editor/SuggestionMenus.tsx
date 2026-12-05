@@ -7,7 +7,7 @@ import type { SuggestionProps } from '@tiptap/suggestion';
 import type { EntrySummary } from '../../../shared/api';
 import { matchRange } from '../../../shared/find-entries';
 import { t, typeLabel } from '../i18n/i18n';
-import { Icon, TypeIcon } from '../ui/components';
+import { Icon, Keys, TypeIcon } from '../ui/components';
 import type { IconName } from '../ui/icons';
 import { useEditorWorld } from './world';
 
@@ -33,19 +33,6 @@ function useListKeys(count: number, pick: (index: number) => void, resetOn: unkn
     return false;
   };
   return { active, setActive, onKeyDown };
-}
-
-function Keys({ keys, label }: { keys: string[]; label: string }) {
-  return (
-    <span className="wb-hint">
-      {keys.map((k) => (
-        <kbd key={k} className="wb-keycap text-caption">
-          {k}
-        </kbd>
-      ))}
-      <span>{label}</span>
-    </span>
-  );
 }
 
 function Hints() {
