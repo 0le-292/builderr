@@ -71,3 +71,14 @@ export function optionLabel(option: { key: string | null; name: string | null })
 export function formatNumber(n: number): string {
   return new Intl.NumberFormat(t('app.numberLocale'), { maximumFractionDigits: 6 }).format(n);
 }
+
+/** Label of a Relation Type from one side: an own label, or the one it came with from the language file. */
+export function relationLabel(type: { key: string | null; forwardName: string | null; backwardName: string | null }, side: 'forward' | 'backward'): string {
+  const own = side === 'forward' ? type.forwardName : type.backwardName;
+  return own ?? t(`relationTypes.${type.key}.${side}` as TextKey);
+}
+
+/** Name of a Relation Group, same rule as fieldLabel. */
+export function relationGroupLabel(group: { key: string | null; name: string | null }): string {
+  return group.name ?? t(`relationGroups.${group.key}` as TextKey);
+}

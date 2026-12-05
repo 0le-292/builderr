@@ -1,4 +1,4 @@
-// Starts the built app (npm run build first), clicks through the M1.1 to M1.6 flows and
+// Starts the built app (npm run build first), clicks through the M1.1 to M2.1 flows and
 // saves screenshots to screenshots/. Runs in the cloud with a virtual display
 // (xvfb-run), never on the author's PC. Usage: xvfb-run -a npm run screenshots
 import { _electron as electron } from 'playwright-core';
@@ -632,6 +632,98 @@ try {
   await page.keyboard.press('Escape');
   check((await page.locator('.switcher').count()) === 1, 'Esc closes only the menu, not the switcher underneath');
   await page.keyboard.press('Escape');
+
+  // --- M2.1: relation types and groups in the settings ---
+  // The entry page gets connections in M2.2; until then a few are made through the internal
+  // server, exactly as the interface will make them.
+  const apiCall = (method, path, body) =>
+    page.evaluate(
+      async ([m, p, b]) => {
+        const res = await fetch(window.wb.serverUrl + p, {
+          method: m,
+          headers: b ? { 'content-type': 'application/json' } : undefined,
+          body: b ? JSON.stringify(b) : undefined,
+        });
+        return res.json();
+      },
+      [method, path, body],
+    );
+  const appState = await apiCall('GET', '/api/app');
+  const worldId = (await apiCall('POST', '/api/worlds/open', { path: appState.lastWorldPath })).id;
+  const relTypes = await apiCall('GET', `/api/worlds/${worldId}/relation-types`);
+  check(relTypes.types.length === 34 && relTypes.groups.length === 8, 'world has the start list of relation types');
+  const made = async (name, typeId) => apiCall('POST', `/api/worlds/${worldId}/entries`, { name, typeId });
+  const sela = await made('Sela Varn', 'character');
+  const traders = await made('Free Traders', 'organization');
+  const concord = await made('Velmar Concord', 'state');
+  const memberOf = relTypes.types.find((ty) => ty.key === 'member-of').id;
+  for (const target of [traders, concord]) {
+    const rel = await apiCall('POST', `/api/worlds/${worldId}/relations`, { typeId: memberOf, sourceId: sela.id, targetId: target.id });
+    check(rel.sourceId === sela.id, `connection to ${target.name} stored`);
+  }
+
+  await page.locator('.wb-sidebar-foot').getByRole('button', { name: 'Settings' }).click();
+  await page.getByRole('tab', { name: 'Relations' }).click();
+  await page.locator('.settings-template-title', { hasText: 'Family' }).waitFor();
+  const relRows = async () => (await page.locator('.settings-field-name').allTextContents()).join('|');
+  check((await relRows()) === 'parent of / child of|married to|partner of|sibling of', 'family group lists its start types');
+  await shot(page, '50-settings-relations');
+  await page.locator('.settings-type-rows .wb-side-row', { hasText: 'Places' }).click();
+  await page.locator('.settings-template-title', { hasText: 'Places' }).waitFor();
+  check(
+    (await page.locator('.settings-field-kind').first().textContent()) === 'Place → Place · no circles · one target',
+    'located in shows its allowed types and rules',
+  );
+  await shot(page, '51-settings-relations-places');
+
+  // An own relation type in Economy
+  await page.locator('.settings-type-rows .wb-side-row', { hasText: 'Economy' }).click();
+  await page.getByRole('button', { name: 'New relation type' }).click();
+  const relForm = page.getByRole('group', { name: 'New relation type' });
+  await relForm.getByLabel('Label', { exact: true }).fill('smuggles for');
+  await relForm.getByLabel('Label from the other side').fill('uses smuggler');
+  await relForm.getByRole('group', { name: 'From' }).getByRole('checkbox', { name: 'Character' }).click();
+  await relForm.getByRole('group', { name: 'From' }).getByRole('checkbox', { name: 'Vehicle' }).click();
+  await relForm.getByRole('group', { name: 'To' }).getByRole('checkbox', { name: 'Organization' }).click();
+  await relForm.getByRole('checkbox', { name: 'Only one target' }).check();
+  await shot(page, '52-new-relation-type');
+  await relForm.getByRole('button', { name: 'Create relation type' }).click();
+  await page.locator('.settings-field-name', { hasText: 'smuggles for / uses smuggler' }).waitFor();
+  check(
+    (await page.locator('.settings-field-kind').last().textContent()) === 'Character, Vehicle → Organization · one target',
+    'own relation type created at the end of its group',
+  );
+
+  // Narrowing a used type: the server lists the connections in the way and changes nothing
+  await page.locator('.settings-type-rows .wb-side-row', { hasText: 'Organization' }).click();
+  await page.locator('.settings-field-name', { hasText: 'member of / has member' }).click();
+  const editForm = page.getByRole('group', { name: 'Edit member of / has member' });
+  check(await editForm.getByRole('radio', { name: 'Two-way' }).isDisabled(), 'direction is locked while connections use the type');
+  await editForm.getByRole('group', { name: 'To' }).getByRole('checkbox', { name: 'State' }).click();
+  await editForm.getByRole('button', { name: 'Save changes' }).click();
+  await editForm.getByText('These connections do not fit the change').waitFor();
+  check((await editForm.locator('.relation-conflict-list li').allTextContents()).join('|') === 'Sela Varn member of Velmar Concord', 'conflict lists the connection');
+  await shot(page, '53-relation-type-conflict');
+  await editForm.getByRole('button', { name: 'Cancel' }).click();
+
+  // Deleting a used type asks with the number of connections
+  await page.getByRole('button', { name: 'More for member of / has member' }).click();
+  await page.getByRole('menuitem', { name: 'Delete' }).click();
+  await page.getByRole('dialog').getByText('2 connections will be deleted with it').waitFor();
+  await shot(page, '54-delete-relation-type');
+  await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click();
+
+  // A new group, moved up
+  await page.getByRole('button', { name: 'New group' }).click();
+  await page.getByLabel('Name').fill('Crime');
+  await page.getByRole('button', { name: 'Create group' }).click();
+  await page.locator('.settings-template-title', { hasText: 'Crime' }).waitFor();
+  await page.getByRole('button', { name: 'Move group up' }).click();
+  await page.waitForTimeout(150);
+  const groupsShown = (await page.locator('.settings-type-rows .wb-side-label').allTextContents()).join('|');
+  check(groupsShown === 'Family|Personal|Organization|Places|Economy|Diplomacy|Events|Crime|General', `new group moved up (${groupsShown})`);
+  await shot(page, '55-new-group');
+  await page.getByRole('button', { name: 'Close settings' }).click();
 
   // 6. Switch world: start screen with recent list
   await page.locator('.wb-world').click();
