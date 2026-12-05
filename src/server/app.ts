@@ -9,6 +9,7 @@ import { resolve } from 'node:path';
 import {
   BASE_TYPES,
   FIELD_KINDS,
+  LIMITS,
   type ApiErrorBody,
   type AppState,
   type BaseType,
@@ -27,6 +28,7 @@ import { checkTextDoc } from '../shared/text';
 import { checkAuthorName } from '../shared/validation';
 import { AppSettingsStore } from './app-settings';
 import { EntryStore } from './entry-store';
+import { searchWorld } from './search';
 import { TemplateStore } from './template-store';
 import { WorldError, WorldStore } from './world-store';
 
@@ -171,6 +173,11 @@ export function createApp(options: ServerOptions) {
 
   app.get('/api/worlds/:id/types', (c) => c.json(templates(c).all()));
   app.get('/api/worlds/:id/entries', (c) => c.json(entries(c).list()));
+  app.get('/api/worlds/:id/search', (c) => {
+    const q = c.req.query('q') ?? '';
+    if (q.length > LIMITS.nameMaxLength * 4) return fail(c, 'invalid_input');
+    return c.json(searchWorld(worlds.db(c.req.param('id')), author(), q));
+  });
 
   app.post('/api/worlds/:id/entries', async (c) => {
     const body = await readJson(c);

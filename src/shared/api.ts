@@ -220,6 +220,31 @@ export interface SetTextInput {
   text: TextDoc;
 }
 
+// --- Search (M1.5) ----------------------------------------------------------------
+
+/** One Entry found by the search. */
+export interface SearchHit {
+  entry: EntrySummary;
+  /** Set when the Entry was found through this Alias and not through its name. */
+  alias: string | null;
+  /** A piece of the text around the first match. Null when the text did not match or the name already does. */
+  excerpt: string | null;
+}
+
+export interface SearchResult {
+  query: string;
+  /** Best first: name, then Alias, then text. The interface groups them by type. */
+  hits: SearchHit[];
+  /** True when there were more hits than SEARCH_LIMIT. */
+  more: boolean;
+  /** False when every search word was shorter than SEARCH_MIN_TEXT_CHARS: then only names and Aliases were searched. */
+  textSearched: boolean;
+}
+
+/** Words shorter than this are looked for in names and Aliases only (the text index works on 3-letter pieces). */
+export const SEARCH_MIN_TEXT_CHARS = 3;
+export const SEARCH_LIMIT = 200;
+
 export interface CreateEntryInput {
   typeId: string;
   name: string;

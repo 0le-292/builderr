@@ -1,0 +1,122 @@
+// Search over names, Aliases and texts of a World (M1.5). Uses the full-text index
+// of the World file (migration 5), so it stays fast with thousands of Entries.
+// Every search word must appear somewhere (name, an Alias or the text), as a whole
+// word or part of one; case and accents do not matter. Entries in the Trash are left out.
+
+import { SEARCH_LIMIT, SEARCH_MIN_TEXT_CHARS, type EntrySummary, type SearchHit, type SearchResult } from '../shared/api';
+import { fold, matchRange } from '../shared/find-entries';
+import type { WorldDb } from './db/world-db';
+
+interface Row {
+  id: string;
+  type_id: string;
+  updated_at: string;
+  favorite: number;
+  name: string;
+  aliases: string;
+  plain: string;
+}
+
+/** Characters of text shown around a match. */
+const EXCERPT_CHARS = 160;
+const EXCERPT_BEFORE = 50;
+/** Full-text hits read before sorting by name/Alias/text. More than shown, so the sorting has room. */
+const CANDIDATES = SEARCH_LIMIT * 5;
+
+export function searchWorld(db: WorldDb, author: string, query: string): SearchResult {
+  const words = searchWords(query);
+  if (words.length === 0) return { query, hits: [], more: false, textSearched: false };
+  const long = words.filter((w) => [...w].length >= SEARCH_MIN_TEXT_CHARS);
+  const short = words.filter((w) => !long.includes(w));
+  const textSearched = long.length > 0;
+
+  // With a long word the index does the work. Only short words: names and Aliases of all Entries.
+  const rows = (
+    textSearched
+      ? db
+          .prepare(
+            `${SELECT} WHERE entry_search MATCH ? AND e.trashed_at IS NULL
+             ORDER BY bm25(entry_search, 10.0, 5.0, 1.0) LIMIT ${CANDIDATES}`,
+          )
+          .all(author, long.map(phrase).join(' AND '))
+      : db.prepare(`${SELECT} WHERE e.trashed_at IS NULL`).all(author)
+  ) as unknown as Row[];
+
+  const hits: Array<{ hit: SearchHit; tier: number; order: number }> = [];
+  rows.forEach((r, order) => {
+    const name = fold(r.name);
+    const aliases = r.aliases ? r.aliases.split('\n') : [];
+    const folded = { name, aliases: aliases.map(fold), plain: textSearched ? fold(r.plain) : '' };
+    const all = [folded.name, ...folded.aliases, folded.plain].join('\n');
+    // The index only knows the long words; short ones are checked here.
+    if (!short.every((w) => all.includes(w))) return;
+
+    const inName = words.every((w) => name.includes(w));
+    const aliasIndex = inName ? -1 : folded.aliases.findIndex((a) => words.every((w) => a.includes(w) || name.includes(w)));
+    const alias = aliasIndex >= 0 ? aliases[aliasIndex]! : null;
+    const excerpt = inName || alias || !textSearched ? null : excerptOf(r.plain, words);
+    // Name before Alias before text; within that the order of the full-text index.
+    const tier = inName ? (name === words.join(' ') ? 0 : name.startsWith(words[0]!) ? 1 : 2) : alias ? 3 : 4;
+    hits.push({ hit: { entry: summary(r), alias, excerpt }, tier, order });
+  });
+
+  hits.sort((a, b) => a.tier - b.tier || a.order - b.order || a.hit.entry.name.localeCompare(b.hit.entry.name));
+  return { query, hits: hits.slice(0, SEARCH_LIMIT).map((h) => h.hit), more: hits.length > SEARCH_LIMIT, textSearched };
+}
+
+const SELECT = `
+  SELECT e.id, e.type_id, e.updated_at, s.name, s.aliases, s.plain,
+         EXISTS (SELECT 1 FROM favorite f WHERE f.entry_id = e.id AND f.author = ?) AS favorite
+  FROM entry_search s
+  JOIN search_key k ON k.doc = s.rowid
+  JOIN entry e ON e.id = k.entry_id`;
+
+/** The query as folded words, each once. */
+export function searchWords(query: string): string[] {
+  return [...new Set(fold(query).split(/\s+/).filter(Boolean))];
+}
+
+/** A word as an exact piece for the full-text index. Quotes inside are doubled, so nothing in it is read as an operator. */
+function phrase(word: string): string {
+  return `"${word.replace(/"/g, '""')}"`;
+}
+
+/**
+ * The line of the text with the first match of any word, cut to about EXCERPT_CHARS
+ * around it at word borders. "…" marks where it was cut.
+ */
+export function excerptOf(plain: string, words: readonly string[]): string | null {
+  let best: { line: string; start: number } | null = null;
+  for (const line of plain.split('\n')) {
+    for (const w of words) {
+      const range = matchRange(line, w);
+      if (range && (!best || line !== best.line || range[0] < best.start)) best = { line, start: range[0] };
+    }
+    if (best) break;
+  }
+  if (!best) return null;
+  const { line, start } = best;
+  if (line.length <= EXCERPT_CHARS) return line;
+  let from = Math.max(0, start - EXCERPT_BEFORE);
+  if (from > 0) {
+    const space = line.indexOf(' ', from);
+    from = space >= 0 && space < start ? space + 1 : from;
+  }
+  let to = Math.min(line.length, from + EXCERPT_CHARS);
+  if (to < line.length) {
+    const space = line.lastIndexOf(' ', to);
+    to = space > start ? space : to;
+  }
+  return `${from > 0 ? '…' : ''}${line.slice(from, to).trim()}${to < line.length ? '…' : ''}`;
+}
+
+function summary(r: Row): EntrySummary {
+  return {
+    id: r.id,
+    typeId: r.type_id,
+    name: r.name,
+    aliases: r.aliases ? r.aliases.split('\n') : [],
+    updatedAt: r.updated_at,
+    favorite: r.favorite === 1,
+  };
+}
