@@ -25,7 +25,13 @@ npm run build
 bash scripts/xvfb.sh npm run screenshots
 ```
 
-`npm run screenshots` startet das echte Programm und prüft die Oberfläche. Neue Funktionen bekommen dort ihre Klicks und Prüfungen dazu. Sieh dir die neuen Bilder unter `screenshots/` an, wenn du kannst.
+`npm run screenshots` startet das echte Programm und prüft die Oberfläche. Neue Funktionen bekommen dort ihre Klicks und Prüfungen dazu.
+
+**Bei Oberflächen-Issues mit Entwurf:** Öffne das Entwurfsbild (`docs/entwuerfe/*.png`) **vor** dem Bauen und schau es dir an. Am Ende öffnest du deine eigenen Screenshots und vergleichst sie mit dem Bild: Anordnung, Reihenfolge, welche Elemente da sind, Abstände, Schriftgrößen, Farbrollen (gedämpft, Akzent, Gewissheit). Abweichungen beheben. Was bewusst abweicht (README „Was nicht gilt“, Spec, Issue), listest du im Ergebnis unter **„Abweichungen vom Entwurf“** auf, mit Grund. Steht dort nichts, heißt das: Es sieht aus wie im Entwurf.
+
+## Welche Issues Codex bekommt
+
+Jedes Bau-Issue hat eine Zeile **„Geeignet für: Codex“** oder **„Geeignet für: Claude“**. Bekommst du ein Issue mit „Claude“, sag das zuerst und frag nach, statt loszulegen.
 
 ## Datenbank
 
