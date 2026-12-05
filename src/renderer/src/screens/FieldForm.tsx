@@ -2,7 +2,7 @@
 // the Template settings. Choice Fields get their first options right here.
 
 import { useEffect, useRef, useState } from 'react';
-import { FIELD_KINDS, type FieldKind, type NewFieldInput } from '../../../shared/api';
+import { CREATABLE_FIELD_KINDS, type CreatableFieldKind, type NewFieldInput } from '../../../shared/api';
 import { checkLabel, checkUnit } from '../../../shared/validation';
 import { codeOf } from '../api/client';
 import { errorText, t, type TextKey } from '../i18n/i18n';
@@ -17,7 +17,7 @@ interface Props {
 
 export function FieldForm({ onAllOfTypeLabel, onSubmit, onCancel }: Props) {
   const [name, setName] = useState('');
-  const [kind, setKind] = useState<FieldKind>('text');
+  const [kind, setKind] = useState<CreatableFieldKind>('text');
   const [unit, setUnit] = useState('');
   const [options, setOptions] = useState<string[]>(['']);
   const [multiple, setMultiple] = useState(false);
@@ -82,7 +82,7 @@ export function FieldForm({ onAllOfTypeLabel, onSubmit, onCancel }: Props) {
       <div className="wb-field" role="radiogroup" aria-label={t('fieldForm.kindLabel')}>
         <span className="wb-field-label text-label">{t('fieldForm.kindLabel')}</span>
         <div className="kind-grid">
-          {FIELD_KINDS.map((k) => (
+          {CREATABLE_FIELD_KINDS.map((k) => (
             <button
               type="button"
               key={k}

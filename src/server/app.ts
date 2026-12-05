@@ -8,7 +8,7 @@ import { mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import {
   BASE_TYPES,
-  FIELD_KINDS,
+  CREATABLE_FIELD_KINDS,
   LIMITS,
   type ApiErrorBody,
   type AppState,
@@ -16,7 +16,7 @@ import {
   type CreateEntryInput,
   type CreateWorldInput,
   type ErrorCode,
-  type FieldKind,
+  type CreatableFieldKind,
   type NewEntryFieldInput,
   type NewFieldInput,
   type RecentWorld,
@@ -28,6 +28,7 @@ import { checkTextDoc } from '../shared/text';
 import { checkAuthorName } from '../shared/validation';
 import { AppSettingsStore } from './app-settings';
 import { EntryStore } from './entry-store';
+import { RelationStore } from './relation-store';
 import { searchWorld } from './search';
 import { TemplateStore } from './template-store';
 import { WorldError, WorldStore } from './world-store';
@@ -70,9 +71,18 @@ export function createApp(options: ServerOptions) {
 
   app.onError((err, c) => {
     if (err instanceof WorldError) {
-      const notFound = ['world_not_open', 'entry_not_found', 'field_not_found', 'option_not_found'].includes(err.code);
-      const status = notFound ? 404 : err.code === 'world_folder_exists' ? 409 : 400;
-      return fail(c, err.code, status);
+      const notFound = [
+        'world_not_open',
+        'entry_not_found',
+        'field_not_found',
+        'option_not_found',
+        'relation_not_found',
+        'relation_type_not_found',
+        'relation_group_not_found',
+      ].includes(err.code);
+      // Conflicts the interface answers with a question ("Replace?", "Delete 40 connections?") or a list.
+      const conflict = ['world_folder_exists', 'relation_single_target', 'relation_type_in_use', 'relation_rule_violated'].includes(err.code);
+      return c.json<ApiErrorBody>({ error: { ...err.details, code: err.code } }, notFound ? 404 : conflict ? 409 : 400);
     }
     console.error(err);
     return fail(c, 'internal', 500);
@@ -290,6 +300,11 @@ export function createApp(options: ServerOptions) {
     return typesAfter(c, (t) => t.reorderOptions(c.req.param('listId'), ids));
   });
 
+  // --- Relations (M2.1) -----------------------------------------------------------------
+  const relations = (c: Context) => new RelationStore(worlds.db(c.req.param('id')!), author());
+
+  app.get('/api/worlds/:id/relation-types', (c) => c.json(relations(c).all()));
+
   // --- Interface -------------------------------------------------------------------
   if (options.rendererDir) {
     const root = options.rendererDir;
@@ -350,8 +365,8 @@ function asEntryPatch(b: Record<string, unknown> | null): UpdateEntryInput | nul
 }
 
 function asNewField(b: Record<string, unknown> | null): NewFieldInput | null {
-  if (!b || typeof b.name !== 'string' || !(FIELD_KINDS as readonly unknown[]).includes(b.kind)) return null;
-  const input: NewFieldInput = { name: b.name, kind: b.kind as FieldKind };
+  if (!b || typeof b.name !== 'string' || !(CREATABLE_FIELD_KINDS as readonly unknown[]).includes(b.kind)) return null;
+  const input: NewFieldInput = { name: b.name, kind: b.kind as CreatableFieldKind };
   if (b.multiple !== undefined) {
     if (typeof b.multiple !== 'boolean') return null;
     input.multiple = b.multiple;

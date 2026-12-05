@@ -43,16 +43,27 @@ function migrate(db: WorldDb, { create }: { create: boolean }): void {
   const current = schemaVersion(db);
   if (current > MIGRATIONS.length) throw new WorldNewerThanAppError(current);
   if (current === 0 && !create) throw new NotAWorldError();
-  for (let v = current; v < MIGRATIONS.length; v++) {
-    db.exec('BEGIN');
-    try {
-      MIGRATIONS[v]!(db);
-      db.exec(`PRAGMA user_version = ${v + 1}`);
-      db.exec('COMMIT');
-    } catch (err) {
-      db.exec('ROLLBACK');
-      throw err;
+  if (current === MIGRATIONS.length) return;
+  // Some steps build a table anew (copy, drop, rename). With foreign keys on, dropping the
+  // old table would delete everything that refers to it (e.g. Field values). So they are
+  // off while migrating, and each step is checked before it is saved. The switch only
+  // works outside a transaction.
+  db.exec('PRAGMA foreign_keys = OFF');
+  try {
+    for (let v = current; v < MIGRATIONS.length; v++) {
+      db.exec('BEGIN');
+      try {
+        MIGRATIONS[v]!(db);
+        if (db.prepare('PRAGMA foreign_key_check').all().length > 0) throw new Error(`Migration ${v + 1} broke a reference`);
+        db.exec(`PRAGMA user_version = ${v + 1}`);
+        db.exec('COMMIT');
+      } catch (err) {
+        db.exec('ROLLBACK');
+        throw err;
+      }
     }
+  } finally {
+    db.exec('PRAGMA foreign_keys = ON');
   }
 }
 

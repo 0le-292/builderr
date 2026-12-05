@@ -7,7 +7,7 @@ import { randomUUID } from 'node:crypto';
 import {
   BASE_TYPES,
   BUILTIN_LISTS,
-  FIELD_KINDS,
+  CREATABLE_FIELD_KINDS,
   LIMITS,
   type BaseType,
   type BuiltinList,
@@ -17,6 +17,7 @@ import {
   type FieldKind,
   type NewFieldInput,
   type NewTypeInput,
+  type RelationEnd,
   type UpdateFieldInput,
   type WorldTypes,
 } from '../shared/api';
@@ -35,10 +36,12 @@ export interface FieldRow {
   list_id: string | null;
   multiple: number;
   unit: string;
+  relation_type_id: string | null;
+  direction: string | null;
   position: number;
 }
 
-export const FIELD_COLUMNS = 'id, type_id, entry_id, key, name, kind, list_id, multiple, unit, position';
+export const FIELD_COLUMNS = 'id, type_id, entry_id, key, name, kind, list_id, multiple, unit, relation_type_id, direction, position';
 
 export function fieldDef(r: FieldRow): FieldDef {
   return {
@@ -51,6 +54,8 @@ export function fieldDef(r: FieldRow): FieldDef {
     listId: r.list_id,
     multiple: r.multiple === 1,
     unit: r.unit,
+    relationTypeId: r.relation_type_id,
+    direction: r.direction as RelationEnd | null,
   };
 }
 
@@ -304,11 +309,11 @@ export class TemplateStore {
   // --- Used by the entry page ----------------------------------------------------------------
 
   /** Checks a new Field's name, kind and unit. Returns the row to store, without ids and position. */
-  checkNewField(input: NewFieldInput): Pick<FieldRow, 'key' | 'name' | 'kind' | 'multiple' | 'unit'> {
+  checkNewField(input: NewFieldInput): Pick<FieldRow, 'key' | 'name' | 'kind' | 'multiple' | 'unit' | 'relation_type_id' | 'direction'> {
     const name = input.name.trim();
     const problem = checkLabel(name) ?? checkUnit(input.unit ?? '');
     if (problem) throw new WorldError(problem);
-    if (!(FIELD_KINDS as readonly string[]).includes(input.kind)) throw new WorldError('field_kind_unknown');
+    if (!(CREATABLE_FIELD_KINDS as readonly string[]).includes(input.kind)) throw new WorldError('field_kind_unknown');
     for (const o of input.options ?? []) {
       const p = checkLabel(o);
       if (p) throw new WorldError(p === 'name_required' ? 'option_required' : p);
@@ -322,6 +327,8 @@ export class TemplateStore {
       kind: input.kind,
       multiple: input.kind === 'choice' && input.multiple ? 1 : 0,
       unit: input.kind === 'number' ? (input.unit ?? '').trim() : '',
+      relation_type_id: null,
+      direction: null,
     };
   }
 
@@ -335,8 +342,8 @@ export class TemplateStore {
 
   insertField(f: FieldRow): void {
     this.db
-      .prepare(`INSERT INTO field (${FIELD_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-      .run(f.id, f.type_id, f.entry_id, f.key, f.name, f.kind, f.list_id, f.multiple, f.unit, f.position);
+      .prepare(`INSERT INTO field (${FIELD_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+      .run(f.id, f.type_id, f.entry_id, f.key, f.name, f.kind, f.list_id, f.multiple, f.unit, f.relation_type_id, f.direction, f.position);
   }
 
   /** Deletes a choice list nothing refers to anymore. Shared lists always stay. */
@@ -357,7 +364,13 @@ export class TemplateStore {
       )
       .all(typeId) as unknown as FieldRow[];
     for (const x of extras) {
-      if (!sameFieldName(x, target) || x.kind !== target.kind || x.list_id !== target.list_id || x.multiple !== target.multiple) continue;
+      const differs =
+        x.kind !== target.kind ||
+        x.list_id !== target.list_id ||
+        x.multiple !== target.multiple ||
+        x.relation_type_id !== target.relation_type_id ||
+        x.direction !== target.direction;
+      if (!sameFieldName(x, target) || differs) continue;
       this.db.prepare('UPDATE field_value SET field_id = ? WHERE field_id = ?').run(fieldId, x.id);
       this.db.prepare('DELETE FROM field WHERE id = ?').run(x.id);
     }

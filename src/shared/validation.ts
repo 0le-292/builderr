@@ -156,5 +156,8 @@ export function normalizeFieldValue(
       if (ids.some((id) => !optionIds.has(id))) return { error: 'option_not_found' };
       return { value: ids.length === 0 ? null : ids };
     }
+    case 'reference':
+      // Holds no value of its own: its content are Relations (ADR 0006).
+      return { error: 'field_value_invalid' };
   }
 }
