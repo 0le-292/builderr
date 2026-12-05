@@ -6,6 +6,7 @@ import { randomBytes } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { THEME_SURFACE, DEFAULT_THEME } from '../shared/design.generated';
+import { isWebAddress } from '../shared/web-address';
 import { startServer, type RunningServer } from '../server/index';
 import { IPC } from '../preload/channels';
 
@@ -13,6 +14,9 @@ import { IPC } from '../preload/channels';
 if (process.env.WB_USER_DATA) app.setPath('userData', process.env.WB_USER_DATA);
 
 if (!app.requestSingleInstanceLock()) app.quit();
+
+/** Longest wait for the window to save before it closes anyway. */
+const CLOSE_SAVE_TIMEOUT_MS = 5000;
 
 let server: RunningServer | null = null;
 let win: BrowserWindow | null = null;
@@ -47,6 +51,10 @@ async function start(): Promise<void> {
     return result.canceled ? null : (result.filePaths[0] ?? null);
   });
   ipcMain.handle(IPC.showFolder, (_e, path: string) => shell.openPath(path));
+  // Web Links open in the normal browser, never in this window. Checked here again: the text could come from anywhere.
+  ipcMain.handle(IPC.openWebLink, async (_e, url: unknown) => {
+    if (typeof url === 'string' && isWebAddress(url)) await shell.openExternal(url);
+  });
 
   win = new BrowserWindow({
     width: 1280,
@@ -64,6 +72,26 @@ async function start(): Promise<void> {
     },
   });
   win.once('ready-to-show', () => win?.show());
+
+  // Closing (also through quitting): let the window save what is left first, e.g. the
+  // last words typed. The browser's own "beforeunload" is not reliable for this.
+  let saveDone = false;
+  let asked = false;
+  win.on('close', (e) => {
+    if (saveDone) return;
+    e.preventDefault();
+    if (asked) return;
+    asked = true;
+    const finish = () => {
+      if (saveDone) return;
+      saveDone = true;
+      win?.close();
+    };
+    ipcMain.once(IPC.readyToClose, finish);
+    // A window that does not answer must not keep the app open.
+    setTimeout(finish, CLOSE_SAVE_TIMEOUT_MS);
+    win?.webContents.send(IPC.beforeClose);
+  });
 
   // Nothing but our own interface opens inside the window.
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));

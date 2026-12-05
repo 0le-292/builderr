@@ -172,4 +172,39 @@ export const MIGRATIONS: ReadonlyArray<(db: WorldDb) => void> = [
       insertField.run(`${type}.${key}`, type, key, kind, list, multiple, unit, pos);
     }
   },
+
+  // 4: Text of an Entry, its Mentions and Revisions (M1.4, ADR 0004)
+  (db) => {
+    db.exec(`
+      -- Kept apart from 'entry' so listing Entries never reads their texts.
+      -- doc: the editor's JSON. plain: text version for the search, with the current
+      -- names of mentioned Entries (rebuilt when one of them is renamed).
+      CREATE TABLE entry_text (
+        entry_id TEXT PRIMARY KEY REFERENCES entry(id) ON DELETE CASCADE,
+        doc      TEXT NOT NULL,
+        plain    TEXT NOT NULL
+      ) STRICT;
+
+      -- Which Entry's text mentions which Entry. Derived from entry_text on every save.
+      -- No reference on target_id: a Mention may point to an Entry deleted later.
+      CREATE TABLE mention (
+        entry_id  TEXT NOT NULL REFERENCES entry(id) ON DELETE CASCADE,
+        target_id TEXT NOT NULL,
+        PRIMARY KEY (entry_id, target_id)
+      ) STRICT;
+      CREATE INDEX mention_by_target ON mention(target_id);
+
+      -- Earlier states of a text. One row per writing session of an Author: saves of the
+      -- same Author shortly after each other update the newest row instead of adding one.
+      CREATE TABLE entry_revision (
+        id         INTEGER PRIMARY KEY,
+        entry_id   TEXT NOT NULL REFERENCES entry(id) ON DELETE CASCADE,
+        doc        TEXT NOT NULL,
+        author     TEXT NOT NULL,
+        started_at TEXT NOT NULL,
+        saved_at   TEXT NOT NULL
+      ) STRICT;
+      CREATE INDEX entry_revision_by_entry ON entry_revision(entry_id, id);
+    `);
+  },
 ];

@@ -171,7 +171,6 @@
     "moreActions": "More actions",
     "rename": "Rename",
     "moveToTrash": "Move to trash",
-    "noText": "No text yet",
     "fieldsTitle": "Fields",
     "noFields": "No fields yet",
     "trashed": "{name} was moved to the trash",
@@ -212,7 +211,8 @@
     "option_duplicate": "This option already exists",
     "option_not_found": "This option does not exist anymore",
     "too_many_fields": "A template or entry can have at most 100 fields",
-    "too_many_options": "A list can have at most 200 options"
+    "too_many_options": "A list can have at most 200 options",
+    "entry_text_too_long": "This text is too long to save. Split it into several entries"
   },
   "fields": {
     "gender": "Gender",
@@ -351,5 +351,56 @@
     "deleteOptionBody": "Entries that have it chosen lose it. This cannot be undone.",
     "addOption": "Add option",
     "optionPlaceholder": "New option"
+  },
+  "editor": {
+    "label": "Text of {name}",
+    "placeholder": "Write about {name}. Type / for headings and lists, @ or [[ to link an entry",
+    "linkTitle": "Link an entry",
+    "noMatches": "No entry with this name",
+    "create": "Create entry “{name}”",
+    "blocksTitle": "Insert a block",
+    "noBlocks": "No block with this name",
+    "hintSelect": "Select",
+    "hintInsert": "Insert",
+    "hintClose": "Close",
+    "keyUp": "↑",
+    "keyDown": "↓",
+    "keyEnter": "Enter",
+    "keyEsc": "Esc",
+    "deletedEntry": "Deleted entry",
+    "trashedEntry": "{name} is in the trash",
+    "openEntry": "Open {name}",
+    "saveFailed": "Your latest changes are not saved yet. They stay here and are saved again in a few seconds",
+    "retry": "Save now",
+    "blocks": {
+      "paragraph": "Text",
+      "heading": "Heading",
+      "subheading": "Subheading",
+      "bulletList": "Bulleted list",
+      "orderedList": "Numbered list",
+      "quote": "Quote",
+      "divider": "Divider",
+      "table": "Table",
+      "addRow": "Add row below",
+      "addColumn": "Add column right",
+      "deleteRow": "Delete row",
+      "deleteColumn": "Delete column",
+      "deleteTable": "Delete table",
+      "link": "Link"
+    },
+    "link": {
+      "title": "Link",
+      "textLabel": "Text",
+      "textPlaceholder": "Shown in the text",
+      "urlLabel": "Web address",
+      "urlPlaceholder": "e.g. https://example.com",
+      "urlInvalid": "Enter a web address, e.g. https://example.com",
+      "save": "Save link",
+      "cancel": "Cancel",
+      "open": "Open",
+      "openHint": "Open in your browser (Ctrl+click)",
+      "edit": "Edit link",
+      "remove": "Remove link"
+    }
   }
 }

@@ -1,0 +1,74 @@
+// Finds Entries by name and Alias, e.g. for the suggestion list after "@" or "[[".
+// Case and accents do not matter ("kethra" finds "Kéthra IV").
+
+export interface NamedEntry {
+  id: string;
+  name: string;
+  aliases: string[];
+}
+
+export interface EntryMatch<E extends NamedEntry> {
+  entry: E;
+  /** Set when the Entry was found through one of its Aliases, not its name. */
+  alias: string | null;
+}
+
+/** Lower case without accents, so the comparison ignores both. */
+export function fold(text: string): string {
+  return text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+}
+
+/**
+ * How well `text` fits `query`, lower is better, null for no match:
+ * 0 exact, 1 starts with it, 2 a word starts with it, 3 contains it.
+ */
+function rank(text: string, query: string): number | null {
+  const t = fold(text);
+  if (t === query) return 0;
+  if (t.startsWith(query)) return 1;
+  if (t.split(/[\s\-–—_'’.,:;()]+/).some((w) => w.startsWith(query))) return 2;
+  if (t.includes(query)) return 3;
+  return null;
+}
+
+/**
+ * Entries whose name or an Alias fits the query, best first. A name beats an Alias
+ * of the same rank; ties are sorted by name. An empty query lists every Entry.
+ */
+export function findEntries<E extends NamedEntry>(entries: readonly E[], query: string, limit = 8): Array<EntryMatch<E>> {
+  const q = fold(query.trim());
+  const hits: Array<{ match: EntryMatch<E>; score: number }> = [];
+  for (const entry of entries) {
+    if (!q) {
+      hits.push({ match: { entry, alias: null }, score: 0 });
+      continue;
+    }
+    const byName = rank(entry.name, q);
+    let best: { score: number; alias: string | null } | null = byName === null ? null : { score: byName * 2, alias: null };
+    for (const alias of entry.aliases) {
+      const r = rank(alias, q);
+      if (r !== null && (best === null || r * 2 + 1 < best.score)) best = { score: r * 2 + 1, alias };
+    }
+    if (best) hits.push({ match: { entry, alias: best.alias }, score: best.score });
+  }
+  hits.sort((a, b) => a.score - b.score || a.match.entry.name.localeCompare(b.match.entry.name));
+  return hits.slice(0, limit).map((h) => h.match);
+}
+
+/** Start and end of the query inside `text`, ignoring case and accents, for highlighting. */
+export function matchRange(text: string, query: string): [number, number] | null {
+  const q = fold(query.trim());
+  if (!q) return null;
+  // Folding can change the length of a text (é → e + accent removed), so compare character by character.
+  const chars = [...text];
+  const folded = chars.map(fold);
+  for (let start = 0; start < chars.length; start++) {
+    let acc = '';
+    for (let end = start; end < chars.length; end++) {
+      acc += folded[end];
+      if (acc === q) return [chars.slice(0, start).join('').length, chars.slice(0, end + 1).join('').length];
+      if (!q.startsWith(acc)) break;
+    }
+  }
+  return null;
+}

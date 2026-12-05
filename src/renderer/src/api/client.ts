@@ -14,6 +14,7 @@ import type {
   NewEntryFieldInput,
   NewFieldInput,
   NewTypeInput,
+  SetTextInput,
   UpdateEntryInput,
   UpdateFieldInput,
   UpdateWorldInput,
@@ -62,6 +63,8 @@ export const api = {
   createEntry: (world: string, input: CreateEntryInput) => call<EntryDetail>('POST', `/api/worlds/${world}/entries`, input),
   updateEntry: (world: string, id: string, patch: UpdateEntryInput) =>
     call<EntryDetail>('PATCH', `/api/worlds/${world}/entries/${id}`, patch),
+  setText: (world: string, id: string, text: SetTextInput['text']) =>
+    call<EntryDetail>('PUT', `/api/worlds/${world}/entries/${id}/text`, { text } satisfies SetTextInput),
   trashEntry: (world: string, id: string) => call<EntryDetail>('POST', `/api/worlds/${world}/entries/${id}/trash`),
   restoreEntry: (world: string, id: string) => call<EntryDetail>('POST', `/api/worlds/${world}/entries/${id}/restore`),
   setFavorite: (world: string, id: string, favorite: boolean) =>

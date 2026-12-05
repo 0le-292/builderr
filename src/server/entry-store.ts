@@ -1,6 +1,7 @@
 // Entries inside an open World: create, rename, Aliases, Fields, Trash and Favorites.
 // Every change to an Entry remembers who made it and when ("last edited by").
 // Favorites are personal and do not count as a change to the Entry.
+// The text (M1.4) is saved as editor JSON; every save also keeps a Revision.
 
 import { randomUUID } from 'node:crypto';
 import {
@@ -10,10 +11,12 @@ import {
   type EntrySummary,
   type EntryWithTypes,
   type FieldValue,
+  type MentionedEntry,
   type NewEntryFieldInput,
   type UpdateEntryInput,
   type UpdateFieldInput,
 } from '../shared/api';
+import { isTextTooLong, mentionIds, plainText, type TextDoc } from '../shared/text';
 import { checkAliases, checkEntryName, normalizeFieldValue } from '../shared/validation';
 import { transaction } from './db/transaction';
 import type { WorldDb } from './db/world-db';
@@ -37,6 +40,13 @@ const SELECT_ENTRY = `
          EXISTS (SELECT 1 FROM favorite f WHERE f.entry_id = e.id AND f.author = ?) AS favorite
   FROM entry e`;
 
+/**
+ * Saves of the same Author within this time after the last one belong to the same
+ * writing session and update its Revision instead of adding a new one. Autosave
+ * saves about once a second while typing; one Revision per save would be thousands.
+ */
+export const REVISION_SESSION_MS = 10 * 60 * 1000;
+
 export class EntryStore {
   private readonly templates: TemplateStore;
 
@@ -51,7 +61,13 @@ export class EntryStore {
   /** All Entries that are not in the Trash. */
   list(): EntrySummary[] {
     const rows = this.db.prepare(`${SELECT_ENTRY} WHERE e.trashed_at IS NULL`).all(this.author) as unknown as EntryRow[];
-    return rows.map(summary);
+    const aliases = new Map<string, string[]>();
+    const all = this.db.prepare('SELECT entry_id, name FROM entry_alias ORDER BY entry_id, position').all() as unknown as Array<{
+      entry_id: string;
+      name: string;
+    }>;
+    for (const a of all) aliases.set(a.entry_id, [...(aliases.get(a.entry_id) ?? []), a.name]);
+    return rows.map((r) => summary(r, aliases.get(r.id) ?? []));
   }
 
   get(id: string): EntryDetail {
@@ -64,15 +80,17 @@ export class EntryStore {
       field_id: string;
       value: string;
     }>;
+    const text = this.db.prepare('SELECT doc FROM entry_text WHERE entry_id = ?').get(id) as { doc: string } | undefined;
     return {
-      ...summary(row),
-      aliases: aliases.map((a) => a.name),
+      ...summary(row, aliases.map((a) => a.name)),
       createdAt: row.created_at,
       createdBy: row.created_by,
       updatedBy: row.updated_by,
       trashedAt: row.trashed_at,
       extraFields: this.extraFields(id).map(fieldDef),
       values: Object.fromEntries(values.map((v) => [v.field_id, JSON.parse(v.value) as FieldValue])),
+      text: text ? (JSON.parse(text.doc) as TextDoc) : null,
+      mentioned: this.mentioned(id),
     };
   }
 
@@ -111,6 +129,8 @@ export class EntryStore {
         const insert = this.db.prepare('INSERT INTO entry_alias (entry_id, position, name) VALUES (?, ?, ?)');
         aliases.forEach((a, i) => insert.run(id, i, a));
       }
+      // Texts that mention this Entry are searched by its current name.
+      if (nameChanged) this.refreshPlainTextsMentioning(id);
     });
     return this.get(id);
   }
@@ -137,6 +157,71 @@ export class EntryStore {
       this.db.prepare('DELETE FROM favorite WHERE author = ? AND entry_id = ?').run(this.author, id);
     }
     return this.get(id);
+  }
+
+  // --- Text (M1.4) -----------------------------------------------------------------------
+
+  /**
+   * Saves the text. A real change counts as an edit of the Entry and is kept as a
+   * Revision (one per writing session, see REVISION_SESSION_MS). The same text again changes nothing.
+   */
+  setText(id: string, doc: TextDoc): EntryDetail {
+    this.getActive(id);
+    if (isTextTooLong(doc)) throw new WorldError('entry_text_too_long');
+    const json = JSON.stringify(doc);
+    const before = this.db.prepare('SELECT doc FROM entry_text WHERE entry_id = ?').get(id) as { doc: string } | undefined;
+    if (before?.doc === json) return this.get(id);
+
+    const targets = mentionIds(doc);
+    const t = now();
+    transaction(this.db, () => {
+      this.db
+        .prepare('INSERT INTO entry_text (entry_id, doc, plain) VALUES (?, ?, ?) ON CONFLICT DO UPDATE SET doc = excluded.doc, plain = excluded.plain')
+        .run(id, json, plainText(doc, (target) => this.nameOf(target)));
+      this.db.prepare('DELETE FROM mention WHERE entry_id = ?').run(id);
+      const insert = this.db.prepare('INSERT INTO mention (entry_id, target_id) VALUES (?, ?)');
+      for (const target of targets) insert.run(id, target);
+      this.keepRevision(id, json, t);
+      this.touch(id);
+    });
+    return this.get(id);
+  }
+
+  /** Every Entry `id`'s text mentions that still exists, with its current name. */
+  private mentioned(id: string): MentionedEntry[] {
+    const rows = this.db
+      .prepare(
+        `SELECT e.id, e.type_id, e.name, e.trashed_at FROM mention m JOIN entry e ON e.id = m.target_id
+         WHERE m.entry_id = ? ORDER BY e.name`,
+      )
+      .all(id) as unknown as Array<{ id: string; type_id: string; name: string; trashed_at: string | null }>;
+    return rows.map((r) => ({ id: r.id, typeId: r.type_id, name: r.name, trashed: r.trashed_at !== null }));
+  }
+
+  private nameOf(id: string): string | null {
+    const row = this.db.prepare('SELECT name FROM entry WHERE id = ?').get(id) as { name: string } | undefined;
+    return row?.name ?? null;
+  }
+
+  /** Rebuilds the search text of every Entry whose text mentions `target`. Not an edit of those Entries. */
+  private refreshPlainTextsMentioning(target: string): void {
+    const rows = this.db
+      .prepare('SELECT t.entry_id, t.doc FROM entry_text t JOIN mention m ON m.entry_id = t.entry_id WHERE m.target_id = ?')
+      .all(target) as unknown as Array<{ entry_id: string; doc: string }>;
+    const update = this.db.prepare('UPDATE entry_text SET plain = ? WHERE entry_id = ?');
+    for (const r of rows) update.run(plainText(JSON.parse(r.doc) as TextDoc, (x) => this.nameOf(x)), r.entry_id);
+  }
+
+  private keepRevision(id: string, json: string, t: string): void {
+    const last = this.db
+      .prepare('SELECT id, author, saved_at FROM entry_revision WHERE entry_id = ? ORDER BY id DESC LIMIT 1')
+      .get(id) as { id: number; author: string; saved_at: string } | undefined;
+    const sameSession = last && last.author === this.author && Date.parse(t) - Date.parse(last.saved_at) < REVISION_SESSION_MS;
+    if (sameSession) this.db.prepare('UPDATE entry_revision SET doc = ?, saved_at = ? WHERE id = ?').run(json, t, last.id);
+    else
+      this.db
+        .prepare('INSERT INTO entry_revision (entry_id, doc, author, started_at, saved_at) VALUES (?, ?, ?, ?, ?)')
+        .run(id, json, this.author, t, t);
   }
 
   // --- Fields (M1.3) ---------------------------------------------------------------------
@@ -242,6 +327,6 @@ export class EntryStore {
   }
 }
 
-function summary(row: EntryRow): EntrySummary {
-  return { id: row.id, typeId: row.type_id, name: row.name, updatedAt: row.updated_at, favorite: row.favorite === 1 };
+function summary(row: EntryRow, aliases: string[]): EntrySummary {
+  return { id: row.id, typeId: row.type_id, name: row.name, aliases, updatedAt: row.updated_at, favorite: row.favorite === 1 };
 }

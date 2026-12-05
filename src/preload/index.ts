@@ -11,6 +11,14 @@ const bridge: DesktopBridge = {
   serverUrl: serverArg ? serverArg.slice('--wb-server='.length) : null,
   pickFolder: (title, defaultPath) => ipcRenderer.invoke(IPC.pickFolder, title, defaultPath),
   showFolder: (path) => ipcRenderer.invoke(IPC.showFolder, path),
+  openWebLink: (url) => ipcRenderer.invoke(IPC.openWebLink, url),
+  onBeforeClose: (save) => {
+    ipcRenderer.on(IPC.beforeClose, () => {
+      void save()
+        .catch(() => undefined)
+        .finally(() => ipcRenderer.send(IPC.readyToClose));
+    });
+  },
 };
 
 contextBridge.exposeInMainWorld('wb', bridge);

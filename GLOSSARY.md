@@ -70,6 +70,18 @@ Die Art einer **Relation**, z. B. „parent of / child of“ oder „allied with
 Ein Verweis auf einen **Entry** im Fließtext. Zählt als eigene, schwächere Form der Verbindung und erzeugt die Liste „mentioned in“.
 _Avoid_: Wikilink, Backlink
 
+**Web Link** (Weblink):
+Ein Verweis im Text auf eine Webseite, mit eigenem angezeigtem Text. Öffnet sich im normalen Browser. Ist keine **Mention** und keine **Relation**.
+_Avoid_: Link (allein), URL-Feld
+
+**Suggestion List** (Vorschlagsliste):
+Die Liste, die nach `@` oder `[[` im Text aufgeht: **Entries** nach Name und **Alias**, als letzte Zeile „neu anlegen“. Eine Wahl erzeugt eine **Mention**.
+_Avoid_: Autocomplete, Dropdown
+
+**Block Menu** (Blockmenü):
+Die Liste nach `/` im Text: Überschrift, Liste, Zitat, Trennlinie, Tabelle.
+_Avoid_: Slash-Command, Befehlsmenü
+
 **Certainty** (Gewissheit):
 Wie sicher eine **Relation** in der Welt gilt: confirmed, rumor oder disputed.
 _Avoid_: Status, Confidence
@@ -176,7 +188,11 @@ Die **World** liegt auf einem Server, und alle **Authors** arbeiten gleichzeitig
 Im **Server Mode** sperrt der **Author**, der einen **Entry** bearbeitet, ihn für die anderen.
 
 **Revision** (Fassung):
-Ein gespeicherter früherer Stand des Textes eines **Entry**.
+Ein gespeicherter früherer Stand des Textes eines **Entry**. Entsteht still beim Speichern, eine pro **Writing Session**.
+_Avoid_: Version, Snapshot, Backup
+
+**Writing Session** (Schreibsitzung):
+Zeit, in der ein **Author** an einem **Entry** schreibt, ohne mehr als 10 Minuten Pause. Alles, was er darin speichert, ergibt eine **Revision**.
 
 **Trash** (Papierkorb):
 Wo gelöschte **Entries** liegen, bis man sie wiederherstellt oder endgültig löscht.
