@@ -835,7 +835,7 @@ try {
   await connection('Neri').getByRole('button', { name: 'Neri', exact: true }).click();
   await titleIs('Neri');
   await connection('Kira').getByText('via parents').waitFor();
-  await connection('Kira').getByText('half', { exact: true }).waitFor();
+  check((await connection('Kira').getByText('half', { exact: true }).count()) === 0, 'Children with the same sole parent are siblings');
 
   await ed().click();
   await type('My sister is @Kira');

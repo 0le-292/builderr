@@ -69,6 +69,22 @@ describe('Connections on the entry page', () => {
     expect((await s.view(mara.id)).groups[0]!.sections[0]!.connections[0]!.entry.name).toBe('Kira');
   });
 
+  it('derives Siblings in both directions when they have the same sole Parent', async () => {
+    const s = await setup();
+    const mara = await s.create('Mara');
+    const kira = await s.create('Kira');
+    const sena = await s.create('Sena');
+    await s.connect('parent-of', mara.id, kira.id);
+    await s.connect('parent-of', mara.id, sena.id);
+
+    for (const [child, sibling] of [[kira, sena], [sena, kira]]) {
+      const family = (await s.view(child.id)).groups.find((group) => group.label === 'Family');
+      expect(family?.sections.find((section) => section.label === 'Siblings')?.connections).toEqual([
+        { kind: 'sibling', entry: { id: sibling.id, name: sibling.name }, half: false },
+      ]);
+    }
+  });
+
   it('derives Siblings and half-Siblings once, in both directions, using active Parents', async () => {
     const s = await setup();
     const mara = await s.create('Mara');

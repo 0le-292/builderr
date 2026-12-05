@@ -144,7 +144,8 @@ export class RelationStore {
     for (const row of this.activeRows(entryId)) {
       const type = byId.get(row.type_id)!;
       const isSource = row.source_id === entryId;
-      if (covered.has(`${type.id}:${isSource ? 'source' : 'target'}`)) continue;
+      if (covered.has(`${type.id}:${isSource ? 'source' : 'target'}`) ||
+          (!type.directed && covered.has(`${type.id}:${isSource ? 'target' : 'source'}`))) continue;
       const entry = isSource ? { id: row.target_id, name: row.target_name } : { id: row.source_id, name: row.source_name };
       if (type.key === 'sibling-of' && siblingIds.has(entry.id)) continue;
       const forward = isSource || !type.directed;
@@ -190,7 +191,7 @@ export class RelationStore {
          JOIN relation r ON r.source_id = p.source_id
          WHERE r.type_id = $typeId AND r.target_id <> $entryId GROUP BY r.target_id
        )
-       SELECT e.id, e.name, common_parents = 1 OR common_parents < (SELECT count(*) FROM parents)
+       SELECT e.id, e.name, common_parents < (SELECT count(*) FROM parents)
          OR common_parents < (
            SELECT count(*) FROM relation r JOIN entry p ON p.id = r.source_id
            WHERE r.type_id = $typeId AND r.target_id = e.id AND p.trashed_at IS NULL
