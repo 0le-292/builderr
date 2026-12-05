@@ -47,7 +47,7 @@ Spec: Issue #32 (Befragung vom 05.12.2026). Umsetzung: #33 M2.1 Speichern und Re
 - **Fertig, wenn:** Ein Charakter zeigt seine Familie, Organisation und Heimat. Der Planet zeigt automatisch die Gegenrichtung.
 
 ### M3 Zeit
-Spec: Issue #42 und `docs/specs/m3-zeit.md` (Befragung vom 05.12.2026). Umsetzung auf dem Branch `m3`, überwiegend mit Codex: #43 M3.1 Zeitangaben an Einträgen (Datenbank: ja, zuerst) → #44 M3.2 Timeline und #45 M3.3 Verbindungen mit Zeitraum (Datenbank: ja, erst nach der M2-Abnahme) parallel → #46 M3.4 Verbindungen auf der Timeline. Danach Code-Review über `m3` und Klick-Liste mit Claude.
+Spec: Issue #42 und `docs/specs/m3-zeit.md` (Befragung vom 05.12.2026). Umsetzung auf dem Branch `m3`: #43 M3.1 Zeitangaben an Einträgen (Codex, Datenbank: ja, zuerst) → #44 M3.2 Timeline (Claude, neue Ansicht) und #45 M3.3 Verbindungen mit Zeitraum (Codex, Datenbank: ja, erst nach der M2-Abnahme) parallel → #46 M3.4 Verbindungen auf der Timeline (Codex, baut auf der Timeline aus #44 auf). Danach Code-Review über `m3` und Klick-Liste mit Claude.
 - Kalender (gregorianisch, Jahr 0, negative Jahre, kein Tausenderpunkt). Datum so genau wie bekannt (Jahr, Monat, Tag, optional Uhrzeit), Datumsgenauigkeit exact, circa, between, before, after. Welt-Einstellung **Present**: „today“ endet dort.
 - Feste Zeitangaben (ADR 0007): **Lifespan** bei Characters (mit Alter), **Existence** bei Organizations und States, Zeitpunkt oder Zeitraum bei Events. Anfang: Datum oder unknown; Ende: Datum, today oder unknown.
 - Zeiträume an Verbindungen. Dieselbe Verbindung mehrmals, wenn sich die Zeiträume nicht überschneiden; „nur ein Ziel gleichzeitig“; Verweisfelder zeigen das aktuelle Ziel und „earlier: …“; beendete Verbindungen blasser in Liste und Netz.

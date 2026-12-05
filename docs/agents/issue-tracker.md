@@ -28,6 +28,11 @@ Nur in dieses Repo schreiben, nie in `mattpocock/skills`.
 - Der Text ist auf Deutsch und verwendet die Begriffe aus [GLOSSARY.md](../../GLOSSARY.md).
 - Jedes Bau-Issue enthält eine Zeile **„Datenbank: ja“** oder **„Datenbank: nein“**. Nur Issues mit „ja“ dürfen `src/server/db/migrations.ts` ändern. So erkennt der Nutzer, welche Issues nicht gleichzeitig laufen dürfen (z. B. parallel in Codex).
 - Issues müssen ohne diese Sitzung verständlich sein, weil Codex nur den Issue-Text bekommt.
+- Jedes Bau-Issue enthält eine Zeile **„Geeignet für: Codex“** oder **„Geeignet für: Claude“**:
+  - **Claude**, wenn das Issue eine **neue Ansicht oder Seite** baut (z. B. Timeline, Stammbaum, Netz), eine **Grundsatzentscheidung** offen lässt, die das Issue nicht festlegt, oder eine Design-Vorlage braucht, die es nur auf der Design-Fläche gibt.
+  - **Codex** sonst: Logik, Datenbank, Einstellungen, Erweiterungen vorhandener Ansichten und Bausteine, Nachbesserungen.
+- Oberflächen-Issues mit Entwurf verweisen auf das **Bild** (`docs/entwuerfe/*.png`), nicht nur auf den Quelltext. Fehlt ein Bild, legt Claude es an (Design-Fläche aufnehmen), bevor das Issue an Codex geht.
+- Jeder Codex-PR wird vor dem Merge von Claude mit `/code-review` geprüft, bei Oberflächen auch gegen das Entwurfsbild.
 
 ## Pull Requests
 
