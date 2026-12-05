@@ -1,5 +1,10 @@
 # Hinweise für Codex
 
+## Zu Beginn jeder Aufgabe
+
+1. Den Checkout per Fast-Forward auf den neuesten Stand von `main` auf GitHub bringen. Die Codex-Umgebung startet mit einem zwischengespeicherten, oft veralteten Stand. Geht es nicht per Fast-Forward, aufhören und Bescheid sagen. Danach diese Datei neu lesen, falls sie sich geändert hat.
+2. Fehlt `.tools/xvfb` oder hat sich `package-lock.json` geändert: `bash scripts/codex-setup.sh`.
+
 **Lies zuerst [CLAUDE.md](CLAUDE.md) und halte dich an alles dort.** Die Regeln gelten für jeden Coding-Agenten, nicht nur für Claude. Für Aufgaben in der Codex-Cloud gilt zusätzlich:
 
 ## Was in der Codex-Umgebung anders ist
