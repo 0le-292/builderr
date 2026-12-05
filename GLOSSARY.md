@@ -169,6 +169,14 @@ Die Rangfolge aller **Places** über „located in“.
 Ansicht einer Auswahl von **Entries** und ihren **Relations** als Graph.
 _Avoid_: Diplomacy Web, Mindmap
 
+**Quick Switcher** (Schnellwechsler):
+Das Fenster nach `Ctrl+K` oder Klick auf „Search“ in der Seitenleiste: Name oder **Alias** tippen, Enter öffnet den **Entry**. Die letzte Zeile führt zur **Search**.
+_Avoid_: Command Palette, Befehlspalette, Spotlight
+
+**Search** (Suche):
+Die Seite, die Namen, **Aliases** und den Text aller **Entries** durchsucht und die Treffer nach **Entry Type** gruppiert, mit einem Ausschnitt aus dem Text.
+_Avoid_: Filter, Volltextsuche (im Code)
+
 **Writing Mode** (Schreibmodus):
 Ansicht der Eintragsseite ohne Seitenleiste, rechte Spalte und Kopfzeile, nur mit dem Text. Wird über einen Knopf in der Kopfzeile ein- und ausgeschaltet.
 _Avoid_: Fokusmodus, Zen-Modus
