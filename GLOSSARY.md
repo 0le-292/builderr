@@ -65,7 +65,7 @@ Eine fachliche Beziehung zwischen zwei **Entries** von einem bestimmten **Relati
 _Avoid_: Link, Kante, Edge, Beziehung (im Code)
 
 **Relation Type** (Beziehungsart):
-Die Art einer **Relation**, z. B. „parent of / child of“ oder „allied with“. Ist entweder **gerichtet** (zwei Beschriftungen, je eine pro Seite) oder **beidseitig** (eine Beschriftung, keine Richtung). Legt außerdem fest, welche **Base Types** auf jeder Seite erlaubt sind (eigene **Entry Types** zählen als ihr **Base Type**), ob Kreise verboten sind und ob ein **Entry** nur ein Ziel haben darf (ein **Place** liegt direkt in genau einem **Place**).
+Die Art einer **Relation**, z. B. „parent of / child of“ oder „allied with“. Ist entweder **gerichtet** (zwei Beschriftungen, je eine pro Seite) oder **beidseitig** (eine Beschriftung, keine Richtung); in Code und Oberfläche „directed“ bzw. „one-way“ / „two-way“, die Beschriftungen heißen im Code `forward` (aus Sicht der **Source**) und `backward` (aus Sicht des **Target**). Legt außerdem fest, welche **Base Types** auf jeder Seite erlaubt sind (eigene **Entry Types** zählen als ihr **Base Type**), ob Kreise verboten sind und ob ein **Entry** nur ein Ziel haben darf (ein **Place** liegt direkt in genau einem **Place**).
 
 **Source** / **Target** (Quelle / Ziel):
 Die beiden Enden einer **Relation**. In „Mara parent of Kira“ ist Mara die Quelle, Kira das Ziel. Bei beidseitigen **Relation Types** ist die Reihenfolge ohne Bedeutung. Ein **Reference Field** legt fest, welches Ende sein **Entry** ist.

@@ -10,9 +10,11 @@ Kurzer Überblick für Coding-Agenten und Neugierige. Begriffe siehe [GLOSSARY.m
 | `src/server/db/` | Welt-Datei öffnen, Struktur-Versionen (`migrations.ts`). |
 | `src/server/entry-store.ts` | Einträge: anlegen, umbenennen, Zweitnamen, Feldwerte, Zusatzfelder, Papierkorb, Favoriten. |
 | `src/server/template-store.ts` | Eigene Typen, Vorlagen und Auswahllisten (ADR 0005). |
+| `src/server/relation-store.ts` | Beziehungsgruppen, Beziehungsarten und Verbindungen mit allen Regeln (M2.1, ADR 0005/0006). |
 | `src/server/search.ts` | Suche über Namen, Zweitnamen, Texte (M1.5) und Feldwerte (M1.6), mit Rangfolge und Ausschnitt. |
 | `src/renderer/src/editor/` | Der Text-Editor (TipTap, ADR 0004): Bausteine, Vorschlagsliste, /-Menü, Erwähnungen, automatisches Speichern. |
 | `src/renderer/src/ui/ContextMenu.tsx` | Das Rechtsklick-Menü (M1.6): Standardmenü für Text, Anmeldung eigener Menüpunkte. |
+| `src/renderer/src/screens/RelationSettings.tsx` | Einstellungen „Relations“: Gruppen und Beziehungsarten pflegen (M2.1). |
 | `src/renderer/src/navigation/history.ts` | Verlauf für Zurück/Vor (M1.6), ohne React, mit schnellen Tests. |
 | `src/main/` | Electron: startet den Server, öffnet das Fenster, nativer Ordner-Dialog, Zwischenablage und Rechtschreibung fürs Rechtsklick-Menü. |
 | `src/preload/` | Schmale Brücke Fenster ↔ Desktop (Ordner wählen/zeigen, Weblink öffnen, Rechtsklick-Details, Ausschneiden/Kopieren/Einfügen). |
@@ -64,6 +66,11 @@ Kurzer Überblick für Coding-Agenten und Neugierige. Begriffe siehe [GLOSSARY.m
 - **Warum das Menü auf den Desktop-Teil wartet:** Rechtschreibvorschläge und ob Einfügen gerade geht, kennt nur Electrons Desktop-Teil. Er bekommt jeden Rechtsklick (deshalb darf das Fenster ihn nicht abfangen), schickt die Angaben ans Fenster, erst dann öffnet sich das Menü (höchstens 250 ms Wartezeit). Paste ist ausgegraut, wenn die Zwischenablage leer ist. Die Rechtschreibvorschläge selbst sind in der Cloud-Umgebung nicht prüfbar (dort lädt Electron keine Wörterbücher); welche Sprachen geprüft werden, bestimmt Electron. Das gehört in die Abnahme auf Windows.
 - **Das Menü nimmt dem Text nicht den Fokus:** Pfeiltasten, Enter und Esc fängt es ab, solange es offen ist, Klicks darauf verschieben den Fokus nicht. Dadurch wirken Ausschneiden und Einfügen genau an Cursor und Markierung, die vorher da waren. Ausgeführt werden sie vom Desktop-Teil wie mit den Tasten.
 - **Rechte Maustaste löst nichts aus:** Vorschlagsliste und Schnellwechsler reagierten vorher auf jeden Tastendruck der Maus, ein Rechtsklick hätte den Eintrag geöffnet. Jetzt nur die linke Taste.
+- **Struktur-Versionen mit Umbau (seit M2.1):** Manche Schritte bauen eine Tabelle neu (kopieren, alte löschen, umbenennen), Schritt 7 die Feld-Tabelle für die Feldart `reference`. Mit eingeschalteten Fremdschlüsseln würde das Löschen der alten Tabelle alle Feldwerte mitlöschen. Deshalb laufen Migrationen mit ausgeschalteten Fremdschlüsseln, und nach jedem Schritt prüft `PRAGMA foreign_key_check`, dass kein Verweis ins Leere zeigt, sonst wird der Schritt verworfen.
+- **Verbindungen (M2.1)** liegen in `relation`, je Art und Paar eine Zeile. Beidseitige Verbindungen werden mit der kleineren ID als Quelle gespeichert, damit A–B und B–A dieselbe Zeile sind. Alle Regeln prüft der Server (`relation-store.ts`), nie nur die Oberfläche. „Keine Kreise“ und „nur ein Ziel“ zählen Einträge im Papierkorb mit, damit beim Wiederherstellen kein Kreis und kein zweites Ziel entsteht; die Fehlermeldung bei „nur ein Ziel“ kann deshalb ein Ziel im Papierkorb nennen. Verbindungen zu Einträgen im Papierkorb liefert der Server nicht aus, gespeichert bleiben sie.
+- **Undo einer gelöschten Verbindung:** Löschen antwortet mit der Verbindung, wie sie war; „restore“ legt sie mit derselben ID und demselben „angelegt von“ wieder an und prüft dabei alle Regeln erneut.
+- **Beschriftungen von Beziehungsarten** sind über alle Arten hinweg eindeutig (auch vorwärts ≠ rückwärts), damit die Auswahlliste in M2.2 eindeutig ist. Mitgelieferte Gruppen und Arten haben wie Felder einen Schlüssel; benennt ein Autor sie wieder genau wie in der Sprachdatei, wird kein eigener Name gespeichert.
+- **Verweisfelder bis M2.3:** Die Feldart `reference` steht seit M2.1 in der Welt-Datei (Species, Homeworld, Located in, Capital), die Oberfläche blendet sie bis M2.3 aus (`shownField`). Werte lassen sich darin nicht speichern, ihr Inhalt sind Verbindungen (ADR 0006).
 - **Jahreszahlen** sind auf ±250 Millionen begrenzt. Grund: ADR 0003 speichert Sekunden seit Jahr 0 als eine Zahl, und JavaScript rechnet ganze Zahlen nur bis etwa 285 Millionen Jahre exakt.
 
 ## Befehle (nur in der Cloud-Umgebung)

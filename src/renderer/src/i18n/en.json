@@ -404,8 +404,8 @@
     "forwardPlaceholder": "e.g. smuggles for",
     "backwardLabel": "Label from the other side",
     "backwardPlaceholder": "e.g. uses smuggler",
-    "fromLabel": "From",
-    "toLabel": "To",
+    "sourceLabel": "From",
+    "targetLabel": "To",
     "betweenLabel": "Between",
     "noCycles": "No circles",
     "noCyclesHint": "A chain of these connections can never lead back to where it started, as in a family tree",
@@ -422,7 +422,7 @@
     "deleteRelationTypeUsedOne": "1 connection will be deleted with it. This cannot be undone.",
     "deleteRelationTypeUsedMany": "{count} connections will be deleted with it. This cannot be undone.",
     "deleteRelationTypeConfirm": "Delete",
-    "typesArrow": "{from} → {to}",
+    "typesArrow": "{source} → {target}",
     "twoWayBetween": "two-way, {types}",
     "allTypes": "all types",
     "allButNotes": "all types except notes",
@@ -431,7 +431,9 @@
     "connectionsOne": "1 connection",
     "connectionsMany": "{count} connections",
     "conflictsIntro": "These connections do not fit the change. Nothing was changed.",
-    "conflictLine": "{source} {label} {target}"
+    "conflictLine": "{source} {label} {target}",
+    "typeLabels": "{forward} / {backward}",
+    "captionSeparator": " · "
   },
   "editor": {
     "label": "Text of {name}",

@@ -32,7 +32,9 @@ function problemOf(err: unknown): Problem {
 
 /** "parent of / child of" or, for two-way types, "allied with". */
 function typeName(type: RelationTypeInfo): string {
-  return type.directed ? `${relationLabel(type, 'forward')} / ${relationLabel(type, 'backward')}` : relationLabel(type, 'forward');
+  return type.directed
+    ? t('settings.typeLabels', { forward: relationLabel(type, 'forward'), backward: relationLabel(type, 'backward') })
+    : relationLabel(type, 'forward');
 }
 
 function typeList(types: BaseType[]): string {
@@ -45,14 +47,14 @@ function typeList(types: BaseType[]): string {
 function typeCaption(type: RelationTypeInfo): string {
   const parts = [
     type.directed
-      ? t('settings.typesArrow', { from: typeList(type.sourceTypes), to: typeList(type.targetTypes) })
+      ? t('settings.typesArrow', { source: typeList(type.sourceTypes), target: typeList(type.targetTypes) })
       : t('settings.twoWayBetween', { types: typeList(type.sourceTypes) }),
   ];
   if (type.noCycles) parts.push(t('settings.ruleNoCycles'));
   if (type.singleTarget) parts.push(t('settings.ruleSingleTarget'));
   if (type.relationCount > 0)
     parts.push(type.relationCount === 1 ? t('settings.connectionsOne') : t('settings.connectionsMany', { count: type.relationCount }));
-  return parts.join(' · ');
+  return parts.join(t('settings.captionSeparator'));
 }
 
 export function RelationSettings({ worldId }: { worldId: string }) {
@@ -528,8 +530,8 @@ function RelationTypeForm({ type, groups, groupId, onSubmit, onCancel }: FormPro
           onChange={(e) => setBackward(e.target.value)}
         />
       )}
-      <BaseTypePicker label={t(directed ? 'settings.fromLabel' : 'settings.betweenLabel')} value={sources} onChange={setSources} />
-      {directed && <BaseTypePicker label={t('settings.toLabel')} value={targets} onChange={setTargets} />}
+      <BaseTypePicker label={t(directed ? 'settings.sourceLabel' : 'settings.betweenLabel')} value={sources} onChange={setSources} />
+      {directed && <BaseTypePicker label={t('settings.targetLabel')} value={targets} onChange={setTargets} />}
       {directed && (
         <>
           <Checkbox label={t('settings.noCycles')} hint={t('settings.noCyclesHint')} checked={noCycles} onChange={setNoCycles} />
