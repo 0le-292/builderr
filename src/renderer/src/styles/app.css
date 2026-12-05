@@ -101,6 +101,7 @@ button.start-world-open:focus-visible { outline: 2px solid var(--focus-ring); ou
 .type-option span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .type-option:hover { background: var(--surface-hover); color: var(--ink); }
 .type-option[aria-checked='true'] { background: var(--surface-active); border-color: var(--line-strong); color: var(--ink); }
+.type-option:disabled { color: var(--ink-faint); background: transparent; cursor: default; }
 .type-option:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 
 /* ---------- Notice at the bottom (e.g. "moved to trash", with Undo) ---------- */
@@ -144,8 +145,9 @@ button.start-world-open:focus-visible { outline: 2px solid var(--focus-ring); ou
 .field-form-actions { display: flex; justify-content: flex-end; gap: var(--space-2); }
 .kind-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-1); }
 .kind-grid-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.kind-grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .kind-grid .type-option { justify-content: center; }
-.kind-grid-2 .type-option { justify-content: flex-start; }
+.kind-grid-2 .type-option, .kind-grid-3 .type-option { justify-content: flex-start; }
 
 /* Checkbox */
 .check { display: inline-flex; align-items: center; gap: var(--space-2); color: var(--ink-secondary); cursor: pointer; }
@@ -180,6 +182,7 @@ button.start-world-open:focus-visible { outline: 2px solid var(--focus-ring); ou
 .settings-template-title { flex: 1; min-width: 0; color: var(--ink); overflow-wrap: anywhere; }
 .settings-template-head .inline-text { flex: 1; }
 .settings-template-actions { display: flex; gap: var(--space-1); }
+.settings-template-actions .wb-btn:disabled { border-color: transparent; }
 .settings-template-meta { margin-top: var(--space-1); color: var(--ink-muted); }
 .settings-template-label { margin-top: var(--space-6); }
 .settings-add-field { max-width: var(--width-dialog); }
@@ -192,6 +195,9 @@ button.start-world-open:focus-visible { outline: 2px solid var(--focus-ring); ou
 .settings-field-kind { color: var(--ink-muted); white-space: nowrap; }
 .settings-field-actions { display: flex; flex: none; gap: var(--space-1); }
 .settings-field-actions .wb-btn:disabled { border-color: transparent; }
+.relation-conflicts { margin-top: var(--space-2); }
+.relation-conflict-list { margin: var(--space-1) 0 0; padding-left: var(--space-5); color: var(--ink-secondary); }
+.relation-type-form .check-field + .check-field { margin-top: calc(-1 * var(--space-1)); }
 .settings-field-options { padding: var(--space-2) 0 var(--space-3) var(--space-6); }
 .option-name { padding: 0; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--ink); font: inherit; text-align: left; cursor: text; overflow-wrap: anywhere; }
 .option-name:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }

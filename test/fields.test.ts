@@ -13,7 +13,7 @@ describe('start templates', () => {
   it('every new world comes with start Fields per Base Type', async () => {
     const s = await worldServer();
     const types = await typesOf(s);
-    expect(labels(template(types, 'place'))).toEqual(['place-kind', 'climate', 'gravity', 'population']);
+    expect(labels(template(types, 'place'))).toEqual(['place-kind', 'climate', 'gravity', 'population', 'located-in']);
     expect(template(types, 'place').find((f) => f.key === 'gravity')).toMatchObject({ kind: 'number', unit: 'g' });
     expect(template(types, 'organization')[0]).toMatchObject({ key: 'categories', kind: 'choice', multiple: true, listId: 'organization-category' });
     expect(template(types, 'concept')).toEqual([]);

@@ -92,9 +92,16 @@ export interface EntryTypeInfo {
 
 // --- Templates, Fields and choice lists (M1.3, ADR 0005) -------------------------
 
-/** What a Field holds. Reference Fields follow in M2, dates in M3. */
-export const FIELD_KINDS = ['text', 'number', 'boolean', 'choice'] as const;
+/**
+ * What a Field holds. A 'reference' Field holds no value of its own: its content are the
+ * Relations of one Relation Type in one direction (ADR 0006). Dates follow in M3.
+ */
+export const FIELD_KINDS = ['text', 'number', 'boolean', 'choice', 'reference'] as const;
 export type FieldKind = (typeof FIELD_KINDS)[number];
+
+/** Kinds an author can create with "+ Add field" and in the settings. Reference Fields join in M2.3. */
+export const CREATABLE_FIELD_KINDS = ['text', 'number', 'boolean', 'choice'] as const;
+export type CreatableFieldKind = (typeof CREATABLE_FIELD_KINDS)[number];
 
 /**
  * A Field definition: either part of a Template (typeId set) or an Extra Field of
@@ -114,6 +121,10 @@ export interface FieldDef {
   multiple: boolean;
   /** 'number' only: shown after the value, e.g. "g" or "m". May be empty. */
   unit: string;
+  /** 'reference' only: the Relation Type whose Relations fill this Field. */
+  relationTypeId: string | null;
+  /** 'reference' only: which end of those Relations the Entry is ('source': Kira → is a → Human). */
+  direction: RelationEnd | null;
 }
 
 /** Choice lists that belong to the World as a whole and have their own place in the settings. */
@@ -147,7 +158,7 @@ export type FieldValue = string | number | boolean | string[];
 
 export interface NewFieldInput {
   name: string;
-  kind: FieldKind;
+  kind: CreatableFieldKind;
   multiple?: boolean;
   unit?: string;
   /** 'choice' only: names of the first options. */
@@ -258,6 +269,141 @@ export interface UpdateEntryInput {
   aliases?: string[];
 }
 
+// --- Relations (M2.1, ADR 0005, ADR 0006) ---------------------------------------------
+
+export const RELATION_ENDS = ['source', 'target'] as const;
+/** One end of a Relation. In "Mara parent of Kira" Mara is the source, Kira the target. */
+export type RelationEnd = (typeof RELATION_ENDS)[number];
+
+export const CERTAINTIES = ['confirmed', 'rumor', 'disputed'] as const;
+export type Certainty = (typeof CERTAINTIES)[number];
+
+/** Kind of a "parent of" Relation. Only Relation Types with hasParentage carry one. */
+export const PARENTAGES = ['biological', 'adopted', 'step', 'foster'] as const;
+export type Parentage = (typeof PARENTAGES)[number];
+
+/**
+ * A Relation Group. Groups that came with the World have a key and no name of their
+ * own; their name comes from the language file until an author renames them.
+ */
+export interface RelationGroupInfo {
+  id: string;
+  key: string | null;
+  name: string | null;
+}
+
+/**
+ * A Relation Type. Directed types have two labels, one per side ("parent of" / "child of");
+ * two-way types have one ("allied with"). Built-in types carry a key; a label that is null
+ * comes from the language file.
+ */
+export interface RelationTypeInfo {
+  id: string;
+  key: string | null;
+  groupId: string;
+  directed: boolean;
+  /** Label seen from the source: "parent of". */
+  forwardName: string | null;
+  /** Label seen from the target: "child of". Directed types only. */
+  backwardName: string | null;
+  /** Base Types allowed as source. Own Entry Types count as their Base Type. */
+  sourceTypes: BaseType[];
+  /** Base Types allowed as target. Same as sourceTypes for two-way types. */
+  targetTypes: BaseType[];
+  /** No chain of Relations of this type may lead back to where it started. Directed types only. */
+  noCycles: boolean;
+  /** A source has at most one target of this type (a Place lies directly in one Place). Directed types only. */
+  singleTarget: boolean;
+  /** Relations of this type carry a Parentage. Only the built-in "parent of". */
+  hasParentage: boolean;
+  /** How many Relations of this type exist, also those to Entries in the Trash. */
+  relationCount: number;
+  /** How many Reference Fields are built on this type. While there are any, it cannot be deleted. */
+  fieldCount: number;
+}
+
+/** All Relation Groups in their order, and all Relation Types ordered by group, then position. */
+export interface WorldRelationTypes {
+  groups: RelationGroupInfo[];
+  types: RelationTypeInfo[];
+}
+
+export interface NewRelationGroupInput {
+  name: string;
+}
+
+export interface NewRelationTypeInput {
+  groupId: string;
+  directed: boolean;
+  forwardName: string;
+  /** Required when directed. */
+  backwardName?: string;
+  sourceTypes: BaseType[];
+  /** Ignored for two-way types: both sides allow the same types. */
+  targetTypes: BaseType[];
+  noCycles?: boolean;
+  singleTarget?: boolean;
+}
+
+/** Labels and group can always change. Allowed types and the two rules only without breaking existing Relations. */
+export interface UpdateRelationTypeInput {
+  groupId?: string;
+  directed?: boolean;
+  forwardName?: string;
+  backwardName?: string;
+  sourceTypes?: BaseType[];
+  targetTypes?: BaseType[];
+  noCycles?: boolean;
+  singleTarget?: boolean;
+}
+
+/** A Relation as stored. Two-way Relations are stored with the smaller id as source. */
+export interface RelationInfo {
+  id: string;
+  typeId: string;
+  sourceId: string;
+  targetId: string;
+  certainty: Certainty;
+  /** Short text, e.g. "Commander". Empty when not set. */
+  role: string;
+  /** Set for Relation Types with hasParentage, otherwise null. */
+  parentage: Parentage | null;
+  createdAt: string;
+  createdBy: string;
+  updatedAt: string;
+  updatedBy: string;
+}
+
+/** A Relation with the names of both Entries, for messages: "Kethra IV is already located in Andara". */
+export interface RelationRef {
+  id: string;
+  typeId: string;
+  sourceId: string;
+  sourceName: string;
+  targetId: string;
+  targetName: string;
+}
+
+export interface NewRelationInput {
+  typeId: string;
+  sourceId: string;
+  targetId: string;
+  /** Default confirmed. */
+  certainty?: Certainty;
+  role?: string;
+  /** Relation Types with hasParentage only. Default biological. */
+  parentage?: Parentage;
+  /** For single-target types: replace the source's current Relation of this type instead of failing. */
+  replace?: boolean;
+}
+
+/** Type and Entries of a Relation never change; to change them, delete it and create a new one. */
+export interface UpdateRelationInput {
+  certainty?: Certainty;
+  role?: string;
+  parentage?: Parentage;
+}
+
 /**
  * Every error the server can report. The interface turns the code into text
  * from the language file; the server never sends interface text.
@@ -296,13 +442,40 @@ export const ERROR_CODES = [
   'too_many_fields',
   'too_many_options',
   'entry_text_too_long',
+  'relation_not_found',
+  'relation_type_not_found',
+  'relation_group_not_found',
+  'relation_self',
+  'relation_type_not_allowed',
+  'relation_duplicate',
+  'relation_cycle',
+  'relation_single_target',
+  'relation_label_duplicate',
+  'relation_group_name_duplicate',
+  'relation_group_not_empty',
+  'relation_types_required',
+  'relation_rule_violated',
+  'relation_type_in_use',
+  'relation_type_has_field',
+  'relation_direction_locked',
+  'role_too_long',
   'unauthorized',
   'internal',
 ] as const;
 export type ErrorCode = (typeof ERROR_CODES)[number];
 
 export interface ApiErrorBody {
-  error: { code: ErrorCode };
+  error: ApiErrorDetails & { code: ErrorCode };
+}
+
+/** What some errors tell besides their code, so the interface can ask or explain. */
+export interface ApiErrorDetails {
+  /** relation_single_target: the Relation the new one would replace. */
+  existing?: RelationRef;
+  /** relation_rule_violated: the Relations that break the changed Relation Type. */
+  conflicts?: RelationRef[];
+  /** relation_type_in_use: how many Relations deleting the type would delete. */
+  count?: number;
 }
 
 /** Limits shared by validation on both sides. */
@@ -321,6 +494,8 @@ export const LIMITS = {
   /** Size of an Entry's text as stored (editor JSON). Roughly 300,000 words. */
   textMaxChars: 2_000_000,
   optionsMax: 200,
+  /** Role of a Relation, e.g. "Commander". */
+  roleMaxLength: 60,
   /**
    * Largest year (positive or negative) a World can use. A World Date is seconds
    * since year 0 (ADR 0003); JavaScript counts whole numbers exactly only up to

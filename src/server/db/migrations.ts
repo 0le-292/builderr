@@ -359,4 +359,217 @@ export const MIGRATIONS: ReadonlyArray<(db: WorldDb) => void> = [
         FROM search_key k JOIN entry e ON e.id = k.entry_id;
     `);
   },
+
+  // 7: Relation Groups, Relation Types, Relations and Reference Fields (M2.1, ADR 0005, ADR 0006).
+  // Runs with foreign keys switched off (see migrate), because the field table is built anew.
+  (db) => {
+    db.exec(`
+      -- Groups and types that came with the World have a key and no name: their labels come
+      -- from the language file until an author renames them (same as Fields and options).
+      CREATE TABLE relation_group (
+        id       TEXT PRIMARY KEY,
+        key      TEXT,
+        name     TEXT,
+        position INTEGER NOT NULL,
+        CHECK (key IS NOT NULL OR name IS NOT NULL)
+      ) STRICT;
+
+      -- source_types / target_types: JSON lists of Base Types. Two-way types (directed = 0)
+      -- have the same list on both sides and no backward label.
+      CREATE TABLE relation_type (
+        id            TEXT PRIMARY KEY,
+        key           TEXT,
+        group_id      TEXT NOT NULL REFERENCES relation_group(id),
+        position      INTEGER NOT NULL,
+        directed      INTEGER NOT NULL CHECK (directed IN (0, 1)),
+        forward_name  TEXT,
+        backward_name TEXT,
+        source_types  TEXT NOT NULL,
+        target_types  TEXT NOT NULL,
+        no_cycles     INTEGER NOT NULL DEFAULT 0 CHECK (no_cycles IN (0, 1)),
+        single_target INTEGER NOT NULL DEFAULT 0 CHECK (single_target IN (0, 1)),
+        has_parentage INTEGER NOT NULL DEFAULT 0 CHECK (has_parentage IN (0, 1)),
+        CHECK (key IS NOT NULL OR forward_name IS NOT NULL),
+        CHECK (directed = 1 OR (backward_name IS NULL AND no_cycles = 0 AND single_target = 0))
+      ) STRICT;
+      CREATE INDEX relation_type_by_group ON relation_type(group_id, position);
+
+      -- One Relation of one type between two Entries. Two-way Relations are stored with the
+      -- smaller id as source, so A-B and B-A are the same row. Time Spans follow in M3.
+      CREATE TABLE relation (
+        id         TEXT PRIMARY KEY,
+        type_id    TEXT NOT NULL REFERENCES relation_type(id) ON DELETE CASCADE,
+        source_id  TEXT NOT NULL REFERENCES entry(id) ON DELETE CASCADE,
+        target_id  TEXT NOT NULL REFERENCES entry(id) ON DELETE CASCADE,
+        certainty  TEXT NOT NULL DEFAULT 'confirmed' CHECK (certainty IN ('confirmed', 'rumor', 'disputed')),
+        role       TEXT NOT NULL DEFAULT '',
+        parentage  TEXT CHECK (parentage IN ('biological', 'adopted', 'step', 'foster')),
+        created_at TEXT NOT NULL,
+        created_by TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        updated_by TEXT NOT NULL,
+        CHECK (source_id <> target_id),
+        UNIQUE (type_id, source_id, target_id)
+      ) STRICT;
+      CREATE INDEX relation_by_source ON relation(source_id, type_id);
+      CREATE INDEX relation_by_target ON relation(target_id, type_id);
+
+      -- The field kind was fixed to four values: build the table anew with 'reference'.
+      -- A Reference Field stores no values; its content are Relations (ADR 0006).
+      DROP VIEW entry_fields_text;
+      CREATE TABLE field_new (
+        id               TEXT PRIMARY KEY,
+        type_id          TEXT REFERENCES entry_type(id) ON DELETE CASCADE,
+        entry_id         TEXT REFERENCES entry(id) ON DELETE CASCADE,
+        key              TEXT,
+        name             TEXT,
+        kind             TEXT NOT NULL CHECK (kind IN ('text', 'number', 'boolean', 'choice', 'reference')),
+        list_id          TEXT REFERENCES choice_list(id),
+        multiple         INTEGER NOT NULL DEFAULT 0,
+        unit             TEXT NOT NULL DEFAULT '',
+        relation_type_id TEXT REFERENCES relation_type(id),
+        direction        TEXT CHECK (direction IN ('source', 'target')),
+        position         INTEGER NOT NULL,
+        CHECK ((type_id IS NULL) <> (entry_id IS NULL)),
+        CHECK (key IS NOT NULL OR name IS NOT NULL),
+        CHECK ((kind = 'choice') = (list_id IS NOT NULL)),
+        CHECK ((kind = 'reference') = (relation_type_id IS NOT NULL)),
+        CHECK ((relation_type_id IS NULL) = (direction IS NULL))
+      ) STRICT;
+      INSERT INTO field_new (id, type_id, entry_id, key, name, kind, list_id, multiple, unit, position)
+        SELECT id, type_id, entry_id, key, name, kind, list_id, multiple, unit, position FROM field;
+      DROP TABLE field;
+      PRAGMA legacy_alter_table = ON;
+      ALTER TABLE field_new RENAME TO field;
+      PRAGMA legacy_alter_table = OFF;
+      CREATE INDEX field_by_type ON field(type_id, position);
+      CREATE INDEX field_by_entry ON field(entry_id, position);
+
+      -- Built-in names of Relation Groups and Relation Types join those of Fields and options.
+      DROP TABLE builtin_name;
+      CREATE TABLE builtin_name (
+        kind TEXT NOT NULL CHECK (kind IN ('field', 'option', 'relation-group', 'relation-forward', 'relation-backward')),
+        key  TEXT NOT NULL,
+        name TEXT NOT NULL,
+        PRIMARY KEY (kind, key)
+      ) STRICT;
+
+      -- Same as in step 6.
+      CREATE VIEW entry_fields_text AS
+        SELECT entry_id, group_concat(line, char(10)) AS text FROM (
+          SELECT v.entry_id,
+                 coalesce(f.name, fn.name, f.key) || ': ' ||
+                 CASE f.kind
+                   WHEN 'text' THEN json_extract(v.value, '$')
+                   ELSE (SELECT group_concat(n, ', ') FROM (
+                           SELECT coalesce(o.name, onm.name, o.key) AS n
+                           FROM json_each(v.value) j
+                           JOIN choice_option o ON o.id = j.value
+                           LEFT JOIN builtin_name onm ON onm.kind = 'option' AND onm.key = o.key
+                           ORDER BY o.position))
+                 END AS line
+          FROM field_value v
+          JOIN field f ON f.id = v.field_id
+          LEFT JOIN builtin_name fn ON fn.kind = 'field' AND fn.key = f.key
+          WHERE f.kind IN ('text', 'choice')
+          ORDER BY v.entry_id, f.entry_id IS NOT NULL, f.position
+        )
+        WHERE line IS NOT NULL
+        GROUP BY entry_id;
+
+      -- Same as in step 6; it went with the old field table.
+      CREATE TRIGGER entry_search_field_rename AFTER UPDATE OF name ON field BEGIN
+        UPDATE entry_search SET fields = coalesce((SELECT text FROM entry_fields_text t
+                                                   JOIN search_key k ON k.entry_id = t.entry_id
+                                                   WHERE k.doc = entry_search.rowid), '')
+          WHERE rowid IN (SELECT k.doc FROM field_value v JOIN search_key k ON k.entry_id = v.entry_id WHERE v.field_id = new.id);
+      END;
+    `);
+
+    // Start list, written out: a released step must never change.
+    const groups = ['family', 'personal', 'organization', 'places', 'economy', 'diplomacy', 'events', 'general'];
+    const insertGroup = db.prepare('INSERT INTO relation_group (id, key, name, position) VALUES (?, ?, NULL, ?)');
+    groups.forEach((g, i) => insertGroup.run(g, g, i));
+
+    const C = 'character';
+    const L = 'life-form';
+    const P = 'place';
+    const O = 'organization';
+    const S = 'state';
+    const E = 'event';
+    const V = 'vehicle';
+    const I = 'item';
+    const T = 'technology';
+    const allButNote = [C, L, P, O, S, E, V, I, T, 'culture', 'concept'];
+    // [key, group, directed, source types, target types, no cycles, single target, parentage]
+    const types: Array<[string, string, number, string[], string[], number, number, number]> = [
+      ['parent-of', 'family', 1, [C], [C], 1, 0, 1],
+      ['married-to', 'family', 0, [C], [C], 0, 0, 0],
+      ['partner-of', 'family', 0, [C], [C], 0, 0, 0],
+      ['sibling-of', 'family', 0, [C], [C], 0, 0, 0],
+      ['friend-of', 'personal', 0, [C], [C], 0, 0, 0],
+      ['rival-of', 'personal', 0, [C], [C], 0, 0, 0],
+      ['enemy-of', 'personal', 0, [C], [C], 0, 0, 0],
+      ['loves', 'personal', 1, [C], [C], 0, 0, 0],
+      ['hates', 'personal', 1, [C], [C], 0, 0, 0],
+      ['mentor-of', 'personal', 1, [C], [C], 0, 0, 0],
+      ['serves', 'personal', 1, [C], [C, O, S], 0, 0, 0],
+      ['member-of', 'organization', 1, [C], [O, S], 0, 0, 0],
+      ['works-for', 'organization', 1, [C], [O, S], 0, 0, 0],
+      ['leads', 'organization', 1, [C], [O, S], 0, 0, 0],
+      ['founded', 'organization', 1, [C, O, S], [O, S], 0, 0, 0],
+      ['part-of', 'organization', 1, [O, S], [O, S], 1, 0, 0],
+      ['located-in', 'places', 1, [P], [P], 1, 1, 0],
+      ['comes-from', 'places', 1, [C, L], [P], 0, 0, 0],
+      ['lives-in', 'places', 1, [C], [P], 0, 0, 0],
+      ['based-in', 'places', 1, [O, S], [P], 0, 0, 0],
+      ['controls', 'places', 1, [O, S], [P], 0, 0, 0],
+      ['has-capital', 'places', 1, [S], [P], 0, 1, 0],
+      ['owns', 'economy', 1, [C, O, S], [P, O, V, I], 0, 0, 0],
+      ['produces', 'economy', 1, [O, S], [V, I, T], 0, 0, 0],
+      ['supplies', 'economy', 1, [O, S], [O, S], 0, 0, 0],
+      ['trades-with', 'economy', 0, [O, S], [O, S], 0, 0, 0],
+      ['allied-with', 'diplomacy', 0, [O, S], [O, S], 0, 0, 0],
+      ['at-war-with', 'diplomacy', 0, [O, S], [O, S], 0, 0, 0],
+      ['hostile-to', 'diplomacy', 0, [O, S], [O, S], 0, 0, 0],
+      ['vassal-of', 'diplomacy', 1, [S], [S], 1, 0, 0],
+      ['took-part-in', 'events', 1, [C, O, S, V], [E], 0, 0, 0],
+      ['took-place-at', 'events', 1, [E], [P], 0, 0, 0],
+      ['is-a', 'general', 1, [C], [L], 0, 0, 0],
+      ['successor-of', 'general', 1, allButNote, allButNote, 1, 0, 0],
+    ];
+    const insertType = db.prepare(
+      `INSERT INTO relation_type (id, key, group_id, position, directed, forward_name, backward_name,
+                                  source_types, target_types, no_cycles, single_target, has_parentage)
+       VALUES (?, ?, ?, ?, ?, NULL, NULL, ?, ?, ?, ?, ?)`,
+    );
+    const positions = new Map<string, number>();
+    for (const [key, group, directed, sources, targets, noCycles, single, parentage] of types) {
+      const pos = positions.get(group) ?? 0;
+      positions.set(group, pos + 1);
+      insertType.run(key, key, group, pos, directed, JSON.stringify(sources), JSON.stringify(targets), noCycles, single, parentage);
+    }
+
+    // Start Reference Fields, appended to the Templates of the Base Type and of every own
+    // type built on it. Existing Fields stay as they are. [base type, key, relation type, direction]
+    const refs: Array<[string, string, string, string]> = [
+      ['character', 'species', 'is-a', 'source'],
+      ['character', 'homeworld', 'comes-from', 'source'],
+      ['place', 'located-in', 'located-in', 'source'],
+      ['state', 'capital', 'has-capital', 'source'],
+    ];
+    const typesOf = db.prepare('SELECT id FROM entry_type WHERE base_type = ? ORDER BY position');
+    const nextPos = db.prepare('SELECT coalesce(MAX(position), -1) + 1 AS p FROM field WHERE type_id = ?');
+    const insertField = db.prepare(
+      `INSERT INTO field (id, type_id, entry_id, key, name, kind, list_id, multiple, unit, relation_type_id, direction, position)
+       VALUES (?, ?, NULL, ?, NULL, 'reference', NULL, 0, '', ?, ?, ?)`,
+    );
+    for (const [base, key, relationType, direction] of refs) {
+      for (const { id } of typesOf.all(base) as Array<{ id: string }>) {
+        const { p } = nextPos.get(id) as { p: number };
+        // The built-in type of a Base Type has the Base Type as its id (step 2).
+        insertField.run(id === base ? `${base}.${key}` : `${id}.${key}`, id, key, relationType, direction, p);
+      }
+    }
+  },
 ];

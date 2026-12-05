@@ -1,5 +1,5 @@
 // Settings of the open World, shown in place of the entry page: General (name,
-// Era Suffix, Present), Types and templates, Place Kinds, Organization Categories.
+// Era Suffix, Present), Types and templates, Relations, Place Kinds, Organization Categories.
 // Everything here is data in the World file (ADR 0005).
 
 import { useState } from 'react';
@@ -19,14 +19,16 @@ import { api, codeOf } from '../api/client';
 import { errorText, fieldLabel, optionLabel, t, typeLabel, type TextKey } from '../i18n/i18n';
 import { Button, ConfirmDialog, Input, MenuItem, TypeIcon, useMenu } from '../ui/components';
 import { FieldForm } from './FieldForm';
-import { InlineText } from './FieldsPanel';
+import { InlineText, shownField } from './FieldsPanel';
+import { RelationSettings } from './RelationSettings';
 import { checkWorldForm, fieldOf, hasErrors, WorldFormFields, type WorldFormErrors, type WorldFormValues } from './WorldForm';
 
-export type SettingsTab = 'general' | 'types' | BuiltinList;
+export type SettingsTab = 'general' | 'types' | 'relations' | BuiltinList;
 
 const TABS: Array<[SettingsTab, TextKey]> = [
   ['general', 'settings.tabGeneral'],
   ['types', 'settings.tabTypes'],
+  ['relations', 'settings.tabRelations'],
   ['place-kind', 'settings.tabPlaceKinds'],
   ['organization-category', 'settings.tabCategories'],
 ];
@@ -67,6 +69,7 @@ export function SettingsPage({ world, catalog, entries, onWorld, onTypes, onClos
       <div className="settings-body" role="tabpanel">
         {tab === 'general' && <GeneralSettings world={world} onSaved={onWorld} />}
         {tab === 'types' && <TypeSettings worldId={world.id} catalog={catalog} entries={entries} onTypes={onTypes} onOpenList={setTab} />}
+        {tab === 'relations' && <RelationSettings worldId={world.id} />}
         {(tab === 'place-kind' || tab === 'organization-category') && (
           <div className="settings-narrow">
             <p className="settings-intro text-ui">{t(tab === 'place-kind' ? 'settings.placeKindsIntro' : 'settings.categoriesIntro')}</p>
@@ -294,7 +297,8 @@ function TemplateEditor({ worldId, type, catalog, onTypes, onOpenList, onDeleted
   const [renaming, setRenaming] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const fields = catalog.fields.filter((f) => f.typeId === type.id);
+  const allFields = catalog.fields.filter((f) => f.typeId === type.id);
+  const fields = allFields.filter(shownField);
   const own = type.name !== null;
 
   const run = async (work: () => Promise<WorldTypes>) => {
@@ -308,10 +312,12 @@ function TemplateEditor({ worldId, type, catalog, onTypes, onOpenList, onDeleted
     }
   };
 
+  // Swaps two shown Fields; hidden Reference Fields keep their place (the server wants every id).
   const move = (index: number, step: number) => {
-    const ids = fields.map((f) => f.id);
-    const [id] = ids.splice(index, 1);
-    ids.splice(index + step, 0, id!);
+    const ids = allFields.map((f) => f.id);
+    const a = ids.indexOf(fields[index]!.id);
+    const b = ids.indexOf(fields[index + step]!.id);
+    [ids[a], ids[b]] = [ids[b]!, ids[a]!];
     void run(() => api.reorderTemplate(worldId, type.id, ids));
   };
 

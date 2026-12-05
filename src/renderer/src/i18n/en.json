@@ -213,7 +213,24 @@
     "option_not_found": "This option does not exist anymore",
     "too_many_fields": "A template or entry can have at most 100 fields",
     "too_many_options": "A list can have at most 200 options",
-    "entry_text_too_long": "This text is too long to save. Split it into several entries"
+    "entry_text_too_long": "This text is too long to save. Split it into several entries",
+    "relation_not_found": "This connection does not exist anymore",
+    "relation_type_not_found": "This relation type does not exist anymore",
+    "relation_group_not_found": "This group does not exist anymore",
+    "relation_self": "An entry cannot be connected to itself",
+    "relation_type_not_allowed": "This relation type does not fit these two entries",
+    "relation_duplicate": "These two entries already have this connection",
+    "relation_cycle": "This would make a circle: the connection leads back to where it started",
+    "relation_single_target": "This entry can only have one connection of this type",
+    "relation_label_duplicate": "Another relation type already uses this label",
+    "relation_group_name_duplicate": "A group with this name already exists",
+    "relation_group_not_empty": "This group still has relation types. Move or delete them first",
+    "relation_types_required": "Choose at least one type for each side",
+    "relation_rule_violated": "Existing connections do not fit this change",
+    "relation_type_in_use": "This relation type is used by connections",
+    "relation_type_has_field": "A reference field is built on this relation type. Delete the field first",
+    "relation_direction_locked": "One-way or two-way can only change while the relation type has no connections",
+    "role_too_long": "Use at most 60 characters"
   },
   "fields": {
     "gender": "Gender",
@@ -240,7 +257,11 @@
     "purpose": "Purpose",
     "language": "Language",
     "beliefs": "Beliefs",
-    "status": "Status"
+    "status": "Status",
+    "species": "Species",
+    "homeworld": "Homeworld",
+    "located-in": "Located in",
+    "capital": "Capital"
   },
   "options": {
     "galaxy": "Galaxy",
@@ -270,7 +291,8 @@
     "text": "Text",
     "number": "Number",
     "boolean": "Yes / no",
-    "choice": "Choice"
+    "choice": "Choice",
+    "reference": "Reference"
   },
   "fieldValue": {
     "empty": "Empty",
@@ -353,7 +375,65 @@
     "deleteOptionTitle": "Delete {name}?",
     "deleteOptionBody": "Entries that have it chosen lose it. This cannot be undone.",
     "addOption": "Add option",
-    "optionPlaceholder": "New option"
+    "optionPlaceholder": "New option",
+    "tabRelations": "Relations",
+    "relationsIntro": "Every connection between two entries has a relation type. Types are sorted into groups, and entry pages show connections in this order.",
+    "newGroup": "New group",
+    "newGroupTitle": "New group",
+    "groupNameLabel": "Name",
+    "groupNamePlaceholder": "e.g. Crime",
+    "createGroup": "Create group",
+    "renameGroup": "Rename group",
+    "deleteGroup": "Delete group",
+    "deleteGroupTitle": "Delete {name}?",
+    "deleteGroupBody": "The empty group is removed.",
+    "moveGroupUp": "Move group up",
+    "moveGroupDown": "Move group down",
+    "relationTypesTitle": "Relation types",
+    "groupEmpty": "This group has no relation types yet",
+    "newRelationType": "New relation type",
+    "newRelationTypeTitle": "New relation type",
+    "editRelationTypeTitle": "Edit {name}",
+    "directionLabel": "Direction",
+    "oneWay": "One-way",
+    "twoWay": "Two-way",
+    "oneWayHint": "Each side has its own label, e.g. parent of / child of",
+    "twoWayHint": "Both sides read the same, e.g. allied with",
+    "directionLocked": "Can only change while no connection or reference field uses this type",
+    "forwardLabel": "Label",
+    "forwardPlaceholder": "e.g. smuggles for",
+    "backwardLabel": "Label from the other side",
+    "backwardPlaceholder": "e.g. uses smuggler",
+    "sourceLabel": "From",
+    "targetLabel": "To",
+    "betweenLabel": "Between",
+    "noCycles": "No circles",
+    "noCyclesHint": "A chain of these connections can never lead back to where it started, as in a family tree",
+    "singleTarget": "Only one target",
+    "singleTargetHint": "An entry can have only one connection of this type, as a place lies in only one place",
+    "groupLabel": "Group",
+    "createRelationType": "Create relation type",
+    "saveRelationType": "Save changes",
+    "editRelationType": "Edit",
+    "deleteRelationType": "Delete",
+    "moreRelationType": "More for {name}",
+    "deleteRelationTypeTitle": "Delete {name}?",
+    "deleteRelationTypeBody": "The relation type is deleted. This cannot be undone.",
+    "deleteRelationTypeUsedOne": "1 connection will be deleted with it. This cannot be undone.",
+    "deleteRelationTypeUsedMany": "{count} connections will be deleted with it. This cannot be undone.",
+    "deleteRelationTypeConfirm": "Delete",
+    "typesArrow": "{source} → {target}",
+    "twoWayBetween": "two-way, {types}",
+    "allTypes": "all types",
+    "allButNotes": "all types except notes",
+    "ruleNoCycles": "no circles",
+    "ruleSingleTarget": "one target",
+    "connectionsOne": "1 connection",
+    "connectionsMany": "{count} connections",
+    "conflictsIntro": "These connections do not fit the change. Nothing was changed.",
+    "conflictLine": "{source} {label} {target}",
+    "typeLabels": "{forward} / {backward}",
+    "captionSeparator": " · "
   },
   "editor": {
     "label": "Text of {name}",
@@ -445,5 +525,154 @@
     "removeLink": "Remove link",
     "back": "Back",
     "forward": "Forward"
+  },
+  "relationGroups": {
+    "family": "Family",
+    "personal": "Personal",
+    "organization": "Organization",
+    "places": "Places",
+    "economy": "Economy",
+    "diplomacy": "Diplomacy",
+    "events": "Events",
+    "general": "General"
+  },
+  "relationTypes": {
+    "parent-of": {
+      "forward": "parent of",
+      "backward": "child of"
+    },
+    "married-to": {
+      "forward": "married to"
+    },
+    "partner-of": {
+      "forward": "partner of"
+    },
+    "sibling-of": {
+      "forward": "sibling of"
+    },
+    "friend-of": {
+      "forward": "friend of"
+    },
+    "rival-of": {
+      "forward": "rival of"
+    },
+    "enemy-of": {
+      "forward": "enemy of"
+    },
+    "loves": {
+      "forward": "loves",
+      "backward": "loved by"
+    },
+    "hates": {
+      "forward": "hates",
+      "backward": "hated by"
+    },
+    "mentor-of": {
+      "forward": "mentor of",
+      "backward": "student of"
+    },
+    "serves": {
+      "forward": "serves",
+      "backward": "served by"
+    },
+    "member-of": {
+      "forward": "member of",
+      "backward": "has member"
+    },
+    "works-for": {
+      "forward": "works for",
+      "backward": "employs"
+    },
+    "leads": {
+      "forward": "leads",
+      "backward": "led by"
+    },
+    "founded": {
+      "forward": "founded",
+      "backward": "founded by"
+    },
+    "part-of": {
+      "forward": "part of",
+      "backward": "has part"
+    },
+    "located-in": {
+      "forward": "located in",
+      "backward": "contains"
+    },
+    "comes-from": {
+      "forward": "comes from",
+      "backward": "home of"
+    },
+    "lives-in": {
+      "forward": "lives in",
+      "backward": "home to"
+    },
+    "based-in": {
+      "forward": "based in",
+      "backward": "base of"
+    },
+    "controls": {
+      "forward": "controls",
+      "backward": "controlled by"
+    },
+    "has-capital": {
+      "forward": "has capital",
+      "backward": "capital of"
+    },
+    "owns": {
+      "forward": "owns",
+      "backward": "owned by"
+    },
+    "produces": {
+      "forward": "produces",
+      "backward": "produced by"
+    },
+    "supplies": {
+      "forward": "supplies",
+      "backward": "supplied by"
+    },
+    "trades-with": {
+      "forward": "trades with"
+    },
+    "allied-with": {
+      "forward": "allied with"
+    },
+    "at-war-with": {
+      "forward": "at war with"
+    },
+    "hostile-to": {
+      "forward": "hostile to"
+    },
+    "vassal-of": {
+      "forward": "vassal of",
+      "backward": "overlord of"
+    },
+    "took-part-in": {
+      "forward": "took part in",
+      "backward": "participant"
+    },
+    "took-place-at": {
+      "forward": "took place at",
+      "backward": "site of"
+    },
+    "is-a": {
+      "forward": "is a",
+      "backward": "includes"
+    },
+    "successor-of": {
+      "forward": "successor of",
+      "backward": "predecessor of"
+    }
+  },
+  "certainty": {
+    "confirmed": "confirmed",
+    "rumor": "rumor",
+    "disputed": "disputed"
+  },
+  "parentage": {
+    "biological": "biological",
+    "adopted": "adopted",
+    "step": "step",
+    "foster": "foster"
   }
 }

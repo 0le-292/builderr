@@ -8,26 +8,36 @@ import { mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import {
   BASE_TYPES,
-  FIELD_KINDS,
+  CERTAINTIES,
+  CREATABLE_FIELD_KINDS,
+  PARENTAGES,
   LIMITS,
   type ApiErrorBody,
   type AppState,
   type BaseType,
+  type Certainty,
   type CreateEntryInput,
   type CreateWorldInput,
   type ErrorCode,
-  type FieldKind,
+  type CreatableFieldKind,
   type NewEntryFieldInput,
   type NewFieldInput,
+  type NewRelationInput,
+  type NewRelationTypeInput,
+  type Parentage,
+  type RelationInfo,
   type RecentWorld,
   type UpdateEntryInput,
   type UpdateFieldInput,
+  type UpdateRelationInput,
+  type UpdateRelationTypeInput,
   type UpdateWorldInput,
 } from '../shared/api';
 import { checkTextDoc } from '../shared/text';
 import { checkAuthorName } from '../shared/validation';
 import { AppSettingsStore } from './app-settings';
 import { EntryStore } from './entry-store';
+import { RelationStore } from './relation-store';
 import { searchWorld } from './search';
 import { TemplateStore } from './template-store';
 import { WorldError, WorldStore } from './world-store';
@@ -70,9 +80,18 @@ export function createApp(options: ServerOptions) {
 
   app.onError((err, c) => {
     if (err instanceof WorldError) {
-      const notFound = ['world_not_open', 'entry_not_found', 'field_not_found', 'option_not_found'].includes(err.code);
-      const status = notFound ? 404 : err.code === 'world_folder_exists' ? 409 : 400;
-      return fail(c, err.code, status);
+      const notFound = [
+        'world_not_open',
+        'entry_not_found',
+        'field_not_found',
+        'option_not_found',
+        'relation_not_found',
+        'relation_type_not_found',
+        'relation_group_not_found',
+      ].includes(err.code);
+      // Conflicts the interface answers with a question ("Replace?", "Delete 40 connections?") or a list.
+      const conflict = ['world_folder_exists', 'relation_single_target', 'relation_type_in_use', 'relation_rule_violated'].includes(err.code);
+      return c.json<ApiErrorBody>({ error: { ...err.details, code: err.code } }, notFound ? 404 : conflict ? 409 : 400);
     }
     console.error(err);
     return fail(c, 'internal', 500);
@@ -290,6 +309,71 @@ export function createApp(options: ServerOptions) {
     return typesAfter(c, (t) => t.reorderOptions(c.req.param('listId'), ids));
   });
 
+  // --- Relations (M2.1) -----------------------------------------------------------------
+  const relations = (c: Context) => new RelationStore(worlds.db(c.req.param('id')!), author());
+
+  /** Every change to Relation Types or Groups answers with the complete new state. */
+  const relationTypesAfter = (c: Context, change: (r: RelationStore) => void, status: 200 | 201 = 200) => {
+    const store = relations(c);
+    change(store);
+    return c.json(store.all(), status);
+  };
+
+  app.get('/api/worlds/:id/relation-types', (c) => c.json(relations(c).all()));
+  app.post('/api/worlds/:id/relation-groups', async (c) => {
+    const body = await readJson(c);
+    if (typeof body?.name !== 'string') return fail(c, 'invalid_input');
+    return relationTypesAfter(c, (r) => r.createGroup({ name: body.name as string }), 201);
+  });
+  app.put('/api/worlds/:id/relation-groups/order', async (c) => {
+    const ids = asIdList(await readJson(c));
+    if (!ids) return fail(c, 'invalid_input');
+    return relationTypesAfter(c, (r) => r.reorderGroups(ids));
+  });
+  app.patch('/api/worlds/:id/relation-groups/:groupId', async (c) => {
+    const body = await readJson(c);
+    if (typeof body?.name !== 'string') return fail(c, 'invalid_input');
+    return relationTypesAfter(c, (r) => r.renameGroup(c.req.param('groupId'), body.name as string));
+  });
+  app.delete('/api/worlds/:id/relation-groups/:groupId', (c) => relationTypesAfter(c, (r) => r.deleteGroup(c.req.param('groupId'))));
+  app.put('/api/worlds/:id/relation-groups/:groupId/order', async (c) => {
+    const ids = asIdList(await readJson(c));
+    if (!ids) return fail(c, 'invalid_input');
+    return relationTypesAfter(c, (r) => r.reorderTypes(c.req.param('groupId'), ids));
+  });
+  app.post('/api/worlds/:id/relation-types', async (c) => {
+    const input = asNewRelationType(await readJson(c));
+    if (!input) return fail(c, 'invalid_input');
+    return relationTypesAfter(c, (r) => r.createType(input), 201);
+  });
+  app.patch('/api/worlds/:id/relation-types/:typeId', async (c) => {
+    const patch = asRelationTypePatch(await readJson(c));
+    if (!patch) return fail(c, 'invalid_input');
+    return relationTypesAfter(c, (r) => r.updateType(c.req.param('typeId'), patch));
+  });
+  /** `?force=1` after the author confirmed that the type's Relations are deleted with it. */
+  app.delete('/api/worlds/:id/relation-types/:typeId', (c) =>
+    relationTypesAfter(c, (r) => r.deleteType(c.req.param('typeId'), c.req.query('force') === '1')),
+  );
+
+  app.get('/api/worlds/:id/entries/:entryId/relations', (c) => c.json(relations(c).forEntry(c.req.param('entryId'))));
+  app.post('/api/worlds/:id/relations', async (c) => {
+    const input = asNewRelation(await readJson(c));
+    if (!input) return fail(c, 'invalid_input');
+    return c.json(relations(c).create(input), 201);
+  });
+  app.post('/api/worlds/:id/relations/restore', async (c) => {
+    const old = asRelationInfo((await readJson(c))?.relation);
+    if (!old) return fail(c, 'invalid_input');
+    return c.json(relations(c).restore(old), 201);
+  });
+  app.patch('/api/worlds/:id/relations/:relationId', async (c) => {
+    const patch = asRelationPatch(await readJson(c));
+    if (!patch) return fail(c, 'invalid_input');
+    return c.json(relations(c).update(c.req.param('relationId'), patch));
+  });
+  app.delete('/api/worlds/:id/relations/:relationId', (c) => c.json(relations(c).delete(c.req.param('relationId'))));
+
   // --- Interface -------------------------------------------------------------------
   if (options.rendererDir) {
     const root = options.rendererDir;
@@ -350,8 +434,8 @@ function asEntryPatch(b: Record<string, unknown> | null): UpdateEntryInput | nul
 }
 
 function asNewField(b: Record<string, unknown> | null): NewFieldInput | null {
-  if (!b || typeof b.name !== 'string' || !(FIELD_KINDS as readonly unknown[]).includes(b.kind)) return null;
-  const input: NewFieldInput = { name: b.name, kind: b.kind as FieldKind };
+  if (!b || typeof b.name !== 'string' || !(CREATABLE_FIELD_KINDS as readonly unknown[]).includes(b.kind)) return null;
+  const input: NewFieldInput = { name: b.name, kind: b.kind as CreatableFieldKind };
   if (b.multiple !== undefined) {
     if (typeof b.multiple !== 'boolean') return null;
     input.multiple = b.multiple;
@@ -377,6 +461,83 @@ function asFieldPatch(b: Record<string, unknown> | null): UpdateFieldInput | nul
   if (b.unit !== undefined) {
     if (typeof b.unit !== 'string') return null;
     patch.unit = b.unit;
+  }
+  return patch;
+}
+
+function asNewRelation(b: Record<string, unknown> | null): NewRelationInput | null {
+  if (!b || typeof b.typeId !== 'string' || typeof b.sourceId !== 'string' || typeof b.targetId !== 'string') return null;
+  const details = asRelationPatch(b);
+  if (!details) return null;
+  const input: NewRelationInput = { typeId: b.typeId, sourceId: b.sourceId, targetId: b.targetId, ...details };
+  if (b.replace !== undefined) {
+    if (typeof b.replace !== 'boolean') return null;
+    input.replace = b.replace;
+  }
+  return input;
+}
+
+function asBaseTypes(v: unknown): BaseType[] | null {
+  return Array.isArray(v) && v.every((x) => (BASE_TYPES as readonly unknown[]).includes(x)) ? (v as BaseType[]) : null;
+}
+
+function asNewRelationType(b: Record<string, unknown> | null): NewRelationTypeInput | null {
+  if (!b || typeof b.groupId !== 'string' || typeof b.directed !== 'boolean' || typeof b.forwardName !== 'string') return null;
+  const rest = asRelationTypePatch(b);
+  const sourceTypes = asBaseTypes(b.sourceTypes);
+  const targetTypes = asBaseTypes(b.targetTypes);
+  if (!rest || !sourceTypes || !targetTypes) return null;
+  return { ...rest, groupId: b.groupId, directed: b.directed, forwardName: b.forwardName, sourceTypes, targetTypes };
+}
+
+function asRelationTypePatch(b: Record<string, unknown> | null): UpdateRelationTypeInput | null {
+  if (!b) return null;
+  const patch: UpdateRelationTypeInput = {};
+  for (const k of ['groupId', 'forwardName', 'backwardName'] as const) {
+    if (b[k] === undefined) continue;
+    if (typeof b[k] !== 'string') return null;
+    patch[k] = b[k];
+  }
+  for (const k of ['directed', 'noCycles', 'singleTarget'] as const) {
+    if (b[k] === undefined) continue;
+    if (typeof b[k] !== 'boolean') return null;
+    patch[k] = b[k];
+  }
+  for (const k of ['sourceTypes', 'targetTypes'] as const) {
+    if (b[k] === undefined) continue;
+    const list = asBaseTypes(b[k]);
+    if (!list) return null;
+    patch[k] = list;
+  }
+  return patch;
+}
+
+/** A Relation as the server handed it out before, sent back for Undo. */
+function asRelationInfo(b: unknown): RelationInfo | null {
+  if (!b || typeof b !== 'object' || Array.isArray(b)) return null;
+  const r = b as Record<string, unknown>;
+  const texts = ['id', 'typeId', 'sourceId', 'targetId', 'role', 'createdAt', 'createdBy', 'updatedAt', 'updatedBy'];
+  if (!texts.every((k) => typeof r[k] === 'string')) return null;
+  if (!(CERTAINTIES as readonly unknown[]).includes(r.certainty)) return null;
+  if (r.parentage !== null && !(PARENTAGES as readonly unknown[]).includes(r.parentage)) return null;
+  return r as unknown as RelationInfo;
+}
+
+/** Certainty, Role and Parentage: the parts of a Relation that can change. */
+function asRelationPatch(b: Record<string, unknown> | null): UpdateRelationInput | null {
+  if (!b) return null;
+  const patch: UpdateRelationInput = {};
+  if (b.certainty !== undefined) {
+    if (!(CERTAINTIES as readonly unknown[]).includes(b.certainty)) return null;
+    patch.certainty = b.certainty as Certainty;
+  }
+  if (b.role !== undefined) {
+    if (typeof b.role !== 'string') return null;
+    patch.role = b.role;
+  }
+  if (b.parentage !== undefined) {
+    if (!(PARENTAGES as readonly unknown[]).includes(b.parentage)) return null;
+    patch.parentage = b.parentage as Parentage;
   }
   return patch;
 }

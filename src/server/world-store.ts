@@ -3,13 +3,17 @@
 import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, rmSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import type { CreateWorldInput, ErrorCode, UpdateWorldInput, WorldInfo } from '../shared/api';
+import type { ApiErrorDetails, CreateWorldInput, ErrorCode, UpdateWorldInput, WorldInfo } from '../shared/api';
 import { checkEraSuffix, checkPresentYear, checkWorldName, worldFolderName } from '../shared/validation';
 import { NotAWorldError, openWorldDb, WORLD_FILE_NAME, WorldNewerThanAppError, type WorldDb } from './db/world-db';
 
 /** An expected problem the interface can explain to the author. */
 export class WorldError extends Error {
-  constructor(readonly code: ErrorCode) {
+  constructor(
+    readonly code: ErrorCode,
+    /** Sent along with the code, e.g. the Relation a new one would replace. */
+    readonly details: ApiErrorDetails = {},
+  ) {
     super(code);
   }
 }

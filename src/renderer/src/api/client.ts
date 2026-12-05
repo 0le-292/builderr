@@ -2,6 +2,7 @@
 
 import type {
   ApiErrorBody,
+  ApiErrorDetails,
   AppState,
   CreateEntryInput,
   CreateWorldInput,
@@ -13,18 +14,28 @@ import type {
   LayoutPrefs,
   NewEntryFieldInput,
   NewFieldInput,
+  NewRelationInput,
+  NewRelationTypeInput,
   NewTypeInput,
+  RelationInfo,
   SearchResult,
   SetTextInput,
   UpdateEntryInput,
   UpdateFieldInput,
+  UpdateRelationInput,
+  UpdateRelationTypeInput,
   UpdateWorldInput,
   WorldInfo,
+  WorldRelationTypes,
   WorldTypes,
 } from '../../../shared/api';
 
 export class ApiError extends Error {
-  constructor(readonly code: ErrorCode) {
+  constructor(
+    readonly code: ErrorCode,
+    /** What some errors tell besides their code (e.g. the Relations a change would break). */
+    readonly details: ApiErrorDetails = {},
+  ) {
     super(code);
   }
 }
@@ -44,7 +55,10 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
   }
   if (res.status === 204) return undefined as T;
   const data: unknown = await res.json().catch(() => null);
-  if (!res.ok) throw new ApiError((data as ApiErrorBody | null)?.error?.code ?? 'internal');
+  if (!res.ok) {
+    const { code, ...details } = (data as ApiErrorBody | null)?.error ?? { code: 'internal' as const };
+    throw new ApiError(code ?? 'internal', details);
+  }
   return data as T;
 }
 
@@ -102,6 +116,27 @@ export const api = {
     call<WorldTypes>('DELETE', `/api/worlds/${world}/lists/${list}/options/${option}`),
   reorderOptions: (world: string, list: string, ids: string[]) =>
     call<WorldTypes>('PUT', `/api/worlds/${world}/lists/${list}/order`, { ids }),
+
+  // Relation Types and Groups (settings), Relations (M2.1)
+  relationTypes: (world: string) => call<WorldRelationTypes>('GET', `/api/worlds/${world}/relation-types`),
+  createRelationGroup: (world: string, name: string) => call<WorldRelationTypes>('POST', `/api/worlds/${world}/relation-groups`, { name }),
+  renameRelationGroup: (world: string, group: string, name: string) =>
+    call<WorldRelationTypes>('PATCH', `/api/worlds/${world}/relation-groups/${group}`, { name }),
+  deleteRelationGroup: (world: string, group: string) => call<WorldRelationTypes>('DELETE', `/api/worlds/${world}/relation-groups/${group}`),
+  reorderRelationGroups: (world: string, ids: string[]) => call<WorldRelationTypes>('PUT', `/api/worlds/${world}/relation-groups/order`, { ids }),
+  reorderRelationTypes: (world: string, group: string, ids: string[]) =>
+    call<WorldRelationTypes>('PUT', `/api/worlds/${world}/relation-groups/${group}/order`, { ids }),
+  createRelationType: (world: string, input: NewRelationTypeInput) => call<WorldRelationTypes>('POST', `/api/worlds/${world}/relation-types`, input),
+  updateRelationType: (world: string, type: string, patch: UpdateRelationTypeInput) =>
+    call<WorldRelationTypes>('PATCH', `/api/worlds/${world}/relation-types/${type}`, patch),
+  /** `force`: the author confirmed that the type's Relations are deleted with it. */
+  deleteRelationType: (world: string, type: string, force: boolean) =>
+    call<WorldRelationTypes>('DELETE', `/api/worlds/${world}/relation-types/${type}${force ? '?force=1' : ''}`),
+  relationsOf: (world: string, entry: string) => call<RelationInfo[]>('GET', `/api/worlds/${world}/entries/${entry}/relations`),
+  createRelation: (world: string, input: NewRelationInput) => call<RelationInfo>('POST', `/api/worlds/${world}/relations`, input),
+  updateRelation: (world: string, id: string, patch: UpdateRelationInput) => call<RelationInfo>('PATCH', `/api/worlds/${world}/relations/${id}`, patch),
+  deleteRelation: (world: string, id: string) => call<RelationInfo>('DELETE', `/api/worlds/${world}/relations/${id}`),
+  restoreRelation: (world: string, relation: RelationInfo) => call<RelationInfo>('POST', `/api/worlds/${world}/relations/restore`, { relation }),
 };
 
 export function codeOf(err: unknown): ErrorCode {
