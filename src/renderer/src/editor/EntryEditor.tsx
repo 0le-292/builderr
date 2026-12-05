@@ -10,6 +10,7 @@ import { api } from '../api/client';
 import { t } from '../i18n/i18n';
 import { Button } from '../ui/components';
 import { editorExtensions } from './extensions';
+import { LinkCard, openWebLink } from './LinkCard';
 import { EditorWorldContext, type EditorWorld } from './world';
 
 /** Quiet time after the last key press before saving. */
@@ -64,8 +65,17 @@ export function EntryEditor({ worldId, entry, world, onSaved }: Props) {
         'aria-label': t('editor.label', { name: entry.name }),
         spellcheck: 'true',
       },
+      // Ctrl+click (Cmd+click on a Mac) on a Web Link opens it right away.
+      handleClick: (_view: unknown, _pos: number, event: MouseEvent) => {
+        if (!event.ctrlKey && !event.metaKey) return false;
+        const href = (event.target as HTMLElement | null)?.closest('a.web-link')?.getAttribute('href');
+        if (!href) return false;
+        openWebLink(href);
+        return true;
+      },
     },
   }));
+  const frame = useRef<HTMLDivElement>(null);
   const editor = useEditor({
     ...options,
     onUpdate: ({ editor: ed }) => saver.current?.changed(ed.getJSON() as TextDoc),
@@ -85,7 +95,10 @@ export function EntryEditor({ worldId, entry, world, onSaved }: Props) {
 
   return (
     <EditorWorldContext.Provider value={world}>
-      <EditorContent editor={editor} />
+      <div className="editor-frame" ref={frame}>
+        <EditorContent editor={editor} />
+        {editor && <LinkCard editor={editor} frame={frame} />}
+      </div>
       {failed && (
         <div className="editor-status text-ui" role="alert">
           <span>{t('editor.saveFailed')}</span>

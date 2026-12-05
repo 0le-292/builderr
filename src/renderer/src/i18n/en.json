@@ -385,7 +385,22 @@
       "addColumn": "Add column right",
       "deleteRow": "Delete row",
       "deleteColumn": "Delete column",
-      "deleteTable": "Delete table"
+      "deleteTable": "Delete table",
+      "link": "Link"
+    },
+    "link": {
+      "title": "Link",
+      "textLabel": "Text",
+      "textPlaceholder": "Shown in the text",
+      "urlLabel": "Web address",
+      "urlPlaceholder": "e.g. https://example.com",
+      "urlInvalid": "Enter a web address, e.g. https://example.com",
+      "save": "Save link",
+      "cancel": "Cancel",
+      "open": "Open",
+      "openHint": "Open in your browser (Ctrl+click)",
+      "edit": "Edit link",
+      "remove": "Remove link"
     }
   }
 }

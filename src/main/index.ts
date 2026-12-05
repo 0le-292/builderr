@@ -6,6 +6,7 @@ import { randomBytes } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { THEME_SURFACE, DEFAULT_THEME } from '../shared/design.generated';
+import { isWebAddress } from '../shared/web-address';
 import { startServer, type RunningServer } from '../server/index';
 import { IPC } from '../preload/channels';
 
@@ -50,6 +51,10 @@ async function start(): Promise<void> {
     return result.canceled ? null : (result.filePaths[0] ?? null);
   });
   ipcMain.handle(IPC.showFolder, (_e, path: string) => shell.openPath(path));
+  // Web Links open in the normal browser, never in this window. Checked here again: the text could come from anywhere.
+  ipcMain.handle(IPC.openWebLink, async (_e, url: unknown) => {
+    if (typeof url === 'string' && isWebAddress(url)) await shell.openExternal(url);
+  });
 
   win = new BrowserWindow({
     width: 1280,

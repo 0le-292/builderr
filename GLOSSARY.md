@@ -70,6 +70,10 @@ Die Art einer **Relation**, z. B. „parent of / child of“ oder „allied with
 Ein Verweis auf einen **Entry** im Fließtext. Zählt als eigene, schwächere Form der Verbindung und erzeugt die Liste „mentioned in“.
 _Avoid_: Wikilink, Backlink
 
+**Web Link** (Weblink):
+Ein Verweis im Text auf eine Webseite, mit eigenem angezeigtem Text. Öffnet sich im normalen Browser. Ist keine **Mention** und keine **Relation**.
+_Avoid_: Link (allein), URL-Feld
+
 **Suggestion List** (Vorschlagsliste):
 Die Liste, die nach `@` oder `[[` im Text aufgeht: **Entries** nach Name und **Alias**, als letzte Zeile „neu anlegen“. Eine Wahl erzeugt eine **Mention**.
 _Avoid_: Autocomplete, Dropdown

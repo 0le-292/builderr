@@ -165,3 +165,21 @@ describe('revisions', () => {
     expect(revisions(s, e.id).map((r) => r.author)).toEqual(['Mara', 'Mara', 'Jonas']);
   });
 });
+
+describe('web addresses for links in the text', () => {
+  it('reads addresses as people type them', async () => {
+    const { normalizeWebAddress } = await import('../src/shared/web-address');
+    expect(normalizeWebAddress('https://example.com/a?b=1')).toBe('https://example.com/a?b=1');
+    expect(normalizeWebAddress(' example.com/wiki ')).toBe('https://example.com/wiki');
+    expect(normalizeWebAddress('mara@example.com')).toBe('mailto:mara@example.com');
+    expect(normalizeWebAddress('http://localhost:3000')).toBe('http://localhost:3000');
+  });
+
+  it('refuses anything that could start a program instead of a web page', async () => {
+    const { isWebAddress, normalizeWebAddress } = await import('../src/shared/web-address');
+    for (const bad of ['javascript:alert(1)', 'file:///C:/Windows/system32/calc.exe', 'ms-settings:', 'not a url', 'hello', ''])
+      expect(normalizeWebAddress(bad)).toBeNull();
+    expect(isWebAddress('file:///etc/passwd')).toBe(false);
+    expect(isWebAddress('https://example.com')).toBe(true);
+  });
+});

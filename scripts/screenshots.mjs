@@ -324,6 +324,39 @@ try {
   check((await page.locator('.entry-title-button').textContent()) === 'Ilya Corrin', 'author stays on the entry after creating one from the list');
   await type('. Every dock knows her, meet her there @ noon.');
   check((await page.locator('.wb-suggest').count()) === 0, '"@" followed by a space and no match is just text');
+  // Web Links: Ctrl+K with text and address, typed addresses become links, open in the normal browser
+  await app.evaluate(({ shell }) => {
+    globalThis.opened = [];
+    shell.openExternal = async (url) => void globalThis.opened.push(url);
+  });
+  await type(' Details in the ');
+  await page.keyboard.press('Control+k');
+  const card = page.locator('.link-card');
+  await card.getByLabel('Text').fill('Reach survey');
+  await card.getByLabel('Web address').fill('javascript:alert(1)');
+  await page.keyboard.press('Enter');
+  await card.getByText('Enter a web address').waitFor();
+  check(true, 'dangerous addresses are refused');
+  await card.getByLabel('Web address').fill('example.com/reach');
+  await shot(page, '38-link-form');
+  await page.keyboard.press('Enter');
+  await ed().locator('a.web-link', { hasText: 'Reach survey' }).waitFor();
+  await type('.');
+  check((await ed().locator('a.web-link').getAttribute('href')) === 'https://example.com/reach', 'link has a name and the full address');
+  check((await ed().locator('p', { hasText: 'Reach survey' }).textContent()).includes('Reach survey.'), 'typing goes on right after saving a link');
+  await type(' Map: https://example.org ');
+  check((await ed().locator('a.web-link').count()) === 2, 'a typed address becomes a link by itself');
+  await ed().locator('a.web-link', { hasText: 'Reach survey' }).click();
+  await card.getByText('example.com/reach').waitFor();
+  await shot(page, '39-link-card');
+  await card.getByRole('button', { name: 'Open' }).click();
+  await page.waitForTimeout(300);
+  check((await app.evaluate(() => globalThis.opened)).join() === 'https://example.com/reach', 'Open sends the link to the normal browser');
+  await ed().locator('a.web-link', { hasText: 'example.org' }).click({ modifiers: ['Control'] });
+  await page.waitForTimeout(300);
+  check((await app.evaluate(() => globalThis.opened)).length === 2, 'Ctrl+click opens a link right away');
+  await saved();
+
   await page.keyboard.press('Enter');
   await type('/');
   await page.locator('.block-menu').waitFor();

@@ -1,9 +1,10 @@
 // The editor's building blocks (TipTap): which blocks exist, Mentions after "@"
-// and "[[", and the block menu after "/". Everything else in the text is plain
-// writing: bold, italic, lists, quotes, tables.
+// and "[[", Web Links, and the block menu after "/". Everything else in the text is
+// plain writing: bold, italic, lists, quotes, tables.
 
 import { Extension, mergeAttributes, type Editor, type Range } from '@tiptap/core';
 import Heading from '@tiptap/extension-heading';
+import Link, { type LinkOptions } from '@tiptap/extension-link';
 import Mention, { type MentionOptions } from '@tiptap/extension-mention';
 import { TableKit } from '@tiptap/extension-table';
 import { Placeholder } from '@tiptap/extensions';
@@ -14,6 +15,7 @@ import Suggestion, { findSuggestionMatch, type SuggestionOptions, type Suggestio
 import type { ComponentType, RefAttributes, RefObject } from 'react';
 import { findEntries, fold } from '../../../shared/find-entries';
 import { MENTION_NODE } from '../../../shared/text';
+import { normalizeWebAddress } from '../../../shared/web-address';
 import { t, type TextKey } from '../i18n/i18n';
 import { MentionView } from './MentionView';
 import { BlockMenu, CLOSE_BRACKETS, EntrySuggestList, type BlockChoice, type EntryChoice, type KeyHandler } from './SuggestionMenus';
@@ -33,12 +35,23 @@ export function editorExtensions({ world, entryName }: Options) {
     StarterKit.configure({
       // The Entry's name is the only first-level title; the text starts at level 2.
       heading: false,
-      // Writers, not programmers: no code blocks. No web links either: a click on one would leave the app.
+      // Writers, not programmers: no code blocks.
       code: false,
       codeBlock: false,
+      // Replaced by WebLink below.
       link: false,
     }),
     ProseHeading.configure({ levels: [2, 3] }),
+    WebLink.configure({
+      // A click puts the cursor in the link (to edit it); the link card or Ctrl+click opens it.
+      openOnClick: false,
+      enableClickSelection: false,
+      autolink: true,
+      linkOnPaste: true,
+      defaultProtocol: 'https',
+      isAllowedUri: (url) => normalizeWebAddress(url) !== null,
+      HTMLAttributes: { class: 'web-link', target: null, rel: 'noopener noreferrer' },
+    }),
     TableKit.configure({ table: { resizable: false } }),
     Placeholder.configure({ placeholder: t('editor.placeholder', { name: entryName }) }),
     Mention.extend({
@@ -53,6 +66,28 @@ export function editorExtensions({ world, entryName }: Options) {
     BlockCommands,
     TightPunctuation,
   ];
+}
+
+/**
+ * A Web Link: text that points to a web page. Typing right after it does not extend
+ * it. Ctrl+K (or "/link") asks the page to open the link card through `request`.
+ */
+export const WebLink = Link.extend<LinkOptions, { request: (() => void) | null }>({
+  inclusive: () => false,
+  addStorage: () => ({ request: null }),
+  addKeyboardShortcuts() {
+    return {
+      'Mod-k': () => {
+        this.storage.request?.();
+        return true;
+      },
+    };
+  },
+});
+
+/** Opens the link card for the current selection, if the editor page listens. */
+export function requestLinkCard(editor: Editor): void {
+  (editor.storage as unknown as Record<string, { request: (() => void) | null } | undefined>).link?.request?.();
 }
 
 /** Headings carry the Design System's prose type styles. */
@@ -168,6 +203,7 @@ const BLOCKS: Block[] = [
   { id: 'bulletList', label: 'editor.blocks.bulletList', icon: 'list', shortcut: '-', run: (e) => e.chain().focus().toggleBulletList().run() },
   { id: 'orderedList', label: 'editor.blocks.orderedList', icon: 'list-ordered', shortcut: '1.', run: (e) => e.chain().focus().toggleOrderedList().run() },
   { id: 'quote', label: 'editor.blocks.quote', icon: 'text-quote', shortcut: '>', run: (e) => e.chain().focus().toggleBlockquote().run() },
+  { id: 'link', label: 'editor.blocks.link', icon: 'link', shortcut: 'Ctrl+K', run: (e) => requestLinkCard(e) },
   { id: 'divider', label: 'editor.blocks.divider', icon: 'minus', shortcut: '---', run: (e) => e.chain().focus().setHorizontalRule().run() },
   {
     id: 'table',
