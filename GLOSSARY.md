@@ -144,7 +144,7 @@ Wenn aus einem **Entry** ein anderer hervorgeht (eine Rebellion wird ein **State
 ## Zeit
 
 **Calendar** (Kalender):
-Die Zeitrechnung einer **World**: Monate, Tage und Stunden wie auf der Erde, eine eigene Jahreszählung mit **Era Suffix**, keine Untergrenze. Jahre vor dem Nullpunkt sind negativ (-3000000 GZ).
+Die Zeitrechnung einer **World**: Monate, Tage und Stunden wie auf der Erde und eine eigene Jahreszählung mit **Era Suffix**. Die Jahre reichen von -250000000 bis 250000000 und schließen das Jahr 0 ein. Jahre vor dem Nullpunkt sind negativ (-3000000 GZ).
 
 **Era Suffix** (Ära-Kürzel):
 Die Bezeichnung hinter der Jahreszahl, z. B. „GZ“ in „50214 GZ“. Jahre stehen immer ohne Tausenderpunkt, sonst wären sie mit einem Datum verwechselbar.

@@ -3,17 +3,20 @@
 // Fields, Connections and incoming Mentions.
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { EntryConnections, EntryDetail, EntrySummary, EntryTypeInfo, RelationInfo, WorldTypes } from '../../../shared/api';
+import type { EntryConnections, EntryDetail, EntrySummary, EntryTypeInfo, RelationInfo, WorldInfo, WorldTypes } from '../../../shared/api';
 import { entryBaseTypes } from '../../../shared/find-entries';
+import { hasEntryTime } from '../../../shared/time-span';
 import { api, codeOf } from '../api/client';
 import { EntryEditor, whenSaved } from '../editor/EntryEditor';
 import { errorText, formatRelative, t, typeLabel } from '../i18n/i18n';
 import { Button, Icon, Input, TypeTag, useDismiss } from '../ui/components';
 import { ConnectionsPanel } from './ConnectionsPanel';
+import { EntryTimePanel } from './EntryTimePanel';
 import { FieldsPanel, visibleEntryFields } from './FieldsPanel';
 
 interface Props {
   worldId: string;
+  worldTime: Pick<WorldInfo, 'eraSuffix' | 'presentYear'>;
   entryId: string;
   type: EntryTypeInfo | undefined;
   catalog: WorldTypes;
@@ -158,6 +161,9 @@ export function EntryPage(props: Props) {
         </div>
         {panelOpen && (
           <aside className="entry-panel" aria-label={t('connections.panel')}>
+            {hasEntryTime(type?.baseType) && (
+              <EntryTimePanel worldId={worldId} worldTime={props.worldTime} entry={entry} baseType={type.baseType} onSaved={apply} />
+            )}
             <FieldsPanel
               worldId={worldId}
               entry={entry}

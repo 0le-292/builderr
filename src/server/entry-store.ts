@@ -6,6 +6,7 @@
 import { randomUUID } from 'node:crypto';
 import {
   LIMITS,
+  type BaseType,
   type CreateEntryInput,
   type EntryDetail,
   type EntrySummary,
@@ -17,7 +18,9 @@ import {
   type UpdateFieldInput,
 } from '../shared/api';
 import { isTextTooLong, mentionIds, plainText, type TextDoc } from '../shared/text';
+import { hasEntryTime, readTimeSpan } from '../shared/time-span';
 import { checkAliases, checkEntryName, normalizeFieldValue } from '../shared/validation';
+import { TIME_SPAN_COLUMNS, timeSpanFromRow, timeSpanValues, type TimeSpanRow } from './db/time-span-columns';
 import { transaction } from './db/transaction';
 import type { WorldDb } from './db/world-db';
 import { FIELD_COLUMNS, checkUniqueReference, fieldDef, sameFieldName, TemplateStore, type FieldRow } from './template-store';
@@ -81,6 +84,7 @@ export class EntryStore {
       value: string;
     }>;
     const text = this.db.prepare('SELECT doc FROM entry_text WHERE entry_id = ?').get(id) as { doc: string } | undefined;
+    const time = this.db.prepare('SELECT * FROM entry_time_span WHERE entry_id = ?').get(id) as TimeSpanRow | undefined;
     return {
       ...summary(row, aliases.map((a) => a.name)),
       createdAt: row.created_at,
@@ -91,6 +95,7 @@ export class EntryStore {
       values: Object.fromEntries(values.map((v) => [v.field_id, JSON.parse(v.value) as FieldValue])),
       text: text ? (JSON.parse(text.doc) as TextDoc) : null,
       mentioned: this.mentioned(id),
+      timeSpan: time ? timeSpanFromRow(time) : null,
     };
   }
 
@@ -157,6 +162,34 @@ export class EntryStore {
       this.db.prepare('DELETE FROM favorite WHERE author = ? AND entry_id = ?').run(this.author, id);
     }
     return this.get(id);
+  }
+
+  /** Sets or removes the fixed Time Span of an Entry. Null means remove. */
+  setTimeSpan(id: string, input: unknown): EntryDetail {
+    return transaction(this.db, () => {
+      const current = this.getActive(id);
+      const { base_type: baseType } = this.db.prepare('SELECT base_type FROM entry_type WHERE id = ?')
+        .get(current.typeId) as { base_type: BaseType };
+      if (!hasEntryTime(baseType)) throw new WorldError('time_not_allowed');
+
+      if (input === null) {
+        if (!current.timeSpan) return current;
+        this.db.prepare('DELETE FROM entry_time_span WHERE entry_id = ?').run(id);
+      } else {
+        const result = readTimeSpan(input, baseType === 'event');
+        if ('error' in result) throw new WorldError(result.error);
+        const values = timeSpanValues(result.value);
+        if (current.timeSpan && timeSpanValues(current.timeSpan).every((value, i) => value === values[i])) return current;
+        const columns = TIME_SPAN_COLUMNS.join(', ');
+        this.db.prepare(
+          `INSERT INTO entry_time_span (entry_id, ${columns})
+           VALUES (?, ${values.map(() => '?').join(', ')})
+           ON CONFLICT (entry_id) DO UPDATE SET (${columns}) = (${TIME_SPAN_COLUMNS.map((c) => `excluded.${c}`).join(', ')})`,
+        ).run(id, ...values);
+      }
+      this.touch(id);
+      return this.get(id);
+    });
   }
 
   // --- Text (M1.4) -----------------------------------------------------------------------

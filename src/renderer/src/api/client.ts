@@ -33,6 +33,7 @@ import type {
   WorldRelationTypes,
   WorldTypes,
 } from '../../../shared/api';
+import type { TimeSpan } from '../../../shared/time-span';
 
 export class ApiError extends Error {
   constructor(
@@ -83,6 +84,10 @@ export const api = {
   createEntry: (world: string, input: CreateEntryInput) => call<EntryDetail>('POST', `/api/worlds/${world}/entries`, input),
   updateEntry: (world: string, id: string, patch: UpdateEntryInput) =>
     call<EntryDetail>('PATCH', `/api/worlds/${world}/entries/${id}`, patch),
+  setTimeSpan: (world: string, id: string, span: TimeSpan) =>
+    call<EntryDetail>('PUT', `/api/worlds/${world}/entries/${id}/time-span`, span),
+  removeTimeSpan: (world: string, id: string) =>
+    call<EntryDetail>('DELETE', `/api/worlds/${world}/entries/${id}/time-span`),
   setText: (world: string, id: string, text: SetTextInput['text']) =>
     call<EntryDetail>('PUT', `/api/worlds/${world}/entries/${id}/text`, { text } satisfies SetTextInput),
   trashEntry: (world: string, id: string) => call<EntryDetail>('POST', `/api/worlds/${world}/entries/${id}/trash`),

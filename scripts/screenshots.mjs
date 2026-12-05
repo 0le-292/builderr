@@ -1,4 +1,4 @@
-// Starts the built app (npm run build first), clicks through the M1.1 to M2.4 flows and
+// Starts the built app (npm run build first), clicks through the M1.1 to M3.1 flows and
 // saves screenshots to screenshots/. Runs in the cloud with a virtual display
 // (Xvfb), never on the author's PC. Usage: bash scripts/xvfb.sh npm run screenshots
 import { _electron as electron } from 'playwright-core';
@@ -1166,6 +1166,57 @@ try {
   await page.getByRole('heading', { name: 'Network of Kethra IV' }).waitFor();
   await box('Kira').waitFor();
   await openByName('Kira');
+
+  // --- M3.1: fixed Time Spans on the entry page ---
+  const entryBar = page.locator('header.shell-bar');
+  const timeBlock = page.locator('.entry-time');
+  const timeDialog = page.getByRole('dialog');
+  await openByName('Ilya Corrin');
+  await timeBlock.getByText('Undated').waitFor();
+  await timeBlock.click();
+  const born = timeDialog.getByRole('group', { name: 'Born' });
+  const died = timeDialog.getByRole('group', { name: 'Died' });
+  check(await died.getByLabel('Type').inputValue() === 'open', 'a new Lifespan ends at Today by default');
+  await born.getByLabel('Precision').selectOption('circa');
+  await born.getByLabel('Date', { exact: true }).fill('50167');
+  await shot(page, '77-lifespan-editor');
+  await timeDialog.getByRole('button', { name: 'Save', exact: true }).click();
+  await timeBlock.getByText('c. 50167 GZ · age c. 53').waitFor();
+  await timeBlock.getByText('—', { exact: true }).waitFor();
+  await shot(page, '78-lifespan');
+
+  await entryBar.getByRole('button', { name: 'Toggle fields' }).click();
+  await timeBlock.waitFor({ state: 'detached' });
+  await entryBar.getByRole('button', { name: 'Toggle fields' }).click();
+  await page.getByRole('button', { name: 'Writing mode' }).click();
+  await timeBlock.waitFor({ state: 'detached' });
+  await page.getByRole('button', { name: 'Exit writing mode' }).click();
+  await timeBlock.getByText('c. 50167 GZ · age c. 53').waitFor();
+
+  await openByName('Siege of Halcyon Gate');
+  await timeBlock.click();
+  const start = timeDialog.getByRole('group', { name: 'Start', exact: true });
+  const end = timeDialog.getByRole('group', { name: 'End', exact: true });
+  check(await end.getByLabel('Type').inputValue() === 'none', 'an Event can have a single date');
+  await start.getByLabel('Precision').selectOption('between');
+  await start.getByLabel('Date', { exact: true }).fill('50175');
+  await start.getByLabel('Second date').fill('50177');
+  await end.getByLabel('Type').selectOption('date');
+  await end.getByLabel('Date', { exact: true }).fill('50170');
+  await timeDialog.getByRole('button', { name: 'Save', exact: true }).click();
+  await timeDialog.getByRole('alert').filter({ hasText: 'The end cannot be earlier than the start.' }).waitFor();
+  await end.getByLabel('Date', { exact: true }).fill('50184');
+  await shot(page, '79-event-time-editor');
+  await timeDialog.getByRole('button', { name: 'Save', exact: true }).click();
+  await timeBlock.getByText('between 50175 and 50177 – 50184 GZ').waitFor();
+  await shot(page, '80-event-time');
+  await timeBlock.click();
+  check(await start.getByLabel('Second date').inputValue() === '50177', 'the second date is restored for editing');
+  await timeDialog.getByRole('button', { name: 'Remove time', exact: true }).click();
+  await timeBlock.getByText('Undated').waitFor();
+  await openByName('Human');
+  await page.getByText('Life expectancy in years', { exact: true }).waitFor();
+  check(await timeBlock.count() === 0, 'Life forms show Life expectancy in years without a Time Span');
 
   // 6. Switch world: start screen with recent list
   await page.locator('.wb-world').click();
