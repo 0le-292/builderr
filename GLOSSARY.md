@@ -67,6 +67,10 @@ _Avoid_: Link, Kante, Edge, Beziehung (im Code)
 **Relation Type** (Beziehungsart):
 Die Art einer **Relation**, z. B. „parent of / child of“ oder „allied with“. Ist entweder **gerichtet** (zwei Beschriftungen, je eine pro Seite) oder **beidseitig** (eine Beschriftung, keine Richtung). Legt außerdem fest, welche **Base Types** auf jeder Seite erlaubt sind (eigene **Entry Types** zählen als ihr **Base Type**), ob Kreise verboten sind und ob ein **Entry** nur ein Ziel haben darf (ein **Place** liegt direkt in genau einem **Place**).
 
+**Source** / **Target** (Quelle / Ziel):
+Die beiden Enden einer **Relation**. In „Mara parent of Kira“ ist Mara die Quelle, Kira das Ziel. Bei beidseitigen **Relation Types** ist die Reihenfolge ohne Bedeutung. Ein **Reference Field** legt fest, welches Ende sein **Entry** ist.
+_Avoid_: From/To, Start/Ende (im Code)
+
 **Relation Group** (Beziehungsgruppe):
 Eine benannte Sammlung von **Relation Types**, z. B. Family, Personal, Diplomacy. Ordnet die Verbindungen auf der Eintragsseite und dient als Filter im **Network**. Wie die **Relation Types** selbst in den Einstellungen änderbar.
 _Avoid_: Kategorie (Verwechslung mit **Organization Category**)
