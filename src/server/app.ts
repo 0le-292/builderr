@@ -8,20 +8,27 @@ import { mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import {
   BASE_TYPES,
+  CERTAINTIES,
   CREATABLE_FIELD_KINDS,
+  PARENTAGES,
   LIMITS,
   type ApiErrorBody,
   type AppState,
   type BaseType,
+  type Certainty,
   type CreateEntryInput,
   type CreateWorldInput,
   type ErrorCode,
   type CreatableFieldKind,
   type NewEntryFieldInput,
   type NewFieldInput,
+  type NewRelationInput,
+  type Parentage,
+  type RelationInfo,
   type RecentWorld,
   type UpdateEntryInput,
   type UpdateFieldInput,
+  type UpdateRelationInput,
   type UpdateWorldInput,
 } from '../shared/api';
 import { checkTextDoc } from '../shared/text';
@@ -305,6 +312,24 @@ export function createApp(options: ServerOptions) {
 
   app.get('/api/worlds/:id/relation-types', (c) => c.json(relations(c).all()));
 
+  app.get('/api/worlds/:id/entries/:entryId/relations', (c) => c.json(relations(c).forEntry(c.req.param('entryId'))));
+  app.post('/api/worlds/:id/relations', async (c) => {
+    const input = asNewRelation(await readJson(c));
+    if (!input) return fail(c, 'invalid_input');
+    return c.json(relations(c).create(input), 201);
+  });
+  app.post('/api/worlds/:id/relations/restore', async (c) => {
+    const old = asRelationInfo((await readJson(c))?.relation);
+    if (!old) return fail(c, 'invalid_input');
+    return c.json(relations(c).restore(old), 201);
+  });
+  app.patch('/api/worlds/:id/relations/:relationId', async (c) => {
+    const patch = asRelationPatch(await readJson(c));
+    if (!patch) return fail(c, 'invalid_input');
+    return c.json(relations(c).update(c.req.param('relationId'), patch));
+  });
+  app.delete('/api/worlds/:id/relations/:relationId', (c) => c.json(relations(c).delete(c.req.param('relationId'))));
+
   // --- Interface -------------------------------------------------------------------
   if (options.rendererDir) {
     const root = options.rendererDir;
@@ -392,6 +417,48 @@ function asFieldPatch(b: Record<string, unknown> | null): UpdateFieldInput | nul
   if (b.unit !== undefined) {
     if (typeof b.unit !== 'string') return null;
     patch.unit = b.unit;
+  }
+  return patch;
+}
+
+function asNewRelation(b: Record<string, unknown> | null): NewRelationInput | null {
+  if (!b || typeof b.typeId !== 'string' || typeof b.sourceId !== 'string' || typeof b.targetId !== 'string') return null;
+  const details = asRelationPatch(b);
+  if (!details) return null;
+  const input: NewRelationInput = { typeId: b.typeId, sourceId: b.sourceId, targetId: b.targetId, ...details };
+  if (b.replace !== undefined) {
+    if (typeof b.replace !== 'boolean') return null;
+    input.replace = b.replace;
+  }
+  return input;
+}
+
+/** A Relation as the server handed it out before, sent back for Undo. */
+function asRelationInfo(b: unknown): RelationInfo | null {
+  if (!b || typeof b !== 'object' || Array.isArray(b)) return null;
+  const r = b as Record<string, unknown>;
+  const texts = ['id', 'typeId', 'sourceId', 'targetId', 'role', 'createdAt', 'createdBy', 'updatedAt', 'updatedBy'];
+  if (!texts.every((k) => typeof r[k] === 'string')) return null;
+  if (!(CERTAINTIES as readonly unknown[]).includes(r.certainty)) return null;
+  if (r.parentage !== null && !(PARENTAGES as readonly unknown[]).includes(r.parentage)) return null;
+  return r as unknown as RelationInfo;
+}
+
+/** Certainty, Role and Parentage: the parts of a Relation that can change. */
+function asRelationPatch(b: Record<string, unknown> | null): UpdateRelationInput | null {
+  if (!b) return null;
+  const patch: UpdateRelationInput = {};
+  if (b.certainty !== undefined) {
+    if (!(CERTAINTIES as readonly unknown[]).includes(b.certainty)) return null;
+    patch.certainty = b.certainty as Certainty;
+  }
+  if (b.role !== undefined) {
+    if (typeof b.role !== 'string') return null;
+    patch.role = b.role;
+  }
+  if (b.parentage !== undefined) {
+    if (!(PARENTAGES as readonly unknown[]).includes(b.parentage)) return null;
+    patch.parentage = b.parentage as Parentage;
   }
   return patch;
 }
