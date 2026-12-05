@@ -77,4 +77,6 @@ xvfb-run -a npm run screenshots   # echtes Programm durchklicken, Bilder nach sc
 WB_DEBUG=1 xvfb-run -a npm run screenshots   # dazu Fehler aus dem Fenster und dem Desktop-Teil ausgeben
 ```
 
+In der Codex-Cloud richtet `scripts/codex-setup.sh` die Umgebung ein (Regeln für Codex: [AGENTS.md](../AGENTS.md)).
+
 Das Windows-Installationsprogramm baut GitHub (`.github/workflows/windows-installer.yml`). Der neueste Stand von `main` liegt immer unter [Releases → latest](https://github.com/0le-292/worldbuilding/releases/tag/latest).
