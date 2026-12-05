@@ -37,3 +37,17 @@ Ein Desktop-Programm, in dem zwei Autoren ihre Welt (erste Welt: Space-Sci-Fi) a
 
 - `gh` nur mit der REST-API (`gh api ...`), GraphQL ist gesperrt. Tags lassen sich nicht pushen, dafür Branches nehmen.
 - Arbeit auf Branches, Zusammenführen per Pull Request (`gh api repos/0le-292/worldbuilding/pulls -f ...`). Der Nutzer merged.
+
+## Agent skills
+
+### Issue tracker
+
+GitHub-Issues in `0le-292/worldbuilding`, mit Meilensteinen, nur über `gh api` (REST). See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+Die fünf Standard-Labels (`needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`). See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context: ein `GLOSSARY.md` im Hauptordner plus `docs/adr/`. See `docs/agents/domain.md`.
