@@ -1,13 +1,13 @@
 // Entry Types, Templates and choice lists of an open World (ADR 0005). All of
 // this is data in the World file; only the Base Types are fixed in code.
-// Changing a Template never loses a value: a deleted Field lives on as an Extra
-// Field on every Entry that had a value for it.
+// When a Template Field is deleted, Entries keep their stored values as Extra Fields.
+// A Reference Field's Relations return to Connections.
 
 import { randomUUID } from 'node:crypto';
 import {
   BASE_TYPES,
   BUILTIN_LISTS,
-  CREATABLE_FIELD_KINDS,
+  FIELD_KINDS,
   LIMITS,
   type BaseType,
   type BuiltinList,
@@ -21,7 +21,7 @@ import {
   type UpdateFieldInput,
   type WorldTypes,
 } from '../shared/api';
-import { checkLabel, checkUnit, sameName } from '../shared/validation';
+import { checkLabel, checkUnit, relationOtherTypes, sameName } from '../shared/validation';
 import { transaction } from './db/transaction';
 import type { WorldDb } from './db/world-db';
 import { WorldError } from './world-store';
@@ -188,8 +188,7 @@ export class TemplateStore {
    * of that type join it: their values move into the new Template Field.
    */
   addTemplateField(typeId: string, input: NewFieldInput): string {
-    if (!this.db.prepare('SELECT 1 FROM entry_type WHERE id = ?').get(typeId)) throw new WorldError('entry_type_unknown');
-    const draft = this.checkNewField(input);
+    const draft = this.checkNewField(typeId, input);
     if (this.template(typeId).some((f) => sameFieldName(f, draft))) throw new WorldError('field_name_duplicate');
     if (this.template(typeId).length >= LIMITS.fieldsMax) throw new WorldError('too_many_fields');
     return transaction(this.db, () => {
@@ -240,10 +239,14 @@ export class TemplateStore {
     this.db.prepare('UPDATE field SET name = ?, unit = ? WHERE id = ?').run(name, unit, id);
   }
 
-  /** Removes a Field from its Template. Entries that had a value keep it as an Extra Field. */
+  /** Removes a Field from its Template. Stored values become Extra Fields; Relations stay as they are. */
   deleteTemplateField(id: string): void {
     const row = this.field(id);
     if (!row.type_id) throw new WorldError('field_not_found');
+    if (row.kind === 'reference') {
+      this.db.prepare('DELETE FROM field WHERE id = ?').run(id);
+      return;
+    }
     transaction(this.db, () => {
       const values = this.db.prepare('SELECT entry_id, value FROM field_value WHERE field_id = ?').all(id) as unknown as Array<{
         entry_id: string;
@@ -308,12 +311,28 @@ export class TemplateStore {
 
   // --- Used by the entry page ----------------------------------------------------------------
 
-  /** Checks a new Field's name, kind and unit. Returns the row to store, without ids and position. */
-  checkNewField(input: NewFieldInput): Pick<FieldRow, 'key' | 'name' | 'kind' | 'multiple' | 'unit' | 'relation_type_id' | 'direction'> {
+  /** Checks a new Field definition against the Entry Type it belongs to. */
+  checkNewField(typeId: string, input: NewFieldInput): Pick<FieldRow, 'key' | 'name' | 'kind' | 'multiple' | 'unit' | 'relation_type_id' | 'direction'> {
+    const entryType = this.db.prepare('SELECT base_type FROM entry_type WHERE id = ?').get(typeId) as { base_type: BaseType } | undefined;
+    if (!entryType) throw new WorldError('entry_type_unknown');
     const name = input.name.trim();
     const problem = checkLabel(name) ?? checkUnit(input.unit ?? '');
     if (problem) throw new WorldError(problem);
-    if (!(CREATABLE_FIELD_KINDS as readonly string[]).includes(input.kind)) throw new WorldError('field_kind_unknown');
+    if (!(FIELD_KINDS as readonly string[]).includes(input.kind)) throw new WorldError('field_kind_unknown');
+    if (input.kind === 'reference') {
+      const { relationTypeId, direction } = input;
+      if (!relationTypeId || (direction !== 'source' && direction !== 'target')) throw new WorldError('invalid_input');
+      const type = this.db.prepare('SELECT directed, source_types, target_types FROM relation_type WHERE id = ?').get(relationTypeId) as
+        { directed: number; source_types: string; target_types: string } | undefined;
+      if (!type) throw new WorldError('relation_type_not_found');
+      const ends = {
+        directed: type.directed === 1,
+        sourceTypes: JSON.parse(type.source_types) as BaseType[],
+        targetTypes: JSON.parse(type.target_types) as BaseType[],
+      };
+      if (!relationOtherTypes(ends, entryType.base_type, direction)) throw new WorldError('relation_type_not_allowed');
+      return { key: null, name, kind: input.kind, multiple: 0, unit: '', relation_type_id: relationTypeId, direction };
+    }
     for (const o of input.options ?? []) {
       const p = checkLabel(o);
       if (p) throw new WorldError(p === 'name_required' ? 'option_required' : p);

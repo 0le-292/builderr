@@ -2,12 +2,13 @@
 // "Entry page"): every Template Field of the Entry's type, then its Extra Fields,
 // and the "+" for a new one. A click on a value edits it in place.
 
-import { useEffect, useRef, useState } from 'react';
-import type { ChoiceListInfo, EntryDetail, EntryTypeInfo, EntryWithTypes, FieldDef, FieldValue, WorldTypes } from '../../../shared/api';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { BaseType, ChoiceListInfo, EntryConnections, EntryDetail, EntryTypeInfo, EntryWithTypes, FieldDef, FieldValue, RelationConnection, WorldTypes } from '../../../shared/api';
 import { readNumber, type NumberProblem } from '../../../shared/validation';
 import { api, codeOf } from '../api/client';
 import { errorText, fieldLabel, formatNumber, optionLabel, t, typeLabel } from '../i18n/i18n';
 import { Button, ConfirmDialog, MenuItem, useMenu } from '../ui/components';
+import { AddConnectionDialog, ConnectionRow, EditConnectionDialog, type ConnectionContext } from './ConnectionsPanel';
 import { FieldForm } from './FieldForm';
 
 interface Props {
@@ -16,23 +17,22 @@ interface Props {
   type: EntryTypeInfo | undefined;
   catalog: WorldTypes;
   fields: FieldDef[];
+  references: EntryConnections['references'] | undefined;
+  connectionContext: ConnectionContext;
   onEntry: (entry: EntryDetail) => void;
   onBoth: (result: EntryWithTypes) => void;
 }
 
-export function shownField(field: FieldDef): boolean {
-  return field.kind !== 'reference';
-}
-
-/** Reference Fields get their own rows in M2.3. Both right-column sections use this list. */
 export function visibleEntryFields(entry: EntryDetail, catalog: WorldTypes): FieldDef[] {
-  return [...catalog.fields.filter((f) => f.typeId === entry.typeId), ...entry.extraFields].filter(shownField);
+  return [...catalog.fields.filter((f) => f.typeId === entry.typeId), ...entry.extraFields];
 }
 
-export function FieldsPanel({ worldId, entry, type, catalog, fields, onEntry, onBoth }: Props) {
+export function FieldsPanel({ worldId, entry, type, catalog, fields, references, connectionContext, onEntry, onBoth }: Props) {
   const [adding, setAdding] = useState(false);
   const listOf = (f: FieldDef) => catalog.lists.find((l) => l.id === f.listId);
   const many = type ? typeLabel(type, type.name ? 'one' : 'few') : '';
+  const { entries, types } = connectionContext;
+  const baseTypes = useMemo(() => new Map(entries.map((e) => [e.id, types.get(e.typeId)?.baseType])), [entries, types]);
 
   return (
     <section className="wb-fields text-ui">
@@ -47,6 +47,9 @@ export function FieldsPanel({ worldId, entry, type, catalog, fields, onEntry, on
               entry={entry}
               field={f}
               list={listOf(f)}
+              references={references?.[f.id]}
+              baseTypes={baseTypes}
+              connectionContext={connectionContext}
               onAllLabel={t('fieldMenu.showOnAll', { types: many })}
               onEntry={onEntry}
               onBoth={onBoth}
@@ -54,8 +57,10 @@ export function FieldsPanel({ worldId, entry, type, catalog, fields, onEntry, on
           ))}
         </dl>
       )}
-      {adding ? (
+      {adding && type ? (
         <FieldForm
+          worldId={worldId}
+          baseType={type.baseType}
           onAllOfTypeLabel={t('fieldForm.onAllOfType', { types: many })}
           onCancel={() => setAdding(false)}
           onSubmit={async (input, onAllOfType) => {
@@ -65,7 +70,7 @@ export function FieldsPanel({ worldId, entry, type, catalog, fields, onEntry, on
         />
       ) : (
         <div className="wb-add-row">
-          <Button variant="ghost" size="sm" icon="plus" onClick={() => setAdding(true)}>
+          <Button variant="ghost" size="sm" icon="plus" disabled={!type} onClick={() => setAdding(true)}>
             {t('fieldForm.addField')}
           </Button>
         </div>
@@ -81,19 +86,29 @@ interface RowProps {
   entry: EntryDetail;
   field: FieldDef;
   list: ChoiceListInfo | undefined;
+  references: RelationConnection[] | undefined;
+  baseTypes: ReadonlyMap<string, BaseType | undefined>;
+  connectionContext: ConnectionContext;
   onAllLabel: string;
   onEntry: (entry: EntryDetail) => void;
   onBoth: (result: EntryWithTypes) => void;
 }
 
-function FieldRow({ worldId, entry, field, list, onAllLabel, onEntry, onBoth }: RowProps) {
+function FieldRow({ worldId, entry, field, list, references, baseTypes, connectionContext, onAllLabel, onEntry, onBoth }: RowProps) {
   const [error, setError] = useState<string | null>(null);
   const [renaming, setRenaming] = useState<'name' | 'unit' | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [addingReference, setAddingReference] = useState(false);
+  const closeReferencePicker = useCallback(() => setAddingReference(false), []);
   const menu = useMenu();
   const extra = field.entryId !== null;
+  const isReference = field.kind === 'reference';
   const value = entry.values[field.id];
+  const hasValue = isReference ? Boolean(references?.length) : value !== undefined;
   const label = fieldLabel(field);
+  const addReferenceLabel = t('fieldValue.addReference', { name: label });
+  const { baseType } = connectionContext;
+  const { id, relationTypeId, direction } = field;
 
   const run = async (work: () => Promise<void>) => {
     try {
@@ -112,7 +127,7 @@ function FieldRow({ worldId, entry, field, list, onAllLabel, onEntry, onBoth }: 
   };
 
   return (
-    <div className={`wb-field-row field-row${extra ? ' is-extra' : ''}`}>
+    <div className={`wb-field-row field-row${extra ? ' is-extra' : ''}${isReference ? ' is-reference' : ''}`}>
       <dt className="wb-field-name text-ui">
         {renaming ? (
           <InlineText
@@ -129,9 +144,25 @@ function FieldRow({ worldId, entry, field, list, onAllLabel, onEntry, onBoth }: 
         ) : (
           <span className="field-row-label">{label}</span>
         )}
+        {isReference && hasValue && (
+          <Button
+            className="field-reference-add" variant="ghost" size="sm" icon="plus" iconOnly
+            disabled={!baseType} onClick={() => setAddingReference(true)}
+          >
+            {addReferenceLabel}
+          </Button>
+        )}
       </dt>
       <dd className="wb-field-value">
-        <ValueCell field={field} value={value} list={list} label={label} onSave={save} onTyping={() => setError(null)} />
+        {isReference
+          ? <ReferenceValue
+              label={label}
+              connections={references ?? []}
+              baseTypes={baseTypes}
+              context={connectionContext}
+              onAdd={() => setAddingReference(true)}
+            />
+          : <ValueCell field={field} value={value} list={list} label={label} onSave={save} onTyping={() => setError(null)} />}
         {error && <p className="wb-field-error-text text-caption">{error}</p>}
       </dd>
       {extra && (
@@ -164,7 +195,9 @@ function FieldRow({ worldId, entry, field, list, onAllLabel, onEntry, onBoth }: 
               <MenuItem
                 icon="trash"
                 onSelect={pick(() =>
-                  value === undefined ? void run(async () => onEntry(await api.deleteExtraField(worldId, entry.id, field.id))) : setConfirmDelete(true),
+                  !hasValue
+                    ? void run(async () => onEntry(await api.deleteExtraField(worldId, entry.id, field.id)))
+                    : setConfirmDelete(true),
                 )}
               >
                 {t('fieldMenu.delete')}
@@ -176,7 +209,7 @@ function FieldRow({ worldId, entry, field, list, onAllLabel, onEntry, onBoth }: 
       {confirmDelete && (
         <ConfirmDialog
           title={t('settings.deleteFieldTitle', { name: label })}
-          body={t('fieldValue.deleteExtraBody')}
+          body={t(isReference ? 'fieldValue.deleteReferenceBody' : 'fieldValue.deleteExtraBody')}
           confirm={t('settings.delete')}
           cancel={t('settings.cancel')}
           onClose={() => setConfirmDelete(false)}
@@ -186,11 +219,53 @@ function FieldRow({ worldId, entry, field, list, onAllLabel, onEntry, onBoth }: 
           }}
         />
       )}
+      {addingReference && baseType && relationTypeId && direction && (
+        <AddConnectionDialog
+          {...connectionContext} baseType={baseType} reference={{ id, label, relationTypeId, direction }} onClose={closeReferencePicker}
+        />
+      )}
     </div>
   );
 }
 
 // --- The value ---------------------------------------------------------------------------
+
+function ReferenceValue({ label, connections, baseTypes, context, onAdd }: {
+  label: string;
+  connections: RelationConnection[];
+  baseTypes: ReadonlyMap<string, BaseType | undefined>;
+  context: ConnectionContext;
+  onAdd: () => void;
+}) {
+  const [editing, setEditing] = useState<RelationConnection | null>(null);
+  const closeEdit = useCallback(() => setEditing(null), []);
+  const addLabel = t('fieldValue.addReference', { name: label });
+
+  if (connections.length === 0) {
+    return (
+      <button type="button" className="field-value-button" aria-label={addLabel} title={addLabel} disabled={!context.baseType} onClick={onAdd}>
+        <span className="wb-field-empty">{t('fieldValue.empty')}</span>
+      </button>
+    );
+  }
+
+  return (
+    <>
+      <ul className="connection-list field-reference-values">
+        {connections.map((connection) => (
+          <ConnectionRow
+            key={connection.relation.id}
+            connection={connection}
+            reference={{ baseType: baseTypes.get(connection.entry.id) }}
+            onOpenEntry={context.onOpenEntry}
+            onEdit={() => setEditing(connection)}
+          />
+        ))}
+      </ul>
+      {editing && <EditConnectionDialog {...context} label={label} name={editing.entry.name} relation={editing.relation} onClose={closeEdit} />}
+    </>
+  );
+}
 
 interface ValueProps {
   field: FieldDef;

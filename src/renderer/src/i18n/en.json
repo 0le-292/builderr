@@ -304,7 +304,9 @@
     "numberDecimalPoint": "Use a comma for decimals, e.g. 0,8. A dot separates thousands",
     "numberPreview": "= {value}",
     "noOptions": "This list has no options yet. Add them in the settings",
-    "deleteExtraBody": "The field and its value are removed from this entry. This cannot be undone."
+    "deleteExtraBody": "The field and its value are removed from this entry. This cannot be undone.",
+    "deleteReferenceBody": "The field is removed from this entry. Its connections stay and are shown under Connections.",
+    "addReference": "Add to {name}"
   },
   "fieldForm": {
     "addField": "Add field",
@@ -320,6 +322,9 @@
     "addOption": "Add option",
     "removeOption": "Remove {name}",
     "multiple": "Allow several at once",
+    "relationType": "Relation type",
+    "chooseRelationType": "Choose a relation type",
+    "noRelationTypes": "No relation types fit this entry type",
     "onAllOfType": "Show on all {types}",
     "onAllOfTypeHint": "The field goes into the template, so every entry of this type shows it",
     "create": "Add field",
@@ -366,6 +371,7 @@
     "kindChoiceFrom": "Choice from {list}",
     "deleteFieldTitle": "Delete {name}?",
     "deleteFieldBody": "The field is removed from the {type} template. Entries that already have a value keep it as an extra field.",
+    "deleteReferenceFieldBody": "The field is removed from the {type} template. Its connections stay and are shown under Connections.",
     "delete": "Delete",
     "placeKindsIntro": "How big a place is, from galaxy to building. Every place type picks its kind from this list.",
     "categoriesIntro": "Roles an organization can have. An organization can have several at once.",

@@ -252,7 +252,7 @@ export class EntryStore {
       this.templates.addTemplateField(entry.typeId, input);
       return { entry: this.get(id), types: this.templates.all() };
     }
-    const draft = this.templates.checkNewField(input);
+    const draft = this.templates.checkNewField(entry.typeId, input);
     if (this.visibleFields(entry).some((f) => sameFieldName(f, draft))) throw new WorldError('field_name_duplicate');
     if (entry.extraFields.length >= LIMITS.fieldsMax) throw new WorldError('too_many_fields');
     transaction(this.db, () => {
@@ -274,7 +274,7 @@ export class EntryStore {
     return this.get(id);
   }
 
-  /** Deletes an Extra Field together with its value. */
+  /** Deletes an Extra Field and its stored value. Reference Fields leave their Relations in place. */
   deleteExtraField(id: string, fieldId: string): EntryDetail {
     const entry = this.getActive(id);
     const field = this.extraFieldOf(entry, fieldId);

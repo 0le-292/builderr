@@ -125,6 +125,18 @@ button.start-world-open:focus-visible { outline: 2px solid var(--focus-ring); ou
 .field-value-button { display: block; width: 100%; padding: 0; border: 0; border-radius: var(--radius-sm); background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; overflow-wrap: anywhere; }
 .field-value-button:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 .field-unit { color: var(--ink-muted); }
+.field-row.is-reference .wb-field-name { display: flex; justify-content: space-between; align-items: start; gap: var(--space-1); }
+.field-reference-add { flex: none; }
+.field-row .field-reference-values, .field-reference-add { margin-top: calc(var(--space-1) * -1); }
+.field-reference-values .connection-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 var(--space-1); }
+.field-reference-values .wb-entry-link { justify-self: start; color: var(--ink); text-decoration: none; }
+.field-reference-values .connection-row > .wb-btn { grid-column: 2; grid-row: 1; }
+.field-reference-values .connection-details { grid-column: 1 / -1; }
+.field-reference-values .connection-details:empty { display: none; }
+@media (hover: hover) {
+  .field-reference-add, .field-reference-values .wb-btn { opacity: 0; transition: opacity var(--duration-fast) var(--ease); }
+  .field-row:is(:hover, :focus-within) :is(.field-reference-add, .field-reference-values .wb-btn) { opacity: 1; }
+}
 .field-edit { margin-top: calc(var(--space-1) * -1); }
 .field-number-preview { margin-top: var(--space-1); color: var(--ink-muted); }
 .field-edit .wb-field-error-text { margin-top: var(--space-1); }

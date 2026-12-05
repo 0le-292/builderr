@@ -207,7 +207,9 @@ try {
   await shot(page, '21-world-home');
 
   // --- M1.3: templates, fields, own types, place kinds ---
-  const row = (label) => page.locator('.wb-field-row', { has: page.locator('dt', { hasText: new RegExp(`^${label}$`) }) });
+  const row = (label) => page.locator('.wb-field-row', {
+    has: page.locator('.field-row-label', { hasText: new RegExp(`^${label}$`) }),
+  });
   const typeValue = async (label, text) => {
     await page.getByRole('button', { name: `Edit ${label}` }).click();
     await page.getByRole('textbox', { name: label }).fill(text);
@@ -216,7 +218,7 @@ try {
   await page.locator('.wb-side-fav', { hasText: 'Kethra IV' }).click();
   await page.locator('.entry-title-button', { hasText: 'Kethra IV' }).waitFor();
   const shown = (await page.locator('.wb-field-row dt').allTextContents()).join('|');
-  check(shown === 'Kind|Climate|Gravity|Population', `place shows its start template (${shown})`);
+  check(shown === 'Kind|Climate|Gravity|Population|Located in', `place shows its start template (${shown})`);
   await page.getByRole('button', { name: 'Edit Kind' }).click();
   await page.getByRole('menuitemradio', { name: 'Planet' }).click();
   await typeValue('Climate', 'Cold desert, thin air');
@@ -277,7 +279,7 @@ try {
   await page.getByRole('tab', { name: 'Types and templates' }).click();
   await page.locator('.settings-type-rows .wb-side-row', { hasText: 'Place' }).first().click();
   await page.getByRole('button', { name: 'Move Discovered by up' }).click();
-  await page.locator('.settings-field-name').nth(3).filter({ hasText: 'Discovered by' }).waitFor();
+  await page.locator('.settings-field-name').nth(4).filter({ hasText: 'Discovered by' }).waitFor();
   check(true, 'template field moved up');
   await shot(page, '26-settings-template');
   await page.getByRole('button', { name: 'More for Gravity' }).click();
@@ -746,7 +748,11 @@ try {
   };
   const lookFor = async (name) => connectionDialog().getByLabel('Find an entry').fill(name);
   const chooseEntry = async (name) => connectionDialog().getByRole('option', { name: new RegExp(name) }).click();
-  const connection = (name) => page.locator('.connection-row', { has: page.locator('.connection-entry', { hasText: new RegExp(`^${name}$`) }) });
+  const connection = (name) => page.locator('.connection-group .connection-row', {
+    has: page.locator('.connection-entry', { hasText: new RegExp(`^${name}$`) }),
+  });
+  const referenceValue = (field, name) => row(field).getByRole('button', { name, exact: true });
+  const addReference = (field) => row(field).getByRole('button', { name: `Add to ${field}` }).click();
   const editConnection = async (name) => connection(name).getByRole('button', { name: `Edit connection to ${name}` }).click();
   const removeConnection = async (name) => {
     await editConnection(name);
@@ -799,8 +805,8 @@ try {
   await chooseDirection('comes from');
   await lookFor('Kethra IV');
   await chooseEntry('Kethra IV');
-  await connection('Kethra IV').waitFor();
-  check((await headings()).join('|') === 'Parents|Member of|Comes from', 'Kira has family, membership and home');
+  await referenceValue('Homeworld', 'Kethra IV').waitFor();
+  check((await headings()).join('|') === 'Parents|Member of', 'comes from appears only in Homeworld');
   await shot(page, '59-kira-connections');
 
   await chooseDirection('comes from');
@@ -870,7 +876,45 @@ try {
   await connection('Mara').waitFor();
   await connection('Rebellion').waitFor();
 
-  await connection('Kethra IV').getByRole('button', { name: 'Kethra IV', exact: true }).click();
+  // --- M2.3: Reference Fields share their values with Connections ---
+  await row('Homeworld').getByRole('button', { name: 'Edit connection to Kethra IV' }).click();
+  await connectionDialog().getByRole('button', { name: 'Remove', exact: true }).click();
+  await referenceValue('Homeworld', 'Kethra IV').waitFor({ state: 'detached' });
+  await page.getByRole('status').filter({ hasText: 'Connection to Kethra IV removed' }).getByRole('button', { name: 'Dismiss' }).click();
+  await addReference('Homeworld');
+  await lookFor('Kethra IV');
+  await chooseEntry('Kethra IV');
+  await referenceValue('Homeworld', 'Kethra IV').waitFor();
+
+  await addReference('Species');
+  await lookFor('Rebellion');
+  await connectionDialog().locator('.wb-suggest-create').waitFor();
+  check((await connectionDialog().locator('.wb-suggest-items .wb-suggest-name', { hasText: /^Rebellion$/ }).count()) === 0, 'Species filters out Organizations');
+  await lookFor('Human');
+  await connectionDialog().locator('.wb-suggest-create').click();
+  const speciesTypes = (await connectionDialog().getByRole('radio').allTextContents()).map((label) => label.trim());
+  check(speciesTypes.join('|') === 'Life form', `new Species is restricted to Life form (${speciesTypes.join('|')})`);
+  await connectionDialog().getByRole('button', { name: 'Create entry' }).click();
+  await referenceValue('Species', 'Human').waitFor();
+  await row('Species').getByRole('button', { name: 'Edit connection to Human' }).click();
+  await connectionDialog().getByLabel('Role').fill('Lineage');
+  await connectionDialog().getByLabel('Certainty').selectOption('rumor');
+  await shot(page, '63-edit-reference');
+  await connectionDialog().getByRole('button', { name: 'Save', exact: true }).click();
+  await row('Species').getByText('Lineage', { exact: true }).waitFor();
+  await row('Species').getByText('rumor', { exact: true }).waitFor();
+  await referenceValue('Species', 'Human').locator('.wb-type-icon').waitFor();
+  await referenceValue('Homeworld', 'Kethra IV').locator('.wb-type-icon').waitFor();
+  await page.getByRole('heading', { name: 'Fields', exact: true }).hover();
+  await shot(page, '64-kira-reference-fields');
+  await referenceValue('Species', 'Human').click();
+  await titleIs('Human');
+  await connection('Kira').waitFor();
+  check((await headings()).includes('Includes'), 'Human shows Includes: Kira');
+  await shot(page, '65-species-reverse-connection');
+  await connection('Kira').getByRole('button', { name: 'Kira', exact: true }).click();
+  await titleIs('Kira');
+  await referenceValue('Homeworld', 'Kethra IV').click();
   await titleIs('Kethra IV');
   await connection('Kira').waitFor();
   check((await headings()).includes('Home of'), 'Kethra IV shows the reverse label');
@@ -878,22 +922,76 @@ try {
   await makeEntry('Vesper', 'Place');
   await openByName('Kethra IV');
   const locateIn = async (name) => {
-    await chooseDirection('located in');
+    await addReference('Located in');
     await lookFor(name);
     await chooseEntry(name);
   };
   await locateIn('Andara');
-  await connection('Andara').waitFor();
+  await referenceValue('Located in', 'Andara').waitFor();
   await locateIn('Vesper');
   await connectionDialog().getByText('Kethra IV is already located in Andara. Replace?').waitFor();
   await shot(page, '62-replace-connection');
   await connectionDialog().getByRole('button', { name: 'Replace', exact: true }).click();
-  await connection('Vesper').waitFor();
-  check((await connection('Andara').count()) === 0, 'replacement leaves one location');
+  await referenceValue('Located in', 'Vesper').waitFor();
+  check((await referenceValue('Located in', 'Andara').count()) === 0, 'replacement leaves one location');
   await openByName('Vesper');
   await locateIn('Kethra IV');
   await connectionDialog().getByRole('alert').getByText('This would make a circle: the connection leads back to where it started').waitFor();
   await connectionDialog().getByRole('button', { name: 'Cancel' }).click();
+
+  await makeEntry('Andara Prime', 'State');
+  await addReference('Capital');
+  await lookFor('Vesper');
+  await chooseEntry('Vesper');
+  await referenceValue('Capital', 'Vesper').click();
+  await titleIs('Vesper');
+  await connection('Andara Prime').waitFor();
+  check((await headings()).includes('Capital of'), 'the Place shows Capital of: Andara Prime');
+  await connection('Andara Prime').getByRole('button', { name: 'Andara Prime', exact: true }).click();
+  await titleIs('Andara Prime');
+
+  const fieldForm = () => page.getByRole('group', { name: 'New field' });
+  const chooseRelationType = async (label) => {
+    const select = fieldForm().getByLabel('Relation type');
+    await select.locator('option', { hasText: new RegExp(`^${label}$`) }).waitFor({ state: 'attached' });
+    await select.selectOption({ label });
+  };
+  await addField('Flagship', 'Reference', false);
+  await chooseRelationType('owns');
+  check((await fieldForm().getByLabel('Direction').locator('option').allTextContents()).join('|') === 'owns', 'State can only be the source of owns');
+  check((await fieldForm().getByLabel('Relation type').locator('option', { hasText: 'parent of' }).count()) === 0, 'State cannot use parent of');
+  await shot(page, '66-add-reference-field');
+  await fieldForm().getByRole('button', { name: 'Add field' }).click();
+  await addReference('Flagship');
+  await lookFor('Vigilant');
+  await chooseEntry('Vigilant');
+  await referenceValue('Flagship', 'Vigilant').waitFor();
+  await shot(page, '67-state-reference-fields');
+  await row('Flagship').getByRole('button', { name: 'More for Flagship' }).click();
+  await page.getByRole('menuitem', { name: 'Delete field' }).click();
+  await connectionDialog().getByRole('button', { name: 'Delete', exact: true }).click();
+  await row('Flagship').waitFor({ state: 'detached' });
+  await connection('Vigilant').waitFor();
+
+  await addField('Bases', 'Reference', false);
+  await chooseRelationType('based in');
+  await fieldForm().getByLabel('Show on all states').check();
+  await fieldForm().getByRole('button', { name: 'Add field' }).click();
+  await row('Bases').waitFor();
+  await page.locator('.wb-sidebar-foot').getByRole('button', { name: 'Settings' }).click();
+  await page.getByRole('tab', { name: 'Types and templates' }).click();
+  await page.locator('.settings-type-rows .wb-side-row', { hasText: 'State' }).first().click();
+  await page.locator('.settings-field-name', { hasText: /^Bases$/ }).waitFor();
+  await page.locator('.settings-template').getByRole('button', { name: 'Add field' }).click();
+  await fieldForm().getByLabel('Name').fill('Flagship');
+  await fieldForm().getByRole('radio', { name: 'Reference' }).click();
+  await chooseRelationType('owns');
+  await shot(page, '68-add-template-reference');
+  await fieldForm().getByRole('button', { name: 'Add field' }).click();
+  await page.locator('.settings-field-name', { hasText: /^Flagship$/ }).waitFor();
+  await page.getByRole('button', { name: 'Close settings' }).click();
+  await referenceValue('Flagship', 'Vigilant').waitFor();
+  check((await connection('Vigilant').count()) === 0, 'new template field picks up the existing connection');
 
   // 6. Switch world: start screen with recent list
   await page.locator('.wb-world').click();

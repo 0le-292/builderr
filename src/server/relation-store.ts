@@ -16,8 +16,11 @@ import {
   type EntryConnections,
   type NewRelationGroupInput,
   type NewRelationInput,
+  type NewReferenceInput,
   type NewRelationTypeInput,
   type Parentage,
+  type RelationConnection,
+  type RelationEnd,
   type RelationGroupInfo,
   type RelationInfo,
   type RelationRef,
@@ -74,6 +77,12 @@ interface NamedRelationRow extends RelationRow {
   target_name: string;
 }
 
+interface ReferenceBinding {
+  id: string;
+  relation_type_id: string;
+  direction: RelationEnd;
+}
+
 const RELATION_COLUMNS = 'id, type_id, source_id, target_id, certainty, role, parentage, created_at, created_by, updated_at, updated_by';
 
 /** A Relation Type as the rules need it. */
@@ -111,21 +120,24 @@ export class RelationStore {
       .all(entryId, entryId) as unknown as NamedRelationRow[];
   }
 
-  /** The entry page's grouped view. Only Reference Fields actually shown on this page take Relations out of it. */
-  connections(entryId: string, shownReferenceIds: string[]): EntryConnections {
+  /** The entry page shows a Relation in a matching Reference Field or in Connections. */
+  connections(entryId: string): EntryConnections {
     const current = this.db.prepare(`SELECT e.trashed_at, e.updated_at, e.updated_by, t.base_type
       FROM entry e JOIN entry_type t ON t.id = e.type_id WHERE e.id = ?`).get(entryId) as
       { trashed_at: string | null; updated_at: string; updated_by: string; base_type: BaseType } | undefined;
     if (!current) throw new WorldError('entry_not_found');
-    const result: EntryConnections = { groups: [], mentionedIn: [], updatedAt: current.updated_at, updatedBy: current.updated_by };
+    const result: EntryConnections = { references: {}, groups: [], mentionedIn: [], updatedAt: current.updated_at, updatedBy: current.updated_by };
     if (current.trashed_at !== null) return result;
 
-    const references = this.db.prepare(
-      `SELECT f.relation_type_id, f.direction FROM field f JOIN entry e ON e.id = ?
-       WHERE f.kind = 'reference' AND (f.type_id = e.type_id OR f.entry_id = e.id)
-       AND f.id IN (SELECT value FROM json_each(?))`,
-    ).all(entryId, JSON.stringify(shownReferenceIds)) as unknown as Array<{ relation_type_id: string; direction: string }>;
-    const covered = new Set(references.map((f) => `${f.relation_type_id}:${f.direction}`));
+    const references = new Map<string, RelationConnection[][]>();
+    for (const field of this.referenceFields(entryId)) {
+      const key = `${field.relation_type_id}:${field.direction}`;
+      const fields = references.get(key) ?? [];
+      const values: RelationConnection[] = [];
+      result.references[field.id] = values;
+      fields.push(values);
+      references.set(key, fields);
+    }
     const groups = this.groupRows();
     const types = this.typeRows();
     const byId = new Map(types.map((type) => [type.id, type]));
@@ -144,24 +156,32 @@ export class RelationStore {
     for (const row of this.activeRows(entryId)) {
       const type = byId.get(row.type_id)!;
       const isSource = row.source_id === entryId;
-      if (covered.has(`${type.id}:${isSource ? 'source' : 'target'}`) ||
-          (!type.directed && covered.has(`${type.id}:${isSource ? 'target' : 'source'}`))) continue;
       const entry = isSource ? { id: row.target_id, name: row.target_name } : { id: row.source_id, name: row.source_name };
+      const connection: RelationConnection = { kind: 'relation', entry, relation: relationInfo(row) };
+      const fields = references.get(`${type.id}:${isSource || !type.directed ? 'source' : 'target'}`);
+      if (fields) {
+        for (const values of fields) values.push(connection);
+        if (type.key === 'sibling-of') siblingIds.delete(entry.id);
+        continue;
+      }
       if (type.key === 'sibling-of' && siblingIds.has(entry.id)) continue;
       const forward = isSource || !type.directed;
       const label = connectionLabel(type.key, forward ? type.forward_name : type.backward_name, forward ? 'forward' : 'backward');
-      add(type.group_id, label, { kind: 'relation', entry, relation: relationInfo(row) });
+      add(type.group_id, label, connection);
     }
 
     if (parentType) {
       const familyId = groups.find((group) => group.key === 'family')?.id ?? parentType.group_id;
       const siblingType = types.find((type) => type.key === 'sibling-of');
       const label = connectionLabel('sibling-of', siblingType?.forward_name ?? null, 'forward');
-      for (const { id, name, half } of siblings) add(familyId, label, { kind: 'sibling', entry: { id, name }, half });
+      for (const { id, name, half } of siblings) {
+        if (siblingIds.has(id)) add(familyId, label, { kind: 'sibling', entry: { id, name }, half });
+      }
     }
 
     const order = new Intl.Collator(en.app.locale);
     const byName = (a: ConnectionEntry, b: ConnectionEntry) => order.compare(a.name, b.name) || a.id.localeCompare(b.id);
+    for (const values of Object.values(result.references)) values.sort((a, b) => byName(a.entry, b.entry));
     for (const group of groups) {
       const sections = sectionsByGroup.get(group.id);
       if (!sections) continue;
@@ -206,6 +226,20 @@ export class RelationStore {
   create(input: NewRelationInput): RelationInfo {
     const t = now();
     return this.insert(input, { id: randomUUID(), createdAt: t, createdBy: this.author });
+  }
+
+  addReference(entryId: string, fieldId: string, { otherEntryId, replace }: NewReferenceInput): RelationInfo {
+    const field = this.referenceFields(entryId).find((candidate) => candidate.id === fieldId);
+    if (!field) throw new WorldError('field_not_found');
+    const [sourceId, targetId] = field.direction === 'source' ? [entryId, otherEntryId] : [otherEntryId, entryId];
+    return this.create({ typeId: field.relation_type_id, sourceId, targetId, replace });
+  }
+
+  private referenceFields(entryId: string): ReferenceBinding[] {
+    return this.db.prepare(
+      `SELECT f.id, f.relation_type_id, f.direction FROM field f JOIN entry e ON e.id = ?
+       WHERE f.kind = 'reference' AND (f.type_id = e.type_id OR f.entry_id = e.id)`,
+    ).all(entryId) as unknown as ReferenceBinding[];
   }
 
   /** Changes Certainty, Role or Parentage. Type and Entries never change. */

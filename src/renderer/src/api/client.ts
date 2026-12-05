@@ -15,6 +15,7 @@ import type {
   LayoutPrefs,
   NewEntryFieldInput,
   NewFieldInput,
+  NewReferenceInput,
   NewRelationInput,
   NewRelationTypeInput,
   NewTypeInput,
@@ -133,8 +134,10 @@ export const api = {
   /** `force`: the author confirmed that the type's Relations are deleted with it. */
   deleteRelationType: (world: string, type: string, force: boolean) =>
     call<WorldRelationTypes>('DELETE', `/api/worlds/${world}/relation-types/${type}${force ? '?force=1' : ''}`),
-  connectionsOf: (world: string, entry: string, referenceQuery: string) =>
-    call<EntryConnections>('GET', `/api/worlds/${world}/entries/${entry}/connections${referenceQuery ? `?${referenceQuery}` : ''}`),
+  connectionsOf: (world: string, entry: string) =>
+    call<EntryConnections>('GET', `/api/worlds/${world}/entries/${entry}/connections`),
+  addReference: (world: string, entry: string, field: string, input: NewReferenceInput) =>
+    call<RelationInfo>('POST', `/api/worlds/${world}/entries/${entry}/fields/${field}/references`, input),
   relationsOf: (world: string, entry: string) => call<RelationInfo[]>('GET', `/api/worlds/${world}/entries/${entry}/relations`),
   createRelation: (world: string, input: NewRelationInput) => call<RelationInfo>('POST', `/api/worlds/${world}/relations`, input),
   updateRelation: (world: string, id: string, patch: UpdateRelationInput) => call<RelationInfo>('PATCH', `/api/worlds/${world}/relations/${id}`, patch),

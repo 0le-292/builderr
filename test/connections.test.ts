@@ -12,9 +12,8 @@ async function setup() {
     return result.body;
   };
   const entryPath = (id: string) => `${s.base}/entries/${id}`;
-  const view = async (id: string, fields: string[] = []): Promise<EntryConnections> => {
-    const query = fields.map((field) => `referenceField=${encodeURIComponent(field)}`).join('&');
-    const result = await s.call('GET', `${entryPath(id)}/connections?${query}`);
+  const view = async (id: string): Promise<EntryConnections> => {
+    const result = await s.call('GET', `${entryPath(id)}/connections`);
     expect(result.status).toBe(200);
     return result.body;
   };
@@ -37,28 +36,30 @@ describe('Connections on the entry page', () => {
     await s.connect('member-of', kira.id, rebellion.id, { role: 'Commander', certainty: 'rumor' });
     await s.connect('member-of', kira.id, alliance.id);
     await s.connect('comes-from', kira.id, kethra.id);
+    await s.connect('lives-in', kira.id, kethra.id);
     await s.connect('located-in', colony.id, kethra.id);
     const order = s.catalog.groups.map((g) => g.id);
     expect((await s.call('PUT', `${s.base}/relation-groups/order`, { ids: [order[3], ...order.filter((_, i) => i !== 3)] })).status).toBe(200);
 
     const groups = (await s.view(kira.id)).groups;
     expect(groups.map((g) => [g.label, g.sections.map((section) => [section.label, section.connections.map((c) => c.entry.name)])])).toEqual([
-      ['Places', [['Comes from', ['Kethra IV']]]],
+      ['Places', [['Lives in', ['Kethra IV']]]],
       ['Family', [['Children', ['Sena']], ['Parents', ['Mara']]]],
       ['Organization', [['Member of', ['Alliance', 'Rebellion']]]],
     ]);
     expect(groups[1]!.sections[1]!.connections[0]).toMatchObject({ kind: 'relation', relation: { parentage: 'adopted' } });
     expect(groups[2]!.sections[0]!.connections[1]).toMatchObject({ kind: 'relation', relation: { role: 'Commander', certainty: 'rumor' } });
-    expect((await s.view(kethra.id)).groups[0]!.sections.map((section) => section.label)).toEqual(['Contains', 'Home of']);
+    expect((await s.view(kethra.id)).groups[0]!.sections.map((section) => section.label)).toEqual(['Contains', 'Home of', 'Home to']);
     expect((await s.view(rebellion.id)).groups[0]!.sections[0]).toMatchObject({ label: 'Has member', connections: [{ entry: { name: 'Kira' } }] });
 
     const types: WorldTypes = (await s.call('GET', `${s.base}/types`)).body;
     const homeworld = types.fields.find((field) => field.key === 'homeworld')!.id;
-    expect((await s.view(kira.id, [homeworld])).groups.map((g) => g.label)).toEqual(['Family', 'Organization']);
-    expect((await s.view(kethra.id, [homeworld])).groups[0]!.sections.map((section) => section.label)).toEqual(['Contains', 'Home of']);
+    expect((await s.view(kira.id)).references[homeworld]).toMatchObject([{ entry: { id: kethra.id, name: 'Kethra IV' } }]);
     const locatedIn = types.fields.find((field) => field.key === 'located-in')!.id;
-    expect((await s.view(kethra.id, [locatedIn])).groups[0]!.sections.map((section) => section.label)).toEqual(['Contains', 'Home of']);
-    expect((await s.view(colony.id, [locatedIn])).groups).toEqual([]);
+    expect((await s.view(kethra.id)).references[locatedIn]).toEqual([]);
+    const colonyView = await s.view(colony.id);
+    expect(colonyView.groups).toEqual([]);
+    expect(colonyView.references[locatedIn]).toMatchObject([{ entry: { id: kethra.id } }]);
 
     await s.call('POST', `${s.entryPath(kira.id)}/trash`);
     expect((await s.view(mara.id)).groups).toEqual([]);

@@ -9,7 +9,7 @@ import { resolve } from 'node:path';
 import {
   BASE_TYPES,
   CERTAINTIES,
-  CREATABLE_FIELD_KINDS,
+  FIELD_KINDS,
   PARENTAGES,
   LIMITS,
   type ApiErrorBody,
@@ -19,7 +19,7 @@ import {
   type CreateEntryInput,
   type CreateWorldInput,
   type ErrorCode,
-  type CreatableFieldKind,
+  type FieldKind,
   type NewEntryFieldInput,
   type NewFieldInput,
   type NewRelationInput,
@@ -243,6 +243,16 @@ export function createApp(options: ServerOptions) {
   app.delete('/api/worlds/:id/entries/:entryId/fields/:fieldId', (c) =>
     c.json(entries(c).deleteExtraField(c.req.param('entryId'), c.req.param('fieldId'))),
   );
+  app.post('/api/worlds/:id/entries/:entryId/fields/:fieldId/references', async (c) => {
+    const body = await readJson(c);
+    if (typeof body?.otherEntryId !== 'string' || (body.replace !== undefined && typeof body.replace !== 'boolean')) {
+      return fail(c, 'invalid_input');
+    }
+    return c.json(relations(c).addReference(c.req.param('entryId'), c.req.param('fieldId'), {
+      otherEntryId: body.otherEntryId,
+      replace: body.replace,
+    }), 201);
+  });
   app.post('/api/worlds/:id/entries/:entryId/fields/:fieldId/promote', (c) =>
     c.json(entries(c).promoteExtraField(c.req.param('entryId'), c.req.param('fieldId'))),
   );
@@ -358,7 +368,7 @@ export function createApp(options: ServerOptions) {
 
   app.get('/api/worlds/:id/entries/:entryId/relations', (c) => c.json(relations(c).forEntry(c.req.param('entryId'))));
   app.get('/api/worlds/:id/entries/:entryId/connections', (c) =>
-    c.json(relations(c).connections(c.req.param('entryId'), c.req.queries('referenceField') ?? [])),
+    c.json(relations(c).connections(c.req.param('entryId'))),
   );
   app.post('/api/worlds/:id/relations', async (c) => {
     const input = asNewRelation(await readJson(c));
@@ -437,8 +447,13 @@ function asEntryPatch(b: Record<string, unknown> | null): UpdateEntryInput | nul
 }
 
 function asNewField(b: Record<string, unknown> | null): NewFieldInput | null {
-  if (!b || typeof b.name !== 'string' || !(CREATABLE_FIELD_KINDS as readonly unknown[]).includes(b.kind)) return null;
-  const input: NewFieldInput = { name: b.name, kind: b.kind as CreatableFieldKind };
+  if (!b || typeof b.name !== 'string' || !(FIELD_KINDS as readonly unknown[]).includes(b.kind)) return null;
+  const input: NewFieldInput = { name: b.name, kind: b.kind as FieldKind };
+  if (input.kind === 'reference') {
+    if (typeof b.relationTypeId !== 'string' || (b.direction !== 'source' && b.direction !== 'target')) return null;
+    input.relationTypeId = b.relationTypeId;
+    input.direction = b.direction;
+  }
   if (b.multiple !== undefined) {
     if (typeof b.multiple !== 'boolean') return null;
     input.multiple = b.multiple;

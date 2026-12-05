@@ -99,10 +99,6 @@ export interface EntryTypeInfo {
 export const FIELD_KINDS = ['text', 'number', 'boolean', 'choice', 'reference'] as const;
 export type FieldKind = (typeof FIELD_KINDS)[number];
 
-/** Kinds an author can create with "+ Add field" and in the settings. Reference Fields join in M2.3. */
-export const CREATABLE_FIELD_KINDS = ['text', 'number', 'boolean', 'choice'] as const;
-export type CreatableFieldKind = (typeof CREATABLE_FIELD_KINDS)[number];
-
 /**
  * A Field definition: either part of a Template (typeId set) or an Extra Field of
  * one Entry (entryId set). Fields that came with the World have a key and no name
@@ -158,11 +154,14 @@ export type FieldValue = string | number | boolean | string[];
 
 export interface NewFieldInput {
   name: string;
-  kind: CreatableFieldKind;
+  kind: FieldKind;
   multiple?: boolean;
   unit?: string;
   /** 'choice' only: names of the first options. */
   options?: string[];
+  /** 'reference' only: the Relation Type and the Entry's end of that Relation. */
+  relationTypeId?: string;
+  direction?: RelationEnd;
 }
 
 export interface NewEntryFieldInput extends NewFieldInput {
@@ -379,11 +378,19 @@ export interface ConnectionEntry {
   name: string;
 }
 
+export interface RelationConnection {
+  kind: 'relation';
+  entry: ConnectionEntry;
+  relation: RelationInfo;
+}
+
 export type Connection =
-  | { kind: 'relation'; entry: ConnectionEntry; relation: RelationInfo }
+  | RelationConnection
   | { kind: 'sibling'; entry: ConnectionEntry; half: boolean };
 
 export interface EntryConnections {
+  /** Stored Relations shown in Reference Fields, grouped by field id. */
+  references: Record<string, RelationConnection[]>;
   groups: Array<{
     id: string;
     label: string;
@@ -414,6 +421,11 @@ export interface NewRelationInput {
   /** Relation Types with hasParentage only. Default biological. */
   parentage?: Parentage;
   /** For single-target types: replace the source's current Relation of this type instead of failing. */
+  replace?: boolean;
+}
+
+export interface NewReferenceInput {
+  otherEntryId: string;
   replace?: boolean;
 }
 
