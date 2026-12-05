@@ -357,6 +357,9 @@ export function createApp(options: ServerOptions) {
   );
 
   app.get('/api/worlds/:id/entries/:entryId/relations', (c) => c.json(relations(c).forEntry(c.req.param('entryId'))));
+  app.get('/api/worlds/:id/entries/:entryId/connections', (c) =>
+    c.json(relations(c).connections(c.req.param('entryId'), c.req.queries('referenceField') ?? [])),
+  );
   app.post('/api/worlds/:id/relations', async (c) => {
     const input = asNewRelation(await readJson(c));
     if (!input) return fail(c, 'invalid_input');

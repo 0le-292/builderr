@@ -294,3 +294,28 @@ button.start-world-open:focus-visible { outline: 2px solid var(--focus-ring); ou
 .context-menu .menu-item[aria-disabled='true']:hover { background: transparent; color: var(--ink-faint); }
 .menu-item-hint { margin-left: var(--space-4); color: var(--ink-muted); flex: none; }
 .has-context-menu .link-card-view { visibility: hidden; }
+
+/* Connections under Fields on the entry page */
+.connection-group { padding: var(--space-2) 0; border-top: 1px solid var(--line); }
+.connection-group h3 { margin: 0 0 var(--space-1); color: var(--ink); }
+.connection-sections, .connection-sections dd { margin: 0; }
+.connection-sections { display: grid; gap: var(--space-2); }
+.connection-label, .connection-details { color: var(--ink-muted); }
+.connection-list { list-style: none; margin: 0; padding: 0; }
+.connection-row { position: relative; display: flex; align-items: center; gap: var(--space-2); min-height: var(--size-control-sm); }
+.connection-entry { position: relative; z-index: 1; padding: 0; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--accent-text); font: inherit; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
+.connection-entry:hover { text-decoration: underline; }
+.connection-entry:focus-visible { outline: 2px solid var(--focus-ring); }
+.connection-details { display: flex; flex-wrap: wrap; gap: 0 var(--space-2); overflow-wrap: anywhere; min-width: 0; }
+.connection-row > .wb-btn { margin-left: auto; flex-shrink: 0; }
+.connection-row > .wb-btn::after { content: ''; position: absolute; inset: 0; }
+.mentioned-in { padding-top: var(--space-2); border-top: 1px solid var(--line); }
+.mentioned-in summary { display: flex; align-items: center; gap: var(--space-2); cursor: pointer; }
+.mentioned-in summary .wb-icon { color: var(--ink-muted); }
+.mentioned-in[open] summary .wb-icon { transform: rotate(90deg); }
+.mentioned-in .connection-list { padding: var(--space-2) var(--space-6) 0; }
+.connection-picker .wb-suggest { width: 100%; }
+.connection-type-list { max-height: calc(7 * var(--size-control)); overflow: auto; }
+.connection-type-list .menu-item { width: 100%; }
+.connections-error { display: flex; align-items: center; gap: var(--space-2); }
+.connection-select { width: 100%; box-sizing: border-box; appearance: auto; }

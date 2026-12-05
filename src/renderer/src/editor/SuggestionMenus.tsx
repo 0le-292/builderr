@@ -4,8 +4,8 @@
 
 import { forwardRef, useEffect, useImperativeHandle, useState, type ReactNode } from 'react';
 import type { SuggestionProps } from '@tiptap/suggestion';
-import type { EntrySummary } from '../../../shared/api';
-import { matchRange } from '../../../shared/find-entries';
+import type { EntrySummary, EntryTypeInfo } from '../../../shared/api';
+import { findEntries, fold, matchRange } from '../../../shared/find-entries';
 import { t, typeLabel } from '../i18n/i18n';
 import { Icon, Keys, TypeIcon } from '../ui/components';
 import type { IconName } from '../ui/icons';
@@ -35,11 +35,11 @@ function useListKeys(count: number, pick: (index: number) => void, resetOn: unkn
   return { active, setActive, onKeyDown };
 }
 
-function Hints() {
+function Hints({ choose = false }: { choose?: boolean }) {
   return (
     <div className="wb-suggest-hints text-caption">
       <Keys keys={[t('editor.keyUp'), t('editor.keyDown')]} label={t('editor.hintSelect')} />
-      <Keys keys={[t('editor.keyEnter')]} label={t('editor.hintInsert')} />
+      <Keys keys={[t('editor.keyEnter')]} label={t(choose ? 'connections.choose' : 'editor.hintInsert')} />
       <Keys keys={[t('editor.keyEsc')]} label={t('editor.hintClose')} />
     </div>
   );
@@ -64,39 +64,75 @@ export type EntryChoice = { kind: 'entry'; entry: EntrySummary; alias: string | 
 /** Picks the active choice by itself when "[[" is closed with "]]". */
 export const CLOSE_BRACKETS = ']]';
 
+/** Shared name/Alias search and create row for Mention and Relation pickers. */
+export function suggestEntries(list: EntrySummary[], query: string): EntryChoice[] {
+  const name = query.trim();
+  const found = name
+    ? findEntries(list, name)
+    : [...list].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, 8).map((entry) => ({ entry, alias: null }));
+  const choices: EntryChoice[] = found.map((match) => ({ kind: 'entry', ...match }));
+  if (name && !list.some((e) => fold(e.name) === fold(name))) choices.push({ kind: 'create', name });
+  return choices;
+}
+
 export const EntrySuggestList = forwardRef<KeyHandler, SuggestionProps<EntryChoice, EntryChoice>>(function EntrySuggestList(
   { items, query, command },
   ref,
 ) {
-  const world = useEditorWorld();
+  const { types } = useEditorWorld();
+  const brackets = query.endsWith(CLOSE_BRACKETS);
+  return (
+    <EntrySuggestionList
+      ref={ref}
+      items={items}
+      query={brackets ? query.slice(0, -CLOSE_BRACKETS.length) : query}
+      command={command}
+      types={types}
+      accept={brackets}
+    />
+  );
+});
+
+interface EntrySuggestionProps {
+  items: EntryChoice[];
+  query: string;
+  command: (choice: EntryChoice) => void;
+  types: Map<string, EntryTypeInfo>;
+  /** In the editor, typing the closing brackets chooses the active row. */
+  accept?: boolean;
+  inDialog?: boolean;
+}
+
+export const EntrySuggestionList = forwardRef<KeyHandler, EntrySuggestionProps>(function EntrySuggestionList(
+  { items, query, command, types, accept, inDialog },
+  ref,
+) {
   const { active, setActive, onKeyDown } = useListKeys(items.length, (i) => items[i] && command(items[i]), query);
   useImperativeHandle(ref, () => ({ onKeyDown }), [onKeyDown]);
 
-  // "[[Kethra]]": the closing brackets work like Enter.
   useEffect(() => {
-    if (query.endsWith(CLOSE_BRACKETS) && items[active]) command(items[active]);
-  }, [query, items, active, command]);
+    if (accept && items[active]) command(items[active]);
+  }, [accept, items, active, command]);
 
-  const shown = query.endsWith(CLOSE_BRACKETS) ? query.slice(0, -CLOSE_BRACKETS.length) : query;
   const entries = items.flatMap((c, i) => (c.kind === 'entry' ? [{ c, i }] : []));
   const create = items.findIndex((c) => c.kind === 'create');
 
   return (
-    <div className="wb-suggest text-ui" role="listbox" aria-label={t('editor.linkTitle')}>
+    <div className="wb-suggest text-ui" role="listbox" aria-label={t(inDialog ? 'connections.entryResults' : 'editor.linkTitle')}>
       {entries.length === 0 && create < 0 && <div className="menu-note text-ui">{t('editor.noMatches')}</div>}
       {entries.length > 0 && (
         <ul className="wb-suggest-items">
           {entries.map(({ c, i }) => {
-            const type = world.types.get(c.entry.typeId);
+            const type = types.get(c.entry.typeId);
             return (
               <Option key={c.entry.id} active={i === active} onHover={() => setActive(i)} onPick={() => command(c)} className="wb-suggest-item">
                 {type && <TypeIcon type={type.baseType} />}
                 <span className="wb-suggest-name">
-                  <Highlight text={c.entry.name} query={c.alias ? '' : shown} />
+                  <Highlight text={c.entry.name} query={c.alias ? '' : query} />
                 </span>
                 {c.alias && (
                   <span className="wb-suggest-alias text-caption">
-                    <Highlight text={c.alias} query={shown} />
+                    <Highlight text={c.alias} query={query} />
                   </span>
                 )}
                 <span className="wb-suggest-type text-caption">{type ? typeLabel(type) : ''}</span>
@@ -119,7 +155,7 @@ export const EntrySuggestList = forwardRef<KeyHandler, SuggestionProps<EntryChoi
           <span className="wb-suggest-name">{t('editor.create', { name: (items[create] as { name: string }).name })}</span>
         </Option>
       )}
-      <Hints />
+      <Hints choose={inDialog} />
     </div>
   );
 });

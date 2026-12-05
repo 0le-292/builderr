@@ -11,6 +11,9 @@ import {
   PARENTAGES,
   type BaseType,
   type Certainty,
+  type Connection,
+  type ConnectionEntry,
+  type EntryConnections,
   type NewRelationGroupInput,
   type NewRelationInput,
   type NewRelationTypeInput,
@@ -23,8 +26,9 @@ import {
   type UpdateRelationTypeInput,
   type WorldRelationTypes,
 } from '../shared/api';
-import { builtinName } from '../shared/builtin-names';
+import { builtinName, connectionLabel } from '../shared/builtin-names';
 import { checkLabel, sameName } from '../shared/validation';
+import en from '../renderer/src/i18n/en.json';
 import { transaction } from './db/transaction';
 import type { WorldDb } from './db/world-db';
 import { now, WorldError } from './world-store';
@@ -65,6 +69,11 @@ interface RelationRow {
   updated_by: string;
 }
 
+interface NamedRelationRow extends RelationRow {
+  source_name: string;
+  target_name: string;
+}
+
 const RELATION_COLUMNS = 'id, type_id, source_id, target_id, certainty, role, parentage, created_at, created_by, updated_at, updated_by';
 
 /** A Relation Type as the rules need it. */
@@ -88,15 +97,110 @@ export class RelationStore {
   /** All Relations of an Entry, both directions, without those to an Entry in the Trash. */
   forEntry(entryId: string): RelationInfo[] {
     if (!this.db.prepare('SELECT 1 FROM entry WHERE id = ?').get(entryId)) throw new WorldError('entry_not_found');
-    const rows = this.db
+    return this.activeRows(entryId).map(relationInfo);
+  }
+
+  private activeRows(entryId: string): NamedRelationRow[] {
+    return this.db
       .prepare(
-        `SELECT ${RELATION_COLUMNS.split(', ').map((c) => `r.${c}`).join(', ')} FROM relation r
+        `SELECT r.*, s.name AS source_name, t.name AS target_name FROM relation r
          JOIN entry s ON s.id = r.source_id JOIN entry t ON t.id = r.target_id
          WHERE (r.source_id = ? OR r.target_id = ?) AND s.trashed_at IS NULL AND t.trashed_at IS NULL
          ORDER BY r.created_at, r.id`,
       )
-      .all(entryId, entryId) as unknown as RelationRow[];
-    return rows.map(relationInfo);
+      .all(entryId, entryId) as unknown as NamedRelationRow[];
+  }
+
+  /** The entry page's grouped view. Only Reference Fields actually shown on this page take Relations out of it. */
+  connections(entryId: string, shownReferenceIds: string[]): EntryConnections {
+    const current = this.db.prepare(`SELECT e.trashed_at, e.updated_at, e.updated_by, t.base_type
+      FROM entry e JOIN entry_type t ON t.id = e.type_id WHERE e.id = ?`).get(entryId) as
+      { trashed_at: string | null; updated_at: string; updated_by: string; base_type: BaseType } | undefined;
+    if (!current) throw new WorldError('entry_not_found');
+    const result: EntryConnections = { groups: [], mentionedIn: [], updatedAt: current.updated_at, updatedBy: current.updated_by };
+    if (current.trashed_at !== null) return result;
+
+    const references = this.db.prepare(
+      `SELECT f.relation_type_id, f.direction FROM field f JOIN entry e ON e.id = ?
+       WHERE f.kind = 'reference' AND (f.type_id = e.type_id OR f.entry_id = e.id)
+       AND f.id IN (SELECT value FROM json_each(?))`,
+    ).all(entryId, JSON.stringify(shownReferenceIds)) as unknown as Array<{ relation_type_id: string; direction: string }>;
+    const covered = new Set(references.map((f) => `${f.relation_type_id}:${f.direction}`));
+    const groups = this.groupRows();
+    const types = this.typeRows();
+    const byId = new Map(types.map((type) => [type.id, type]));
+    const parentType = types.find((type) => type.key === 'parent-of');
+    const siblings = parentType && current.base_type === 'character' ? this.siblingsOf(entryId, parentType.id) : [];
+    const siblingIds = new Set(siblings.map((sibling) => sibling.id));
+    const sectionsByGroup = new Map<string, Map<string, Connection[]>>();
+    const add = (groupId: string, label: string, connection: Connection) => {
+      const sections = sectionsByGroup.get(groupId) ?? new Map<string, Connection[]>();
+      sectionsByGroup.set(groupId, sections);
+      const connections = sections.get(label) ?? [];
+      sections.set(label, connections);
+      connections.push(connection);
+    };
+
+    for (const row of this.activeRows(entryId)) {
+      const type = byId.get(row.type_id)!;
+      const isSource = row.source_id === entryId;
+      if (covered.has(`${type.id}:${isSource ? 'source' : 'target'}`) ||
+          (!type.directed && covered.has(`${type.id}:${isSource ? 'target' : 'source'}`))) continue;
+      const entry = isSource ? { id: row.target_id, name: row.target_name } : { id: row.source_id, name: row.source_name };
+      if (type.key === 'sibling-of' && siblingIds.has(entry.id)) continue;
+      const forward = isSource || !type.directed;
+      const label = connectionLabel(type.key, forward ? type.forward_name : type.backward_name, forward ? 'forward' : 'backward');
+      add(type.group_id, label, { kind: 'relation', entry, relation: relationInfo(row) });
+    }
+
+    if (parentType) {
+      const familyId = groups.find((group) => group.key === 'family')?.id ?? parentType.group_id;
+      const siblingType = types.find((type) => type.key === 'sibling-of');
+      const label = connectionLabel('sibling-of', siblingType?.forward_name ?? null, 'forward');
+      for (const { id, name, half } of siblings) add(familyId, label, { kind: 'sibling', entry: { id, name }, half });
+    }
+
+    const order = new Intl.Collator(en.app.locale);
+    const byName = (a: ConnectionEntry, b: ConnectionEntry) => order.compare(a.name, b.name) || a.id.localeCompare(b.id);
+    for (const group of groups) {
+      const sections = sectionsByGroup.get(group.id);
+      if (!sections) continue;
+      result.groups.push({
+        id: group.id,
+        label: group.name ?? builtinName('relation-group', group.key) ?? '',
+        sections: [...sections]
+          .sort(([a], [b]) => order.compare(a, b))
+          .map(([label, connections]) => ({ label, connections: connections.sort((a, b) => byName(a.entry, b.entry)) })),
+      });
+    }
+    result.mentionedIn = (this.db.prepare(
+      `SELECT e.id, e.name FROM mention m JOIN entry e ON e.id = m.entry_id
+       WHERE m.target_id = ? AND e.trashed_at IS NULL`,
+    ).all(entryId) as unknown as ConnectionEntry[]).sort(byName);
+    return result;
+  }
+
+  /** Active Characters who share a Parent. Compare all their active Parents, including non-biological ones. */
+  private siblingsOf(entryId: string, typeId: string): Array<ConnectionEntry & { half: boolean }> {
+    const rows = this.db.prepare(
+      `WITH parents AS (
+         SELECT r.source_id FROM relation r JOIN entry p ON p.id = r.source_id
+         WHERE r.type_id = $typeId AND r.target_id = $entryId AND p.trashed_at IS NULL
+       ), shared AS (
+         SELECT r.target_id, count(*) AS common_parents FROM parents p
+         JOIN relation r ON r.source_id = p.source_id
+         WHERE r.type_id = $typeId AND r.target_id <> $entryId GROUP BY r.target_id
+       )
+       SELECT e.id, e.name, common_parents < (SELECT count(*) FROM parents)
+         OR common_parents < (
+           SELECT count(*) FROM relation r JOIN entry p ON p.id = r.source_id
+           WHERE r.type_id = $typeId AND r.target_id = e.id AND p.trashed_at IS NULL
+         ) AS half
+       FROM shared JOIN entry e ON e.id = shared.target_id
+       JOIN entry_type t ON t.id = e.type_id
+       WHERE e.trashed_at IS NULL AND t.base_type = 'character'`,
+    ).all({ typeId, entryId }) as unknown as Array<ConnectionEntry & { half: number }>;
+    return rows.map(({ half, ...entry }) => ({ ...entry, half: half === 1 }));
   }
 
   create(input: NewRelationInput): RelationInfo {

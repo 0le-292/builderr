@@ -1,6 +1,6 @@
-// Starts the built app (npm run build first), clicks through the M1.1 to M2.1 flows and
+// Starts the built app (npm run build first), clicks through the M1.1 to M2.2 flows and
 // saves screenshots to screenshots/. Runs in the cloud with a virtual display
-// (xvfb-run), never on the author's PC. Usage: xvfb-run -a npm run screenshots
+// (Xvfb), never on the author's PC. Usage: bash scripts/xvfb.sh npm run screenshots
 import { _electron as electron } from 'playwright-core';
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -634,8 +634,7 @@ try {
   await page.keyboard.press('Escape');
 
   // --- M2.1: relation types and groups in the settings ---
-  // The entry page gets connections in M2.2; until then a few are made through the internal
-  // server, exactly as the interface will make them.
+  // Seed the connections needed for the settings rule-conflict checks.
   const apiCall = (method, path, body) =>
     page.evaluate(
       async ([m, p, b]) => {
@@ -724,6 +723,177 @@ try {
   check(groupsShown === 'Family|Personal|Organization|Places|Economy|Diplomacy|Events|Crime|General', `new group moved up (${groupsShown})`);
   await shot(page, '55-new-group');
   await page.getByRole('button', { name: 'Close settings' }).click();
+
+  // --- M2.2: connections on the entry page ---
+  const connectionDialog = () => page.getByRole('dialog');
+  const openByName = async (name) => {
+    await page.locator('.side-search').click();
+    await page.locator('.switcher input').fill(name);
+    await page.keyboard.press('Enter');
+    await titleIs(name);
+  };
+  const makeEntry = async (name, entryType) => {
+    await page.locator('.shell-bar').getByRole('button', { name: 'New entry' }).click();
+    await connectionDialog().getByLabel('Name').fill(name);
+    await connectionDialog().getByRole('radio', { name: entryType, exact: true }).click();
+    await connectionDialog().getByRole('button', { name: 'Create entry' }).click();
+    await titleIs(name);
+  };
+  const chooseDirection = async (label, query = label) => {
+    await page.getByRole('button', { name: 'Add connection', exact: true }).click();
+    await connectionDialog().getByLabel('Find a connection type').fill(query);
+    await connectionDialog().getByRole('button', { name: label, exact: true }).click();
+  };
+  const lookFor = async (name) => connectionDialog().getByLabel('Find an entry').fill(name);
+  const chooseEntry = async (name) => connectionDialog().getByRole('option', { name: new RegExp(name) }).click();
+  const connection = (name) => page.locator('.connection-row', { has: page.locator('.connection-entry', { hasText: new RegExp(`^${name}$`) }) });
+  const editConnection = async (name) => connection(name).getByRole('button', { name: `Edit connection to ${name}` }).click();
+  const removeConnection = async (name) => {
+    await editConnection(name);
+    await connectionDialog().getByRole('button', { name: 'Remove', exact: true }).click();
+    await connection(name).waitFor({ state: 'detached' });
+  };
+  const headings = () => page.locator('.connection-label').allTextContents();
+
+  await makeEntry('Mara', 'Character');
+  await makeEntry('Kira', 'Character');
+  await makeEntry('Kethra IV', 'Place');
+  await makeEntry('Rebellion', 'Organization');
+  await page.getByRole('button', { name: 'Add alias' }).click();
+  await page.getByLabel('Also known as').fill('Rebel Fleet');
+  await page.locator('.alias-actions').getByRole('button', { name: 'Save', exact: true }).click();
+  await page.locator('.wb-entry-aliases').getByText('Rebel Fleet', { exact: false }).waitFor();
+  await openByName('Kira');
+
+  await page.getByRole('button', { name: 'Add connection', exact: true }).click();
+  const typeSearch = connectionDialog().getByLabel('Find a connection type');
+  await typeSearch.fill(' of');
+  await connectionDialog().getByRole('button', { name: 'parent of', exact: true }).waitFor();
+  await connectionDialog().getByRole('button', { name: 'child of', exact: true }).waitFor();
+  await typeSearch.fill('located in');
+  await connectionDialog().getByText('No matching connection types').waitFor();
+  await typeSearch.fill('child');
+  await shot(page, '56-add-connection-type');
+  await connectionDialog().getByRole('button', { name: 'child of', exact: true }).click();
+  await lookFor('Mara');
+  await chooseEntry('Mara');
+  await connection('Mara').waitFor();
+  await editConnection('Mara');
+  await connectionDialog().getByLabel('Parentage').selectOption('adopted');
+  await shot(page, '58-edit-connection');
+  await connectionDialog().getByRole('button', { name: 'Save', exact: true }).click();
+  await connection('Mara').getByText('adopted', { exact: true }).waitFor();
+
+  await chooseDirection('member of');
+  await lookFor('Rebel Fleet');
+  await connectionDialog().locator('.wb-suggest-alias', { hasText: 'Rebel Fleet' }).waitFor();
+  await shot(page, '57-add-connection-entry');
+  await chooseEntry('Rebellion');
+  await editConnection('Rebellion');
+  await connectionDialog().getByLabel('Role').fill('Commander');
+  await connectionDialog().getByLabel('Certainty').selectOption('rumor');
+  await connectionDialog().getByRole('button', { name: 'Save', exact: true }).click();
+  await connection('Rebellion').getByText('Commander', { exact: true }).waitFor();
+  await connection('Rebellion').getByText('rumor', { exact: true }).waitFor();
+
+  await chooseDirection('comes from');
+  await lookFor('Kethra IV');
+  await chooseEntry('Kethra IV');
+  await connection('Kethra IV').waitFor();
+  check((await headings()).join('|') === 'Parents|Member of|Comes from', 'Kira has family, membership and home');
+  await shot(page, '59-kira-connections');
+
+  await chooseDirection('comes from');
+  await lookFor('Kethra IV');
+  await chooseEntry('Kethra IV');
+  await connectionDialog().getByRole('alert').getByText('These two entries already have this connection').waitFor();
+  await connectionDialog().getByRole('button', { name: 'Cancel' }).click();
+
+  await removeConnection('Rebellion');
+  const undoToast = page.getByRole('status').filter({ hasText: 'Connection to Rebellion removed' });
+  await undoToast.waitFor();
+  await shot(page, '60-undo-connection');
+  await undoToast.getByRole('button', { name: 'Undo' }).click();
+  await connection('Rebellion').getByText('Commander', { exact: true }).waitFor();
+  await connection('Rebellion').getByRole('button', { name: 'Rebellion', exact: true }).click();
+  await titleIs('Rebellion');
+  await connection('Kira').waitFor();
+  check((await headings()).includes('Has member'), 'Rebellion shows the reverse label');
+  await connection('Kira').getByRole('button', { name: 'Kira', exact: true }).click();
+  await titleIs('Kira');
+  await connection('Mara').getByRole('button', { name: 'Mara', exact: true }).click();
+  await titleIs('Mara');
+
+  await chooseDirection('parent of');
+  await lookFor('Neri');
+  await connectionDialog().locator('.wb-suggest-create').click();
+  await connectionDialog().getByRole('radio', { name: 'Character', exact: true }).waitFor();
+  const allowedTargets = await connectionDialog().getByRole('radio').allTextContents();
+  check(allowedTargets.map((label) => label.trim()).join('|') === 'Character', `new connection target has a compatible type (${allowedTargets.join('|')})`);
+  await connectionDialog().getByRole('button', { name: 'Create entry' }).click();
+  await connection('Neri').waitFor();
+  await connection('Neri').getByRole('button', { name: 'Neri', exact: true }).click();
+  await titleIs('Neri');
+  await connection('Kira').getByText('via parents').waitFor();
+  check((await connection('Kira').getByText('half', { exact: true }).count()) === 0, 'Children with the same sole parent are siblings');
+
+  await ed().click();
+  await type('My sister is @Kira');
+  await page.locator('.wb-suggest').waitFor();
+  await page.keyboard.press('Enter');
+  await ed().locator('.mention', { hasText: 'Kira' }).click();
+  await titleIs('Kira');
+  await connection('Neri').getByText('via parents').waitFor();
+  const mentioned = page.locator('.mentioned-in');
+  await mentioned.getByText('Mentioned in (1)', { exact: true }).waitFor();
+  check(!(await mentioned.getByRole('button', { name: 'Neri' }).isVisible()), 'Mentioned in starts collapsed');
+  await mentioned.getByText('Mentioned in (1)', { exact: true }).click();
+  await mentioned.getByRole('button', { name: 'Neri' }).waitFor();
+  await shot(page, '61-mentioned-in');
+  await mentioned.getByRole('button', { name: 'Neri' }).click();
+  await titleIs('Neri');
+
+  await openByName('Kira');
+  const more = page.getByRole('button', { name: 'More actions' });
+  await more.click();
+  await page.getByRole('menuitem', { name: 'Move to trash' }).click();
+  const trashNotice = page.getByRole('status').filter({ hasText: 'Kira' });
+  await trashNotice.waitFor();
+  await openByName('Mara');
+  await connection('Neri').waitFor();
+  check((await connection('Kira').count()) === 0, 'Kira disappears from Mara while in the trash');
+  await openByName('Rebellion');
+  await page.getByText('Mentioned in (0)', { exact: true }).waitFor();
+  check((await connection('Kira').count()) === 0, 'Kira disappears from Rebellion while in the trash');
+  await trashNotice.getByRole('button', { name: 'Undo' }).click();
+  await titleIs('Kira');
+  await connection('Mara').waitFor();
+  await connection('Rebellion').waitFor();
+
+  await connection('Kethra IV').getByRole('button', { name: 'Kethra IV', exact: true }).click();
+  await titleIs('Kethra IV');
+  await connection('Kira').waitFor();
+  check((await headings()).includes('Home of'), 'Kethra IV shows the reverse label');
+  await makeEntry('Andara', 'Place');
+  await makeEntry('Vesper', 'Place');
+  await openByName('Kethra IV');
+  const locateIn = async (name) => {
+    await chooseDirection('located in');
+    await lookFor(name);
+    await chooseEntry(name);
+  };
+  await locateIn('Andara');
+  await connection('Andara').waitFor();
+  await locateIn('Vesper');
+  await connectionDialog().getByText('Kethra IV is already located in Andara. Replace?').waitFor();
+  await shot(page, '62-replace-connection');
+  await connectionDialog().getByRole('button', { name: 'Replace', exact: true }).click();
+  await connection('Vesper').waitFor();
+  check((await connection('Andara').count()) === 0, 'replacement leaves one location');
+  await openByName('Vesper');
+  await locateIn('Kethra IV');
+  await connectionDialog().getByRole('alert').getByText('This would make a circle: the connection leads back to where it started').waitFor();
+  await connectionDialog().getByRole('button', { name: 'Cancel' }).click();
 
   // 6. Switch world: start screen with recent list
   await page.locator('.wb-world').click();

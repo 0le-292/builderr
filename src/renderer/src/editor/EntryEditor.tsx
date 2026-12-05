@@ -22,8 +22,8 @@ const RETRY_MS = 5000;
 /** Saves still running, per Entry. Opening an Entry waits for them, so it never shows an older text. */
 const running = new Map<string, Promise<unknown>>();
 
-export function whenSaved(entryId: string): Promise<unknown> {
-  return running.get(entryId) ?? Promise.resolve();
+export function whenSaved(entryId?: string): Promise<unknown> {
+  return entryId === undefined ? Promise.all(running.values()) : running.get(entryId) ?? Promise.resolve();
 }
 
 /** Every open editor's saver. Before the window closes, all of them save what is left. */

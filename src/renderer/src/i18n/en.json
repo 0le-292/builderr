@@ -536,6 +536,53 @@
     "events": "Events",
     "general": "General"
   },
+  "connectionLabels": {
+    "parent-of": {
+      "forward": "Children",
+      "backward": "Parents"
+    },
+    "sibling-of": {
+      "forward": "Siblings"
+    }
+  },
+  "connections": {
+    "panel": "Entry details",
+    "retry": "Retry",
+    "title": "Connections",
+    "add": "Add connection",
+    "searchType": "Find a connection type",
+    "noTypes": "No matching connection types",
+    "searchEntry": "Find an entry",
+    "entryResults": "Matching entries",
+    "choose": "choose",
+    "back": "Back",
+    "edit": "Edit connection to {name}",
+    "editTitle": "Edit connection",
+    "editDetails": "{label}: {name}",
+    "role": "Role",
+    "certaintyLabel": "Certainty",
+    "certainty": {
+      "confirmed": "confirmed",
+      "rumor": "rumor",
+      "disputed": "disputed"
+    },
+    "parentageLabel": "Parentage",
+    "parentage": {
+      "biological": "biological",
+      "adopted": "adopted",
+      "step": "step",
+      "foster": "foster"
+    },
+    "remove": "Remove",
+    "removed": "Connection to {name} removed",
+    "replaceTitle": "Replace connection",
+    "replaceLocatedIn": "{source} is already located in {target}. Replace?",
+    "replaceOther": "{source} already has a “{label}” connection to {target}. Replace?",
+    "replace": "Replace",
+    "viaParents": "via parents",
+    "half": "half",
+    "mentionedIn": "Mentioned in ({count})"
+  },
   "relationTypes": {
     "parent-of": {
       "forward": "parent of",

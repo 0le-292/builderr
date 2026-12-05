@@ -64,6 +64,9 @@ _Avoid_: Link-Feld, Fremdschlüssel
 Eine fachliche Beziehung zwischen zwei **Entries** von einem bestimmten **Relation Type**, mit **Certainty**, optional mit **Role** und **Time Span**. Zwischen denselben zwei **Entries** gibt es jede **Relation Type** nur einmal, solange sie sich nicht im **Time Span** unterscheiden.
 _Avoid_: Link, Kante, Edge, Beziehung (im Code)
 
+**Connection** (Listeneintrag unter „Connections“):
+Ein Listeneintrag auf der Eintragsseite. Zeigt eine gespeicherte **Relation** oder ein abgeleitetes **Sibling** aus Sicht des geöffneten **Entry**.
+
 **Relation Type** (Beziehungsart):
 Die Art einer **Relation**, z. B. „parent of / child of“ oder „allied with“. Ist entweder **gerichtet** (zwei Beschriftungen, je eine pro Seite) oder **beidseitig** (eine Beschriftung, keine Richtung); in Code und Oberfläche „directed“ bzw. „one-way“ / „two-way“, die Beschriftungen heißen im Code `forward` (aus Sicht der **Source**) und `backward` (aus Sicht des **Target**). Legt außerdem fest, welche **Base Types** auf jeder Seite erlaubt sind (eigene **Entry Types** zählen als ihr **Base Type**), ob Kreise verboten sind und ob ein **Entry** nur ein Ziel haben darf (ein **Place** liegt direkt in genau einem **Place**).
 
@@ -76,7 +79,7 @@ Eine benannte Sammlung von **Relation Types**, z. B. Family, Personal, Diplomacy
 _Avoid_: Kategorie (Verwechslung mit **Organization Category**)
 
 **Sibling** (Geschwister):
-Characters mit mindestens einem gemeinsamen Elternteil über „parent of“. Werden daraus abgeleitet, nicht gespeichert; mit nur einem gemeinsamen Elternteil sind es Halbgeschwister. Die **Relation** „sibling of“ legt man nur an, wenn die Eltern unbekannt sind.
+Characters mit mindestens einem gemeinsamen Elternteil über „parent of“. Geschwister werden aus den bekannten Eltern außerhalb des Papierkorbs abgeleitet. Haben beide dieselben bekannten Eltern, sind sie Geschwister, auch wenn nur ein Elternteil bekannt ist. Sie sind Halbgeschwister, wenn einer von beiden einen bekannten Elternteil hat, den der andere nicht hat. Die **Relation** „sibling of“ legt man nur an, wenn die Eltern unbekannt sind.
 
 **Role** (Rolle):
 Kurzer Text an einer **Relation**, der sagt, was der **Entry** in dieser Beziehung ist, z. B. „Commander“ an „member of“. Etwas anderes als das Feld „Title“ eines Characters, das unabhängig von einer Beziehung gilt.

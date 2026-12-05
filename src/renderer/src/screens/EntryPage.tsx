@@ -1,14 +1,15 @@
 // The entry page (approved design "Entry page"): type, name, Aliases, who edited
 // it last, the text column with the editor (M1.4) and the right column with the
-// Fields. Relations follow in M2.
+// Fields, Connections and incoming Mentions.
 
-import { useEffect, useRef, useState } from 'react';
-import type { EntryDetail, EntrySummary, EntryTypeInfo, WorldTypes } from '../../../shared/api';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import type { EntryConnections, EntryDetail, EntrySummary, EntryTypeInfo, RelationInfo, WorldTypes } from '../../../shared/api';
 import { api, codeOf } from '../api/client';
 import { EntryEditor, whenSaved } from '../editor/EntryEditor';
 import { errorText, formatRelative, t, typeLabel } from '../i18n/i18n';
 import { Button, Icon, Input, TypeTag, useDismiss } from '../ui/components';
-import { FieldsPanel } from './FieldsPanel';
+import { ConnectionsPanel } from './ConnectionsPanel';
+import { FieldsPanel, visibleEntryFields } from './FieldsPanel';
 
 interface Props {
   worldId: string;
@@ -19,6 +20,9 @@ interface Props {
   entries: EntrySummary[];
   types: Map<string, EntryTypeInfo>;
   panelOpen: boolean;
+  connectionsRevision: number;
+  onConnectionsChanged: () => void;
+  onConnectionRemoved: (relation: RelationInfo, name: string) => void;
   onOpenEntry: (id: string) => void;
   /** "Create entry" in the suggestion list: asks for the type, resolves to the new Entry or null. */
   onCreateEntry: (name: string) => Promise<EntrySummary | null>;
@@ -32,6 +36,7 @@ interface Props {
 
 export function EntryPage(props: Props) {
   const { worldId, entryId, type, catalog, entries, types, panelOpen, onOpenEntry, onCreateEntry, onChanged, onTypes, onTrash, onMissing } = props;
+  const { connectionsRevision, onConnectionsChanged, onConnectionRemoved } = props;
   const [entry, setEntry] = useState<EntryDetail | null>(null);
   const [renaming, setRenaming] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -59,6 +64,23 @@ export function EntryPage(props: Props) {
     if (listedFavorite !== undefined) setEntry((e) => (e && e.favorite !== listedFavorite ? { ...e, favorite: listedFavorite } : e));
   }, [listedFavorite]);
 
+  const [connections, setConnections] = useState<EntryConnections | null>(null);
+  const [connectionsError, setConnectionsError] = useState<string | null>(null);
+  const [retry, setRetry] = useState(0);
+  const fields = useMemo(() => entry ? visibleEntryFields(entry, catalog) : [], [entry, catalog]);
+  const referenceQuery = new URLSearchParams(fields.filter((f) => f.kind === 'reference').map((f) => ['referenceField', f.id])).toString();
+  const ready = entry !== null;
+  useEffect(() => {
+    if (!ready || !panelOpen) return;
+    let alive = true;
+    setConnectionsError(null);
+    void whenSaved().then(() => alive ? api.connectionsOf(worldId, entryId, referenceQuery) : undefined).then(
+      (result) => { if (alive && result) setConnections(result); },
+      (err) => { if (alive) setConnectionsError(errorText(codeOf(err))); },
+    );
+    return () => { alive = false; };
+  }, [worldId, entryId, ready, panelOpen, connectionsRevision, referenceQuery, retry]);
+
   if (!entry) return <div className="entry-page" />;
 
   const apply = (e: EntryDetail) => {
@@ -76,6 +98,7 @@ export function EntryPage(props: Props) {
     }
   };
 
+  const lastEdit = connections && connections.updatedAt > entry.updatedAt ? connections : entry;
   const favLabel = entry.favorite ? t('entry.favoriteRemove') : t('entry.favoriteAdd');
 
   return (
@@ -107,7 +130,7 @@ export function EntryPage(props: Props) {
         <EntryTitle worldId={worldId} entry={entry} editing={renaming} onEditing={setRenaming} onSaved={apply} />
         <AliasLine worldId={worldId} entry={entry} onSaved={apply} />
         <p className="wb-entry-meta text-caption">
-          {t('entry.lastEdited', { author: entry.updatedBy, when: formatRelative(entry.updatedAt) })}
+          {t('entry.lastEdited', { author: lastEdit.updatedBy, when: formatRelative(lastEdit.updatedAt) })}
         </p>
       </header>
 
@@ -121,17 +144,32 @@ export function EntryPage(props: Props) {
           />
         </div>
         {panelOpen && (
-          <aside className="entry-panel" aria-label={t('entry.fieldsTitle')}>
+          <aside className="entry-panel" aria-label={t('connections.panel')}>
             <FieldsPanel
               worldId={worldId}
               entry={entry}
               type={type}
               catalog={catalog}
+              fields={fields}
               onEntry={apply}
               onBoth={(r) => {
                 onTypes(r.types);
                 apply(r.entry);
               }}
+            />
+            <ConnectionsPanel
+              worldId={worldId}
+              entry={entry}
+              type={type}
+              types={types}
+              entries={entries}
+              data={connections}
+              error={connectionsError}
+              onRetry={() => setRetry((n) => n + 1)}
+              onOpenEntry={onOpenEntry}
+              onCreatedEntry={onChanged}
+              onChanged={onConnectionsChanged}
+              onRemoved={onConnectionRemoved}
             />
           </aside>
         )}
