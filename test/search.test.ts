@@ -1,13 +1,10 @@
-import { DatabaseSync } from 'node:sqlite';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { SEARCH_LIMIT, type SearchResult } from '../src/shared/api';
 import type { TextDoc, TextNode } from '../src/shared/text';
-import { MIGRATIONS } from '../src/server/db/migrations';
-import { transaction } from '../src/server/db/transaction';
 import { openWorldDb } from '../src/server/db/world-db';
 import { excerptOf, searchWorld } from '../src/server/search';
-import { tempDir, worldServer } from './helpers';
+import { tempDir, worldServer, writeLegacyWorld } from './helpers';
 
 const p = (...content: TextNode[]): TextNode => ({ type: 'paragraph', content });
 const txt = (text: string): TextNode => ({ type: 'text', text });
@@ -141,20 +138,12 @@ describe('search', () => {
 
   it('indexes worlds made before the search existed', () => {
     const file = join(tempDir(), 'world.sqlite');
-    const old = new DatabaseSync(file);
-    try {
-      // Seed the fixture in one write transaction to avoid flushing each row to disk on Windows.
-      transaction(old, () => {
-        MIGRATIONS.slice(0, 4).forEach((m) => m(old));
-        old.exec('PRAGMA user_version = 4');
-        const t = '2026-01-01T00:00:00.000Z';
-        old.prepare(`INSERT INTO entry (id, type_id, name, created_at, created_by, updated_at, updated_by) VALUES ('e1', 'place', 'Kethra', ?, 'M', ?, 'M')`).run(t, t);
-        old.prepare(`INSERT INTO entry_alias (entry_id, position, name) VALUES ('e1', 0, 'Red World')`).run();
-        old.prepare(`INSERT INTO entry_text (entry_id, doc, plain) VALUES ('e1', '{}', 'Dusty plains')`).run();
-      });
-    } finally {
-      old.close();
-    }
+    writeLegacyWorld(file, 4, (old) => {
+      const t = '2026-01-01T00:00:00.000Z';
+      old.prepare(`INSERT INTO entry (id, type_id, name, created_at, created_by, updated_at, updated_by) VALUES ('e1', 'place', 'Kethra', ?, 'M', ?, 'M')`).run(t, t);
+      old.prepare(`INSERT INTO entry_alias (entry_id, position, name) VALUES ('e1', 0, 'Red World')`).run();
+      old.prepare(`INSERT INTO entry_text (entry_id, doc, plain) VALUES ('e1', '{}', 'Dusty plains')`).run();
+    });
 
     const db = openWorldDb(file, { create: false });
     try {
@@ -167,19 +156,12 @@ describe('search', () => {
 
   it('indexes field values of worlds made before field search (version 5)', () => {
     const file = join(tempDir(), 'world.sqlite');
-    const old = new DatabaseSync(file);
-    try {
-      transaction(old, () => {
-        MIGRATIONS.slice(0, 5).forEach((m) => m(old));
-        old.exec('PRAGMA user_version = 5');
-        const t = '2026-01-01T00:00:00.000Z';
-        old.prepare(`INSERT INTO entry (id, type_id, name, created_at, created_by, updated_at, updated_by) VALUES ('e1', 'place', 'Kethra', ?, 'M', ?, 'M')`).run(t, t);
-        old.prepare(`INSERT INTO field_value (entry_id, field_id, value) VALUES ('e1', 'place.climate', '"Cold desert"')`).run();
-        old.prepare(`INSERT INTO field_value (entry_id, field_id, value) VALUES ('e1', 'place.place-kind', '["place-kind.planet"]')`).run();
-      });
-    } finally {
-      old.close();
-    }
+    writeLegacyWorld(file, 5, (old) => {
+      const t = '2026-01-01T00:00:00.000Z';
+      old.prepare(`INSERT INTO entry (id, type_id, name, created_at, created_by, updated_at, updated_by) VALUES ('e1', 'place', 'Kethra', ?, 'M', ?, 'M')`).run(t, t);
+      old.prepare(`INSERT INTO field_value (entry_id, field_id, value) VALUES ('e1', 'place.climate', '"Cold desert"')`).run();
+      old.prepare(`INSERT INTO field_value (entry_id, field_id, value) VALUES ('e1', 'place.place-kind', '["place-kind.planet"]')`).run();
+    });
 
     const db = openWorldDb(file, { create: false });
     try {

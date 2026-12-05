@@ -1,11 +1,9 @@
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
 import { describe, expect, it } from 'vitest';
-import { MIGRATIONS } from '../src/server/db/migrations';
 import { parseWorldDate } from '../src/shared/calendar';
 import type { DateBoundary, TimeSpan } from '../src/shared/time-span';
-import { testServer, worldServer } from './helpers';
+import { testServer, worldServer, writeLegacyWorld } from './helpers';
 
 function exact(text: string): DateBoundary {
   const date = parseWorldDate(text);
@@ -116,13 +114,9 @@ it('opens an M2 world with its Entries, values, text and Relations intact and Un
   const s = testServer();
   const path = join(s.worldsDir, 'Old');
   mkdirSync(path);
-  const old = new DatabaseSync(join(path, 'world.sqlite'), { enableForeignKeyConstraints: false });
   const time = '2026-12-01T10:00:00.000Z';
   const text = { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Navy pilot' }] }] };
-  try {
-    MIGRATIONS.slice(0, 7).forEach((migrate) => migrate(old));
-    old.exec('PRAGMA user_version = 7');
-    old.exec('PRAGMA foreign_keys = ON');
+  writeLegacyWorld(join(path, 'world.sqlite'), 7, (old) => {
     old.prepare(`INSERT INTO world VALUES (1, 'old', 'Old', 'GZ', 50214, 'Mara', ?, ?)`).run(time, time);
     const entry = old.prepare(`INSERT INTO entry (id, type_id, name, created_at, created_by, updated_at, updated_by)
                                VALUES (?, ?, ?, ?, 'Mara', ?, 'Mara')`);
@@ -133,9 +127,7 @@ it('opens an M2 world with its Entries, values, text and Relations intact and Un
     old.prepare('INSERT INTO field_value VALUES (?, ?, ?)').run('ilya', 'character.title', '"Captain"');
     old.prepare(`INSERT INTO relation (id, type_id, source_id, target_id, role, created_at, created_by, updated_at, updated_by)
                  VALUES ('membership', 'member-of', 'ilya', 'navy', 'Pilot', ?, 'Mara', ?, 'Mara')`).run(time, time);
-  } finally {
-    old.close();
-  }
+  });
 
   await s.call('PUT', '/api/app/author', { name: 'Mara' });
   expect(await s.call('POST', '/api/worlds/open', { path })).toMatchObject({ status: 200, body: { id: 'old', presentYear: 50214, eraSuffix: 'GZ' } });
