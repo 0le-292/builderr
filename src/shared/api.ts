@@ -18,6 +18,8 @@ export interface WorldInfo {
   path: string;
 }
 
+export type WorldTime = Pick<WorldInfo, 'eraSuffix' | 'presentYear'>;
+
 export interface RecentWorld {
   path: string;
   /** Name when the world was last opened. */

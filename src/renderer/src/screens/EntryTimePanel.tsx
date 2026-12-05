@@ -1,91 +1,106 @@
-import { useCallback, useRef, useState } from 'react';
-import type { EntryDetail, WorldInfo } from '../../../shared/api';
-import { ageOf, type TimedBaseType, type TimeSpan } from '../../../shared/time-span';
+import { useCallback, useId, useRef, useState, type MouseEventHandler } from 'react';
+import type { EntryDetail, WorldTime } from '../../../shared/api';
+import { ageOf, type EntryTimeRules, type TimeBoundary, type TimeSpan } from '../../../shared/time-span';
 import { api, codeOf } from '../api/client';
 import { whenSaved } from '../editor/EntryEditor';
 import { errorText, t } from '../i18n/i18n';
-import { formatTimeBoundary, formatTimeSpan } from '../i18n/time-span';
-import { Button, Dialog, Icon } from '../ui/components';
+import { formatTimeBoundary } from '../i18n/time-span';
+import { Button, Dialog } from '../ui/components';
 import { readTimeSpanDraft, timeSpanDraft, TimeSpanFields } from '../ui/TimeSpanFields';
-
-type WorldTime = Pick<WorldInfo, 'eraSuffix' | 'presentYear'>;
 
 interface Props {
   worldId: string;
   worldTime: WorldTime;
   entry: EntryDetail;
-  baseType: TimedBaseType;
+  rules: EntryTimeRules;
   onSaved: (entry: EntryDetail) => void;
 }
 
-function timeLabels(baseType: TimedBaseType) {
-  switch (baseType) {
-    case 'character':
-      return { title: t('timeSpan.lifespan'), start: t('timeSpan.born'), end: t('timeSpan.died') };
-    case 'organization':
-    case 'state':
-      return { title: t('timeSpan.existence'), start: t('timeSpan.founded'), end: t('timeSpan.dissolved') };
-    case 'event':
-      return { title: t('timeSpan.eventDate'), start: t('timeSpan.start'), end: t('timeSpan.end') };
-  }
+function formatAge(span: TimeSpan, presentYear: number): string | undefined {
+  const age = ageOf(span, presentYear);
+  if (!age) return;
+  const years = age.approximate ? t('timeSpan.approximateYears', { years: age.years }) : String(age.years);
+  return t(age.deceased ? 'timeSpan.diedAged' : 'timeSpan.age', { years });
 }
 
-function timeRows(span: TimeSpan, baseType: TimedBaseType, { eraSuffix, presentYear }: WorldTime) {
-  if (baseType === 'event') return [[t('timeSpan.when'), formatTimeSpan(span, eraSuffix)]];
-  const labels = timeLabels(baseType);
-  const age = baseType === 'character' ? ageOf(span, presentYear) : null;
-  let start = formatTimeBoundary(span.start, eraSuffix);
-  const end = span.end && span.end.kind !== 'open' ? formatTimeBoundary(span.end, eraSuffix) : t('timeSpan.openEnd');
-  if (age) {
-    const years = age.approximate ? t('timeSpan.approximateYears', { years: age.years }) : String(age.years);
-    const label = t(age.deceased ? 'timeSpan.diedAged' : 'timeSpan.age', { years });
-    start = t('timeSpan.withAge', { date: start, age: label });
-  }
-  return [[labels.start, start], [labels.end, end]];
-}
-
-export function EntryTimePanel({ worldId, worldTime, entry, baseType, onSaved }: Props) {
+export function EntryTimePanel({ worldId, worldTime, entry, rules, onSaved }: Props) {
   const [editing, setEditing] = useState(false);
+  const headingId = useId();
+  const section = useRef<HTMLElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const close = useCallback(() => {
     setEditing(false);
-    trigger.current?.focus();
+    requestAnimationFrame(() => {
+      const target = trigger.current?.isConnected ? trigger.current : section.current?.querySelector('button');
+      target?.focus();
+    });
   }, []);
-  const labels = timeLabels(baseType);
+  const edit: MouseEventHandler<HTMLButtonElement> = (event) => {
+    trigger.current = event.currentTarget;
+    setEditing(true);
+  };
+  const span = entry.timeSpan;
+  const startLabel = !span?.end && rules.pointLabel ? rules.pointLabel : rules.startLabel;
+  const age = span && rules.showAge ? formatAge(span, worldTime.presentYear) : undefined;
 
   return (
-    <div className="entry-time-panel">
-      <button
-        type="button"
-        ref={trigger}
-        className="entry-time text-ui"
-        title={t('timeSpan.edit', { title: labels.title })}
-        aria-haspopup="dialog"
-        onClick={() => setEditing(true)}
-      >
-        <span className="entry-time-content">
-          <span className="text-ui-strong">{labels.title}</span>
-          {entry.timeSpan
-            ? timeRows(entry.timeSpan, baseType, worldTime).map(([label, value]) => (
-                <span className="entry-time-row" key={label}>
-                  <span>{label}</span>
-                  <span className="wb-date">{value}</span>
-                </span>
-              ))
-            : <span className="entry-time-undated">{t('timeSpan.undated')}</span>}
-        </span>
-        <Icon name="feather" />
-      </button>
+    <section ref={section} className="wb-fields text-ui" aria-labelledby={headingId}>
+      <h2 id={headingId} className="wb-section-title text-section">{t(`timeSpan.${rules.title}`)}</h2>
+      <dl className="wb-field-rows">
+        <TimeRow
+          label={t(`timeSpan.${startLabel}`)}
+          boundary={span?.start}
+          eraSuffix={worldTime.eraSuffix}
+          age={age}
+          onEdit={edit}
+        />
+        {span?.end && (
+          <TimeRow
+            label={t(`timeSpan.${rules.endLabel}`)}
+            boundary={span.end}
+            eraSuffix={worldTime.eraSuffix}
+            openLabel={t(`timeSpan.${rules.openEndLabel}`)}
+            onEdit={edit}
+          />
+        )}
+      </dl>
       {editing && (
         <EntryTimeDialog
           worldId={worldId}
           entry={entry}
           eraSuffix={worldTime.eraSuffix}
-          baseType={baseType}
+          rules={rules}
           onSaved={onSaved}
           onClose={close}
         />
       )}
+    </section>
+  );
+}
+
+interface TimeRowProps {
+  label: string;
+  boundary: TimeBoundary | undefined;
+  eraSuffix: string;
+  age?: string;
+  openLabel?: string;
+  onEdit: MouseEventHandler<HTMLButtonElement>;
+}
+
+function TimeRow({ label, boundary, eraSuffix, age, openLabel, onEdit }: TimeRowProps) {
+  const uncertain = boundary?.kind === 'date' && boundary.precision !== 'exact';
+  const date = boundary?.kind === 'open' && openLabel ? openLabel : boundary && formatTimeBoundary(boundary, eraSuffix);
+  return (
+    <div className="wb-field-row">
+      <dt className="wb-field-name text-ui">{label}</dt>
+      <dd className="wb-field-value">
+        <button type="button" className="field-value-button" title={t('fieldValue.edit', { name: label })} aria-haspopup="dialog" onClick={onEdit}>
+          {boundary
+            ? <span className={uncertain ? 'wb-date wb-date-uncertain' : 'wb-date'}>{date}</span>
+            : <span className="wb-field-empty">{t('timeSpan.undated')}</span>}
+          {age && t('timeSpan.ageDetail', { age })}
+        </button>
+      </dd>
     </div>
   );
 }
@@ -95,13 +110,12 @@ interface DialogProps extends Omit<Props, 'worldTime'> {
   onClose: () => void;
 }
 
-function EntryTimeDialog({ worldId, entry, baseType, eraSuffix, onSaved, onClose }: DialogProps) {
-  const allowNoEnd = baseType === 'event';
+function EntryTimeDialog({ worldId, entry, rules, eraSuffix, onSaved, onClose }: DialogProps) {
+  const allowNoEnd = rules.pointLabel !== null;
   const [draft, setDraft] = useState(() => timeSpanDraft(entry.timeSpan, allowNoEnd));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const dismiss = useCallback(() => { if (!busy) onClose(); }, [busy, onClose]);
-  const labels = timeLabels(baseType);
 
   const save = async (span: TimeSpan | null) => {
     if (busy) return;
@@ -125,7 +139,7 @@ function EntryTimeDialog({ worldId, entry, baseType, eraSuffix, onSaved, onClose
 
   return (
     <Dialog
-      title={t('timeSpan.edit', { title: labels.title })}
+      title={t('timeSpan.edit', { title: t(`timeSpan.${rules.title}`) })}
       onClose={dismiss}
       onSubmit={submit}
       actions={
@@ -142,8 +156,8 @@ function EntryTimeDialog({ worldId, entry, baseType, eraSuffix, onSaved, onClose
       <div className="form-stack">
         <TimeSpanFields
           draft={draft}
-          startLabel={labels.start}
-          endLabel={labels.end}
+          startLabel={t(`timeSpan.${rules.startLabel}`)}
+          endLabel={t(`timeSpan.${rules.endLabel}`)}
           allowNoEnd={allowNoEnd}
           disabled={busy}
           onChange={(next) => {

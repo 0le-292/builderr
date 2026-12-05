@@ -37,8 +37,8 @@ Eine neue Seite **Timeline** zeigt alles auf einer Zeitachse: Events, Lifespans,
 14. Als Autor möchte ich den Anfang als Datum oder als „unknown“ angeben, weil alles einmal angefangen hat, ich es aber nicht immer weiß.
 15. Als Autor möchte ich das Ende als Datum, „today“ (lebt, besteht oder läuft noch) oder „unknown“ (ist vorbei, ich weiß nicht wann) angeben.
 16. Als Autor möchte ich bei einem Event zusätzlich „kein Ende“ wählen, dann ist es ein einzelner Zeitpunkt.
-17. Als Autor möchte ich die Zeitangabe als eigenen Block ganz oben in der rechten Spalte sehen, über den Feldern, z. B. „Born c. 50161 GZ · age 53“, „Died —“.
-18. Als Autor möchte ich mit einem Klick auf den Block die Eingabe öffnen und dort Anfang und Ende ändern oder die Zeitangabe ganz entfernen.
+17. Als Autor möchte ich die Zeitangabe als eigenen Abschnitt ganz oben in der rechten Spalte sehen, über den Feldern, z. B. „Born c. 50161 GZ · age c. 53“, „Died —“.
+18. Als Autor möchte ich mit einem Klick auf einen Wert die Eingabe öffnen und dort Anfang und Ende ändern oder die Zeitangabe ganz entfernen.
 19. Als Autor möchte ich bei einem Character das Alter sehen: „age 53“ bis zur **Present**, „died aged 72“ nach dem Tod, mit „c.“ davor, wenn die Geburt oder der Tod ungenau ist.
 20. Als Autor möchte ich, dass der Block wie die rechte Spalte einklappbar ist und im Schreibmodus verschwindet.
 21. Als Autor möchte ich, dass ein Ende vor dem Anfang beim selben Ding nicht gespeichert wird und ich eine Meldung bekomme.
@@ -88,7 +88,7 @@ Eine neue Seite **Timeline** zeigt alles auf einer Zeitachse: Events, Lifespans,
 - Ein **World Date** ist nach ADR 0003 eine ganze Zahl: Tage seit dem 1.1. des Jahres 0 mal 86.400 plus Sekunden des Tages. Es gibt ein Jahr 0, davor sind Jahre negativ. Gregorianische Schaltjahrregel für alle Jahre, auch negative. Nie `Date` aus JavaScript, nie Datumsfunktionen der Datenbank.
 - Neben der Zahl wird gespeichert, **wie fein** das Datum angegeben wurde: `year`, `month`, `day` oder `minute`. Ein Datum mit nur Jahr steht auf dem 1.1. dieses Jahres, wird aber nur als Jahr angezeigt.
 - Erlaubter Bereich: ±250.000.000 Jahre. Darüber würde die Zahl in JavaScript ungenau. Außerhalb: Fehler `date_out_of_range`.
-- Eingabe: `Jahr`, `Monat.Jahr`, `Tag.Monat.Jahr`, jeweils optional ` HH:MM` nach einem Tag. Jahr mit optionalem Minus, ohne Tausenderpunkt. Leerzeichen am Rand egal. Ungültiges (31.2., 13. Monat, 24:00, Text) → `date_invalid`.
+- Eingabe: `Jahr`, `Monat.Jahr`, `Tag.Monat.Jahr`, jeweils optional ` HH:MM` nach einem Tag. Jahr mit optionalem Minus, ohne Tausenderpunkt. `0` ist gültig. Eine führende Null im Jahr und `-0` sind ungültig. Leerzeichen am Rand egal. Ungültiges (31.2., 13. Monat, 24:00, Text) → `date_invalid`.
 - Anzeige: so fein wie eingegeben, Tag und Monat ohne führende Null, Uhrzeit mit, Jahr ohne Tausenderpunkt, dahinter das **Era Suffix** (wenn gesetzt). Beispiele: `50214 GZ`, `3.50214 GZ`, `12.3.50214 14:30 GZ`, `-3000000 GZ`.
 - Mit Genauigkeit: `c. 50161 GZ`, `before 50140 GZ`, `after 50186 GZ`, `between 50175 and 50177 GZ`. Zeitraum: `50098 – 50170 GZ` (gleiches Suffix nur einmal am Ende), `c. 50161 GZ – today`, `50164 GZ – unknown`. Alle Wörter aus der Sprachdatei.
 - Jede Grenze hat einen **Bereich** für die Timeline: exact = das Datum selbst (bei nur Jahr der 1.1. dieses Jahres, wie im Entwurf), circa = ±2 Einheiten der Feinheit (Jahr → ±2 Jahre, Monat → ±2 Monate, Tag und Minute → ±2 Tage), between = von erstem bis zweitem Datum, before/after = offener Bereich auf einer Seite (die Timeline zeichnet ihn als auslaufende Schraffur mit fester Breite in Bildpunkten, unabhängig vom Zoom).
@@ -99,7 +99,7 @@ Eine neue Seite **Timeline** zeigt alles auf einer Zeitachse: Events, Lifespans,
 - Anfang: `{ kind: 'date', date, precision, date2? }` oder `{ kind: 'unknown' }`.
 - Ende: wie Anfang, zusätzlich `{ kind: 'open' }` (Oberfläche: „today“). Nur bei Events darf das Ende fehlen (Zeitpunkt).
 - `date2` nur bei `between`, muss nach `date` liegen, sonst `date_invalid`.
-- Ende vor Anfang (Bezugswert des Endes kleiner als Bezugswert des Anfangs, beide Daten) → `time_span_end_before_start`. Keine weiteren Prüfungen, auch nicht über mehrere Einträge.
+- Für die Prüfung **Ende vor Anfang** werden die Bezugswerte zweier datierter Grenzen auf die gröbere Feinheit gekürzt. Ist das Ende danach vor dem Anfang, gilt `time_span_end_before_start`. `3.50214` bis `50214` ist erlaubt. `12.3.50214` bis `2.50214` ergibt den Fehler. Die Prüfung verwendet gekürzte Werte, die übrigen Vergleiche verwenden die gespeicherten Bezugswerte. Sie vergleicht jeweils nur die beiden Grenzen desselben Zeitraums.
 - „Beendet“ heißt: Ende ist `unknown` oder ein Datum, dessen Bezugswert vor dem Anfang des Present-Jahres liegt.
 - „Gilt bei der Present“ heißt: Anfang liegt nicht nach dem Present-Jahr (unknown zählt als davor) und die Verbindung ist nicht beendet.
 

@@ -160,8 +160,16 @@ _Avoid_: Timestamp, Datum (ohne Präzision)
 **Date Precision** (Datumsgenauigkeit):
 Wie genau ein **World Date** bekannt ist: exact, circa, between, before oder after. Hat etwas gar kein Datum, ist es **Undated**.
 
+**Date Granularity** (Feinheit) bezeichnet die kleinste angegebene Einheit eines **World Date**. Sie ist Jahr, Monat, Tag oder Minute. Auch ein ungenaues Datum wie „c. 12.3.50214“ hat die Feinheit Tag.
+
 **Time Span** (Zeitraum):
 Anfang und Ende einer **Relation**, eines **Event**, einer **Lifespan** oder einer **Existence**. Der Anfang ist ein **World Date** oder **unknown**, nie **open**: Alles hat einmal angefangen. Das Ende ist ein **World Date**, **open** oder **unknown**. Ein **Event** ohne Ende ist ein einzelner Zeitpunkt.
+
+Eine **Boundary** (Grenze) ist der Anfang oder das Ende eines **Time Span**.
+
+Der **Reference Value** (Bezugswert) ist die Zahl einer datierten **Boundary** für Sortierung und Vergleiche. Bei between ist das die Zahl des ersten Datums.
+
+Die **Date Range** (Bereich) ist das Intervall, in dem eine datierte **Boundary** nach ihrer **Date Precision** liegt. Die **Timeline** nutzt es zum Zeichnen. Before und after lassen jeweils eine Seite offen.
 
 **Open** (offen):
 Ein Ende, das es noch nicht gibt: Das Bündnis besteht bis zur **Present**. In der Oberfläche „today“.

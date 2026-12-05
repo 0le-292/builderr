@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { formatTimeBoundary } from '../src/renderer/src/i18n/time-span';
 import { formatWorldDate, parseWorldDate } from '../src/shared/calendar';
-import { ageOf, dateRange, dateReference, type DateBoundary, type TimeSpan } from '../src/shared/time-span';
+import { ageOf, dateRange, referenceValue, type DateBoundary, type TimeSpan } from '../src/shared/time-span';
 
 function worldDate(input: string) {
   const result = parseWorldDate(input);
@@ -19,6 +20,7 @@ describe('World Dates', () => {
     ['12.3.50214', 'day', 1584606844800],
     ['12.3.50214 14:30', 'minute', 1584606897000],
     ['-3000000', 'year', -94670856000000],
+    ['-50', 'year', -1577836800],
     ['31.12.-1 23:59', 'minute', -60],
     ['0', 'year', 0],
     ['-250000000', 'year', -7889238000000000],
@@ -28,7 +30,8 @@ describe('World Dates', () => {
     expect(parseWorldDate(`  ${text}  `)).toEqual({ value: date });
     expect(parseWorldDate(`${text} GZ`, 'GZ')).toEqual({ value: date });
     expect(formatWorldDate(date)).toBe(text);
-    expect(formatWorldDate(date, 'GZ')).toBe(`${text} GZ`);
+    const boundary = { kind: 'date', date, precision: 'exact' } as const;
+    expect(formatTimeBoundary(boundary, 'GZ')).toBe(`${text} GZ`);
   });
 
   it.each([50000, 0, -400, 50204])('applies Gregorian leap years to %d', (year) => {
@@ -41,7 +44,7 @@ describe('World Dates', () => {
   it.each([
     '', 'Year 2', '50214 GZ', '29.2.50100', '29.2.-100', '31.2.50214', '31.4.50214', '13.50214',
     '0.1.50214', '4.0.50214', '12.3.50214 24:00', '12.3.50214 12:60', '50214 14:30', '3.50214 14:30', '12.3.50214 14:3',
-    '250,000,000', '-1.000.000', '2 000',
+    '250,000,000', '-1.000.000', '2 000', '1.000', '050214', '-0', '-050', '3.050214',
   ])('rejects invalid input %s', (text) => {
     expect(parseWorldDate(text)).toEqual({ error: 'date_invalid' });
   });
@@ -65,7 +68,7 @@ describe('date ranges and references', () => {
   ])('expands circa %s by two Calendar units', (input, min, max) => {
     const boundary = { ...exact(input), precision: 'circa' } as const;
     expect(dateRange(boundary)).toEqual({ start: worldDate(min).value, end: worldDate(max).value });
-    expect(dateReference(boundary)).toBe(worldDate(input).value);
+    expect(referenceValue(boundary)).toBe(worldDate(input).value);
   });
 
   it('uses the first date for comparisons, including on an open side of a range', () => {
@@ -78,7 +81,7 @@ describe('date ranges and references', () => {
     expect(dateRange(before)).toEqual({ start: null, end: date.value });
     expect(dateRange(after)).toEqual({ start: date.value, end: null });
     expect(dateRange(between)).toEqual({ start: date.value, end: date2.value });
-    for (const boundary of [exact('50175'), before, after, between]) expect(dateReference(boundary)).toBe(date.value);
+    for (const boundary of [exact('50175'), before, after, between]) expect(referenceValue(boundary)).toBe(date.value);
   });
 });
 
@@ -108,9 +111,12 @@ describe('Character age', () => {
 
   it.each<TimeSpan>([
     { start: { kind: 'unknown' }, end: { kind: 'open' } },
-    { start: exact('50161'), end: { kind: 'unknown' } },
     { start: exact('50300'), end: { kind: 'open' } },
   ])('hides age for %j', (span) => {
     expect(ageOf(span, 50214)).toBeNull();
+  });
+
+  it('shows no age with an unknown death even when the birth date is exact', () => {
+    expect(ageOf({ start: exact('50161'), end: { kind: 'unknown' } }, 50214)).toBeNull();
   });
 });

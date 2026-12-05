@@ -78,7 +78,22 @@ describe('Entry Time Spans through the internal server', () => {
   });
 
   it.each([
-    [{ start: exact('3.50214'), end: exact('50214') }, 'time_span_end_before_start'],
+    ['3.50214', '50214'],
+    ['12.3.50214', '3.50214'],
+    ['31.12.-1 23:59', '31.12.-1'],
+  ])('accepts a span from %s to %s in the same coarser period and saves both dates as given', async (start, end) => {
+    const s = await worldServer();
+    const entry = await s.create('Ilya');
+    const span = { start: exact(start), end: exact(end) };
+    expect(await s.call('PUT', `${s.base}/entries/${entry.id}/time-span`, span)).toMatchObject({
+      status: 200, body: { timeSpan: span },
+    });
+  });
+
+  it.each([
+    [{ start: exact('12.3.50214'), end: exact('2.50214') }, 'time_span_end_before_start'],
+    [{ start: exact('50214'), end: exact('50213') }, 'time_span_end_before_start'],
+    [{ start: exact('12.3.50214 14:01'), end: exact('12.3.50214 14:00') }, 'time_span_end_before_start'],
     [{ start: { ...exact('50214'), precision: 'between', date2: exact('50213').date }, end: { kind: 'open' } }, 'date_invalid'],
     [{ start: { ...exact('50214'), precision: 'between', date2: exact('50214').date }, end: { kind: 'open' } }, 'date_invalid'],
     [{ start: { ...exact('50214'), precision: 'between' }, end: { kind: 'open' } }, 'date_invalid'],

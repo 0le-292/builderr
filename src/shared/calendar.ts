@@ -57,7 +57,7 @@ export function calendarYear(value: number): number {
   return calendarParts(value).year;
 }
 
-const DATE_INPUT = /^(?:(?:(\d{1,2})\.)?(\d{1,2})\.)?(-?\d+)(?:[ \t]+(\d{2}):(\d{2}))?$/;
+const DATE_INPUT = /^(?:(?:(\d{1,2})\.)?(\d{1,2})\.)?(0|-?[1-9]\d*)(?:[ \t]+(\d{2}):(\d{2}))?$/;
 const DATE_MIN = calendarStart(-LIMITS.yearAbsMax);
 const DATE_LIMIT = calendarStart(LIMITS.yearAbsMax + 1);
 
@@ -97,18 +97,29 @@ export function readWorldDate(input: unknown): DateResult {
   }
   if (value < DATE_MIN || value >= DATE_LIMIT) return { error: 'date_out_of_range' };
 
-  const { year, month } = calendarParts(value);
-  let aligned: boolean;
-  switch (granularity) {
-    case 'year': aligned = value === calendarStart(year); break;
-    case 'month': aligned = value === calendarStart(year, month); break;
-    case 'day': aligned = value % SECONDS_PER_DAY === 0; break;
-    case 'minute': aligned = value % 60 === 0; break;
-  }
-  return aligned ? { value: { value, granularity } } : { error: 'date_invalid' };
+  return value === truncateDate(value, granularity) ? { value: { value, granularity } } : { error: 'date_invalid' };
 }
 
-export function formatWorldDate(date: WorldDate, eraSuffix = ''): string {
+function truncateDate(value: number, granularity: DateGranularity): number {
+  switch (granularity) {
+    case 'year': return calendarStart(calendarYear(value));
+    case 'month': {
+      const { year, month } = calendarParts(value);
+      return calendarStart(year, month);
+    }
+    case 'day': return Math.floor(value / SECONDS_PER_DAY) * SECONDS_PER_DAY;
+    case 'minute': return Math.floor(value / 60) * 60;
+  }
+}
+
+/** Compares two World Dates at the coarser of their two granularities. */
+export function compareAtCommonGranularity(a: WorldDate, b: WorldDate): number {
+  const index = Math.min(GRANULARITIES.indexOf(a.granularity), GRANULARITIES.indexOf(b.granularity));
+  const granularity = GRANULARITIES[index]!;
+  return truncateDate(a.value, granularity) - truncateDate(b.value, granularity);
+}
+
+export function formatWorldDate(date: WorldDate): string {
   const { year, month, day, hour, minute } = calendarParts(date.value);
   const parts: Record<DateGranularity, string> = {
     year: String(year),
@@ -116,7 +127,7 @@ export function formatWorldDate(date: WorldDate, eraSuffix = ''): string {
     day: `${day}.${month}.${year}`,
     minute: `${day}.${month}.${year} ${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`,
   };
-  return eraSuffix ? `${parts[date.granularity]} ${eraSuffix}` : parts[date.granularity];
+  return parts[date.granularity];
 }
 
 /** Moves a circa date by the number of units prescribed for its granularity. */

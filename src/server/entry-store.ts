@@ -18,7 +18,7 @@ import {
   type UpdateFieldInput,
 } from '../shared/api';
 import { isTextTooLong, mentionIds, plainText, type TextDoc } from '../shared/text';
-import { hasEntryTime, readTimeSpan } from '../shared/time-span';
+import { entryTimeRules, readTimeSpan } from '../shared/time-span';
 import { checkAliases, checkEntryName, normalizeFieldValue } from '../shared/validation';
 import { TIME_SPAN_COLUMNS, timeSpanFromRow, timeSpanValues, type TimeSpanRow } from './db/time-span-columns';
 import { transaction } from './db/transaction';
@@ -170,13 +170,14 @@ export class EntryStore {
       const current = this.getActive(id);
       const { base_type: baseType } = this.db.prepare('SELECT base_type FROM entry_type WHERE id = ?')
         .get(current.typeId) as { base_type: BaseType };
-      if (!hasEntryTime(baseType)) throw new WorldError('time_not_allowed');
+      const rules = entryTimeRules(baseType);
+      if (!rules) throw new WorldError('time_not_allowed');
 
       if (input === null) {
         if (!current.timeSpan) return current;
         this.db.prepare('DELETE FROM entry_time_span WHERE entry_id = ?').run(id);
       } else {
-        const result = readTimeSpan(input, baseType === 'event');
+        const result = readTimeSpan(input, rules.pointLabel !== null);
         if ('error' in result) throw new WorldError(result.error);
         const values = timeSpanValues(result.value);
         if (current.timeSpan && timeSpanValues(current.timeSpan).every((value, i) => value === values[i])) return current;

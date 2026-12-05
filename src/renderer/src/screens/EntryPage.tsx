@@ -3,9 +3,9 @@
 // Fields, Connections and incoming Mentions.
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { EntryConnections, EntryDetail, EntrySummary, EntryTypeInfo, RelationInfo, WorldInfo, WorldTypes } from '../../../shared/api';
+import type { EntryConnections, EntryDetail, EntrySummary, EntryTypeInfo, RelationInfo, WorldTime, WorldTypes } from '../../../shared/api';
 import { entryBaseTypes } from '../../../shared/find-entries';
-import { hasEntryTime } from '../../../shared/time-span';
+import { entryTimeRules } from '../../../shared/time-span';
 import { api, codeOf } from '../api/client';
 import { EntryEditor, whenSaved } from '../editor/EntryEditor';
 import { errorText, formatRelative, t, typeLabel } from '../i18n/i18n';
@@ -16,7 +16,7 @@ import { FieldsPanel, visibleEntryFields } from './FieldsPanel';
 
 interface Props {
   worldId: string;
-  worldTime: Pick<WorldInfo, 'eraSuffix' | 'presentYear'>;
+  worldTime: WorldTime;
   entryId: string;
   type: EntryTypeInfo | undefined;
   catalog: WorldTypes;
@@ -106,6 +106,7 @@ export function EntryPage(props: Props) {
   };
 
   const lastEdit = connections && connections.updatedAt > entry.updatedAt ? connections : entry;
+  const timeRules = entryTimeRules(type?.baseType);
   const favLabel = entry.favorite ? t('entry.favoriteRemove') : t('entry.favoriteAdd');
   const connectionContext = {
     worldId, entryId, baseType: type?.baseType, types, entries, baseTypes, onOpenEntry,
@@ -161,8 +162,8 @@ export function EntryPage(props: Props) {
         </div>
         {panelOpen && (
           <aside className="entry-panel" aria-label={t('connections.panel')}>
-            {hasEntryTime(type?.baseType) && (
-              <EntryTimePanel worldId={worldId} worldTime={props.worldTime} entry={entry} baseType={type.baseType} onSaved={apply} />
+            {timeRules && (
+              <EntryTimePanel worldId={worldId} worldTime={props.worldTime} entry={entry} rules={timeRules} onSaved={apply} />
             )}
             <FieldsPanel
               worldId={worldId}

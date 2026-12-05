@@ -85,7 +85,7 @@
   "timeSpan": {
     "lifespan": "Lifespan",
     "existence": "Existence",
-    "eventDate": "Event date",
+    "eventDate": "Date",
     "born": "Born",
     "died": "Died",
     "founded": "Founded",
@@ -107,21 +107,16 @@
     "age": "age {years}",
     "diedAged": "died aged {years}",
     "approximateYears": "c. {years}",
-    "withAge": "{date} · {age}",
-    "kindLabel": "Type",
-    "kind": {
-      "date": "Date",
-      "unknown": "Unknown",
-      "open": "Today",
-      "none": "No end (single date)"
-    },
-    "precisionLabel": "Precision",
-    "precision": {
+    "ageDetail": " · {age}",
+    "options": {
       "exact": "Exact",
       "circa": "Circa",
       "between": "Between",
       "before": "Before",
-      "after": "After"
+      "after": "After",
+      "unknown": "Unknown",
+      "open": "Today",
+      "none": "No end"
     },
     "dateLabel": "Date",
     "secondDateLabel": "Second date",

@@ -1,15 +1,17 @@
 // Reusable Time Span editor fields. The surrounding dialog owns saving and errors.
-import { formatWorldDate, parseWorldDate } from '../../../shared/calendar';
-import { DATE_PRECISIONS, readTimeSpan, type DatePrecision, type TimeSpan, type TimeSpanEnd, type TimeSpanResult } from '../../../shared/time-span';
+import { useId } from 'react';
+import { formatWorldDate, parseWorldDate, type DateError } from '../../../shared/calendar';
+import { DATE_PRECISIONS, readTimeSpan, type DatePrecision, type TimeBoundary, type TimeSpan, type TimeSpanResult } from '../../../shared/time-span';
 import { t } from '../i18n/i18n';
 import { Input } from './components';
 
-type BoundaryKind = TimeSpanEnd['kind'] | 'none';
+type BoundaryOption = DatePrecision | Exclude<TimeBoundary['kind'], 'date'> | 'none';
+const START_OPTIONS = [...DATE_PRECISIONS, 'unknown'] as const;
+const END_OPTIONS = [...START_OPTIONS, 'open'] as const;
 
 interface BoundaryDraft {
-  kind: BoundaryKind;
+  option: BoundaryOption;
   date: string;
-  precision: DatePrecision;
   date2: string;
 }
 
@@ -18,32 +20,31 @@ export interface TimeSpanDraft {
   end: BoundaryDraft;
 }
 
-function draftBoundary(boundary: TimeSpanEnd | undefined, defaultKind: BoundaryKind): BoundaryDraft {
+function draftBoundary(boundary: TimeBoundary | undefined, defaultOption: BoundaryOption): BoundaryDraft {
   return boundary?.kind === 'date'
     ? {
-        kind: 'date',
+        option: boundary.precision,
         date: formatWorldDate(boundary.date),
-        precision: boundary.precision,
         date2: boundary.precision === 'between' ? formatWorldDate(boundary.date2) : '',
       }
-    : { kind: boundary?.kind ?? defaultKind, date: '', precision: 'exact', date2: '' };
+    : { option: boundary?.kind ?? defaultOption, date: '', date2: '' };
 }
 
 export function timeSpanDraft(span: TimeSpan | null, allowNoEnd: boolean): TimeSpanDraft {
-  return { start: draftBoundary(span?.start, 'date'), end: draftBoundary(span?.end, allowNoEnd ? 'none' : 'open') };
+  return { start: draftBoundary(span?.start, 'exact'), end: draftBoundary(span?.end, allowNoEnd ? 'none' : 'open') };
 }
 
-function readDraftBoundary(draft: BoundaryDraft, eraSuffix: string): { value: TimeSpanEnd | undefined } | { error: 'date_invalid' | 'date_out_of_range' } {
-  const { kind, precision } = draft;
-  if (kind === 'none') return { value: undefined };
-  if (kind !== 'date') return { value: { kind } };
+function readDraftBoundary(draft: BoundaryDraft, eraSuffix: string): { value: TimeBoundary | undefined } | { error: DateError } {
+  const { option } = draft;
+  if (option === 'none') return { value: undefined };
+  if (option === 'unknown' || option === 'open') return { value: { kind: option } };
 
   const first = parseWorldDate(draft.date, eraSuffix);
   if ('error' in first) return first;
-  if (precision !== 'between') return { value: { kind, date: first.value, precision } };
+  if (option !== 'between') return { value: { kind: 'date', date: first.value, precision: option } };
   const second = parseWorldDate(draft.date2, eraSuffix);
   if ('error' in second) return second;
-  return { value: { kind, date: first.value, precision, date2: second.value } };
+  return { value: { kind: 'date', date: first.value, precision: option, date2: second.value } };
 }
 
 export function readTimeSpanDraft(draft: TimeSpanDraft, eraSuffix: string, allowNoEnd: boolean): TimeSpanResult {
@@ -57,42 +58,25 @@ export function readTimeSpanDraft(draft: TimeSpanDraft, eraSuffix: string, allow
 interface BoundaryFieldsProps {
   label: string;
   draft: BoundaryDraft;
-  kinds: readonly BoundaryKind[];
+  options: readonly BoundaryOption[];
   disabled: boolean;
   onChange: (draft: BoundaryDraft) => void;
 }
 
-function BoundaryFields({ label, draft, kinds, disabled, onChange }: BoundaryFieldsProps) {
+function BoundaryFields({ label, draft, options, disabled, onChange }: BoundaryFieldsProps) {
+  const labelId = useId();
   return (
     <fieldset className="time-boundary-fields" disabled={disabled}>
-      <legend className="text-ui-strong">{label}</legend>
-      <div className="form-row">
-        <label className="wb-field form-grow">
-          <span className="wb-field-label text-label">{t('timeSpan.kindLabel')}</span>
-          <select
-            className="wb-input text-ui connection-select"
-            value={draft.kind}
-            onChange={(e) => onChange({ ...draft, kind: e.target.value as BoundaryKind })}
-          >
-            {kinds.map((kind) => <option key={kind} value={kind}>{t(`timeSpan.kind.${kind}`)}</option>)}
-          </select>
-        </label>
-        {draft.kind === 'date' && (
-          <label className="wb-field form-grow">
-            <span className="wb-field-label text-label">{t('timeSpan.precisionLabel')}</span>
-            <select
-              className="wb-input text-ui connection-select"
-              value={draft.precision}
-              onChange={(e) => onChange({ ...draft, precision: e.target.value as DatePrecision })}
-            >
-              {DATE_PRECISIONS.map((precision) => (
-                <option key={precision} value={precision}>{t(`timeSpan.precision.${precision}`)}</option>
-              ))}
-            </select>
-          </label>
-        )}
-      </div>
-      {draft.kind === 'date' && (
+      <legend id={labelId} className="text-ui-strong">{label}</legend>
+      <select
+        aria-labelledby={labelId}
+        className="wb-input text-ui connection-select"
+        value={draft.option}
+        onChange={(e) => onChange({ ...draft, option: e.target.value as BoundaryOption })}
+      >
+        {options.map((option) => <option key={option} value={option}>{t(`timeSpan.options.${option}`)}</option>)}
+      </select>
+      {DATE_PRECISIONS.some((precision) => precision === draft.option) && (
         <div className="form-row">
           <Input
             className="form-grow"
@@ -101,7 +85,7 @@ function BoundaryFields({ label, draft, kinds, disabled, onChange }: BoundaryFie
             placeholder={t('timeSpan.datePlaceholder')}
             onChange={(e) => onChange({ ...draft, date: e.target.value })}
           />
-          {draft.precision === 'between' && (
+          {draft.option === 'between' && (
             <Input
               className="form-grow"
               label={t('timeSpan.secondDateLabel')}
@@ -131,14 +115,14 @@ export function TimeSpanFields({ draft, startLabel, endLabel, allowNoEnd, disabl
       <BoundaryFields
         label={startLabel}
         draft={draft.start}
-        kinds={['date', 'unknown']}
+        options={START_OPTIONS}
         disabled={disabled}
         onChange={(start) => onChange({ ...draft, start })}
       />
       <BoundaryFields
         label={endLabel}
         draft={draft.end}
-        kinds={allowNoEnd ? ['none', 'date', 'open', 'unknown'] : ['date', 'open', 'unknown']}
+        options={allowNoEnd ? ['none', ...END_OPTIONS] : END_OPTIONS}
         disabled={disabled}
         onChange={(end) => onChange({ ...draft, end })}
       />

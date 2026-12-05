@@ -1,17 +1,18 @@
 import { formatWorldDate } from '../../../shared/calendar';
-import type { TimeSpan, TimeSpanEnd } from '../../../shared/time-span';
-import { t } from './i18n';
+import type { TimeBoundary, TimeSpan } from '../../../shared/time-span';
+import { formatDateWithEra, t } from './i18n';
 
-export function formatTimeBoundary(boundary: TimeSpanEnd, eraSuffix: string): string {
+export function formatTimeBoundary(boundary: TimeBoundary, eraSuffix: string): string {
   if (boundary.kind === 'unknown') return t('timeSpan.unknown');
   if (boundary.kind === 'open') return t('timeSpan.today');
 
-  const date = formatWorldDate(boundary.date, boundary.precision === 'between' ? '' : eraSuffix);
-  if (boundary.precision === 'exact') return date;
+  const date = formatWorldDate(boundary.date);
   if (boundary.precision === 'between') {
-    return t('timeSpan.between', { date, date2: formatWorldDate(boundary.date2, eraSuffix) });
+    const date2 = formatDateWithEra(formatWorldDate(boundary.date2), eraSuffix);
+    return t('timeSpan.between', { date, date2 });
   }
-  return t(`timeSpan.${boundary.precision}`, { date });
+  const withEra = formatDateWithEra(date, eraSuffix);
+  return boundary.precision === 'exact' ? withEra : t(`timeSpan.${boundary.precision}`, { date: withEra });
 }
 
 export function formatTimeSpan(span: TimeSpan, eraSuffix: string): string {

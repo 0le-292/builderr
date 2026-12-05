@@ -1,6 +1,6 @@
 // The Time Span shared by Entries and Relations.
 import type { BaseType } from './api';
-import { calendarYear, offsetCalendarDate, readWorldDate, type DateError, type WorldDate } from './calendar';
+import { calendarYear, compareAtCommonGranularity, offsetCalendarDate, readWorldDate, type DateError, type WorldDate } from './calendar';
 
 export const DATE_PRECISIONS = ['exact', 'circa', 'between', 'before', 'after'] as const;
 export type DatePrecision = (typeof DATE_PRECISIONS)[number];
@@ -9,29 +9,44 @@ export type DateBoundary =
   | { kind: 'date'; date: WorldDate; precision: Exclude<DatePrecision, 'between'> }
   | { kind: 'date'; date: WorldDate; precision: 'between'; date2: WorldDate };
 
-export type TimeSpanStart = DateBoundary | { kind: 'unknown' };
-export type TimeSpanEnd = TimeSpanStart | { kind: 'open' };
+export type TimeBoundary = DateBoundary | { kind: 'unknown' } | { kind: 'open' };
+export type TimeSpanStart = Exclude<TimeBoundary, { kind: 'open' }>;
 
 export interface TimeSpan {
   start: TimeSpanStart;
   /** Only a single-date Event omits its end. */
-  end?: TimeSpanEnd;
+  end?: TimeBoundary;
 }
 
-const TIMED_BASE_TYPES = ['character', 'organization', 'state', 'event'] as const;
-export type TimedBaseType = (typeof TIMED_BASE_TYPES)[number];
+const EXISTENCE_RULES = {
+  title: 'existence', startLabel: 'founded', endLabel: 'dissolved', pointLabel: null, openEndLabel: 'openEnd', showAge: false,
+} as const;
 
-export function hasEntryTime(baseType: BaseType | undefined): baseType is TimedBaseType {
-  return TIMED_BASE_TYPES.some((type) => type === baseType);
+/** Time Span support and language keys for the fixed time section of each Base Type. */
+export const ENTRY_TIME_RULES = {
+  character: { title: 'lifespan', startLabel: 'born', endLabel: 'died', pointLabel: null, openEndLabel: 'openEnd', showAge: true },
+  organization: EXISTENCE_RULES,
+  state: EXISTENCE_RULES,
+  event: { title: 'eventDate', startLabel: 'start', endLabel: 'end', pointLabel: 'when', openEndLabel: 'today', showAge: false },
+} as const;
+export type EntryTimeRules = (typeof ENTRY_TIME_RULES)[keyof typeof ENTRY_TIME_RULES];
+
+export function entryTimeRules(baseType: BaseType | undefined): EntryTimeRules | undefined {
+  if (baseType && Object.hasOwn(ENTRY_TIME_RULES, baseType)) return ENTRY_TIME_RULES[baseType as keyof typeof ENTRY_TIME_RULES];
 }
 
-export function dateReference(boundary: DateBoundary): number {
+export function referenceValue(boundary: DateBoundary): number {
   return boundary.date.value;
 }
 
+export interface DateRange {
+  start: number | null;
+  end: number | null;
+}
+
 /** Boundary positions for drawing on the Timeline. Null is unbounded on that side. */
-export function dateRange(boundary: DateBoundary): { start: number | null; end: number | null } {
-  const value = dateReference(boundary);
+export function dateRange(boundary: DateBoundary): DateRange {
+  const value = referenceValue(boundary);
   switch (boundary.precision) {
     case 'exact': return { start: value, end: value };
     case 'circa': return { start: offsetCalendarDate(boundary.date, -2), end: offsetCalendarDate(boundary.date, 2) };
@@ -41,7 +56,7 @@ export function dateRange(boundary: DateBoundary): { start: number | null; end: 
   }
 }
 
-function readBoundary(input: unknown): { value: TimeSpanEnd } | { error: DateError } {
+function readBoundary(input: unknown): { value: TimeBoundary } | { error: DateError } {
   if (typeof input !== 'object' || input === null) return { error: 'date_invalid' };
   const { kind, date, precision: rawPrecision, date2 } = input as Record<string, unknown>;
   if (kind === 'unknown' || kind === 'open') {
@@ -74,14 +89,14 @@ export function readTimeSpan(input: unknown, allowNoEnd: boolean): TimeSpanResul
   if (allowNoEnd && draft.end === undefined) return { value: { start: start.value } };
   const end = readBoundary(draft.end);
   if ('error' in end) return end;
-  if (start.value.kind === 'date' && end.value.kind === 'date' && dateReference(end.value) < dateReference(start.value)) {
+  if (start.value.kind === 'date' && end.value.kind === 'date' && compareAtCommonGranularity(end.value.date, start.value.date) < 0) {
     return { error: 'time_span_end_before_start' };
   }
   return { value: { start: start.value, end: end.value } };
 }
 
 function ageYear(boundary: DateBoundary): number | null {
-  const year = calendarYear(dateReference(boundary));
+  const year = calendarYear(referenceValue(boundary));
   if (boundary.precision === 'between' && calendarYear(boundary.date2.value) !== year) return null;
   return year;
 }
