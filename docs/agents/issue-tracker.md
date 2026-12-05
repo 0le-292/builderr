@@ -1,0 +1,56 @@
+# Issue-Tracker: GitHub
+
+Aufgaben und Specs liegen als GitHub-Issues in `0le-292/worldbuilding`. Jedes Issue gehört zu einem Meilenstein (M0–M6, siehe [ROADMAP](../ROADMAP.md)).
+
+**Wichtig:** In der Claude-Cloud-Sitzung ist GraphQL gesperrt. Deshalb funktionieren `gh issue …` und `gh pr …` hier nicht. Alles läuft über die REST-API mit `gh api`. Abkürzung unten: `R=repos/0le-292/worldbuilding`.
+
+In der Codex-Umgebung gibt es gar keinen GitHub-Zugriff (siehe [AGENTS.md](../../AGENTS.md)). Dort steht der Issue-Text im Prompt.
+
+## Befehle
+
+- **Issue anlegen**: `gh api $R/issues -f title='…' -f body="$(cat body.md)" -F milestone=<nr> -f 'labels[]=<label>'`. Längere Texte vorher in eine Datei schreiben.
+- **Issue lesen**: `gh api $R/issues/<n> --jq '{number,title,state,body,labels:[.labels[].name],milestone:.milestone.title}'`, Kommentare: `gh api $R/issues/<n>/comments --jq '.[].body'`.
+- **Issues auflisten**: `gh api "$R/issues?state=open&milestone=<nr>&labels=<label>&per_page=100" --jq '.[] | select(.pull_request | not) | "#\(.number) \(.title)"'`. Die Liste enthält auch Pull Requests, daher der Filter.
+- **Meilensteine**: `gh api $R/milestones --jq '.[] | "\(.number) \(.title)"'`.
+- **Kommentieren**: `gh api $R/issues/<n>/comments -f body='…'`.
+- **Label setzen / entfernen**: `gh api $R/issues/<n>/labels -f 'labels[]=<label>'` / `gh api -X DELETE $R/issues/<n>/labels/<label>`.
+- **Schließen**: erst kommentieren, dann `gh api -X PATCH $R/issues/<n> -f state=closed -f state_reason=completed` (bzw. `not_planned`).
+- **Unter-Issue anhängen**: `gh api -X POST $R/issues/<eltern>/sub_issues -F sub_issue_id=<db-id>`. Die `<db-id>` ist **nicht** die `#Nummer`, sondern `gh api $R/issues/<n> --jq .id`.
+- **Blockiert durch**: `gh api -X POST $R/issues/<kind>/dependencies/blocked_by -F issue_id=<db-id des Blockers>`. Ein Issue ist startbereit, wenn alle Blocker geschlossen sind.
+- **Offene Blocker zählen**: `gh api $R/issues/<n> --jq .issue_dependencies_summary.blocked_by` (0 = startbereit).
+- **Zuweisen**: `gh api -X POST $R/issues/<n>/assignees -f 'assignees[]=0le-292'` (`@me` geht über REST nicht).
+
+Nur in dieses Repo schreiben, nie in `mattpocock/skills`.
+
+## Projektregeln für Issues
+
+- Titel beginnt mit dem Meilenstein-Kürzel, z. B. `M2: …`, und das Issue bekommt den passenden Meilenstein.
+- Der Text ist auf Deutsch und verwendet die Begriffe aus [GLOSSARY.md](../../GLOSSARY.md).
+- Jedes Bau-Issue enthält eine Zeile **„Datenbank: ja“** oder **„Datenbank: nein“**. Nur Issues mit „ja“ dürfen `src/server/db/migrations.ts` ändern. So erkennt der Nutzer, welche Issues nicht gleichzeitig laufen dürfen (z. B. parallel in Codex).
+- Issues müssen ohne diese Sitzung verständlich sein, weil Codex nur den Issue-Text bekommt.
+
+## Pull Requests
+
+**PRs als Anfrage-Quelle: nein.** _(Auf `ja` setzen, wenn fremde PRs wie Feature-Wünsche behandelt werden sollen; `/triage` liest diesen Schalter.)_
+
+- Arbeit auf Branches. PR anlegen: `gh api $R/pulls -f title='…' -f head=<branch> -f base=main -f body="$(cat pr.md)"`. Den PR-Text mit dem `pr`-Skill schreiben.
+- **Der Nutzer merged**, nie selbst mergen.
+- Issues und PRs teilen sich die Nummern. Ob `#42` ein PR ist: `gh api $R/issues/42 --jq '.pull_request != null'`.
+
+## Wenn ein Skill sagt „im Issue-Tracker veröffentlichen“
+
+Ein GitHub-Issue anlegen (siehe oben), mit Meilenstein.
+
+## Wenn ein Skill sagt „das passende Ticket holen“
+
+Lesen wie unter **Issue lesen**, inklusive Kommentare.
+
+## Wayfinder
+
+Für `/wayfinder`. Die **Karte** ist ein einzelnes Issue, die Tickets sind ihre Unter-Issues.
+
+- **Karte**: Issue mit Label `wayfinder:map`, Text mit Notizen / bisherigen Entscheidungen / offenen Fragen.
+- **Ticket**: Unter-Issue der Karte (siehe **Unter-Issue anhängen**), Label `wayfinder:<art>` (`research`/`prototype`/`grilling`/`task`). Beim Übernehmen zuweisen.
+- **Nächstes Ticket**: `gh api --paginate $R/issues/<karte>/sub_issues --jq '.[] | select(.state == "open" and (.assignees | length) == 0 and .issue_dependencies_summary.blocked_by == 0) | "#\(.number) \(.title)"'`, das erste gewinnt.
+- **Übernehmen**: zuweisen, als erster Schreibschritt der Sitzung.
+- **Abschließen**: Antwort als Kommentar, Issue schließen, dann einen Verweis (Kern + Link) in „bisherige Entscheidungen“ der Karte ergänzen.
