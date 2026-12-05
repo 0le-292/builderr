@@ -1,7 +1,17 @@
 // Checks used by the server (authoritative) and the interface (instant feedback).
 // Each check returns an error code or null.
 
-import { LIMITS, type ErrorCode, type FieldDef, type FieldValue } from './api';
+import { LIMITS, type BaseType, type ErrorCode, type FieldDef, type FieldValue, type RelationEnd, type RelationTypeInfo } from './api';
+
+/** Compatible Base Types for the other end, if the Entry can use this direction. */
+export function relationOtherTypes(
+  type: Pick<RelationTypeInfo, 'directed' | 'sourceTypes' | 'targetTypes'>,
+  baseType: BaseType,
+  end: RelationEnd,
+): BaseType[] | null {
+  if (end === 'source') return type.sourceTypes.includes(baseType) ? type.targetTypes : null;
+  return type.directed && type.targetTypes.includes(baseType) ? type.sourceTypes : null;
+}
 
 export function checkWorldName(name: string): ErrorCode | null {
   const trimmed = name.trim();
@@ -136,6 +146,8 @@ export function normalizeFieldValue(
   value: unknown,
   optionIds: ReadonlySet<string>,
 ): { value: FieldValue | null } | { error: ErrorCode } {
+  // Reference Fields are written through the Relation store.
+  if (def.kind === 'reference') return { error: 'field_value_invalid' };
   if (value === null || value === undefined) return { value: null };
   switch (def.kind) {
     case 'text': {
@@ -156,8 +168,5 @@ export function normalizeFieldValue(
       if (ids.some((id) => !optionIds.has(id))) return { error: 'option_not_found' };
       return { value: ids.length === 0 ? null : ids };
     }
-    case 'reference':
-      // Holds no value of its own: its content are Relations (ADR 0006).
-      return { error: 'field_value_invalid' };
   }
 }

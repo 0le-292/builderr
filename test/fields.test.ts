@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { FieldDef, WorldTypes } from '../src/shared/api';
+import type { EntryConnections, FieldDef, SearchResult, WorldRelationTypes, WorldTypes } from '../src/shared/api';
 import { normalizeFieldValue, parseNumber, readNumber } from '../src/shared/validation';
 import { worldServer } from './helpers';
 
@@ -74,6 +74,226 @@ describe('field values', () => {
     const p = await s.create('Kethra IV', 'place');
     const res = await s.call('PUT', `${s.base}/entries/${p.id}/fields/${field}`, { value });
     expect(res.body.error.code).toBe(code);
+  });
+});
+
+describe('reference fields', () => {
+  async function setup() {
+    const s = await worldServer();
+    const catalog: WorldRelationTypes = (await s.call('GET', `${s.base}/relation-types`)).body;
+    const relationType = (key: string) => catalog.types.find((type) => type.key === key)!.id;
+    const entry = (id: string) => `${s.base}/entries/${id}`;
+    const view = async (id: string): Promise<EntryConnections> => (await s.call('GET', `${entry(id)}/connections`)).body;
+    const fill = (id: string, field: string, otherEntryId: string, replace = false) =>
+      s.call('POST', `${entry(id)}/fields/${field}/references`, { otherEntryId, replace });
+    return { ...s, relationType, entry, view, fill };
+  }
+
+  it('rejects a second Reference Field for the same relation and direction on the template or entry', async () => {
+    const s = await setup();
+    const state = await s.create('Andara', 'state');
+    const body = { kind: 'reference', relationTypeId: s.relationType('owns'), direction: 'source' };
+    const templatePath = `${s.base}/types/state/fields`;
+    const entryPath = `${s.entry(state.id)}/fields`;
+    expect((await s.call('POST', templatePath, { ...body, name: 'Flagship' })).status).toBe(201);
+    for (const [path, onAllOfType] of [[templatePath, false], [entryPath, false], [entryPath, true]] as const) {
+      const error = (await s.call('POST', path, { ...body, name: 'Other ship', onAllOfType })).body.error;
+      expect(error.code).toBe('field_reference_duplicate');
+    }
+
+    await s.call('DELETE', `${s.base}/fields/${template(await typesOf(s), 'state').find((f) => f.name === 'Flagship')!.id}`);
+    expect((await s.call('POST', entryPath, { ...body, name: 'Flagship', onAllOfType: false })).status).toBe(201);
+    const duplicate = await s.call('POST', entryPath, { ...body, name: 'Other ship', onAllOfType: false });
+    expect(duplicate.body.error.code).toBe('field_reference_duplicate');
+  });
+
+  it('protects differently named Extra Fields when adding to the template or using Show on all', async () => {
+    const s = await setup();
+    const andara = await s.create('Andara', 'state');
+    const vesper = await s.create('Vesper', 'state');
+    const body = { kind: 'reference', relationTypeId: s.relationType('owns'), direction: 'source' };
+    const andaraFields = `${s.entry(andara.id)}/fields`;
+    const vesperFields = `${s.entry(vesper.id)}/fields`;
+    const first = await s.call('POST', andaraFields, { ...body, name: 'Flagship', onAllOfType: false });
+    const second = await s.call('POST', vesperFields, { ...body, name: 'Fleet', onAllOfType: false });
+    expect(first.status).toBe(201);
+    expect(second.status).toBe(201);
+    const id = first.body.entry.extraFields[0].id;
+
+    const direct = await s.call('POST', `${s.base}/types/state/fields`, { ...body, name: 'Flagship' });
+    const addedOnAll = await s.call('POST', andaraFields, { ...body, name: 'Flagship', onAllOfType: true });
+    const promoted = await s.call('POST', `${andaraFields}/${id}/promote`);
+    for (const result of [direct, addedOnAll, promoted]) expect(result.body.error.code).toBe('field_reference_duplicate');
+    expect(template(await typesOf(s), 'state').some((f) => f.relationTypeId === body.relationTypeId)).toBe(false);
+    expect((await s.call('GET', s.entry(andara.id))).body.extraFields).toMatchObject([{ id, name: 'Flagship' }]);
+    expect((await s.call('GET', s.entry(vesper.id))).body.extraFields).toMatchObject([{ name: 'Fleet' }]);
+
+    await s.call('PATCH', `${vesperFields}/${second.body.entry.extraFields[0].id}`, { name: 'Flagship' });
+    const accepted = await s.call('POST', `${andaraFields}/${id}/promote`);
+    expect(accepted.status).toBe(200);
+    expect(template(accepted.body.types, 'state').filter((f) => f.relationTypeId === body.relationTypeId)).toHaveLength(1);
+    expect((await s.call('GET', s.entry(vesper.id))).body.extraFields).toEqual([]);
+  });
+
+  it('permits a Reference Field of the same type in the opposite direction', async () => {
+    const s = await setup();
+    const relationTypeId = s.relationType('located-in');
+    const result = await s.call('POST', `${s.base}/types/place/fields`, {
+      kind: 'reference', name: 'Parts', relationTypeId, direction: 'target',
+    });
+    expect(result.status).toBe(201);
+    expect(template(result.body, 'place').filter((f) => f.relationTypeId === relationTypeId).map((f) => f.direction))
+      .toEqual(['source', 'target']);
+  });
+
+  it('lists incompatible template and extra Reference Fields when restricting allowed Base Types', async () => {
+    const s = await setup();
+    const kira = await s.create('Kira');
+    const typeId = s.relationType('comes-from');
+    const lifeForm = await s.create('Human', 'life-form');
+    const extra = (await s.call('POST', `${s.entry(lifeForm.id)}/fields`, {
+      kind: 'reference', name: 'Origins', direction: 'source', relationTypeId: typeId, onAllOfType: false,
+    })).body.entry.extraFields[0];
+    const res = await s.call('PATCH', `${s.base}/relation-types/${typeId}`, {
+      sourceTypes: ['state'], forwardName: 'originates on',
+    });
+    expect(res.status).toBe(409);
+    expect(res.body.error).toMatchObject({
+      code: 'relation_rule_violated',
+      conflicts: [],
+      fieldConflicts: [
+        { id: 'character.homeworld', key: 'homeworld', name: null, entryType: { id: 'character', baseType: 'character' } },
+        { id: extra.id, name: 'Origins', entryType: { id: 'life-form', baseType: 'life-form' } },
+      ],
+    });
+    const types: WorldRelationTypes = (await s.call('GET', `${s.base}/relation-types`)).body;
+    expect(types.types.find((type) => type.id === typeId)).toMatchObject({
+      sourceTypes: ['character', 'life-form'], forwardName: null,
+    });
+    expect((await s.view(kira.id)).references['character.homeworld']).toEqual([]);
+  });
+
+  it('fills and clears Species through Relations, with no second value or search hit', async () => {
+    const s = await setup();
+    const kira = await s.create('Kira');
+    const human = await s.create('Human', 'life-form');
+    const hybrid = await s.create('Hybrid', 'life-form');
+    const field = 'character.species';
+    const created = await s.fill(kira.id, field, human.id);
+    expect(created.status).toBe(201);
+    expect(created.body).toMatchObject({ typeId: s.relationType('is-a'), sourceId: kira.id, targetId: human.id });
+    expect((await s.fill(kira.id, field, hybrid.id)).status).toBe(201);
+    expect((await s.fill(kira.id, field, kira.id)).body.error.code).toBe('relation_self');
+    expect((await s.call('PUT', `${s.entry(kira.id)}/fields/${field}`, { value: null })).body.error.code).toBe('field_value_invalid');
+
+    await s.call('PATCH', `${s.base}/relations/${created.body.id}`, { certainty: 'rumor', role: 'Ancestor' });
+    const kiraView = await s.view(kira.id);
+    expect(kiraView.groups).toEqual([]);
+    expect(kiraView.references[field]).toMatchObject([
+      { entry: { name: 'Human' }, relation: { id: created.body.id, certainty: 'rumor', role: 'Ancestor' } },
+      { entry: { name: 'Hybrid' } },
+    ]);
+    expect((await s.view(human.id)).groups[0]!.sections[0]).toMatchObject({
+      label: 'Includes', connections: [{ entry: { name: 'Kira' }, relation: { id: created.body.id } }],
+    });
+    expect((await s.call('GET', `${s.entry(kira.id)}/relations`)).body).toContainEqual(
+      expect.objectContaining({ id: created.body.id, targetId: human.id }),
+    );
+    expect((await s.call('GET', s.entry(kira.id))).body.values).toEqual({});
+    const search: SearchResult = (await s.call('GET', `${s.base}/search?q=Human`)).body;
+    expect(search.hits.map((hit) => hit.entry.id)).toEqual([human.id]);
+
+    expect((await s.call('DELETE', `${s.base}/relations/${created.body.id}`)).status).toBe(200);
+    expect((await s.view(kira.id)).references[field]).toMatchObject([{ entry: { name: 'Hybrid' } }]);
+    expect((await s.view(human.id)).groups).toEqual([]);
+  });
+
+  it('creates a State reference locally and on the template, keeping the Relation when either field is deleted', async () => {
+    const s = await setup();
+    const state = await s.create('Andara Prime', 'state');
+    const ship = await s.create('Vigilant', 'vehicle');
+    const body = { name: 'Flagship', kind: 'reference', relationTypeId: s.relationType('owns'), direction: 'source' };
+    const fieldsPath = `${s.entry(state.id)}/fields`;
+    const added = await s.call('POST', fieldsPath, { ...body, onAllOfType: false });
+    expect(added.status).toBe(201);
+    const extra: FieldDef = added.body.entry.extraFields[0];
+    expect(extra).toMatchObject(body);
+    const connection = await s.fill(state.id, extra.id, ship.id);
+    expect(connection.status).toBe(201);
+    expect((await s.call('DELETE', `${fieldsPath}/${extra.id}`)).status).toBe(200);
+    expect((await s.fill(state.id, extra.id, ship.id)).body.error.code).toBe('field_not_found');
+    expect((await s.view(state.id)).groups[0]!.sections[0]).toMatchObject({
+      label: 'Owns', connections: [{ relation: { id: connection.body.id } }],
+    });
+
+    const shownOnAll = await s.call('POST', fieldsPath, { ...body, onAllOfType: true });
+    const field = template(shownOnAll.body.types, 'state').find((f) => f.name === 'Flagship')!;
+    expect(field).toMatchObject(body);
+    expect((await s.view(state.id)).references[field.id]).toMatchObject([{ relation: { id: connection.body.id } }]);
+    expect((await s.view(state.id)).groups).toEqual([]);
+    expect((await s.call('DELETE', `${s.base}/fields/${field.id}`)).status).toBe(200);
+    expect((await s.call('GET', s.entry(state.id))).body.extraFields).toEqual([]);
+    expect((await s.view(state.id)).groups[0]!.sections[0]!.connections[0]).toMatchObject({ relation: { id: connection.body.id } });
+  });
+
+  it('checks the relation type and direction against the Base Type', async () => {
+    const s = await setup();
+    const types = (await s.call('POST', `${s.base}/types`, { name: 'Starship class', baseType: 'vehicle' })).body as WorldTypes;
+    const vehicleType = types.types.find((type) => type.name === 'Starship class')!;
+    const path = `${s.base}/types/${vehicleType.id}/fields`;
+    const body = { name: 'Owner', kind: 'reference', relationTypeId: s.relationType('owns'), direction: 'target' };
+    expect((await s.call('POST', path, { ...body, relationTypeId: 'missing' })).body.error.code).toBe('relation_type_not_found');
+    expect((await s.call('POST', path, { ...body, direction: 'source' })).body.error.code).toBe('relation_type_not_allowed');
+    expect((await s.call('POST', path, { ...body, direction: undefined })).body.error.code).toBe('invalid_input');
+    const added = await s.call('POST', path, body);
+    expect(added.status).toBe(201);
+    const owner = template(added.body, vehicleType.id).find((field) => field.name === 'Owner')!;
+    expect(owner).toMatchObject(body);
+    const typePath = `${s.base}/relation-types/${body.relationTypeId}`;
+    expect((await s.call('PATCH', typePath, { sourceTypes: ['state'] })).status).toBe(200);
+    const blocked = await s.call('PATCH', typePath, { targetTypes: ['place'] });
+    expect(blocked.status).toBe(409);
+    expect(blocked.body.error.fieldConflicts).toMatchObject([{ id: owner.id, name: 'Owner', entryType: vehicleType }]);
+    const ship = await s.create('Vigilant', vehicleType.id);
+    const state = await s.create('Andara Prime', 'state');
+    const home = await s.create('Kethra IV', 'place');
+    expect((await s.fill(ship.id, owner.id, home.id)).body.error.code).toBe('relation_type_not_allowed');
+    expect((await s.fill(ship.id, owner.id, state.id)).body).toMatchObject({ sourceId: state.id, targetId: ship.id });
+  });
+
+  it('asks before replacing Located in and leaves only the new Relation', async () => {
+    const s = await setup();
+    const colony = await s.create('Colony', 'place');
+    const andara = await s.create('Andara', 'place');
+    const vesper = await s.create('Vesper', 'place');
+    const field = 'place.located-in';
+    const first = await s.fill(colony.id, field, andara.id);
+    expect(first.status).toBe(201);
+    const conflict = await s.fill(colony.id, field, vesper.id);
+    expect(conflict.status).toBe(409);
+    expect(conflict.body.error).toMatchObject({ code: 'relation_single_target', existing: { id: first.body.id } });
+    expect((await s.fill(colony.id, field, vesper.id, true)).status).toBe(201);
+    expect((await s.view(colony.id)).references[field]).toMatchObject([{ entry: { id: vesper.id } }]);
+    expect((await s.view(andara.id)).groups).toEqual([]);
+  });
+
+  it('shows two-way Relations from either stored end', async () => {
+    const s = await setup();
+    const a = await s.create('Andara', 'state');
+    const b = await s.create('Vesper', 'state');
+    const [source, target] = a.id < b.id ? [a, b] : [b, a];
+    const result = await s.call('POST', `${s.entry(target.id)}/fields`, {
+      name: 'Allies', kind: 'reference', relationTypeId: s.relationType('allied-with'), direction: 'source', onAllOfType: false,
+    });
+    expect(result.status).toBe(201);
+    const field = result.body.entry.extraFields[0].id;
+    expect((await s.fill(target.id, field, source.id)).body).toMatchObject({ sourceId: source.id, targetId: target.id });
+    const view = await s.view(target.id);
+    expect(view.groups).toEqual([]);
+    expect(view.references[field]).toMatchObject([{ entry: { id: source.id } }]);
+    expect((await s.view(source.id)).groups[0]!.sections[0]).toMatchObject({
+      label: 'Allied with', connections: [{ entry: { id: target.id } }],
+    });
   });
 });
 

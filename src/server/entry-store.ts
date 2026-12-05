@@ -20,7 +20,7 @@ import { isTextTooLong, mentionIds, plainText, type TextDoc } from '../shared/te
 import { checkAliases, checkEntryName, normalizeFieldValue } from '../shared/validation';
 import { transaction } from './db/transaction';
 import type { WorldDb } from './db/world-db';
-import { FIELD_COLUMNS, fieldDef, sameFieldName, TemplateStore, type FieldRow } from './template-store';
+import { FIELD_COLUMNS, checkUniqueReference, fieldDef, sameFieldName, TemplateStore, type FieldRow } from './template-store';
 import { now, WorldError } from './world-store';
 
 interface EntryRow {
@@ -252,10 +252,12 @@ export class EntryStore {
       this.templates.addTemplateField(entry.typeId, input);
       return { entry: this.get(id), types: this.templates.all() };
     }
-    const draft = this.templates.checkNewField(input);
-    if (this.visibleFields(entry).some((f) => sameFieldName(f, draft))) throw new WorldError('field_name_duplicate');
-    if (entry.extraFields.length >= LIMITS.fieldsMax) throw new WorldError('too_many_fields');
     transaction(this.db, () => {
+      const draft = this.templates.checkNewField(entry.typeId, input);
+      const fields = this.visibleFields(entry);
+      checkUniqueReference(draft, fields);
+      if (fields.some((f) => sameFieldName(f, draft))) throw new WorldError('field_name_duplicate');
+      if (entry.extraFields.length >= LIMITS.fieldsMax) throw new WorldError('too_many_fields');
       const listId = draft.kind === 'choice' ? this.templates.createList(input.options ?? []) : null;
       const position = entry.extraFields.length === 0 ? 0 : Math.max(...this.extraFields(id).map((f) => f.position)) + 1;
       this.templates.insertField({ ...draft, id: randomUUID(), type_id: null, entry_id: id, list_id: listId, position });
@@ -274,7 +276,7 @@ export class EntryStore {
     return this.get(id);
   }
 
-  /** Deletes an Extra Field together with its value. */
+  /** Deletes an Extra Field and its stored value. Reference Fields leave their Relations in place. */
   deleteExtraField(id: string, fieldId: string): EntryDetail {
     const entry = this.getActive(id);
     const field = this.extraFieldOf(entry, fieldId);

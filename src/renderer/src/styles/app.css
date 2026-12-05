@@ -125,6 +125,19 @@ button.start-world-open:focus-visible { outline: 2px solid var(--focus-ring); ou
 .field-value-button { display: block; width: 100%; padding: 0; border: 0; border-radius: var(--radius-sm); background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; overflow-wrap: anywhere; }
 .field-value-button:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 .field-unit { color: var(--ink-muted); }
+.field-row.is-reference .wb-field-name { display: flex; justify-content: space-between; align-items: start; gap: var(--space-1); }
+.field-reference-add { flex: none; }
+.field-row .wb-ref-list, .field-reference-add { margin-top: calc(var(--space-1) * -1); }
+.wb-ref-list .connection-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0 var(--space-1); min-height: var(--size-control-sm); }
+.wb-ref-list .wb-entry-link { justify-self: start; color: var(--ink); text-decoration: none; }
+.wb-ref-list .connection-row > .wb-btn { grid-column: 2; grid-row: 1; }
+.wb-ref-list .connection-details { grid-column: 1 / -1; }
+.wb-ref-list .connection-details:empty { display: none; }
+@media (hover: hover) {
+  .field-reference-add, .wb-ref-list .wb-btn { opacity: 0; transition: opacity var(--duration-fast) var(--ease); }
+  .field-row:hover :is(.field-reference-add, .wb-ref-list .wb-btn) { opacity: 1; }
+}
+.field-row:focus-within :is(.field-reference-add, .wb-ref-list .wb-btn) { opacity: 1; }
 .field-edit { margin-top: calc(var(--space-1) * -1); }
 .field-number-preview { margin-top: var(--space-1); color: var(--ink-muted); }
 .field-edit .wb-field-error-text { margin-top: var(--space-1); }
@@ -295,20 +308,25 @@ button.start-world-open:focus-visible { outline: 2px solid var(--focus-ring); ou
 .menu-item-hint { margin-left: var(--space-4); color: var(--ink-muted); flex: none; }
 .has-context-menu .link-card-view { visibility: hidden; }
 
-/* Connections under Fields on the entry page */
-.connection-group { padding: var(--space-2) 0; border-top: 1px solid var(--line); }
-.connection-group h3 { margin: 0 0 var(--space-1); color: var(--ink); }
+/* Relations under Fields on the entry page */
+.connection-group + .connection-group { margin-top: var(--space-3); }
 .connection-sections, .connection-sections dd { margin: 0; }
-.connection-sections { display: grid; gap: var(--space-2); }
-.connection-label, .connection-details { color: var(--ink-muted); }
+.connection-details { color: var(--ink-muted); }
 .connection-list { list-style: none; margin: 0; padding: 0; }
-.connection-row { position: relative; display: flex; align-items: center; gap: var(--space-2); min-height: var(--size-control-sm); }
+.connection-row { position: relative; }
+.connection-row .wb-type-icon > .wb-icon { inline-size: var(--size-icon); block-size: var(--size-icon); }
 .connection-entry { position: relative; z-index: 1; padding: 0; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--accent-text); font: inherit; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
+.wb-rel-item .wb-entry-link { color: var(--ink); min-width: 0; }
 .connection-entry:hover { text-decoration: underline; }
 .connection-entry:focus-visible { outline: 2px solid var(--focus-ring); }
 .connection-details { display: flex; flex-wrap: wrap; gap: 0 var(--space-2); overflow-wrap: anywhere; min-width: 0; }
 .connection-row > .wb-btn { margin-left: auto; flex-shrink: 0; }
 .connection-row > .wb-btn::after { content: ''; position: absolute; inset: 0; }
+@media (hover: hover) {
+  .wb-rel-item > .wb-btn { opacity: 0; transition: opacity var(--duration-fast) var(--ease); }
+  .wb-rel-item:hover > .wb-btn { opacity: 1; }
+}
+.wb-rel-item:focus-within > .wb-btn { opacity: 1; }
 .mentioned-in { padding-top: var(--space-2); border-top: 1px solid var(--line); }
 .mentioned-in summary { display: flex; align-items: center; gap: var(--space-2); cursor: pointer; }
 .mentioned-in summary .wb-icon { color: var(--ink-muted); }

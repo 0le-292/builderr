@@ -64,8 +64,9 @@ _Avoid_: Link-Feld, Fremdschlüssel
 Eine fachliche Beziehung zwischen zwei **Entries** von einem bestimmten **Relation Type**, mit **Certainty**, optional mit **Role** und **Time Span**. Zwischen denselben zwei **Entries** gibt es jede **Relation Type** nur einmal, solange sie sich nicht im **Time Span** unterscheiden.
 _Avoid_: Link, Kante, Edge, Beziehung (im Code)
 
-**Connection** (Listeneintrag unter „Connections“):
+**Connection** (Listeneintrag unter „Relations“):
 Ein Listeneintrag auf der Eintragsseite. Zeigt eine gespeicherte **Relation** oder ein abgeleitetes **Sibling** aus Sicht des geöffneten **Entry**.
+In der Oberfläche heißt sie „relation“. „Connection“ ist dem Code vorbehalten.
 
 **Relation Type** (Beziehungsart):
 Die Art einer **Relation**, z. B. „parent of / child of“ oder „allied with“. Ist entweder **gerichtet** (zwei Beschriftungen, je eine pro Seite) oder **beidseitig** (eine Beschriftung, keine Richtung); in Code und Oberfläche „directed“ bzw. „one-way“ / „two-way“, die Beschriftungen heißen im Code `forward` (aus Sicht der **Source**) und `backward` (aus Sicht des **Target**). Legt außerdem fest, welche **Base Types** auf jeder Seite erlaubt sind (eigene **Entry Types** zählen als ihr **Base Type**), ob Kreise verboten sind und ob ein **Entry** nur ein Ziel haben darf (ein **Place** liegt direkt in genau einem **Place**).

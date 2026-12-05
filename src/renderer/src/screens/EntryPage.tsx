@@ -4,6 +4,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { EntryConnections, EntryDetail, EntrySummary, EntryTypeInfo, RelationInfo, WorldTypes } from '../../../shared/api';
+import { entryBaseTypes } from '../../../shared/find-entries';
 import { api, codeOf } from '../api/client';
 import { EntryEditor, whenSaved } from '../editor/EntryEditor';
 import { errorText, formatRelative, t, typeLabel } from '../i18n/i18n';
@@ -68,18 +69,19 @@ export function EntryPage(props: Props) {
   const [connectionsError, setConnectionsError] = useState<string | null>(null);
   const [retry, setRetry] = useState(0);
   const fields = useMemo(() => entry ? visibleEntryFields(entry, catalog) : [], [entry, catalog]);
-  const referenceQuery = new URLSearchParams(fields.filter((f) => f.kind === 'reference').map((f) => ['referenceField', f.id])).toString();
+  const baseTypes = useMemo(() => entryBaseTypes(entries, types), [entries, types]);
+  const referenceIds = fields.filter((f) => f.kind === 'reference').map((f) => f.id).join(',');
   const ready = entry !== null;
   useEffect(() => {
     if (!ready || !panelOpen) return;
     let alive = true;
     setConnectionsError(null);
-    void whenSaved().then(() => alive ? api.connectionsOf(worldId, entryId, referenceQuery) : undefined).then(
+    void whenSaved().then(() => alive ? api.connectionsOf(worldId, entryId) : undefined).then(
       (result) => { if (alive && result) setConnections(result); },
       (err) => { if (alive) setConnectionsError(errorText(codeOf(err))); },
     );
     return () => { alive = false; };
-  }, [worldId, entryId, ready, panelOpen, connectionsRevision, referenceQuery, retry]);
+  }, [worldId, entryId, ready, panelOpen, connectionsRevision, referenceIds, retry]);
 
   if (!entry) return <div className="entry-page" />;
 
@@ -100,6 +102,12 @@ export function EntryPage(props: Props) {
 
   const lastEdit = connections && connections.updatedAt > entry.updatedAt ? connections : entry;
   const favLabel = entry.favorite ? t('entry.favoriteRemove') : t('entry.favoriteAdd');
+  const connectionContext = {
+    worldId, entryId, baseType: type?.baseType, types, entries, baseTypes, onOpenEntry,
+    onCreatedEntry: onChanged,
+    onChanged: onConnectionsChanged,
+    onRemoved: onConnectionRemoved,
+  };
 
   return (
     <article className={`entry-page${panelOpen ? '' : ' no-panel'}`}>
@@ -151,6 +159,8 @@ export function EntryPage(props: Props) {
               type={type}
               catalog={catalog}
               fields={fields}
+              references={connections?.references}
+              connectionContext={connectionContext}
               onEntry={apply}
               onBoth={(r) => {
                 onTypes(r.types);
@@ -158,18 +168,10 @@ export function EntryPage(props: Props) {
               }}
             />
             <ConnectionsPanel
-              worldId={worldId}
-              entry={entry}
-              type={type}
-              types={types}
-              entries={entries}
+              context={connectionContext}
               data={connections}
               error={connectionsError}
               onRetry={() => setRetry((n) => n + 1)}
-              onOpenEntry={onOpenEntry}
-              onCreatedEntry={onChanged}
-              onChanged={onConnectionsChanged}
-              onRemoved={onConnectionRemoved}
             />
           </aside>
         )}

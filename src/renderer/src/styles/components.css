@@ -23,7 +23,7 @@ body { margin: 0; font-family: var(--font-sans); background: var(--surface); col
 
 /* Certainty: line style is the meaning */
 .wb-certainty { display: inline-flex; align-items: center; gap: var(--space-2); }
-.wb-certainty-line { flex: none; }
+.wb-certainty-line { flex: none; inline-size: var(--space-5); block-size: var(--space-2); }
 .wb-certainty-line line { stroke-width: 2; stroke-linecap: round; }
 .wb-certainty-confirmed line { stroke: var(--certainty-confirmed); }
 .wb-certainty-rumor line { stroke: var(--certainty-rumor); stroke-dasharray: 5 4; stroke-linecap: butt; }
@@ -118,7 +118,7 @@ body { margin: 0; font-family: var(--font-sans); background: var(--surface); col
 .wb-field-name { color: var(--ink-muted); padding-top: var(--space-1); }
 .wb-field-value { margin: 0; color: var(--ink); padding-top: var(--space-1); }
 .wb-field-empty { color: var(--ink-muted); }
-.wb-ref-list { display: inline-flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); }
+.wb-ref-list { display: flex; flex-direction: column; }
 .wb-date-uncertain { text-decoration: underline dashed var(--time-span); text-underline-offset: 4px; }
 .wb-add-row { margin-top: var(--space-1); }
 

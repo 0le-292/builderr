@@ -19,7 +19,7 @@ import { api, codeOf } from '../api/client';
 import { errorText, fieldLabel, optionLabel, t, typeLabel, type TextKey } from '../i18n/i18n';
 import { Button, ConfirmDialog, Input, MenuItem, TypeIcon, useMenu } from '../ui/components';
 import { FieldForm } from './FieldForm';
-import { InlineText, shownField } from './FieldsPanel';
+import { InlineText } from './FieldsPanel';
 import { RelationSettings } from './RelationSettings';
 import { checkWorldForm, fieldOf, hasErrors, WorldFormFields, type WorldFormErrors, type WorldFormValues } from './WorldForm';
 
@@ -297,8 +297,7 @@ function TemplateEditor({ worldId, type, catalog, onTypes, onOpenList, onDeleted
   const [renaming, setRenaming] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const allFields = catalog.fields.filter((f) => f.typeId === type.id);
-  const fields = allFields.filter(shownField);
+  const fields = catalog.fields.filter((f) => f.typeId === type.id);
   const own = type.name !== null;
 
   const run = async (work: () => Promise<WorldTypes>) => {
@@ -312,12 +311,10 @@ function TemplateEditor({ worldId, type, catalog, onTypes, onOpenList, onDeleted
     }
   };
 
-  // Swaps two shown Fields; hidden Reference Fields keep their place (the server wants every id).
   const move = (index: number, step: number) => {
-    const ids = allFields.map((f) => f.id);
-    const a = ids.indexOf(fields[index]!.id);
-    const b = ids.indexOf(fields[index + step]!.id);
-    [ids[a], ids[b]] = [ids[b]!, ids[a]!];
+    const ids = fields.map((f) => f.id);
+    const next = index + step;
+    [ids[index], ids[next]] = [ids[next]!, ids[index]!];
     void run(() => api.reorderTemplate(worldId, type.id, ids));
   };
 
@@ -374,6 +371,9 @@ function TemplateEditor({ worldId, type, catalog, onTypes, onOpenList, onDeleted
       {adding ? (
         <div className="settings-add-field">
           <FieldForm
+            worldId={worldId}
+            type={type}
+            fields={fields}
             onCancel={() => setAdding(false)}
             onSubmit={async (input) => {
               onTypes(await api.addTemplateField(worldId, type.id, input));
@@ -501,7 +501,7 @@ function TemplateFieldRow({ worldId, type, field, list, first, last, onMove, run
       {confirmDelete && (
         <ConfirmDialog
           title={t('settings.deleteFieldTitle', { name: label })}
-          body={t('settings.deleteFieldBody', { type: typeLabel(type) })}
+          body={t(field.kind === 'reference' ? 'settings.deleteReferenceFieldBody' : 'settings.deleteFieldBody', { type: typeLabel(type) })}
           confirm={t('settings.delete')}
           cancel={t('settings.cancel')}
           onClose={() => setConfirmDelete(false)}

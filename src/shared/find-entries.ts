@@ -1,6 +1,12 @@
 // Finds Entries by name and Alias, e.g. for the suggestion list after "@" or "[[".
 // Case and accents do not matter ("kethra" finds "Kéthra IV").
 
+import type { EntrySummary, EntryTypeInfo } from './api';
+
+export function entryBaseTypes(entries: readonly EntrySummary[], types: ReadonlyMap<string, EntryTypeInfo>) {
+  return new Map(entries.map((entry) => [entry.id, types.get(entry.typeId)?.baseType]));
+}
+
 export interface NamedEntry {
   id: string;
   name: string;
