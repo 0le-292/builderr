@@ -4,9 +4,9 @@
 // The mouse's side buttons go Back/Forward through the pages opened before (navigation/history.ts).
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { EntryDetail, EntrySummary, EntryTypeInfo, LayoutPrefs, WorldInfo, WorldTypes } from '../../../shared/api';
-import { api } from '../api/client';
-import { formatRelative, formatYear, t, typeLabel } from '../i18n/i18n';
+import type { EntryDetail, EntrySummary, EntryTypeInfo, LayoutPrefs, RelationInfo, WorldInfo, WorldTypes } from '../../../shared/api';
+import { api, codeOf } from '../api/client';
+import { errorText, formatRelative, formatYear, t, typeLabel } from '../i18n/i18n';
 import { NavHistory, type Place } from '../navigation/history';
 import { Button, TypeIcon, useScrollingClass } from '../ui/components';
 import { isTextTarget, requestContextMenu, type MenuEntry } from '../ui/ContextMenu';
@@ -25,6 +25,10 @@ interface Props {
   onSwitchWorld: () => void;
 }
 
+type UndoNotice =
+  | { kind: 'entry'; entry: EntryDetail }
+  | { kind: 'relation'; relation: RelationInfo; name: string };
+
 const TOAST_MS = 8000;
 
 export function WorldShell({ world, authorName, layout: savedLayout, onWorld, onSwitchWorld }: Props) {
@@ -40,7 +44,10 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
   /** Set while the "New entry" dialog was opened from the editor's suggestion list. */
   const [newEntryName, setNewEntryName] = useState<string | null>(null);
   const fromEditor = useRef<((created: EntrySummary | null) => void) | null>(null);
-  const [trashed, setTrashed] = useState<EntryDetail | null>(null);
+  const [undoNotice, setUndoNotice] = useState<UndoNotice | null>(null);
+  const [undoError, setUndoError] = useState<string | null>(null);
+  const [undoBusy, setUndoBusy] = useState(false);
+  const [connectionsRevision, setConnectionsRevision] = useState(0);
   const [switcherOpen, setSwitcherOpen] = useState(false);
   /** The search page is open while this is set. */
   const [searchOpen, setSearchOpen] = useState(false);
@@ -77,12 +84,12 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
-  // The "moved to trash" notice goes away by itself.
+  // The Undo notice goes away by itself.
   useEffect(() => {
-    if (!trashed) return;
-    const timer = window.setTimeout(() => setTrashed(null), TOAST_MS);
+    if (!undoNotice || undoBusy) return;
+    const timer = window.setTimeout(() => setUndoNotice(null), TOAST_MS);
     return () => window.clearTimeout(timer);
-  }, [trashed]);
+  }, [undoNotice, undoBusy]);
 
   const types = catalog.types;
   const typeById = useMemo(() => new Map(types.map((ty) => [ty.id, ty])), [types]);
@@ -121,17 +128,51 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
       setSelectedId(null);
       setWriting(false);
     }
-    setTrashed(result);
+    setConnectionsRevision((n) => n + 1);
+    setUndoError(null);
+    setUndoNotice({ kind: 'entry', entry: result });
   };
 
   const setFavorite = async (id: string, favorite: boolean) => upsert(await api.setFavorite(world.id, id, favorite));
 
-  const undoTrash = async () => {
-    if (!trashed) return;
-    const restored = await api.restoreEntry(world.id, trashed.id);
-    setTrashed(null);
-    upsert(restored);
-    openEntry(restored.id, restored.typeId);
+  const connectionsChanged = () => {
+    setConnectionsRevision((n) => n + 1);
+    // Both endpoints count as edited. Keep a more recent local edit if one arrived meanwhile.
+    void api.entries(world.id).then((list) => {
+      const byId = new Map(list.map((entry) => [entry.id, entry]));
+      setEntries((current) => current?.map((entry) => {
+        const updated = byId.get(entry.id);
+        return updated && updated.updatedAt > entry.updatedAt ? updated : entry;
+      }) ?? current);
+    }).catch(() => undefined);
+  };
+
+  const connectionRemoved = (relation: RelationInfo, name: string) => {
+    connectionsChanged();
+    setUndoError(null);
+    setUndoNotice({ kind: 'relation', relation, name });
+  };
+
+  const undo = async () => {
+    if (!undoNotice || undoBusy) return;
+    setUndoBusy(true);
+    setUndoError(null);
+    try {
+      if (undoNotice.kind === 'entry') {
+        const restored = await api.restoreEntry(world.id, undoNotice.entry.id);
+        upsert(restored);
+        openEntry(restored.id, restored.typeId);
+        setConnectionsRevision((n) => n + 1);
+      } else {
+        await api.restoreRelation(world.id, undoNotice.relation);
+        connectionsChanged();
+      }
+      setUndoNotice((current) => current === undoNotice ? null : current);
+    } catch (err) {
+      setUndoError(errorText(codeOf(err)));
+    } finally {
+      setUndoBusy(false);
+    }
   };
 
   // The page shown right now, as the history sees it. Every change the author makes is a step;
@@ -358,6 +399,9 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
               entries={entries ?? []}
               types={typeById}
               panelOpen={panelOpen}
+              connectionsRevision={connectionsRevision}
+              onConnectionsChanged={connectionsChanged}
+              onConnectionRemoved={connectionRemoved}
               onOpenEntry={(id) => openEntry(id)}
               onCreateEntry={createFromEditor}
               onChanged={upsert}
@@ -371,13 +415,17 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
         </div>
       </main>
 
-      {trashed && (
+      {undoNotice && (
         <div className="toast text-ui" role="status">
-          <span>{t('entry.trashed', { name: trashed.name })}</span>
-          <Button variant="ghost" size="sm" onClick={() => void undoTrash()}>
+          <span>
+            {undoError ?? (undoNotice.kind === 'entry'
+              ? t('entry.trashed', { name: undoNotice.entry.name })
+              : t('connections.removed', { name: undoNotice.name }))}
+          </span>
+          <Button variant="ghost" size="sm" disabled={undoBusy} onClick={() => void undo()}>
             {t('entry.undo')}
           </Button>
-          <Button variant="ghost" size="sm" iconOnly icon="x" onClick={() => setTrashed(null)}>
+          <Button variant="ghost" size="sm" iconOnly icon="x" onClick={() => setUndoNotice(null)}>
             {t('entry.dismiss')}
           </Button>
         </div>

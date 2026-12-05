@@ -26,3 +26,17 @@ export function builtinName(kind: BuiltinNameKind, key: string | null): string |
   if (key === null) return null;
   return builtinNames().find((n) => n.kind === kind && n.key === key)?.name ?? null;
 }
+
+/** A short heading for the entry page, e.g. "Parents" for the backward label "child of". */
+export function connectionLabel(
+  key: string | null,
+  ownName: string | null,
+  side: 'forward' | 'backward',
+): string {
+  if (ownName !== null) return ownName;
+  const headings = en.connectionLabels as Record<string, { forward?: string; backward?: string }>;
+  const name = key && headings[key]?.[side];
+  if (name) return name;
+  const label = builtinName(side === 'forward' ? 'relation-forward' : 'relation-backward', key) ?? '';
+  return label.charAt(0).toLocaleUpperCase(en.app.locale) + label.slice(1);
+}

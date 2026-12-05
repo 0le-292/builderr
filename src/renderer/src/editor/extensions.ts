@@ -18,10 +18,9 @@ import { MENTION_NODE } from '../../../shared/text';
 import { normalizeWebAddress } from '../../../shared/web-address';
 import { t, type TextKey } from '../i18n/i18n';
 import { MentionView } from './MentionView';
-import { BlockMenu, CLOSE_BRACKETS, EntrySuggestList, type BlockChoice, type EntryChoice, type KeyHandler } from './SuggestionMenus';
+import { BlockMenu, CLOSE_BRACKETS, EntrySuggestList, suggestEntries, type BlockChoice, type EntryChoice, type KeyHandler } from './SuggestionMenus';
 import type { EditorWorld } from './world';
 
-const SUGGESTIONS_MAX = 8;
 
 interface Options {
   /** Always the current World; read when the suggestion list opens or changes. */
@@ -123,21 +122,8 @@ function mentionTrigger(world: RefObject<EditorWorld>, char: '@' | '[['): Mentio
       if (match && char === '@' && /\s/.test(match.query) && findEntries(candidates(), match.query, 1).length === 0) return null;
       return match;
     },
-    items: ({ query }) => {
-      const typed = query.endsWith(CLOSE_BRACKETS) ? query.slice(0, -CLOSE_BRACKETS.length) : query;
-      const list = candidates();
-      // Without a query, the latest edited Entries come first: most likely what the author means.
-      const found = typed.trim()
-        ? findEntries(list, typed, SUGGESTIONS_MAX)
-        : [...list]
-            .sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : -1))
-            .slice(0, SUGGESTIONS_MAX)
-            .map((entry) => ({ entry, alias: null }));
-      const choices: EntryChoice[] = found.map((f) => ({ kind: 'entry', ...f }));
-      const name = typed.trim();
-      if (name && !list.some((e) => fold(e.name) === fold(name))) choices.push({ kind: 'create', name });
-      return choices;
-    },
+    items: ({ query }) =>
+      suggestEntries(candidates(), query.endsWith(CLOSE_BRACKETS) ? query.slice(0, -CLOSE_BRACKETS.length) : query),
     command: ({ editor, range, props }) => {
       if (props.kind === 'entry') return insertMention(editor, range, props.entry.id, char);
       // A new Entry needs a type: the "New entry" dialog asks for it. The typed text stays until then.

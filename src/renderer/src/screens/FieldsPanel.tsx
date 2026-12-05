@@ -15,22 +15,22 @@ interface Props {
   entry: EntryDetail;
   type: EntryTypeInfo | undefined;
   catalog: WorldTypes;
+  fields: FieldDef[];
   onEntry: (entry: EntryDetail) => void;
   onBoth: (result: EntryWithTypes) => void;
 }
 
-/**
- * Reference Fields (Species, Homeworld …) are stored since M2.1 but get their own display
- * in M2.3. Until then they are left out, so the field rows never meet a kind they cannot show.
- */
 export function shownField(field: FieldDef): boolean {
   return field.kind !== 'reference';
 }
 
-export function FieldsPanel({ worldId, entry, type, catalog, onEntry, onBoth }: Props) {
+/** Reference Fields get their own rows in M2.3. Both right-column sections use this list. */
+export function visibleEntryFields(entry: EntryDetail, catalog: WorldTypes): FieldDef[] {
+  return [...catalog.fields.filter((f) => f.typeId === entry.typeId), ...entry.extraFields].filter(shownField);
+}
+
+export function FieldsPanel({ worldId, entry, type, catalog, fields, onEntry, onBoth }: Props) {
   const [adding, setAdding] = useState(false);
-  const templateFields = catalog.fields.filter((f) => f.typeId === entry.typeId);
-  const fields = [...templateFields, ...entry.extraFields].filter(shownField);
   const listOf = (f: FieldDef) => catalog.lists.find((l) => l.id === f.listId);
   const many = type ? typeLabel(type, type.name ? 'one' : 'few') : '';
 

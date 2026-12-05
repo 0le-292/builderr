@@ -374,6 +374,26 @@ export interface RelationInfo {
   updatedBy: string;
 }
 
+export interface ConnectionEntry {
+  id: string;
+  name: string;
+}
+
+export type Connection =
+  | { kind: 'relation'; entry: ConnectionEntry; relation: RelationInfo }
+  | { kind: 'sibling'; entry: ConnectionEntry; half: boolean };
+
+export interface EntryConnections {
+  groups: Array<{
+    id: string;
+    label: string;
+    sections: Array<{ label: string; connections: Connection[] }>;
+  }>;
+  mentionedIn: ConnectionEntry[];
+  updatedAt: string;
+  updatedBy: string;
+}
+
 /** A Relation with the names of both Entries, for messages: "Kethra IV is already located in Andara". */
 export interface RelationRef {
   id: string;
