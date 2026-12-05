@@ -11,6 +11,7 @@ import {
   PARENTAGES,
   type BaseType,
   type Certainty,
+  type NewRelationGroupInput,
   type NewRelationInput,
   type NewRelationTypeInput,
   type Parentage,
@@ -260,6 +261,238 @@ export class RelationStore {
       .sort((a, b) => order.get(a.group_id)! - order.get(b.group_id)! || a.position - b.position)
       .map((r) => typeInfo(r, relationCounts.get(r.id) ?? 0, fieldCounts.get(r.id) ?? 0));
     return { groups: groups.map((g) => ({ id: g.id, key: g.key, name: g.name }) satisfies RelationGroupInfo), types };
+  }
+
+  createGroup(input: NewRelationGroupInput): void {
+    const name = this.checkGroupName(input.name, null);
+    const position = this.next('SELECT MAX(position) AS m FROM relation_group');
+    this.db.prepare('INSERT INTO relation_group (id, key, name, position) VALUES (?, NULL, ?, ?)').run(randomUUID(), name, position);
+  }
+
+  renameGroup(id: string, name: string): void {
+    const group = this.groupRow(id);
+    const trimmed = this.checkGroupName(name, id);
+    // A start group named like it came keeps taking its name from the language file.
+    const stored = trimmed === builtinName('relation-group', group.key) ? null : trimmed;
+    this.db.prepare('UPDATE relation_group SET name = ? WHERE id = ?').run(stored, id);
+  }
+
+  /** Only empty groups can be deleted. */
+  deleteGroup(id: string): void {
+    this.groupRow(id);
+    if (this.db.prepare('SELECT 1 FROM relation_type WHERE group_id = ? LIMIT 1').get(id)) throw new WorldError('relation_group_not_empty');
+    this.db.prepare('DELETE FROM relation_group WHERE id = ?').run(id);
+  }
+
+  /** New order of all groups. `ids` must name every group exactly once. */
+  reorderGroups(ids: string[]): void {
+    this.reorder('relation_group', this.groupRows().map((g) => g.id), ids);
+  }
+
+  /** New order of the types in one group. `ids` must name every type of the group exactly once. */
+  reorderTypes(groupId: string, ids: string[]): void {
+    this.groupRow(groupId);
+    const current = this.db.prepare('SELECT id FROM relation_type WHERE group_id = ?').all(groupId) as unknown as Array<{ id: string }>;
+    this.reorder('relation_type', current.map((r) => r.id), ids);
+  }
+
+  createType(input: NewRelationTypeInput): void {
+    this.groupRow(input.groupId);
+    const next = this.checkTypeState(null, {
+      key: null,
+      directed: input.directed,
+      forwardName: input.forwardName,
+      backwardName: input.backwardName ?? null,
+      sourceTypes: input.sourceTypes,
+      targetTypes: input.targetTypes,
+      noCycles: input.noCycles ?? false,
+      singleTarget: input.singleTarget ?? false,
+    });
+    const position = this.next('SELECT MAX(position) AS m FROM relation_type WHERE group_id = ?', input.groupId);
+    this.db
+      .prepare(
+        `INSERT INTO relation_type (id, key, group_id, position, directed, forward_name, backward_name,
+                                    source_types, target_types, no_cycles, single_target, has_parentage)
+         VALUES (?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)`,
+      )
+      .run(
+        randomUUID(),
+        input.groupId,
+        position,
+        Number(next.directed),
+        next.forwardName,
+        next.backwardName,
+        JSON.stringify(next.sourceTypes),
+        JSON.stringify(next.targetTypes),
+        Number(next.noCycles),
+        Number(next.singleTarget),
+      );
+  }
+
+  /**
+   * Changes a Relation Type. Labels and group always. One-way/two-way only while nothing uses
+   * the type. Allowed types and the two rules only when no existing Relation breaks them;
+   * otherwise nothing changes and the answer lists the Relations that would break.
+   */
+  updateType(id: string, patch: UpdateRelationTypeInput): void {
+    const row = this.typeRow(id);
+    const current = rulesOf(row);
+    const directed = patch.directed ?? current.directed;
+    if (directed !== current.directed) {
+      const used = this.db.prepare('SELECT 1 FROM relation WHERE type_id = ? UNION ALL SELECT 1 FROM field WHERE relation_type_id = ? LIMIT 1').get(id, id);
+      if (used) throw new WorldError('relation_direction_locked');
+    }
+    const label = (given: string | undefined, stored: string | null, kind: 'relation-forward' | 'relation-backward') =>
+      given ?? stored ?? builtinName(kind, row.key);
+    const next = this.checkTypeState(id, {
+      key: row.key,
+      directed,
+      forwardName: label(patch.forwardName, row.forward_name, 'relation-forward') ?? '',
+      backwardName: directed ? label(patch.backwardName, row.backward_name, 'relation-backward') : null,
+      sourceTypes: patch.sourceTypes ?? current.sourceTypes,
+      targetTypes: patch.targetTypes ?? current.targetTypes,
+      noCycles: patch.noCycles ?? current.noCycles,
+      singleTarget: patch.singleTarget ?? current.singleTarget,
+    });
+    let groupId = row.group_id;
+    let position = row.position;
+    if (patch.groupId !== undefined && patch.groupId !== row.group_id) {
+      this.groupRow(patch.groupId);
+      groupId = patch.groupId;
+      position = this.next('SELECT MAX(position) AS m FROM relation_type WHERE group_id = ?', groupId);
+    }
+    const conflicts = this.violations(id, next);
+    if (conflicts.length > 0) throw new WorldError('relation_rule_violated', { conflicts });
+    // Labels of start types named like they came keep coming from the language file.
+    const stored = (name: string | null, kind: 'relation-forward' | 'relation-backward') =>
+      name !== null && name === builtinName(kind, row.key) ? null : name;
+    this.db
+      .prepare(
+        `UPDATE relation_type SET group_id = ?, position = ?, directed = ?, forward_name = ?, backward_name = ?,
+                                  source_types = ?, target_types = ?, no_cycles = ?, single_target = ? WHERE id = ?`,
+      )
+      .run(
+        groupId,
+        position,
+        Number(next.directed),
+        stored(next.forwardName, 'relation-forward'),
+        stored(next.backwardName, 'relation-backward'),
+        JSON.stringify(next.sourceTypes),
+        JSON.stringify(next.targetTypes),
+        Number(next.noCycles),
+        Number(next.singleTarget),
+        id,
+      );
+  }
+
+  /**
+   * Deletes a Relation Type. While a Reference Field is built on it, that is refused. When
+   * Relations use it, the answer first tells how many; with `force` they are deleted too.
+   */
+  deleteType(id: string, force: boolean): void {
+    this.typeRow(id);
+    if (this.db.prepare('SELECT 1 FROM field WHERE relation_type_id = ? LIMIT 1').get(id)) throw new WorldError('relation_type_has_field');
+    const rows = this.db.prepare('SELECT source_id, target_id FROM relation WHERE type_id = ?').all(id) as unknown as Array<{
+      source_id: string;
+      target_id: string;
+    }>;
+    if (rows.length > 0 && !force) throw new WorldError('relation_type_in_use', { count: rows.length });
+    transaction(this.db, () => {
+      this.db.prepare('DELETE FROM relation_type WHERE id = ?').run(id);
+      this.touch(rows.flatMap((r) => [r.source_id, r.target_id]));
+    });
+  }
+
+  /** Checks labels and allowed types of a type and brings them into their stored form. */
+  private checkTypeState(
+    id: string | null,
+    state: { key: string | null; directed: boolean; forwardName: string; backwardName: string | null } & Omit<TypeRules, 'directed'>,
+  ): TypeRules & { forwardName: string; backwardName: string | null } {
+    const forwardName = state.forwardName.trim();
+    const backwardName = state.directed ? (state.backwardName ?? '').trim() : null;
+    for (const label of [forwardName, backwardName]) {
+      if (label === null) continue;
+      const problem = checkLabel(label);
+      if (problem) throw new WorldError(problem);
+    }
+    if (backwardName !== null && sameName(forwardName, backwardName)) throw new WorldError('relation_label_duplicate');
+    const taken = this.labels(id);
+    if ([forwardName, backwardName].some((l) => l !== null && taken.some((x) => sameName(x, l)))) throw new WorldError('relation_label_duplicate');
+
+    const sourceTypes = baseTypeList(state.sourceTypes);
+    // Two-way: both sides allow the same types, and there is no direction for the two rules.
+    const targetTypes = state.directed ? baseTypeList(state.targetTypes) : sourceTypes;
+    if (sourceTypes.length === 0 || targetTypes.length === 0) throw new WorldError('relation_types_required');
+    return {
+      directed: state.directed,
+      forwardName,
+      backwardName,
+      sourceTypes,
+      targetTypes,
+      noCycles: state.directed && state.noCycles,
+      singleTarget: state.directed && state.singleTarget,
+    };
+  }
+
+  /** Every label of every Relation Type except `exceptId`, as the authors see them. */
+  private labels(exceptId: string | null): string[] {
+    return this.typeRows()
+      .filter((r) => r.id !== exceptId)
+      .flatMap((r) => [r.forward_name ?? builtinName('relation-forward', r.key), r.backward_name ?? (r.directed ? builtinName('relation-backward', r.key) : null)])
+      .filter((l): l is string => l !== null);
+  }
+
+  /** Relations of a type that would break the given rules. Entries in the Trash count. */
+  private violations(typeId: string, rules: TypeRules): RelationRef[] {
+    const rows = this.db
+      .prepare(
+        `SELECT r.id, r.type_id, r.source_id, r.target_id, st.base_type AS source_base, tt.base_type AS target_base
+         FROM relation r
+         JOIN entry s ON s.id = r.source_id JOIN entry_type st ON st.id = s.type_id
+         JOIN entry t ON t.id = r.target_id JOIN entry_type tt ON tt.id = t.type_id
+         WHERE r.type_id = ? ORDER BY r.created_at, r.id`,
+      )
+      .all(typeId) as unknown as Array<Pick<RelationRow, 'id' | 'type_id' | 'source_id' | 'target_id'> & { source_base: BaseType; target_base: BaseType }>;
+    const bySource = new Map<string, number>();
+    for (const r of rows) bySource.set(r.source_id, (bySource.get(r.source_id) ?? 0) + 1);
+    const broken = rows.filter(
+      (r) =>
+        !rules.sourceTypes.includes(r.source_base) ||
+        !rules.targetTypes.includes(r.target_base) ||
+        (rules.singleTarget && bySource.get(r.source_id)! > 1) ||
+        // Part of a circle: its source can be reached again from its target.
+        (rules.noCycles && this.reaches(typeId, r.target_id, r.source_id)),
+    );
+    return broken.map((r) => this.ref(r));
+  }
+
+  private groupRow(id: string): GroupRow {
+    const row = this.db.prepare('SELECT id, key, name, position FROM relation_group WHERE id = ?').get(id) as unknown as GroupRow | undefined;
+    if (!row) throw new WorldError('relation_group_not_found');
+    return row;
+  }
+
+  private checkGroupName(name: string, exceptId: string | null): string {
+    const trimmed = name.trim();
+    const problem = checkLabel(trimmed);
+    if (problem) throw new WorldError(problem);
+    const others = this.groupRows().filter((g) => g.id !== exceptId);
+    if (others.some((g) => sameName(g.name ?? builtinName('relation-group', g.key) ?? '', trimmed))) throw new WorldError('relation_group_name_duplicate');
+    return trimmed;
+  }
+
+  private reorder(table: 'relation_group' | 'relation_type', current: string[], ids: string[]): void {
+    const same = ids.length === current.length && new Set(ids).size === ids.length && ids.every((id) => current.includes(id));
+    if (!same) throw new WorldError('invalid_input');
+    transaction(this.db, () => {
+      const update = this.db.prepare(`UPDATE ${table} SET position = ? WHERE id = ?`);
+      ids.forEach((id, i) => update.run(i, id));
+    });
+  }
+
+  private next(sql: string, ...params: string[]): number {
+    const row = this.db.prepare(sql).get(...params) as { m: number | null };
+    return (row.m ?? -1) + 1;
   }
 
   private typeRow(id: string): TypeRow {

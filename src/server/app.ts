@@ -23,12 +23,14 @@ import {
   type NewEntryFieldInput,
   type NewFieldInput,
   type NewRelationInput,
+  type NewRelationTypeInput,
   type Parentage,
   type RelationInfo,
   type RecentWorld,
   type UpdateEntryInput,
   type UpdateFieldInput,
   type UpdateRelationInput,
+  type UpdateRelationTypeInput,
   type UpdateWorldInput,
 } from '../shared/api';
 import { checkTextDoc } from '../shared/text';
@@ -310,7 +312,49 @@ export function createApp(options: ServerOptions) {
   // --- Relations (M2.1) -----------------------------------------------------------------
   const relations = (c: Context) => new RelationStore(worlds.db(c.req.param('id')!), author());
 
+  /** Every change to Relation Types or Groups answers with the complete new state. */
+  const relationTypesAfter = (c: Context, change: (r: RelationStore) => void, status: 200 | 201 = 200) => {
+    const store = relations(c);
+    change(store);
+    return c.json(store.all(), status);
+  };
+
   app.get('/api/worlds/:id/relation-types', (c) => c.json(relations(c).all()));
+  app.post('/api/worlds/:id/relation-groups', async (c) => {
+    const body = await readJson(c);
+    if (typeof body?.name !== 'string') return fail(c, 'invalid_input');
+    return relationTypesAfter(c, (r) => r.createGroup({ name: body.name as string }), 201);
+  });
+  app.put('/api/worlds/:id/relation-groups/order', async (c) => {
+    const ids = asIdList(await readJson(c));
+    if (!ids) return fail(c, 'invalid_input');
+    return relationTypesAfter(c, (r) => r.reorderGroups(ids));
+  });
+  app.patch('/api/worlds/:id/relation-groups/:groupId', async (c) => {
+    const body = await readJson(c);
+    if (typeof body?.name !== 'string') return fail(c, 'invalid_input');
+    return relationTypesAfter(c, (r) => r.renameGroup(c.req.param('groupId'), body.name as string));
+  });
+  app.delete('/api/worlds/:id/relation-groups/:groupId', (c) => relationTypesAfter(c, (r) => r.deleteGroup(c.req.param('groupId'))));
+  app.put('/api/worlds/:id/relation-groups/:groupId/order', async (c) => {
+    const ids = asIdList(await readJson(c));
+    if (!ids) return fail(c, 'invalid_input');
+    return relationTypesAfter(c, (r) => r.reorderTypes(c.req.param('groupId'), ids));
+  });
+  app.post('/api/worlds/:id/relation-types', async (c) => {
+    const input = asNewRelationType(await readJson(c));
+    if (!input) return fail(c, 'invalid_input');
+    return relationTypesAfter(c, (r) => r.createType(input), 201);
+  });
+  app.patch('/api/worlds/:id/relation-types/:typeId', async (c) => {
+    const patch = asRelationTypePatch(await readJson(c));
+    if (!patch) return fail(c, 'invalid_input');
+    return relationTypesAfter(c, (r) => r.updateType(c.req.param('typeId'), patch));
+  });
+  /** `?force=1` after the author confirmed that the type's Relations are deleted with it. */
+  app.delete('/api/worlds/:id/relation-types/:typeId', (c) =>
+    relationTypesAfter(c, (r) => r.deleteType(c.req.param('typeId'), c.req.query('force') === '1')),
+  );
 
   app.get('/api/worlds/:id/entries/:entryId/relations', (c) => c.json(relations(c).forEntry(c.req.param('entryId'))));
   app.post('/api/worlds/:id/relations', async (c) => {
@@ -431,6 +475,41 @@ function asNewRelation(b: Record<string, unknown> | null): NewRelationInput | nu
     input.replace = b.replace;
   }
   return input;
+}
+
+function asBaseTypes(v: unknown): BaseType[] | null {
+  return Array.isArray(v) && v.every((x) => (BASE_TYPES as readonly unknown[]).includes(x)) ? (v as BaseType[]) : null;
+}
+
+function asNewRelationType(b: Record<string, unknown> | null): NewRelationTypeInput | null {
+  if (!b || typeof b.groupId !== 'string' || typeof b.directed !== 'boolean' || typeof b.forwardName !== 'string') return null;
+  const rest = asRelationTypePatch(b);
+  const sourceTypes = asBaseTypes(b.sourceTypes);
+  const targetTypes = asBaseTypes(b.targetTypes);
+  if (!rest || !sourceTypes || !targetTypes) return null;
+  return { ...rest, groupId: b.groupId, directed: b.directed, forwardName: b.forwardName, sourceTypes, targetTypes };
+}
+
+function asRelationTypePatch(b: Record<string, unknown> | null): UpdateRelationTypeInput | null {
+  if (!b) return null;
+  const patch: UpdateRelationTypeInput = {};
+  for (const k of ['groupId', 'forwardName', 'backwardName'] as const) {
+    if (b[k] === undefined) continue;
+    if (typeof b[k] !== 'string') return null;
+    patch[k] = b[k];
+  }
+  for (const k of ['directed', 'noCycles', 'singleTarget'] as const) {
+    if (b[k] === undefined) continue;
+    if (typeof b[k] !== 'boolean') return null;
+    patch[k] = b[k];
+  }
+  for (const k of ['sourceTypes', 'targetTypes'] as const) {
+    if (b[k] === undefined) continue;
+    const list = asBaseTypes(b[k]);
+    if (!list) return null;
+    patch[k] = list;
+  }
+  return patch;
 }
 
 /** A Relation as the server handed it out before, sent back for Undo. */
