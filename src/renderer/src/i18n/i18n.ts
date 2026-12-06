@@ -25,8 +25,12 @@ export function errorText(code: ErrorCode): string {
 
 /** A year as the author reads it: "50214 GZ", "-1200". */
 export function formatYear(year: number, eraSuffix: string): string {
-  const y = String(year);
-  return eraSuffix ? t('date.yearWithEra', { year: y, era: eraSuffix }) : t('date.year', { year: y });
+  return formatDateWithEra(String(year), eraSuffix);
+}
+
+/** Adds the world's Era Suffix to a date already formatted by its Calendar. */
+export function formatDateWithEra(date: string, eraSuffix: string): string {
+  return eraSuffix ? t('date.yearWithEra', { year: date, era: eraSuffix }) : t('date.year', { year: date });
 }
 
 /** Name of an Entry Type: own types carry their name, built-in ones come from the language file. */

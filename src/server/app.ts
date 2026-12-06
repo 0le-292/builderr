@@ -217,6 +217,14 @@ export function createApp(options: ServerOptions) {
     return c.json(entries(c).update(c.req.param('entryId'), patch));
   });
 
+  app.put('/api/worlds/:id/entries/:entryId/time-span', async (c) => {
+    const body = await readJson(c);
+    return c.json(entries(c).setTimeSpan(c.req.param('entryId'), body ?? {}));
+  });
+  app.delete('/api/worlds/:id/entries/:entryId/time-span', (c) =>
+    c.json(entries(c).setTimeSpan(c.req.param('entryId'), null)),
+  );
+
   app.put('/api/worlds/:id/entries/:entryId/text', async (c) => {
     const body = await readJson(c);
     const text = checkTextDoc(body?.text);

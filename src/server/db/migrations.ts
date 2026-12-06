@@ -572,4 +572,24 @@ export const MIGRATIONS: ReadonlyArray<(db: WorldDb) => void> = [
       }
     }
   },
+  // 8: Lifespans, Existences and Event dates. Existing Entries are Undated.
+  (db) => {
+    db.exec(`
+      CREATE TABLE entry_time_span (
+        entry_id TEXT PRIMARY KEY NOT NULL REFERENCES entry(id) ON DELETE CASCADE,
+        start_kind TEXT NOT NULL CHECK (start_kind IN ('date', 'unknown')),
+        start_value INTEGER,
+        start_granularity TEXT,
+        start_precision TEXT,
+        start_value2 INTEGER,
+        start_granularity2 TEXT,
+        end_kind TEXT CHECK (end_kind IN ('date', 'unknown', 'open')),
+        end_value INTEGER,
+        end_granularity TEXT,
+        end_precision TEXT,
+        end_value2 INTEGER,
+        end_granularity2 TEXT
+      ) STRICT;
+    `);
+  },
 ];

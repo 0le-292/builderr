@@ -8,6 +8,7 @@ Kurzer Überblick für Coding-Agenten und Neugierige. Begriffe siehe [GLOSSARY.m
 |---|---|
 | `src/server/` | Der interne Server (ADR 0001). Kein Electron-Code, läuft auch in reinem Node und später auf dem VPS. |
 | `src/server/db/` | Welt-Datei öffnen, Struktur-Versionen (`migrations.ts`). |
+| `src/server/db/time-span-columns.ts` | Liest und schreibt die Spalten für Anfang und Ende eines Zeitraums. |
 | `src/server/entry-store.ts` | Einträge: anlegen, umbenennen, Zweitnamen, Feldwerte, Zusatzfelder, Papierkorb, Favoriten. |
 | `src/server/template-store.ts` | Eigene Typen, Vorlagen und Auswahllisten (ADR 0005). |
 | `src/server/relation-store.ts` | Beziehungsgruppen, Beziehungsarten und Verbindungen mit allen Regeln (M2.1, ADR 0005/0006). |
@@ -15,6 +16,8 @@ Kurzer Überblick für Coding-Agenten und Neugierige. Begriffe siehe [GLOSSARY.m
 | `src/server/search.ts` | Suche über Namen, Zweitnamen, Texte (M1.5) und Feldwerte (M1.6), mit Rangfolge und Ausschnitt. |
 | `src/renderer/src/editor/` | Der Text-Editor (TipTap, ADR 0004): Bausteine, Vorschlagsliste, /-Menü, Erwähnungen, automatisches Speichern. |
 | `src/renderer/src/ui/ContextMenu.tsx` | Das Rechtsklick-Menü (M1.6): Standardmenü für Text, Anmeldung eigener Menüpunkte. |
+| `src/renderer/src/ui/TimeSpanFields.tsx` | Gemeinsame Eingabe für Anfang und Ende eines Zeitraums. |
+| `src/renderer/src/i18n/time-span.ts` | Zeitangaben mit Datumsgenauigkeit und Ära-Kürzel ausgeben. Die Texte und das Ausgabeformat kommen aus der Sprachdatei. |
 | `src/renderer/src/screens/RelationSettings.tsx` | Einstellungen „Relations“: Gruppen und Beziehungsarten pflegen (M2.1). |
 | `src/renderer/src/network/` | Netz (M2.4) ohne React: `graph.ts` (aufgeklappte Teile zusammenführen, Filter anwenden), `layout.ts` (automatische Anordnung als kleine Kräfte-Simulation). Beides mit schnellen Tests. |
 | `src/renderer/src/screens/NetworkPage.tsx` | Die Netz-Seite: Zeichnen, Ziehen, Zoomen, Schalter. |
@@ -23,6 +26,8 @@ Kurzer Überblick für Coding-Agenten und Neugierige. Begriffe siehe [GLOSSARY.m
 | `src/preload/` | Schmale Brücke Fenster ↔ Desktop (Ordner wählen/zeigen, Weblink öffnen, Rechtsklick-Details, Ausschneiden/Kopieren/Einfügen). |
 | `src/renderer/` | Die Oberfläche (React). Holt alle Daten über den Server. |
 | `src/shared/` | Was beide Seiten brauchen: Datentypen, Prüfregeln, Fehlercodes. `text.ts` (Text prüfen, Erwähnungen, Textfassung), `find-entries.ts` (Einträge nach Name/Zweitname finden, Fundstellen markieren), `builtin-names.ts` (englische Namen mitgelieferter Felder/Auswahlwerte für den Suchindex). |
+| `src/shared/calendar.ts` | Wandelt Weltdaten zwischen Schreibweise und Sekunden seit dem 1.1. des Jahres 0 um (ADR 0003). |
+| `src/shared/time-span.ts` | Zeiträume, Bezugswerte und Bereiche. Prüft Anfang und Ende und berechnet das Alter. Enthält die Regeln für Zeitangaben je Grundtyp. |
 | `design/tokens.json` | Export aus dem Design System. `npm run tokens` macht daraus `styles/tokens.css`. |
 | `test/` | Schnelle Logik-Tests (unter 1 Sekunde). |
 | `scripts/screenshots.mjs` | Startet das echte Programm in der Cloud, klickt alles durch und macht Screenshots. |
@@ -43,6 +48,7 @@ Kurzer Überblick für Coding-Agenten und Neugierige. Begriffe siehe [GLOSSARY.m
 - **Ein-/ausgeklappte Seitenleisten** merkt sich die Installation (`settings.json`), nicht die Welt: Das ist Geschmack des Autors.
 - **Felder und Auswahlwerte, die mit der Welt kommen** (Start-Vorlagen, Ortsarten, Organisationskategorien), haben einen Schlüssel und keinen eigenen Namen. Ihr Name kommt aus der Sprachdatei (`fields.*`, `options.*`), bis ein Autor sie umbenennt. Wie bei den Grundtypen: Die deutsche Oberfläche übersetzt sie später mit.
 - **Feldwerte** liegen als JSON in `field_value`: Text, Zahl, true/false oder eine Liste von Auswahlwert-IDs. Leere Felder haben keine Zeile. Auswahlfelder speichern IDs, deshalb ist Umbenennen eines Auswahlwerts sicher.
+- **Zeitangaben von Einträgen** (M3.1, ADR 0007) liegen in `entry_time_span`. Die Tabelle enthält höchstens eine Zeile pro Eintrag. Datierte Grenzen speichern die Feinheit und die Genauigkeit neben der Zahl. Fehlt die Zeile, ist der Eintrag „Undated“.
 - **Feld aus der Vorlage löschen** (ADR 0005): Jeder Eintrag mit Wert bekommt ein Zusatzfeld mit gleichem Namen, gleicher Art und dem Wert. Einträge ohne Wert verlieren nichts.
 - **„Show on all …“ sammelt ein:** Kommt ein Feld in die Vorlage, wandern gleichnamige Zusatzfelder gleicher Art auf anderen Einträgen desselben Typs mit ihrem Wert hinein. So lässt sich ein gelöschtes Vorlagenfeld samt Werten zurückholen.
 - **Eigene Typen** starten mit einer Kopie der Vorlage ihres Grundtyps. Ortsarten und Organisationskategorien bleiben gemeinsam, eigene Auswahllisten werden mitkopiert. Gelöscht werden kann ein eigener Typ nur, solange es keine Einträge davon gibt (auch nicht im Papierkorb).

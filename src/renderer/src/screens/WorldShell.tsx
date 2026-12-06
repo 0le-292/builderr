@@ -439,6 +439,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
             <EntryPage
               key={selected.id}
               worldId={world.id}
+              worldTime={world}
               entryId={selected.id}
               type={typeById.get(selected.typeId)}
               catalog={catalog}

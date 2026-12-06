@@ -1,8 +1,12 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { afterEach } from 'vitest';
 import { createApp } from '../src/server/app';
+import { MIGRATIONS } from '../src/server/db/migrations';
+import { transaction } from '../src/server/db/transaction';
+import type { WorldDb } from '../src/server/db/world-db';
 
 const dirs: string[] = [];
 const servers: Array<{ worlds: { closeAll: () => void } }> = [];
@@ -22,6 +26,22 @@ export function tempDir(): string {
   const d = mkdtempSync(join(tmpdir(), 'wb-test-'));
   dirs.push(d);
   return d;
+}
+
+/** Builds an old World fixture with a single disk commit, even on slow Windows runners. */
+export function writeLegacyWorld(file: string, version: number, seed: (db: WorldDb) => void): void {
+  // As in the app's migrations, some old steps rebuild tables and need foreign keys off.
+  const db = new DatabaseSync(file, { enableForeignKeyConstraints: false });
+  try {
+    transaction(db, () => {
+      MIGRATIONS.slice(0, version).forEach((migrate) => migrate(db));
+      db.exec(`PRAGMA user_version = ${version}`);
+      seed(db);
+      if (db.prepare('PRAGMA foreign_key_check').all().length) throw new Error('Legacy World fixture has broken references');
+    });
+  } finally {
+    db.close();
+  }
 }
 
 export const TOKEN = 'test-token';

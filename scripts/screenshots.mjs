@@ -1,4 +1,4 @@
-// Starts the built app (npm run build first), clicks through the M1.1 to M2.4 flows and
+// Starts the built app (npm run build first), clicks through the M1.1 to M3.1 flows and
 // saves screenshots to screenshots/. Runs in the cloud with a virtual display
 // (Xvfb), never on the author's PC. Usage: bash scripts/xvfb.sh npm run screenshots
 import { _electron as electron } from 'playwright-core';
@@ -1166,6 +1166,84 @@ try {
   await page.getByRole('heading', { name: 'Network of Kethra IV' }).waitFor();
   await box('Kira').waitFor();
   await openByName('Kira');
+
+  // --- M3.1: fixed Time Spans on the entry page ---
+  const entryBar = page.locator('header.shell-bar');
+  const timeBlock = page.getByRole('region', { name: /^(Lifespan|Existence|Date)$/ });
+  const timeRow = (label) => timeBlock.locator('.wb-field-row').filter({
+    has: page.getByText(label, { exact: true }),
+  });
+  const timeDialog = page.getByRole('dialog');
+  const boundaryChoice = (name) => timeDialog.getByRole('combobox', { name, exact: true });
+  const saveTime = () => timeDialog.getByRole('button', { name: 'Save', exact: true }).click();
+  await openByName('Ilya Corrin');
+  await timeBlock.getByRole('button', { name: 'Undated' }).click();
+  const born = timeDialog.getByRole('group', { name: 'Born' });
+  check(await timeDialog.getByRole('combobox').count() === 2, 'the Lifespan editor has one selection per boundary');
+  check(await boundaryChoice('Born').inputValue() === 'exact', 'the birth defaults to Exact');
+  check(await boundaryChoice('Died').inputValue() === 'open', 'a new Lifespan ends at Today by default');
+  await boundaryChoice('Born').selectOption('circa');
+  await born.getByLabel('Date', { exact: true }).fill('50167');
+  await shot(page, '77-lifespan-editor');
+  await saveTime();
+  const birthValue = timeRow('Born').getByRole('button', { name: 'c. 50167 GZ · age c. 53' });
+  await birthValue.waitFor();
+  check(await birthValue.locator('.wb-date-uncertain').textContent() === 'c. 50167 GZ', 'the circa birth date is marked uncertain');
+  await timeRow('Died').getByRole('button', { name: '—', exact: true }).waitFor();
+  check(await timeRow('Died').locator('.wb-date-uncertain').count() === 0, 'an open Lifespan end has no uncertainty mark');
+  await shot(page, '78-lifespan');
+
+  await entryBar.getByRole('button', { name: 'Toggle fields' }).click();
+  await timeBlock.waitFor({ state: 'detached' });
+  await entryBar.getByRole('button', { name: 'Toggle fields' }).click();
+  await page.getByRole('button', { name: 'Writing mode' }).click();
+  await timeBlock.waitFor({ state: 'detached' });
+  await page.getByRole('button', { name: 'Exit writing mode' }).click();
+  await birthValue.waitFor();
+  await birthValue.click();
+  await boundaryChoice('Died').selectOption('unknown');
+  await saveTime();
+  await timeRow('Died').getByRole('button', { name: 'unknown', exact: true }).waitFor();
+  await timeRow('Born').getByRole('button', { name: 'c. 50167 GZ', exact: true }).waitFor();
+
+  await openByName('Siege of Halcyon Gate');
+  await timeBlock.getByRole('button', { name: 'Undated' }).click();
+  const start = timeDialog.getByRole('group', { name: 'Start', exact: true });
+  const end = timeDialog.getByRole('group', { name: 'End', exact: true });
+  check(await timeDialog.getByRole('combobox').count() === 2, 'the Event editor has one selection per boundary');
+  check(await boundaryChoice('End').inputValue() === 'none', 'an Event defaults to a single date');
+  await boundaryChoice('Start').selectOption('between');
+  await start.getByLabel('Date', { exact: true }).fill('50175');
+  await start.getByLabel('Second date').fill('50177');
+  await boundaryChoice('End').selectOption('exact');
+  await end.getByLabel('Date', { exact: true }).fill('50170');
+  await saveTime();
+  await timeDialog.getByRole('alert').filter({ hasText: 'The end cannot be earlier than the start.' }).waitFor();
+  await end.getByLabel('Date', { exact: true }).fill('50184');
+  await shot(page, '79-event-time-editor');
+  await saveTime();
+  await timeRow('Start').getByRole('button', { name: 'between 50175 and 50177 GZ' }).waitFor();
+  const eventEnd = timeRow('End').getByRole('button', { name: '50184 GZ' });
+  await eventEnd.waitFor();
+  check(await timeBlock.locator('.wb-field-row').count() === 2, 'an Event range shows separate Start and End rows');
+  check(await eventEnd.locator('.wb-date-uncertain').count() === 0, 'the exact Event end has no uncertainty mark');
+  await shot(page, '80-event-time');
+  await eventEnd.click();
+  check(await start.getByLabel('Second date').inputValue() === '50177', 'the second date is restored for editing');
+  await boundaryChoice('Start').selectOption('exact');
+  await start.getByLabel('Date', { exact: true }).fill('50184');
+  await boundaryChoice('End').selectOption('none');
+  await saveTime();
+  const eventDate = timeRow('When').getByRole('button', { name: '50184 GZ' });
+  await eventDate.waitFor();
+  check(await timeBlock.locator('.wb-field-row').count() === 1, 'a single-date Event shows one When row');
+  await shot(page, '81-event-single-date');
+  await eventDate.click();
+  await timeDialog.getByRole('button', { name: 'Remove time', exact: true }).click();
+  await timeBlock.getByRole('button', { name: 'Undated' }).waitFor();
+  await openByName('Human');
+  await page.getByText('Life expectancy in years', { exact: true }).waitFor();
+  check(await timeBlock.count() === 0, 'Life forms show Life expectancy in years without a Time Span');
 
   // 6. Switch world: start screen with recent list
   await page.locator('.wb-world').click();

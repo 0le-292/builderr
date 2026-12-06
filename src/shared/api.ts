@@ -3,6 +3,7 @@
 
 import type { ThemeId } from './design.generated';
 import type { TextDoc } from './text';
+import type { TimeSpan } from './time-span';
 
 /** A World as the interface sees it. */
 export interface WorldInfo {
@@ -11,11 +12,13 @@ export interface WorldInfo {
   name: string;
   /** Text after the year, e.g. "GZ" in "50214 GZ". May be empty. */
   eraSuffix: string;
-  /** The year the story currently stands at. Stored as a plain year until M3 (World Date, ADR 0003). */
+  /** The year the story currently stands at. */
   presentYear: number;
   /** Absolute path of the world folder. */
   path: string;
 }
+
+export type WorldTime = Pick<WorldInfo, 'eraSuffix' | 'presentYear'>;
 
 export interface RecentWorld {
   path: string;
@@ -94,7 +97,7 @@ export interface EntryTypeInfo {
 
 /**
  * What a Field holds. A 'reference' Field holds no value of its own: its content are the
- * Relations of one Relation Type in one direction (ADR 0006). Dates follow in M3.
+ * Relations of one Relation Type in one direction (ADR 0006).
  */
 export const FIELD_KINDS = ['text', 'number', 'boolean', 'choice', 'reference'] as const;
 export type FieldKind = (typeof FIELD_KINDS)[number];
@@ -223,6 +226,8 @@ export interface EntryDetail extends EntrySummary {
    * exist at all are missing.
    */
   mentioned: MentionedEntry[];
+  /** Lifespan, Existence or Event date. Null for an Undated Entry. */
+  timeSpan: TimeSpan | null;
 }
 
 /** An Entry a text points to, as a Mention shows it. */
@@ -523,6 +528,10 @@ export const ERROR_CODES = [
   'too_many_fields',
   'too_many_options',
   'entry_text_too_long',
+  'date_invalid',
+  'date_out_of_range',
+  'time_span_end_before_start',
+  'time_not_allowed',
   'relation_not_found',
   'relation_type_not_found',
   'relation_group_not_found',

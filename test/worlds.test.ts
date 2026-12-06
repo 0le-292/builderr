@@ -6,9 +6,9 @@ import { createApp } from '../src/server/app';
 import { MIGRATIONS } from '../src/server/db/migrations';
 import { TOKEN, tempDir, testServer, track } from './helpers';
 
-// Undo migrations 7 (relations), 6 (field search), 5 (search) and 4 (texts), to get a file as an older version saved it.
+// Undo migrations 8 through 4 to get a file as an older version saved it.
 // The field table keeps the two columns of step 7; step 7 copies only the older ones.
-const DROP_M17 = "DELETE FROM field WHERE kind = 'reference'; DROP TABLE relation; DROP TABLE relation_type; DROP TABLE relation_group;";
+const DROP_M17 = "DROP TABLE entry_time_span; DELETE FROM field WHERE kind = 'reference'; DROP TABLE relation; DROP TABLE relation_type; DROP TABLE relation_group;";
 const DROP_M16 = ['value_insert', 'value_update', 'value_delete', 'field_rename', 'option_rename']
   .map((t) => `DROP TRIGGER entry_search_${t};`)
   .concat(DROP_M17, 'DROP VIEW entry_fields_text; DROP TABLE builtin_name;')

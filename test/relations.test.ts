@@ -5,9 +5,8 @@ import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { describe, expect, it } from 'vitest';
-import { MIGRATIONS } from '../src/server/db/migrations';
 import type { FieldDef, RelationTypeInfo, WorldRelationTypes, WorldTypes } from '../src/shared/api';
-import { testServer, worldServer } from './helpers';
+import { testServer, worldServer, writeLegacyWorld } from './helpers';
 
 type S = Awaited<ReturnType<typeof worldServer>>;
 
@@ -71,22 +70,18 @@ describe('a world from M1', () => {
   function m1World(dir: string): string {
     const path = join(dir, 'Old');
     mkdirSync(path);
-    const db = new DatabaseSync(join(path, 'world.sqlite'));
-    MIGRATIONS.slice(0, 6).forEach((step, v) => {
-      step(db);
-      db.exec(`PRAGMA user_version = ${v + 1}`);
+    writeLegacyWorld(join(path, 'world.sqlite'), 6, (db) => {
+      const t = '2026-12-01T10:00:00.000Z';
+      db.prepare(`INSERT INTO world VALUES (1, 'old-world', 'Old', 'GZ', 50214, 'Mara', ?, ?)`).run(t, t);
+      db.prepare(`INSERT INTO entry_type VALUES ('droid', 'character', 'Droid', 12)`).run();
+      db.prepare(`INSERT INTO field (id, type_id, entry_id, key, name, kind, list_id, multiple, unit, position)
+                  VALUES ('droid.gender', 'droid', NULL, 'gender', NULL, 'text', NULL, 0, '', 0)`).run();
+      db.prepare(`UPDATE field SET name = 'Rank' WHERE id = 'character.title'`).run();
+      db.prepare(`INSERT INTO field (id, type_id, entry_id, key, name, kind, list_id, multiple, unit, position)
+                  VALUES ('own-species', 'character', NULL, NULL, 'Species', 'text', NULL, 0, '', 3)`).run();
+      db.prepare(`INSERT INTO entry (id, type_id, name, created_at, created_by, updated_at, updated_by) VALUES ('kira', 'character', 'Kira', ?, 'Mara', ?, 'Mara')`).run(t, t);
+      db.prepare(`INSERT INTO field_value VALUES ('kira', 'own-species', '"Human"')`).run();
     });
-    const t = '2026-12-01T10:00:00.000Z';
-    db.prepare(`INSERT INTO world VALUES (1, 'old-world', 'Old', 'GZ', 50214, 'Mara', ?, ?)`).run(t, t);
-    db.prepare(`INSERT INTO entry_type VALUES ('droid', 'character', 'Droid', 12)`).run();
-    db.prepare(`INSERT INTO field (id, type_id, entry_id, key, name, kind, list_id, multiple, unit, position)
-                VALUES ('droid.gender', 'droid', NULL, 'gender', NULL, 'text', NULL, 0, '', 0)`).run();
-    db.prepare(`UPDATE field SET name = 'Rank' WHERE id = 'character.title'`).run();
-    db.prepare(`INSERT INTO field (id, type_id, entry_id, key, name, kind, list_id, multiple, unit, position)
-                VALUES ('own-species', 'character', NULL, NULL, 'Species', 'text', NULL, 0, '', 3)`).run();
-    db.prepare(`INSERT INTO entry (id, type_id, name, created_at, created_by, updated_at, updated_by) VALUES ('kira', 'character', 'Kira', ?, 'Mara', ?, 'Mara')`).run(t, t);
-    db.prepare(`INSERT INTO field_value VALUES ('kira', 'own-species', '"Human"')`).run();
-    db.close();
     return path;
   }
 
