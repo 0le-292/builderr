@@ -1,30 +1,36 @@
-// The Timeline (M3.2, design "Timeline"): every dated Character, Event, Organization and State
-// on one time axis, in collapsible groups, with the Present as a line and the Undated below.
+// The Timeline (M3.2, M3.4, design "Timeline"): every dated Character, Event, Organization and
+// State and every Relation with a Time Span on one time axis, in collapsible groups, with the
+// Present as a line and the Undated below.
 // The name column stays put; the track moves by dragging, Shift + wheel and zooms with
 // Ctrl + wheel around the mouse. Where things lie on screen comes from timeline/scale.ts and
 // timeline/marks.ts; this file only draws and handles the mouse.
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
-import { LIMITS, type EntryTypeInfo, type Timeline, type TimelineEntry, type TimelineGroupId, type TimelineRow, type WorldInfo } from '../../../shared/api';
+import {
+  LIMITS, type EntryTypeInfo, type Timeline, type TimelineEntry, type TimelineGroup, type TimelineGroupId,
+  type TimelineRelation, type TimelineRow, type WorldInfo,
+} from '../../../shared/api';
 import { dateRange, type TimeBoundary, type TimeSpan } from '../../../shared/time-span';
 import { api, codeOf } from '../api/client';
-import { errorText, formatWorldDateWithEra, t, typeLabel } from '../i18n/i18n';
+import { errorText, formatWorldDateWithEra, relationLabel, t, typeLabel } from '../i18n/i18n';
 import { formatTimeSpan } from '../i18n/time-span';
 import { timeSpanMarks, type MarkSizes, type TimelineMark } from '../timeline/marks';
 import {
   axisTicks, clampZoom, fitAll, presetView, xOf, zoomAt, zoomLimits, ZOOM_PRESETS,
   type Extent, type TickLabel, type TimelineView, type ZoomPreset,
 } from '../timeline/scale';
-import { Button, Icon, TypeIcon } from '../ui/components';
+import { Button, CertaintyLine, Icon, Toggle, TypeIcon } from '../ui/components';
 
 /** What the Timeline keeps while the World is open, so Back returns to it as it was. Not stored. */
 export interface TimelineMemory {
   closed: Set<TimelineGroupId>;
   view: TimelineView | null;
+  /** "Hide uncertain": Relations with Certainty rumor or disputed are left out. */
+  hideUncertain: boolean;
 }
 
 export function newTimelineMemory(): TimelineMemory {
-  return { closed: new Set(), view: null };
+  return { closed: new Set(), view: null, hideUncertain: false };
 }
 
 interface Props {
@@ -61,6 +67,17 @@ const ZOOM_EPSILON = 1e-9;
 /** Tick labels give way to the "Present" label for this many label gaps right of the line. */
 const PRESENT_LABEL_ROOM = 1.5;
 
+/** The id a row stands for: its Entry or its Relation. */
+function rowId(row: TimelineRow): string {
+  return row.kind === 'entry' ? row.entry.id : row.relation.id;
+}
+
+/** "Hide uncertain" works on Relations only; Entries carry no Certainty. */
+function shownRows(group: TimelineGroup, hideUncertain: boolean): TimelineRow[] {
+  if (!hideUncertain) return group.rows;
+  return group.rows.filter((row) => row.kind === 'entry' || row.relation.certainty === 'confirmed');
+}
+
 /** Every date a Time Span reaches, for "Fit all". */
 function spanValues(span: TimeSpan): number[] {
   const values: number[] = [];
@@ -85,6 +102,7 @@ export function TimelinePage({ world, types, highlight, memory, reloadKey, onOpe
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [closed, setClosedState] = useState(memory.closed);
+  const [hideUncertain, setHideUncertainState] = useState(memory.hideUncertain);
   const [view, setViewState] = useState<TimelineView | null>(memory.view);
   const [width, setWidth] = useState(0);
   const [metrics, setMetrics] = useState<Metrics | null>(null);
@@ -112,6 +130,10 @@ export function TimelinePage({ world, types, highlight, memory, reloadKey, onOpe
   const setClosed = (next: Set<TimelineGroupId>) => {
     memory.closed = next;
     setClosedState(next);
+  };
+  const setHideUncertain = (next: boolean) => {
+    memory.hideUncertain = next;
+    setHideUncertainState(next);
   };
 
   useEffect(() => {
@@ -160,12 +182,13 @@ export function TimelinePage({ world, types, highlight, memory, reloadKey, onOpe
     if (!view && width > 0 && data) setView(presetView(ZOOM_PRESETS.decades, present, width, limits));
   }, [view, width, data, present, limits, setView]);
 
-  /** The highlighted Entry and the Events it took part in. */
+  /** The highlighted Entry, the Events it took part in and its Relations with a Time Span. */
   const highlighted = useMemo(() => {
     const ids = new Set<string>();
     if (data?.highlight) {
       ids.add(data.highlight.entryId);
       for (const id of data.highlight.eventIds) ids.add(id);
+      for (const id of data.highlight.relationIds) ids.add(id);
     }
     return ids;
   }, [data]);
@@ -258,7 +281,7 @@ export function TimelinePage({ world, types, highlight, memory, reloadKey, onOpe
   }
 
   const highlightName = data?.highlight
-    ? (findRow(data, data.highlight.entryId)?.entry.name ?? data.undated.find((u) => u.id === data.highlight!.entryId)?.name)
+    ? (findEntryName(data, data.highlight.entryId) ?? data.undated.find((u) => u.id === data.highlight!.entryId)?.name)
     : undefined;
   const allClosed = !!data && data.groups.every((g) => closed.has(g.id));
   const ticks = view && metrics && width > 0 ? axisTicks(view, width, metrics.tickGap) : [];
@@ -302,6 +325,7 @@ export function TimelinePage({ world, types, highlight, memory, reloadKey, onOpe
                 </Button>
               </div>
             )}
+            <Toggle on={hideUncertain} onChange={setHideUncertain}>{t('timeline.hideUncertain')}</Toggle>
             <div className="timeline-zoom" role="group" aria-label={t('timeline.zoom')}>
               <Button variant="ghost" size="sm" disabled={!hasTrack} onClick={() => setView(fitAll(width, extent))}>
                 {t('timeline.fitAll')}
@@ -374,6 +398,7 @@ export function TimelinePage({ world, types, highlight, memory, reloadKey, onOpe
 
             {data.groups.map((group) => {
               const isClosed = closed.has(group.id);
+              const rows = shownRows(group, hideUncertain);
               return (
                 <div className="timeline-group" key={group.id}>
                   <div className="timeline-lane timeline-group-lane">
@@ -390,28 +415,31 @@ export function TimelinePage({ world, types, highlight, memory, reloadKey, onOpe
                       >
                         <Icon name={isClosed ? 'chevron-right' : 'chevron-down'} />
                         <span className="text-label">{t(`timeline.groups.${group.id}`)}</span>
-                        <span className="timeline-count text-caption">{group.rows.length}</span>
+                        <span className="timeline-count text-caption">{rows.length}</span>
                       </button>
                     </div>
                     <div className="timeline-lane-track">
-                      {isClosed && group.rows.map((row) => (
-                        <div key={row.entry.id} className={`tl-marks tl-mini${highlighted.has(row.entry.id) ? ' is-highlighted' : ''}`}>
+                      {isClosed && rows.map((row) => (
+                        <div key={rowId(row)} className={`tl-marks tl-mini${highlighted.has(rowId(row)) ? ' is-highlighted' : ''}`}>
                           {drawMarks(marksOf(row))}
                         </div>
                       ))}
                     </div>
                   </div>
-                  {!isClosed && group.rows.map((row) => {
-                    const type = types.get(row.entry.typeId);
+                  {!isClosed && rows.map((row) => {
+                    const id = rowId(row);
                     return (
                       <div
-                        key={row.entry.id}
-                        className={`timeline-lane timeline-row${highlighted.has(row.entry.id) ? ' is-highlighted' : ''}`}
-                        data-entry-id={row.entry.id}
-                        data-timeline-id={row.entry.id}
+                        key={id}
+                        className={`timeline-lane timeline-row${row.kind === 'relation' ? ' is-relation' : ''}${highlighted.has(id) ? ' is-highlighted' : ''}`}
+                        data-entry-id={row.kind === 'entry' ? id : undefined}
+                        data-relation-id={row.kind === 'relation' ? id : undefined}
+                        data-timeline-id={id}
                       >
-                        <div className="timeline-names timeline-row-names" title={row.entry.name}>
-                          <EntryButton entry={row.entry} type={type} className="timeline-entry text-ui" onOpen={onOpenEntry} />
+                        <div className="timeline-names timeline-row-names" title={row.kind === 'entry' ? row.entry.name : relationName(row.relation)}>
+                          {row.kind === 'entry'
+                            ? <EntryButton entry={row.entry} type={types.get(row.entry.typeId)} className="timeline-entry text-ui" onOpen={onOpenEntry} />
+                            : <RelationName relation={row.relation} onOpen={onOpenEntry} />}
                           <span className="timeline-row-date text-caption">{formatTimeSpan(row.timeSpan, world.eraSuffix)}</span>
                         </div>
                         <div className="timeline-lane-track">
@@ -457,9 +485,51 @@ export function TimelinePage({ world, types, highlight, memory, reloadKey, onOpe
   );
 }
 
+/** The row of an Entry; Relations are never looked up by Entry. */
 function findRow(data: Timeline, id: string): TimelineRow | undefined {
-  for (const group of data.groups) for (const row of group.rows) if (row.entry.id === id) return row;
+  for (const group of data.groups) for (const row of group.rows) if (row.kind === 'entry' && row.entry.id === id) return row;
   return undefined;
+}
+
+function findEntryName(data: Timeline, id: string): string | undefined {
+  const row = findRow(data, id);
+  return row?.kind === 'entry' ? row.entry.name : undefined;
+}
+
+/** "Ilya Corrin, member of Kethran Navy" as plain text, for the tooltip. */
+function relationName(relation: TimelineRelation): string {
+  return t('timeline.relationName', { source: relation.source.name, label: relationLabel(relation.type, 'forward'), target: relation.target.name });
+}
+
+/**
+ * A Relation row's name: the Certainty as a line (and as a small word unless confirmed), then
+ * "Ilya Corrin, member of Kethran Navy" with both names opening their Entry. The order of the
+ * parts comes from the language file.
+ */
+function RelationName({ relation, onOpen }: { relation: TimelineRelation; onOpen: (id: string) => void }) {
+  const { certainty } = relation;
+  const parts = t('timeline.relationName', { source: '\u0000source\u0000', label: relationLabel(relation.type, 'forward'), target: '\u0000target\u0000' })
+    .split('\u0000')
+    .filter((part) => part !== '');
+  return (
+    <span className="timeline-relation text-ui">
+      <CertaintyLine certainty={certainty} />
+      {certainty !== 'confirmed' && (
+        <span className={`timeline-certainty text-caption wb-certainty-text-${certainty}`}>{t(`connections.certainty.${certainty}`)}</span>
+      )}
+      <span className="timeline-relation-text">
+        {parts.map((part, i) => {
+          const end = part === 'source' ? relation.source : part === 'target' ? relation.target : null;
+          if (!end) return <span key={i}>{part}</span>;
+          return (
+            <button key={i} type="button" className="wb-entry-link timeline-relation-entry" data-entry-id={end.id} onClick={() => onOpen(end.id)}>
+              <span className="wb-entry-link-name">{end.name}</span>
+            </button>
+          );
+        })}
+      </span>
+    </span>
+  );
 }
 
 /** An Entry's name as a link with its type icon. */

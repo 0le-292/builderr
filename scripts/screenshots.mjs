@@ -1293,14 +1293,14 @@ try {
     await apiCall('POST', `/api/worlds/${worldId}/relations`, { typeId: tookPartIn, sourceId: ilya.id, targetId: event.id });
   }
 
-  const timelineRow = (name) => page.locator('.timeline-row', { has: page.locator('.wb-entry-link-name', { hasText: new RegExp(`^${name}$`) }) });
+  const timelineRow = (name) => page.locator('.timeline-row:not(.is-relation)', { has: page.locator('.wb-entry-link-name', { hasText: new RegExp(`^${name}$`) }) });
   const zoomButton = (name) => page.getByRole('group', { name: 'Zoom' }).getByRole('button', { name, exact: true });
   const tickLabels = async () => (await page.locator('.timeline-tick-label').allTextContents()).filter(Boolean);
   await page.locator('.wb-sidebar-top').getByRole('button', { name: 'Timeline', exact: true }).click();
   await page.getByRole('heading', { name: 'Timeline', exact: true }).waitFor();
   await page.getByText('Present 12.3.50220 GZ', { exact: true }).waitFor();
   await timelineRow('Ilya Corrin').waitFor();
-  check((await page.locator('.timeline-group-toggle .text-label').allTextContents()).join('|') === 'Events|Lifespans|Organizations & States', 'the Timeline shows its three groups');
+  check((await page.locator('.timeline-group-toggle .text-label').allTextContents()).join('|') === 'Events|Lifespans|Organizations & States|Relations', 'the Timeline shows its four groups');
   const lifespanNames = await page.locator('.timeline-group').nth(1).locator('.timeline-row .wb-entry-link-name').allTextContents();
   check(lifespanNames.slice(0, 3).join('|') === 'Harlan Corrin|Ilya Corrin|Kael Corrin', `Lifespans are sorted by their start (${lifespanNames.join(', ')})`);
   check(await timelineRow('Ilya Corrin').locator('.tl-fuzz').count() === 1 && await timelineRow('Ilya Corrin').locator('.tl-arrow').count() === 1, 'a circa birth is hatched and an open end has an arrow');
@@ -1447,6 +1447,54 @@ try {
   check(await row('Capital').getByRole('button', { name: /^earlier:/ }).count() === 1, 'only the past capital has the earlier prefix');
   await page.getByRole('heading', { name: 'Fields', exact: true }).hover();
   await shot(page, '90-capital-history');
+
+  // --- M3.4: Relations on the Timeline ---
+  const neri = await made('Neri Asko', 'character');
+  const partnerOf = relTypes.types.find((ty) => ty.key === 'partner-of').id;
+  await apiCall('POST', `/api/worlds/${worldId}/relations`, {
+    typeId: partnerOf, sourceId: ilya.id, targetId: neri.id, certainty: 'rumor', timeSpan: { start: at(50193), end: { kind: 'open' } },
+  });
+  const relationRow = (text) => page.locator('.timeline-row.is-relation', { has: page.locator(`.timeline-row-names[title="${text}"]`) });
+  const navyRow = relationRow('Ilya Corrin, member of Kethran Navy');
+  const rumorRow = page.locator('.timeline-row.is-relation', { has: page.locator('.timeline-certainty', { hasText: 'rumor' }) });
+  await page.locator('.wb-sidebar-top').getByRole('button', { name: 'Timeline', exact: true }).click();
+  await navyRow.waitFor();
+  check(await page.locator('.timeline-group-toggle .text-label').last().textContent() === 'Relations', 'Relations come last');
+  check(await navyRow.locator('.timeline-row-date').textContent() === '50179 – 50184 GZ' && await navyRow.locator('.tl-core').count() === 1,
+    'a membership with a Time Span is a bar on the Timeline');
+  check(await relationRow('Ilya Corrin, member of Free Lanes Compact').locator('.tl-arrow').count() === 1, 'an ongoing membership runs to the Present');
+  check(await rumorRow.count() === 1 && (await rumorRow.locator('.timeline-relation-text').textContent()).includes('partner of'), 'a rumored Relation shows the word rumor');
+  const relationNames = await page.locator('.timeline-row.is-relation .timeline-row-names').evaluateAll((els) => els.map((el) => el.title));
+  check(relationNames.indexOf('Ilya Corrin, member of Kethran Navy') < relationNames.indexOf('Ilya Corrin, member of Free Lanes Compact'),
+    `Relations are sorted by their start (${relationNames.join(', ')})`);
+  check(!relationNames.some((name) => name.includes('took part in')), 'timeless Relations stay off the Timeline');
+  // Done when (M3): a Lifespan, a war and a membership with a Time Span are on the Timeline.
+  check(await timelineRow('Ilya Corrin').locator('.tl-arrow').count() === 1 && await timelineRow('The Lane Wars').locator('.tl-core').count() === 1
+    && await navyRow.locator('.tl-core').count() === 1, 'a Lifespan, a war and a membership appear on the Timeline');
+  await navyRow.scrollIntoViewIfNeeded();
+  await shot(page, '91-timeline-relations');
+
+  const relationCount = () => page.locator('.timeline-group-toggle', { hasText: 'Relations' }).locator('.timeline-count').textContent();
+  const countBefore = Number(await relationCount());
+  const lifespansBefore = await page.locator('.timeline-group').nth(1).locator('.timeline-row').count();
+  await page.getByRole('button', { name: 'Hide uncertain' }).click();
+  await rumorRow.waitFor({ state: 'detached' });
+  check(Number(await relationCount()) === countBefore - 1 && await navyRow.count() === 1, 'Hide uncertain hides the rumor only');
+  check(await page.locator('.timeline-group').nth(1).locator('.timeline-row').count() === lifespansBefore, 'Hide uncertain leaves Entries alone');
+  await shot(page, '92-timeline-hide-uncertain');
+  await page.getByRole('button', { name: 'Hide uncertain' }).click();
+  await rumorRow.waitFor();
+
+  await openByName('Ilya Corrin');
+  await page.locator('.wb-entry-head-actions').getByRole('button', { name: 'Show on timeline' }).click();
+  await chip.filter({ hasText: 'Ilya Corrin' }).waitFor();
+  const isHighlighted = async (locator) => (await locator.getAttribute('class')).includes('is-highlighted');
+  check(await isHighlighted(navyRow) && await isHighlighted(relationRow('Ilya Corrin, member of Free Lanes Compact')) && await isHighlighted(rumorRow),
+    'highlighting a Character marks its Relations');
+  const capitalRows = page.locator('.timeline-row.is-relation', { has: page.locator('.timeline-row-names[title^="Andara Prime"]') });
+  check(await capitalRows.count() > 0 && !(await isHighlighted(capitalRows.first())), 'other Relations stay as they are');
+  await navyRow.scrollIntoViewIfNeeded();
+  await shot(page, '93-timeline-highlight-relations');
 
   // 6. Switch world: start screen with recent list
   await page.locator('.wb-world').click();

@@ -26,7 +26,7 @@ import { api, ApiError, codeOf } from '../api/client';
 import { EntrySuggestionList, suggestEntries, type EntryChoice, type KeyHandler } from '../editor/SuggestionMenus';
 import { errorText, relationLabel, t } from '../i18n/i18n';
 import { formatTimeBoundary, formatTimeSpan } from '../i18n/time-span';
-import { Button, Checkbox, Dialog, Icon, Input, TypeIcon } from '../ui/components';
+import { Button, CertaintyLine, Checkbox, Dialog, Icon, Input, TypeIcon } from '../ui/components';
 import { readTimeSpanDraft, timeSpanDraft, TimeSpanFields, type TimeSpanDraft } from '../ui/TimeSpanFields';
 import { NewEntryDialog } from './NewEntryDialog';
 
@@ -147,9 +147,7 @@ export function ConnectionRow({ connection, baseType, worldTime, inField = false
   return (
     <li className={`connection-row${inField ? '' : ' wb-rel-item'}${ended ? ' is-ended' : ''}${secondary ? ' is-reference-history' : ''}`}>
       {!inField && (
-        <svg className={`wb-certainty-line wb-certainty-${certainty}`} viewBox="0 0 20 8" aria-hidden="true">
-          <line x1="1" y1="4" x2="19" y2="4" />
-        </svg>
+        <CertaintyLine certainty={certainty} />
       )}
       <button
         type="button" className="connection-entry wb-entry-link" data-entry-id={connection.entry.id}

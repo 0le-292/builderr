@@ -23,8 +23,18 @@ async function setup() {
     expect(result.status).toBe(200);
     return result.body;
   };
-  const names = (t: Timeline) => Object.fromEntries(t.groups.map((g) => [g.id, g.rows.map((row) => row.entry.name)]));
-  return { ...s, dated, timeline, names };
+  const names = (t: Timeline) => Object.fromEntries(t.groups.map((g) => [
+    g.id,
+    g.rows.map((row) => (row.kind === 'entry' ? row.entry.name : `${row.relation.source.name} > ${row.relation.target.name}`)),
+  ]));
+  const catalog = async (): Promise<WorldRelationTypes> => (await s.call('GET', `${s.base}/relation-types`)).body;
+  const connect = async (type: string, sourceId: string, targetId: string, options: Partial<NewRelationInput> = {}) => {
+    const typeId = (await catalog()).types.find((ty) => ty.key === type)!.id;
+    const result = await s.call('POST', `${s.base}/relations`, { typeId, sourceId, targetId, ...options });
+    expect(result.status).toBe(201);
+    return result.body as { id: string };
+  };
+  return { ...s, dated, timeline, names, catalog, connect };
 }
 
 describe('Timeline from the internal server', () => {
@@ -52,17 +62,20 @@ describe('Timeline from the internal server', () => {
     expect((await s.call('PATCH', s.base, { present: '12.3.50214' })).status).toBe(200);
     const t = await s.timeline();
     expect(t.present).toEqual(present);
-    expect(t.groups.map((g) => g.id)).toEqual(['events', 'lifespans', 'organizations-states']);
+    expect(t.groups.map((g) => g.id)).toEqual(['events', 'lifespans', 'organizations-states', 'relations']);
     expect(s.names(t)).toEqual({
       events: ['Lane Wars', 'Siege of Halcyon Gate'],
       lifespans: ['Harlan', 'Aren', 'Dace', 'Ilya', 'Orla'],
       'organizations-states': ['Kethran Empire', 'Free Lanes Compact'],
+      relations: [],
     });
     expect(t.groups[1]!.rows[0]).toEqual({
+      kind: 'entry',
       entry: { id: harlan.id, typeId: 'character', name: 'Harlan' },
       timeSpan: { start: date('50098'), end: date('50170') },
     });
-    expect(t.groups[0]!.rows[1]!.entry.typeId).toBe(battle.id);
+    const siege = t.groups[0]!.rows[1]!;
+    expect(siege.kind === 'entry' && siege.entry.typeId).toBe(battle.id);
   });
 
   it('lists Undated Characters, Events, Organizations and States by name, and leaves out the Trash', async () => {
@@ -80,16 +93,12 @@ describe('Timeline from the internal server', () => {
     const t = await s.timeline();
     expect(t.undated.map((entry) => entry.name)).toEqual(['Ashen Choir', 'Orla', 'The Drowned Fleet']);
     expect(t.undated[0]).toEqual({ id: expect.any(String), typeId: 'organization', name: 'Ashen Choir' });
-    expect(s.names(t)).toEqual({ events: [], lifespans: [], 'organizations-states': [] });
+    expect(s.names(t)).toEqual({ events: [], lifespans: [], 'organizations-states': [], relations: [] });
   });
 
   it('says which Events an Entry took part in, for highlighting it', async () => {
     const s = await setup();
-    const catalog: WorldRelationTypes = (await s.call('GET', `${s.base}/relation-types`)).body;
-    const connect = async (type: string, sourceId: string, targetId: string, options: Partial<NewRelationInput> = {}) => {
-      const typeId = catalog.types.find((ty) => ty.key === type)!.id;
-      expect((await s.call('POST', `${s.base}/relations`, { typeId, sourceId, targetId, ...options })).status).toBe(201);
-    };
+    const { connect } = s;
     const ilya = await s.dated('Ilya', 'character', { start: date('50161'), end: { kind: 'open' } });
     const kael = await s.create('Kael');
     const siege = await s.dated('Siege', 'event', { start: date('50184') });
@@ -105,13 +114,88 @@ describe('Timeline from the internal server', () => {
     await s.call('POST', `${s.base}/entries/${burned.id}/trash`);
 
     const t = await s.timeline(ilya.id);
-    expect(t.highlight).toEqual({ entryId: ilya.id, eventIds: expect.arrayContaining([siege.id, treaty.id]) });
+    expect(t.highlight).toEqual({ entryId: ilya.id, eventIds: expect.arrayContaining([siege.id, treaty.id]), relationIds: [] });
     expect(t.highlight!.eventIds).toHaveLength(2);
-    expect((await s.timeline(siege.id)).highlight).toEqual({ entryId: siege.id, eventIds: [] });
+    expect((await s.timeline(siege.id)).highlight).toEqual({ entryId: siege.id, eventIds: [], relationIds: [] });
 
     await s.call('POST', `${s.base}/entries/${kael.id}/trash`);
     expect((await s.timeline(kael.id)).highlight).toBeNull();
     expect((await s.timeline('no-such-entry')).highlight).toBeNull();
     expect((await s.timeline()).highlight).toBeNull();
+  });
+
+  it('shows Relations with a Time Span as their own group, sorted like the others, with their Certainty', async () => {
+    const s = await setup();
+    const ilya = await s.create('Ilya Corrin');
+    const neri = await s.create('Neri Asko');
+    const aren = await s.create('Aren Corrin');
+    const navy = await s.create('Kethran Navy', 'organization');
+    const compact = await s.create('Free Lanes Compact', 'organization');
+    const choir = await s.create('Ashen Choir', 'organization');
+    const gone = await s.create('Forgotten Guild', 'organization');
+
+    const navySpan: TimeSpan = { start: date('50179'), end: date('50184') };
+    const membership = await s.connect('member-of', ilya.id, navy.id, { timeSpan: navySpan });
+    await s.connect('member-of', ilya.id, compact.id, { timeSpan: { start: date('50185'), end: { kind: 'open' } }, certainty: 'rumor' });
+    // Left and joined again: two rows.
+    await s.connect('member-of', ilya.id, navy.id, { timeSpan: { start: date('50190'), end: { kind: 'open' } } });
+    // Unknown start sorts by its known end.
+    await s.connect('member-of', aren.id, navy.id, { timeSpan: { start: { kind: 'unknown' }, end: date('50180') } });
+    // Nothing known: last.
+    await s.connect('married-to', ilya.id, neri.id, { timeSpan: { start: { kind: 'unknown' }, end: { kind: 'unknown' } }, certainty: 'disputed' });
+    // Timeless: not on the Timeline.
+    await s.connect('member-of', aren.id, choir.id);
+    // To an Entry in the Trash: not on the Timeline.
+    await s.connect('member-of', aren.id, gone.id, { timeSpan: { start: date('50100'), end: date('50110') } });
+    await s.call('POST', `${s.base}/entries/${gone.id}/trash`);
+    // From an Entry in the Trash: not on the Timeline either.
+    const ghost = await s.create('Ghost');
+    await s.connect('member-of', ghost.id, navy.id, { timeSpan: { start: date('50100'), end: date('50110') } });
+    await s.call('POST', `${s.base}/entries/${ghost.id}/trash`);
+
+    const t = await s.timeline();
+    expect(s.names(t).relations).toEqual([
+      'Ilya Corrin > Kethran Navy',
+      'Aren Corrin > Kethran Navy',
+      'Ilya Corrin > Free Lanes Compact',
+      'Ilya Corrin > Kethran Navy',
+      // Two-way Relations keep their stored order; the interface writes them as they come.
+      expect.stringMatching(/^(Ilya Corrin > Neri Asko|Neri Asko > Ilya Corrin)$/),
+    ]);
+    const relations = t.groups.find((g) => g.id === 'relations')!.rows;
+    const memberOf = (await s.catalog()).types.find((ty) => ty.key === 'member-of')!;
+    expect(relations[0]).toEqual({
+      kind: 'relation',
+      relation: {
+        id: membership.id,
+        type: { id: memberOf.id, key: 'member-of', forwardName: null, backwardName: null },
+        source: { id: ilya.id, typeId: 'character', name: 'Ilya Corrin' },
+        target: { id: navy.id, typeId: 'organization', name: 'Kethran Navy' },
+        certainty: 'confirmed',
+      },
+      timeSpan: navySpan,
+    });
+    expect(relations.map((row) => row.kind === 'relation' && row.relation.certainty)).toEqual(['confirmed', 'confirmed', 'rumor', 'confirmed', 'disputed']);
+    // Relations alone do not make anyone dated.
+    expect(t.undated.map((entry) => entry.name)).toContain('Ilya Corrin');
+  });
+
+  it('highlights the Relations with a Time Span of an Entry, on either side', async () => {
+    const s = await setup();
+    const ilya = await s.create('Ilya Corrin');
+    const neri = await s.create('Neri Asko');
+    const navy = await s.create('Kethran Navy', 'organization');
+    const gone = await s.create('Forgotten Guild', 'organization');
+    const span: TimeSpan = { start: date('50185'), end: { kind: 'open' } };
+    const member = await s.connect('member-of', ilya.id, navy.id, { timeSpan: span });
+    const partner = await s.connect('partner-of', neri.id, ilya.id, { timeSpan: span });
+    await s.connect('member-of', neri.id, navy.id, { timeSpan: span });
+    await s.connect('comes-from', ilya.id, (await s.create('Kethra IV', 'place')).id);
+    await s.connect('member-of', ilya.id, gone.id, { timeSpan: { start: date('50100'), end: date('50110') } });
+    await s.call('POST', `${s.base}/entries/${gone.id}/trash`);
+
+    const highlight = (await s.timeline(ilya.id)).highlight!;
+    expect([...highlight.relationIds].sort()).toEqual([member.id, partner.id].sort());
+    expect((await s.timeline(navy.id)).highlight!.relationIds).toHaveLength(2);
   });
 });

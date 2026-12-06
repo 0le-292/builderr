@@ -822,6 +822,7 @@
       "decades": "Decades",
       "years": "Years"
     },
+    "hideUncertain": "Hide uncertain",
     "legendKnown": "Known",
     "legendUncertain": "Uncertain (circa, between, before, after)",
     "legendOpen": "Until the present",
@@ -833,8 +834,10 @@
     "groups": {
       "events": "Events",
       "lifespans": "Lifespans",
-      "organizations-states": "Organizations & States"
+      "organizations-states": "Organizations & States",
+      "relations": "Relations"
     },
+    "relationName": "{source}, {label} {target}",
     "month": "{month}.{year}",
     "millions": "{n} M",
     "undated": "Undated",
