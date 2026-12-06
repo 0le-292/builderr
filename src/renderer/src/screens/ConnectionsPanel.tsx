@@ -20,6 +20,7 @@ import {
 } from '../../../shared/api';
 import { fold } from '../../../shared/find-entries';
 import { relationEndpoints, relationHasEnded, relationSide } from '../../../shared/relations';
+import { isUncertainBoundary } from '../../../shared/time-span';
 import { relationOtherTypes } from '../../../shared/validation';
 import { api, ApiError, codeOf } from '../api/client';
 import { EntrySuggestionList, suggestEntries, type EntryChoice, type KeyHandler } from '../editor/SuggestionMenus';
@@ -126,12 +127,12 @@ export function ConnectionsPanel({ data, error, onRetry, context }: Props) {
   );
 }
 
-export function ConnectionRow({ connection, baseType, worldTime, inField = false, referenceCaption, onOpenEntry, onEdit }: {
+export function ConnectionRow({ connection, baseType, worldTime, inField = false, earlier = false, onOpenEntry, onEdit }: {
   connection: Connection;
   baseType?: BaseType;
   worldTime: WorldTime;
   inField?: boolean;
-  referenceCaption?: 'earlier' | 'upcoming';
+  earlier?: boolean;
   onOpenEntry: (id: string) => void;
   onEdit: (relation: RelationInfo) => void;
 }) {
@@ -139,12 +140,11 @@ export function ConnectionRow({ connection, baseType, worldTime, inField = false
   const span = connection.kind === 'relation' ? connection.relation.timeSpan : null;
   const ended = !inField && relationHasEnded(span, worldTime.presentYear);
   const period = span && formatTimeSpan(span, worldTime.eraSuffix);
-  const uncertain = span && [span.start, span.end].some((boundary) =>
-    boundary?.kind === 'unknown' || (boundary?.kind === 'date' && boundary.precision !== 'exact'));
-  const referencePeriod = referenceCaption && span?.start.kind === 'unknown' && span.end?.kind === 'date'
+  const uncertain = span && [span.start, span.end].some(isUncertainBoundary);
+  const referencePeriod = earlier && span?.start.kind === 'unknown' && span.end?.kind === 'date'
     ? t('timeSpan.until', { end: formatTimeBoundary(span.end, worldTime.eraSuffix) }) : period;
   return (
-    <li className={`connection-row${inField ? '' : ' wb-rel-item'}${ended ? ' is-ended' : ''}${referenceCaption ? ' is-reference-history' : ''}`}>
+    <li className={`connection-row${inField ? '' : ' wb-rel-item'}${ended ? ' is-ended' : ''}${earlier ? ' is-reference-history' : ''}`}>
       {!inField && (
         <svg className={`wb-certainty-line wb-certainty-${certainty}`} viewBox="0 0 20 8" aria-hidden="true">
           <line x1="1" y1="4" x2="19" y2="4" />
@@ -154,16 +154,16 @@ export function ConnectionRow({ connection, baseType, worldTime, inField = false
         type="button" className="connection-entry wb-entry-link" data-entry-id={connection.entry.id}
         onClick={() => onOpenEntry(connection.entry.id)}
       >
-        {referenceCaption
+        {earlier
           ? <span className="text-caption">
-              {t(`fieldValue.${referenceCaption}`)}{' '}
+              {t('fieldValue.earlier')}{' '}
               <span className="wb-entry-link-name">{connection.entry.name}</span>
               {referencePeriod && <> {t('fieldValue.referencePeriod', { period: referencePeriod })}</>}
             </span>
           : <>{baseType && <TypeIcon type={baseType} />}<span className="wb-entry-link-name">{connection.entry.name}</span></>}
       </button>
-      <ConnectionDetails connection={connection} inField={inField} />
       {!inField && period && <span className={`wb-rel-span text-caption${uncertain ? ' wb-date-uncertain' : ''}`}>{period}</span>}
+      <ConnectionDetails connection={connection} inField={inField} />
       {connection.kind === 'relation' && (
         <Button variant="ghost" size="sm" icon="pencil" iconOnly onClick={() => onEdit(connection.relation)}>
           {t('connections.edit', { name: connection.entry.name })}
@@ -506,7 +506,7 @@ function ReplaceConnectionDialog({ conflicts, label, locatedIn, busy, onCancel, 
   onConfirm: () => void;
 }) {
   const { sourceName: source, targetName: target } = conflicts[0]!;
-  const legacyMessage = label && conflicts.length === 1;
+  const describeSingleTarget = label !== undefined && conflicts.length === 1;
   return (
     <Dialog
       title={t('connections.replaceTitle')}
@@ -519,7 +519,7 @@ function ReplaceConnectionDialog({ conflicts, label, locatedIn, busy, onCancel, 
         </>
       }
     >
-      {legacyMessage
+      {describeSingleTarget
         ? <p>{t(locatedIn ? 'connections.replaceLocatedIn' : 'connections.replaceOther', { source, target, label })}</p>
         : <>
             <p>{t('connections.replaceOverlapping')}</p>

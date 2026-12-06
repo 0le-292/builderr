@@ -39,7 +39,7 @@ import en from '../renderer/src/i18n/en.json';
 import { TIME_SPAN_COLUMNS, optionalTimeSpanFromRow, timeSpanValues, type TimeSpanRow } from './db/time-span-columns';
 import { transaction } from './db/transaction';
 import type { WorldDb } from './db/world-db';
-import { now, WorldError } from './world-store';
+import { now, readPresentYear, WorldError } from './world-store';
 
 interface GroupRow {
   id: string;
@@ -188,7 +188,7 @@ export class RelationStore {
 
     const order = new Intl.Collator(en.app.locale);
     const byName = (a: ConnectionEntry, b: ConnectionEntry) => order.compare(a.name, b.name) || a.id.localeCompare(b.id);
-    const { present_year: presentYear } = this.db.prepare('SELECT present_year FROM world WHERE singleton = 1').get() as { present_year: number };
+    const presentYear = readPresentYear(this.db);
     const byEntryAndStart = (a: Connection, b: Connection) => byName(a.entry, b.entry)
       || (a.kind === 'relation' && b.kind === 'relation' ? byStart(a, b) : 0);
     for (const [fieldId, values] of valuesByField) {
@@ -777,21 +777,22 @@ function byStart(a: RelationConnection, b: RelationConnection): number {
 }
 
 function referenceConnections(values: RelationConnection[], presentYear: number): ReferenceConnections {
-  const result: ReferenceConnections = { current: [], earlier: [], upcoming: [] };
+  const current: RelationConnection[] = [];
+  const earlier: RelationConnection[] = [];
+  const future: RelationConnection[] = [];
   for (const value of values) {
     const { timeSpan } = value.relation;
-    if (relationAppliesAtPresent(timeSpan, presentYear)) result.current.push(value);
-    else if (relationStartsAfterPresent(timeSpan, presentYear)) result.upcoming.push(value);
-    else result.earlier.push(value);
+    if (relationAppliesAtPresent(timeSpan, presentYear)) current.push(value);
+    else if (relationStartsAfterPresent(timeSpan, presentYear)) future.push(value);
+    else earlier.push(value);
   }
   const lastKnown = (value: RelationConnection) => {
     const span = value.relation.timeSpan;
     return datedBoundaryValue(span?.end) ?? datedBoundaryValue(span?.start) ?? -Infinity;
   };
-  result.earlier.sort((a, b) => lastKnown(a) === lastKnown(b) ? byStart(b, a) : lastKnown(b) - lastKnown(a));
-  result.upcoming.sort(byStart);
-  if (result.current.length === 0 && result.earlier.length > 0) result.current.push(result.earlier.shift()!);
-  return result;
+  earlier.sort((a, b) => lastKnown(a) === lastKnown(b) ? byStart(b, a) : lastKnown(b) - lastKnown(a));
+  if (current.length === 0 && earlier.length > 0) current.push(earlier.shift()!);
+  return { current, earlier: [...earlier, ...future.sort(byStart)] };
 }
 
 /** Base Types in their fixed order, each once. Unknown names are dropped. */

@@ -1205,6 +1205,7 @@ try {
   await boundaryChoice('Died').selectOption('unknown');
   await saveTime();
   await timeRow('Died').getByRole('button', { name: 'unknown', exact: true }).waitFor();
+  check(await timeRow('Died').locator('.wb-date-uncertain').textContent() === 'unknown', 'an unknown end is marked uncertain');
   await timeRow('Born').getByRole('button', { name: 'c. 50167 GZ', exact: true }).waitFor();
 
   await openByName('Siege of Halcyon Gate');
@@ -1371,6 +1372,7 @@ try {
   await lookFor('Kethran Navy');
   await chooseEntry('Kethran Navy');
   await editConnection('Kethran Navy');
+  await connectionDialog().getByLabel('Role').fill('Pilot');
   await enableRelationTime();
   await setRelationBoundary('Start', 'exact', '50179');
   await setRelationBoundary('End', 'exact', '50184');
@@ -1379,6 +1381,8 @@ try {
   await shot(page, '87-edit-relation-time');
   await saveRelation();
   await connection('Kethran Navy').getByText('50179 – 50184 GZ', { exact: true }).waitFor();
+  check(await connection('Kethran Navy').locator('.connection-entry + .wb-rel-span + .connection-details').textContent() === 'Pilot',
+    'the membership time span comes between the entry name and role');
 
   await chooseDirection('member of');
   await enableRelationTime();
@@ -1406,11 +1410,12 @@ try {
   await addReference('Capital');
   await enableRelationTime();
   await setRelationBoundary('Start', 'unknown');
-  await setRelationBoundary('End', 'exact', '50150');
+  await setRelationBoundary('End', 'exact', '50160');
   await lookFor('Andara');
   await chooseEntry('Andara');
   await referenceValue('Capital', 'Vesper').waitFor();
-  await referenceValue('Capital', 'earlier: Andara (until 50150 GZ)').waitFor();
+  await referenceValue('Capital', 'earlier: Andara (until 50160 GZ)').waitFor();
+  check(await connectionDialog().count() === 0, 'a capital handover in the same year saves without Replace');
   await page.getByRole('heading', { name: 'Fields', exact: true }).hover();
   await shot(page, '90-capital-history');
 

@@ -417,8 +417,8 @@ export interface EntryConnections {
 export interface ReferenceConnections {
   /** Targets at the Present, or the latest past Relation when none applies. */
   current: RelationConnection[];
+  /** All other targets shown below the main value. */
   earlier: RelationConnection[];
-  upcoming: RelationConnection[];
 }
 
 // --- Network (M2.4) ----------------------------------------------------------------------

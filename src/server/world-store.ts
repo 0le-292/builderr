@@ -34,6 +34,11 @@ interface WorldRow {
 // World Dates, so JavaScript's clock is fine here (ADR 0003 is about World Dates).
 export const now = () => new Date().toISOString();
 
+export function readPresentYear(db: WorldDb): number {
+  const { present_year } = db.prepare('SELECT present_year FROM world WHERE singleton = 1').get() as Pick<WorldRow, 'present_year'>;
+  return present_year;
+}
+
 export class WorldStore {
   private readonly open = new Map<string, OpenWorld>();
 

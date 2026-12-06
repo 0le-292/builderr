@@ -361,7 +361,6 @@
     "deleteReferenceBody": "The field is removed from this entry. Its relations stay and are shown under Relations.",
     "addReference": "Add to {name}",
     "earlier": "earlier:",
-    "upcoming": "upcoming:",
     "referencePeriod": "({period})"
   },
   "fieldForm": {

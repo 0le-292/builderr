@@ -101,7 +101,7 @@ function FieldRow({ worldId, entry, field, list, references, connectionContext, 
   const extra = field.entryId !== null;
   const isReference = field.kind === 'reference';
   const value = entry.values[field.id];
-  const hasValue = isReference ? Boolean(references?.current.length || references?.upcoming.length) : value !== undefined;
+  const hasValue = isReference ? Boolean(references?.current.length || references?.earlier.length) : value !== undefined;
   const label = fieldLabel(field);
   const addReferenceLabel = t('fieldValue.addReference', { name: label });
   const { baseType } = connectionContext;
@@ -237,7 +237,7 @@ function ReferenceValue({ label, addLabel, connections, context, onAdd }: {
   const [editing, setEditing] = useState<RelationConnection | null>(null);
   const closeEdit = useCallback(() => setEditing(null), []);
 
-  if (!connections || (!connections.current.length && !connections.upcoming.length)) {
+  if (!connections || (!connections.current.length && !connections.earlier.length)) {
     return (
       <button type="button" className="field-value-button" aria-label={addLabel} title={addLabel} disabled={!context.baseType} onClick={onAdd}>
         <span className="wb-field-empty">{t('fieldValue.empty')}</span>
@@ -245,12 +245,12 @@ function ReferenceValue({ label, addLabel, connections, context, onAdd }: {
     );
   }
 
-  const row = (connection: RelationConnection, referenceCaption?: 'earlier' | 'upcoming') => (
+  const row = (connection: RelationConnection, earlier = false) => (
     <ConnectionRow
       key={connection.relation.id}
       connection={connection}
       inField
-      referenceCaption={referenceCaption}
+      earlier={earlier}
       worldTime={context.worldTime}
       baseType={context.baseTypes.get(connection.entry.id)}
       onOpenEntry={context.onOpenEntry}
@@ -261,8 +261,7 @@ function ReferenceValue({ label, addLabel, connections, context, onAdd }: {
     <>
       <ul className="connection-list wb-ref-list">
         {connections.current.map((connection) => row(connection))}
-        {connections.earlier.map((connection) => row(connection, 'earlier'))}
-        {connections.upcoming.map((connection) => row(connection, 'upcoming'))}
+        {connections.earlier.map((connection) => row(connection, true))}
       </ul>
       {editing && <EditConnectionDialog {...context} label={label} name={editing.entry.name} relation={editing.relation} onClose={closeEdit} />}
     </>

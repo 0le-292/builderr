@@ -7,7 +7,7 @@ import { relationAppliesAtPresent } from '../shared/relations';
 import en from '../renderer/src/i18n/en.json';
 import { optionalTimeSpanFromRow, type TimeSpanRow } from './db/time-span-columns';
 import type { WorldDb } from './db/world-db';
-import { WorldError } from './world-store';
+import { readPresentYear, WorldError } from './world-store';
 
 /**
  * The Entry, its neighbors over Relations (and Mentions in both directions when `mentions`),
@@ -39,7 +39,7 @@ export function neighborhood(db: WorldDb, entryId: string, mentions: boolean): E
   ).all({ id: entryId }) as unknown as Array<TimeSpanRow & {
     id: string; type_id: string; source_id: string; target_id: string; certainty: string; role: string; parentage: string | null;
   }>;
-  const { present_year: presentYear } = db.prepare('SELECT present_year FROM world WHERE singleton = 1').get() as { present_year: number };
+  const presentYear = readPresentYear(db);
   const lines: NetworkLine[] = relations.map((r) => ({
     kind: 'relation',
     id: r.id,

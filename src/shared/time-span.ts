@@ -19,15 +19,22 @@ export interface TimeSpan {
 }
 
 const EXISTENCE_RULES = {
-  title: 'existence', startLabel: 'founded', endLabel: 'dissolved', allowsNoEnd: false, showAge: false,
+  title: 'existence', startLabel: 'founded', endLabel: 'dissolved', pointLabel: null, openEndLabel: 'openEnd',
+  allowsNoEnd: false, showAge: false,
 } as const;
 
 /** Time Span support and language keys for the fixed time section of each Base Type. */
 export const ENTRY_TIME_RULES = {
-  character: { title: 'lifespan', startLabel: 'born', endLabel: 'died', allowsNoEnd: false, showAge: true },
+  character: {
+    title: 'lifespan', startLabel: 'born', endLabel: 'died', pointLabel: null, openEndLabel: 'openEnd',
+    allowsNoEnd: false, showAge: true,
+  },
   organization: EXISTENCE_RULES,
   state: EXISTENCE_RULES,
-  event: { title: 'eventDate', startLabel: 'start', endLabel: 'end', allowsNoEnd: true, showAge: false },
+  event: {
+    title: 'eventDate', startLabel: 'start', endLabel: 'end', pointLabel: 'when', openEndLabel: 'today',
+    allowsNoEnd: true, showAge: false,
+  },
 } as const;
 export type EntryTimeRules = (typeof ENTRY_TIME_RULES)[keyof typeof ENTRY_TIME_RULES];
 
@@ -37,6 +44,10 @@ export function entryTimeRules(baseType: BaseType | undefined): EntryTimeRules |
 
 export function referenceValue(boundary: DateBoundary): number {
   return boundary.date.value;
+}
+
+export function isUncertainBoundary(boundary: TimeBoundary | undefined): boolean {
+  return boundary?.kind === 'unknown' || (boundary?.kind === 'date' && boundary.precision !== 'exact');
 }
 
 export interface DateRange {
