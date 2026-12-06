@@ -20,10 +20,10 @@ const tiers = [
   ]
 ];
 
+const structureEntries = Object.fromEntries(tiers.flat().map(entry => [entry.id, entry]));
 const typeLabel = type => type === 'state' ? 'State' : 'Organization';
 
-function structureLayout(above) {
-  const rows = above === 0 ? tiers.slice(1) : tiers;
+function layoutStructure(rows) {
   const entries = rows.flatMap((row, depth) => row.map(entry => ({
     ...entry, x: entry.x ?? diagram.columns[entry.column], y: diagram.firstRow + depth * diagram.rowStep
   })));
@@ -32,9 +32,9 @@ function structureLayout(above) {
   return { entries, byId, height };
 }
 
-function StructureHeader({ above, hidden, toggleUncertain }) {
+function StructureHeader({ center, above, hidden, toggleUncertain }) {
   return h(ViewHeader, {
-    title: 'Structure of Kethran Republic', type: 'state',
+    title: 'Structure of ' + center.name, type: center.type,
     controls: [
       { label: 'Above', value: above, less: 'Show one less level above', more: 'Show one more level above' },
       { label: 'Below', value: 2, less: 'Show one less level below', more: 'Show one more level below' }
@@ -43,10 +43,8 @@ function StructureHeader({ above, hidden, toggleUncertain }) {
   });
 }
 
-function StructureCard({ entry, hovered, onHover }) {
+function StructureCard({ entry, centered, selected, hovered, onHover }) {
   const { id, name, type, dates, categories, lead, more, ended, x, y } = entry;
-  const centered = id === 'republic';
-  const selected = id === 'navy';
   return h('article', {
     className: ['m4-card', centered && 'is-current', selected && 'is-selected', ended && 'is-ended', hovered && 'is-hovered'].filter(Boolean).join(' '),
     'aria-current': centered || undefined, style: { left: x, top: y },
@@ -86,20 +84,31 @@ function structureLines(byId) {
   return lines;
 }
 
-function StructureDrawing({ above, previewHover }) {
+function StructureCanvas({ layout, lines, center, selected, previewHover, children }) {
   const [pointerEntry, setPointerEntry] = React.useState(null);
   const hovered = pointerEntry ?? previewHover;
   const { width, cardWidth, cardHeight } = diagram;
-  const { entries, byId, height } = structureLayout(above);
-  const { republic, varn } = byId;
-  const varnLabelY = (republic.y + cardHeight + varn.y) / 2;
+  const { entries, height } = layout;
 
   return h('div', { className: 'm4-drawing-scroll wb-scroll' },
     h('div', {
       className: 'm4-drawing',
       style: { width, height, '--diagram-card-width': cardWidth + 'px', '--diagram-card-height': cardHeight + 'px' }
     },
-      h(DiagramLines, { width, height, lines: structureLines(byId), hovered }),
-      entries.map(entry => h(StructureCard, { key: entry.id, entry, hovered: hovered === entry.id, onHover: setPointerEntry })),
-      h('span', { className: 'm4-line-label text-caption', style: { left: varn.x, top: varnLabelY } }, 'Vassal')));
+      h(DiagramLines, { width, height, lines, hovered }),
+      entries.map(entry => h(StructureCard, {
+        key: entry.id, entry, centered: center === entry.id, selected: selected === entry.id,
+        hovered: hovered === entry.id, onHover: setPointerEntry
+      })),
+      children));
+}
+
+function StructureDrawing({ above, previewHover }) {
+  const layout = layoutStructure(above === 0 ? tiers.slice(1) : tiers);
+  const { republic, varn } = layout.byId;
+  const varnLabelY = (republic.y + diagram.cardHeight + varn.y) / 2;
+
+  return h(StructureCanvas, {
+    layout, lines: structureLines(layout.byId), center: republic.id, selected: 'navy', previewHover
+  }, h('span', { className: 'm4-line-label text-caption', style: { left: varn.x, top: varnLabelY } }, 'Vassal'));
 }

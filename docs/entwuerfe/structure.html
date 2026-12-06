@@ -75,7 +75,7 @@ function Structure() {
 
   return h(Shell, null,
     h('main', { className: 'm4-view' },
-      h(StructureHeader, { above, hidden, toggleUncertain: () => setHidden(!hidden) }),
+      h(StructureHeader, { center: structureEntries.republic, above, hidden, toggleUncertain: () => setHidden(!hidden) }),
       h('div', { className: 'structure-content' },
         h(StructureDrawing, { above }), h(NavyPanel, { hidden }))));
 }
