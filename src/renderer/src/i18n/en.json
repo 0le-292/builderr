@@ -228,7 +228,7 @@
     "name_too_long": "Use a shorter name",
     "era_suffix_too_long": "Use at most 12 characters",
     "era_suffix_looks_like_time": "The era suffix can't look like a time, such as 14:30",
-    "present_date_invalid": "Enter a valid date as year, month.year or day.month.year.",
+    "present_date_invalid": "Enter a valid date as year, month.year or day.month.year",
     "parent_dir_missing": "This folder does not exist anymore. Choose another one",
     "world_folder_exists": "A folder with this name already exists here. Choose another name or location",
     "not_a_world": "This folder does not contain a world. Choose the folder that holds world.sqlite",

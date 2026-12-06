@@ -1,7 +1,7 @@
 // Fields shared by "Create world" and "World settings".
 
 import type { ErrorCode } from '../../../shared/api';
-import { parsePresentDate, type WorldDate } from '../../../shared/calendar';
+import { parsePresentDate } from '../../../shared/calendar';
 import { checkEraSuffix, checkWorldName } from '../../../shared/validation';
 import { errorText, t } from '../i18n/i18n';
 import { Input } from '../ui/components';
@@ -19,14 +19,13 @@ export interface WorldFormErrors {
 }
 
 /** Checks the form like the server does, so most mistakes show before saving. */
-export function checkWorldForm(v: WorldFormValues): { errors: WorldFormErrors; present: WorldDate | null } {
+export function checkWorldForm(v: WorldFormValues): WorldFormErrors {
   const date = parsePresentDate(v.present, v.eraSuffix.trim());
-  const errors: WorldFormErrors = {
+  return {
     name: checkWorldName(v.name),
     eraSuffix: checkEraSuffix(v.eraSuffix),
     present: 'error' in date ? date.error : null,
   };
-  return { errors, present: 'value' in date ? date.value : null };
 }
 
 export const hasErrors = (e: WorldFormErrors) => Object.values(e).some(Boolean);
@@ -47,7 +46,6 @@ interface Props {
 
 export function WorldFormFields({ values, errors, onChange }: Props) {
   const err = (code?: ErrorCode | null) => (code ? errorText(code) : null);
-  const present = errors.present ? parsePresentDate(values.present, values.eraSuffix.trim()) : null;
   return (
     <>
       <Input
@@ -63,7 +61,7 @@ export function WorldFormFields({ values, errors, onChange }: Props) {
           label={t('worldForm.presentLabel')}
           placeholder={t('worldForm.presentPlaceholder')}
           value={values.present}
-          error={present && 'error' in present ? err(present.error) : null}
+          error={err(errors.present)}
           hint={t('worldForm.presentHint')}
           onChange={(e) => onChange({ ...values, present: e.target.value })}
         />

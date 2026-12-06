@@ -49,7 +49,7 @@ describe('Timeline from the internal server', () => {
     await s.dated('Kethran Empire', 'state', { start: date('49800'), end: { kind: 'unknown' } });
 
     const present = date('12.3.50214').date;
-    expect((await s.call('PATCH', s.base, { present })).status).toBe(200);
+    expect((await s.call('PATCH', s.base, { present: '12.3.50214' })).status).toBe(200);
     const t = await s.timeline();
     expect(t.present).toEqual(present);
     expect(t.groups.map((g) => g.id)).toEqual(['events', 'lifespans', 'organizations-states']);

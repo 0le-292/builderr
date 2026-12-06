@@ -29,13 +29,13 @@ export function CreateWorldDialog({ defaultParentDir, onCreated, onClose }: Prop
   };
 
   const submit = async () => {
-    const { errors: found, present } = checkWorldForm(values);
+    const found = checkWorldForm(values);
     setErrors(found);
     setFormError(null);
-    if (hasErrors(found) || present === null) return;
+    if (hasErrors(found)) return;
     setBusy(true);
     try {
-      onCreated(await api.createWorld({ parentDir, name: values.name, eraSuffix: values.eraSuffix, present }));
+      onCreated(await api.createWorld({ parentDir, ...values }));
     } catch (err) {
       const code = codeOf(err);
       const field = fieldOf(code);
@@ -63,7 +63,16 @@ export function CreateWorldDialog({ defaultParentDir, onCreated, onClose }: Prop
       }
     >
       <div className="form-stack">
-        <WorldFormFields values={values} errors={errors} onChange={setValues} />
+        <WorldFormFields
+          values={values}
+          errors={errors}
+          onChange={(v) => {
+            setValues(v);
+            if (errors.present && (v.present !== values.present || v.eraSuffix !== values.eraSuffix)) {
+              setErrors({ ...errors, present: checkWorldForm(v).present });
+            }
+          }}
+        />
         <div className="wb-field">
           <span className="wb-field-label text-label">{t('worldForm.locationLabel')}</span>
           <div className="form-path">

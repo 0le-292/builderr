@@ -73,14 +73,21 @@ try {
   await page.getByLabel('Name').fill('Andara Reach');
   await page.getByLabel('Present').fill('12.3.50214 14:30');
   await page.getByLabel('Era suffix').fill('GZ');
-  await page.getByRole('dialog').getByRole('button', { name: 'Create world' }).click();
-  const presentError = page.getByText('Enter a valid date as year, month.year or day.month.year.');
+  const createWorld = page.getByRole('dialog').getByRole('button', { name: 'Create world' });
+  await createWorld.click();
+  const presentError = page.getByText('Enter a valid date as year, month.year or day.month.year');
   await presentError.waitFor();
   await shot(page, '03-create-world-error');
   await page.getByLabel('Present').fill('3.50214');
   await presentError.waitFor({ state: 'hidden' });
   await shot(page, '04-create-world');
-  await page.getByRole('dialog').getByRole('button', { name: 'Create world' }).click();
+  // The field must also show a server error when the typed date passed client validation.
+  await page.route('**/api/worlds', (route) => route.fulfill({
+    status: 400, json: { error: { code: 'present_date_invalid' } },
+  }), { times: 1 });
+  await createWorld.click();
+  await presentError.waitFor();
+  await createWorld.click();
 
   // 4. World open
   await page.locator('.shell-world-title', { hasText: 'Andara Reach' }).waitFor();

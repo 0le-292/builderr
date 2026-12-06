@@ -2,7 +2,6 @@
 // has been released; add a new one. The position in the list is the version
 // stored in the file (PRAGMA user_version).
 
-import { calendarStart } from '../../shared/calendar';
 import type { WorldDb } from './world-db';
 
 export const MIGRATIONS: ReadonlyArray<(db: WorldDb) => void> = [
@@ -595,6 +594,11 @@ export const MIGRATIONS: ReadonlyArray<(db: WorldDb) => void> = [
   },
   // 9: Present becomes a World Date. Existing years keep year granularity.
   (db) => {
+    // Calendar conversion, written out: a released step must never change.
+    const secondsAtYearStart = (year: number) => {
+      const days = 365 * year + Math.floor((year + 3) / 4) - Math.floor((year + 99) / 100) + Math.floor((year + 399) / 400);
+      return days * 86_400;
+    };
     const world = db.prepare('SELECT present_year FROM world WHERE singleton = 1').get() as { present_year: number } | undefined;
     db.exec(`
       ALTER TABLE world RENAME COLUMN present_year TO present_value;
@@ -602,7 +606,7 @@ export const MIGRATIONS: ReadonlyArray<(db: WorldDb) => void> = [
         CHECK (present_granularity IN ('year', 'month', 'day'));
     `);
     if (world) {
-      db.prepare('UPDATE world SET present_value = ? WHERE singleton = 1').run(calendarStart(world.present_year));
+      db.prepare('UPDATE world SET present_value = ? WHERE singleton = 1').run(secondsAtYearStart(world.present_year));
     }
   },
 ];

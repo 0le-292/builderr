@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, rmSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import type { ApiErrorDetails, CreateWorldInput, ErrorCode, UpdateWorldInput, WorldInfo } from '../shared/api';
-import type { WorldDate } from '../shared/calendar';
+import { parsePresentDate, type WorldDate } from '../shared/calendar';
 import { checkEraSuffix, checkWorldName, worldFolderName } from '../shared/validation';
 import { NotAWorldError, openWorldDb, WORLD_FILE_NAME, WorldNewerThanAppError, type WorldDb } from './db/world-db';
 
@@ -50,6 +50,9 @@ export class WorldStore {
     const eraSuffix = input.eraSuffix.trim();
     const problem = checkWorldName(name) ?? checkEraSuffix(eraSuffix);
     if (problem) throw new WorldError(problem);
+    const date = parsePresentDate(input.present, eraSuffix);
+    if ('error' in date) throw new WorldError(date.error);
+    const present = date.value;
 
     const parent = resolve(input.parentDir);
     if (!existsSync(parent) || !statSync(parent).isDirectory()) throw new WorldError('parent_dir_missing');
@@ -64,7 +67,7 @@ export class WorldStore {
       db.prepare(
         `INSERT INTO world (singleton, id, name, era_suffix, present_value, present_granularity, created_by, created_at, updated_at)
          VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      ).run(id, name, eraSuffix, input.present.value, input.present.granularity, author, t, t);
+      ).run(id, name, eraSuffix, present.value, present.granularity, author, t, t);
       this.open.set(id, { db, path });
       return this.info(id);
     } catch (err) {
@@ -114,18 +117,18 @@ export class WorldStore {
   update(id: string, patch: UpdateWorldInput): WorldInfo {
     const w = this.get(id);
     const current = this.info(id);
-    const next = {
-      name: patch.name !== undefined ? patch.name.trim() : current.name,
-      eraSuffix: patch.eraSuffix !== undefined ? patch.eraSuffix.trim() : current.eraSuffix,
-      present: patch.present ?? current.present,
-    };
-    const problem = checkWorldName(next.name) ?? checkEraSuffix(next.eraSuffix);
+    const name = patch.name !== undefined ? patch.name.trim() : current.name;
+    const eraSuffix = patch.eraSuffix !== undefined ? patch.eraSuffix.trim() : current.eraSuffix;
+    const problem = checkWorldName(name) ?? checkEraSuffix(eraSuffix);
     if (problem) throw new WorldError(problem);
+    const date = patch.present === undefined ? { value: current.present } : parsePresentDate(patch.present, eraSuffix);
+    if ('error' in date) throw new WorldError(date.error);
+    const present = date.value;
     // Renaming a World does not rename its folder: the other Author may have it
     // saved under that path, and the folder name does not matter to the app.
     w.db
       .prepare('UPDATE world SET name = ?, era_suffix = ?, present_value = ?, present_granularity = ?, updated_at = ? WHERE singleton = 1')
-      .run(next.name, next.eraSuffix, next.present.value, next.present.granularity, now());
+      .run(name, eraSuffix, present.value, present.granularity, now());
     return this.info(id);
   }
 

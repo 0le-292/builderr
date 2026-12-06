@@ -52,13 +52,13 @@ export interface CreateWorldInput {
   parentDir: string;
   name: string;
   eraSuffix: string;
-  present: WorldDate;
+  present: string;
 }
 
 export interface UpdateWorldInput {
   name?: string;
   eraSuffix?: string;
-  present?: WorldDate;
+  present?: string;
 }
 
 // --- Entries (M1.2) ------------------------------------------------------------

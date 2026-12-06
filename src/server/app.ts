@@ -33,7 +33,6 @@ import {
   type UpdateRelationTypeInput,
   type UpdateWorldInput,
 } from '../shared/api';
-import { readPresentDate } from '../shared/calendar';
 import { checkTextDoc } from '../shared/text';
 import { checkAuthorName } from '../shared/validation';
 import { AppSettingsStore } from './app-settings';
@@ -431,11 +430,9 @@ async function readJson(c: Context): Promise<Record<string, unknown> | null> {
 
 function asCreateInput(b: Record<string, unknown> | null): CreateWorldInput | null {
   if (!b) return null;
-  const { parentDir, name, eraSuffix } = b;
-  if (typeof parentDir !== 'string' || typeof name !== 'string' || typeof eraSuffix !== 'string') return null;
-  const present = readPresentDate(b.present);
-  if ('error' in present) throw new WorldError(present.error);
-  return { parentDir, name, eraSuffix, present: present.value };
+  const { parentDir, name, eraSuffix, present } = b;
+  if (typeof parentDir !== 'string' || typeof name !== 'string' || typeof eraSuffix !== 'string' || typeof present !== 'string') return null;
+  return { parentDir, name, eraSuffix, present };
 }
 
 function asUpdateInput(b: Record<string, unknown> | null): UpdateWorldInput | null {
@@ -450,9 +447,8 @@ function asUpdateInput(b: Record<string, unknown> | null): UpdateWorldInput | nu
     patch.eraSuffix = b.eraSuffix;
   }
   if (b.present !== undefined) {
-    const present = readPresentDate(b.present);
-    if ('error' in present) throw new WorldError(present.error);
-    patch.present = present.value;
+    if (typeof b.present !== 'string') return null;
+    patch.present = b.present;
   }
   return patch;
 }

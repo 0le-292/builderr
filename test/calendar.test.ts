@@ -13,6 +13,10 @@ function exact(input: string): DateBoundary {
   return { kind: 'date', date: worldDate(input), precision: 'exact' };
 }
 
+function between(first: string, last: string): DateBoundary {
+  return { kind: 'date', date: worldDate(first), precision: 'between', date2: worldDate(last) };
+}
+
 describe('World Dates', () => {
   it.each([
     ['50214', 'year', 1584600796800],
@@ -138,13 +142,27 @@ describe('Character age', () => {
     expect(ageOf(span, worldDate('50233'))).toEqual({ years: 71, approximate: true, deceased: true });
   });
 
-  it('uses Between only when both dates are in the same year', () => {
-    const start = { kind: 'date', date: worldDate('1.50161'), precision: 'between' } as const;
+  it('shows an approximate age only if both birth dates give the same age', () => {
     const end = { kind: 'open' } as const;
-    expect(ageOf({ start: { ...start, date2: worldDate('2.50161') }, end }, worldDate('50214')))
+    const present = worldDate('6.50214');
+    expect(ageOf({ start: between('2.50161', '11.50161'), end }, present)).toBeNull();
+    expect(ageOf({ start: between('2.50161', '4.50161'), end }, present))
       .toEqual({ years: 53, approximate: true, deceased: false });
-    expect(ageOf({ start: { ...start, date2: worldDate('2.50162') }, end }, worldDate('50214'))).toBeNull();
-    expect(ageOf({ start: exact('50161'), end: { ...start, date: worldDate('50233'), date2: worldDate('50234') } }, worldDate('50240'))).toBeNull();
+  });
+
+  it('uses the first death date to decide if deceased and both dates for age at death', () => {
+    const span = { start: exact('4.50161'), end: between('3.50214', '6.50214') };
+    expect(ageOf(span, worldDate('2.50214'))).toEqual({ years: 52, approximate: false, deceased: false });
+    expect(ageOf(span, worldDate('3.50214'))).toBeNull();
+    expect(ageOf({ start: exact('50161'), end: between('50233', '50234') }, worldDate('50240'))).toBeNull();
+  });
+
+  it('requires all four birth and death date combinations to give the same age', () => {
+    const start = between('2.50161', '4.50161');
+    const present = worldDate('7.50214');
+    expect(ageOf({ start, end: between('3.50214', '5.50214') }, present)).toBeNull();
+    expect(ageOf({ start, end: between('6.50214', '8.50214') }, present))
+      .toEqual({ years: 53, approximate: true, deceased: true });
   });
 
   it.each<TimeSpan>([

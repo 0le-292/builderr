@@ -101,18 +101,11 @@ export function readWorldDate(input: unknown): DateResult {
   return value === truncateDate(value, granularity) ? { value: { value, granularity } } : { error: 'date_invalid' };
 }
 
-function presentDateResult(date: DateResult): PresentDateResult {
+export function parsePresentDate(text: string, eraSuffix = ''): PresentDateResult {
+  const date = parseWorldDate(text, eraSuffix);
   if ('error' in date) return { error: date.error === 'date_out_of_range' ? date.error : 'present_date_invalid' };
   if (date.value.granularity === 'minute') return { error: 'present_date_invalid' };
   return date;
-}
-
-export function parsePresentDate(text: string, eraSuffix = ''): PresentDateResult {
-  return presentDateResult(parseWorldDate(text, eraSuffix));
-}
-
-export function readPresentDate(input: unknown): PresentDateResult {
-  return presentDateResult(readWorldDate(input));
 }
 
 function truncateDate(value: number, granularity: DateGranularity): number {

@@ -92,13 +92,13 @@ function GeneralSettings({ world, onSaved }: { world: WorldInfo; onSaved: (w: Wo
   const [saved, setSaved] = useState(false);
 
   const submit = async () => {
-    const { errors: found, present } = checkWorldForm(values);
+    const found = checkWorldForm(values);
     setErrors(found);
     setFormError(null);
-    if (hasErrors(found) || present === null) return;
+    if (hasErrors(found)) return;
     setBusy(true);
     try {
-      onSaved(await api.updateWorld(world.id, { name: values.name, eraSuffix: values.eraSuffix, present }));
+      onSaved(await api.updateWorld(world.id, values));
       setSaved(true);
     } catch (err) {
       const code = codeOf(err);
@@ -123,6 +123,9 @@ function GeneralSettings({ world, onSaved }: { world: WorldInfo; onSaved: (w: Wo
         errors={errors}
         onChange={(v) => {
           setValues(v);
+          if (errors.present && (v.present !== values.present || v.eraSuffix !== values.eraSuffix)) {
+            setErrors({ ...errors, present: checkWorldForm(v).present });
+          }
           setSaved(false);
         }}
       />
