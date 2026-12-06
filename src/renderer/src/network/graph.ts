@@ -2,7 +2,7 @@
 // author unfolded; this joins them and applies the switches. Kept apart from React so it
 // can be tested quickly.
 
-import type { EntryNeighborhood, NetworkLine, NetworkEntry } from '../../../shared/api';
+import type { EntryNeighborhood, NetworkLine, NetworkEntry, NetworkRelationLine } from '../../../shared/api';
 
 export interface NetworkFilter {
   /** "Hide uncertain": leave out rumor and disputed Relations. */
@@ -40,11 +40,20 @@ export function visibleNetwork(
     for (const l of part.lines) lines.set(lineKey(l), l);
   }
 
-  const shown = [...lines.values()].filter((l) => {
-    if (l.kind === 'mention') return filter.mentions;
-    if (filter.hideUncertain && l.certainty !== 'confirmed') return false;
-    return filter.groupId === null || groupOf(l.typeId) === filter.groupId;
-  });
+  const mentions: NetworkLine[] = [];
+  const relations = new Map<string, NetworkRelationLine>();
+  for (const line of lines.values()) {
+    if (line.kind === 'mention') {
+      if (filter.mentions) mentions.push(line);
+      continue;
+    }
+    if (filter.hideUncertain && line.certainty !== 'confirmed') continue;
+    if (filter.groupId !== null && groupOf(line.typeId) !== filter.groupId) continue;
+    const key = JSON.stringify([line.typeId, line.sourceId, line.targetId]);
+    const previous = relations.get(key);
+    if (!previous || (!previous.appliesAtPresent && line.appliesAtPresent)) relations.set(key, line);
+  }
+  const shown = [...relations.values(), ...mentions];
 
   const neighbors = new Map<string, string[]>();
   for (const l of shown) {

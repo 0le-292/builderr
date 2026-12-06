@@ -115,7 +115,7 @@ Eine neue Seite **Timeline** zeigt alles auf einer Zeitachse: Events, Lifespans,
 **Verbindungen mit Zeitraum (M3.3, eine neue Struktur-Version)**
 
 - Die Tabelle der **Relations** bekommt dieselben Spalten für Anfang und Ende (alle leer = zeitlos). Weil die Eindeutigkeit „Art + Paar“ heute fest in der Tabelle steht, muss sie neu aufgebaut werden. Die Eindeutigkeit prüft danach der Server.
-- Neue Regel „nicht überschneiden“ (ersetzt `relation_duplicate` für Verbindungen mit Zeitraum): Gleiche Art und gleiches Paar (beidseitig in fester Reihenfolge wie bisher) sind mehrfach erlaubt, wenn sich die Zeiträume nicht überschneiden. Eine zeitlose Verbindung überschneidet sich mit allem. Verglichen werden die Bezugswerte; eine unbekannte Grenze blockiert nie (nur bekannte Grenzen werden verglichen), ein offenes Ende reicht bis unendlich. Fehler: `relation_overlap` mit der betroffenen Verbindung.
+- Neue Regel „nicht überschneiden“ (ersetzt `relation_duplicate` für Verbindungen mit Zeitraum): Gleiche Art und gleiches Paar (beidseitig in fester Reihenfolge wie bisher) sind mehrfach erlaubt, wenn sich die Zeiträume nicht überschneiden. Eine zeitlose Verbindung überschneidet sich mit allem. Verglichen werden die Bezugswerte; eine unbekannte Grenze blockiert nie (nur bekannte Grenzen werden verglichen), ein offenes Ende reicht bis unendlich. Treffen Ende und Anfang zweier Zeiträume auf demselben Bezugswert zusammen, ist das ein erlaubter Wechsel. Haben beide Zeiträume denselben Anfang und dasselbe Ende an diesem einen Zeitpunkt, überschneiden sie sich weiterhin. Fehler: `relation_overlap` mit der betroffenen Verbindung.
 - „Nur ein Ziel“ wird „nur ein Ziel gleichzeitig“: Eine Quelle darf mehrere Verbindungen dieser Art haben, wenn sich ihre Zeiträume nach derselben Regel nicht überschneiden. Bei Überschneidung bleibt es beim bisherigen Fehler `relation_single_target` mit Rückfrage „Replace?“ (ersetzen löscht die alte Verbindung wie bisher). Die Prüfung beim Einschalten der Regel in den Einstellungen (`relation_rule_violated`) zählt ebenfalls nur gleichzeitige Verbindungen.
 - „Keine Kreise“ und abgeleitete Geschwister bleiben ohne Zeitbezug.
 - „Beendet“ ist eine Verbindung, deren Ende `unknown` ist oder vor der Present liegt. Für ein datiertes Ende gilt `compareAtCommonGranularity(ende, present) < 0`.
@@ -131,7 +131,7 @@ Eine neue Seite **Timeline** zeigt alles auf einer Zeitachse: Events, Lifespans,
 
 - Zeitraum setzen, ändern und entfernen über das Ändern einer Verbindung, mit „zuletzt geändert von“ bei beiden Einträgen und Undo wie bisher.
 - Verbindungen auf der Eintragsseite: Zeitraum klein hinter dem Namen, beendete blasser. Mehrere gleiche Verbindungen zum selben Eintrag stehen einzeln, nach Anfang sortiert.
-- **Reference Field**: zeigt die Ziele, die bei der Present gelten. Gilt keins, das zuletzt gültige. Darunter klein „earlier: …“ mit Zeitraum für die anderen. Ohne Zeiträume bleibt alles wie in M2.
+- Ein **Reference Field** zeigt die Ziele, die bei der Present gelten, oder das zuletzt gültige. Darunter stehen die übrigen Ziele klein mit Name und Zeitraum. Vergangene Ziele tragen den Zusatz „earlier:“. Ohne Zeiträume bleibt alles wie in M2.
 - **Network**: gleiche Art und gleiches Paar bleibt eine Linie. Sie wird blasser gezeichnet, wenn keine der Verbindungen bei der Present gilt.
 
 **Timeline (M3.2 und M3.4, keine Struktur-Version)**

@@ -1,4 +1,4 @@
-// Starts the built app (npm run build first), clicks through the M1.1 to M3.2 flows and
+// Starts the built app (npm run build first), clicks through the M1.1 to M3.3 flows and
 // saves screenshots to screenshots/. Runs in the cloud with a virtual display
 // (Xvfb), never on the author's PC. Usage: bash scripts/xvfb.sh npm run screenshots
 import { _electron as electron } from 'playwright-core';
@@ -684,7 +684,7 @@ try {
   await page.locator('.settings-type-rows .wb-side-row', { hasText: 'Places' }).click();
   await page.locator('.settings-template-title', { hasText: 'Places' }).waitFor();
   check(
-    (await page.locator('.settings-field-kind').first().textContent()) === 'Place → Place · no circles · one target',
+    (await page.locator('.settings-field-kind').first().textContent()) === 'Place → Place · no circles · one target at a time',
     'located in shows its allowed types and rules',
   );
   await shot(page, '51-settings-relations-places');
@@ -708,12 +708,12 @@ try {
   await relForm.getByRole('group', { name: 'From' }).getByRole('checkbox', { name: 'Character' }).click();
   await relForm.getByRole('group', { name: 'From' }).getByRole('checkbox', { name: 'Vehicle' }).click();
   await relForm.getByRole('group', { name: 'To' }).getByRole('checkbox', { name: 'Organization' }).click();
-  await relForm.getByRole('checkbox', { name: 'Only one target' }).check();
+  await relForm.getByRole('checkbox', { name: 'Only one target at a time' }).check();
   await shot(page, '52-new-relation-type');
   await relForm.getByRole('button', { name: 'Create relation type' }).click();
   await page.locator('.settings-field-name', { hasText: 'smuggles for / uses smuggler' }).waitFor();
   check(
-    (await page.locator('.settings-field-kind').last().textContent()) === 'Character, Vehicle → Organization · one target',
+    (await page.locator('.settings-field-kind').last().textContent()) === 'Character, Vehicle → Organization · one target at a time',
     'own relation type created at the end of its group',
   );
 
@@ -1215,6 +1215,7 @@ try {
   await boundaryChoice('Died').selectOption('unknown');
   await saveTime();
   await timeRow('Died').getByRole('button', { name: 'unknown', exact: true }).waitFor();
+  check(await timeRow('Died').locator('.wb-date-uncertain').textContent() === 'unknown', 'an unknown end is marked uncertain');
   await timeRow('Born').getByRole('button', { name: 'c. 9.50167 GZ', exact: true }).waitFor();
 
   await openByName('Siege of Halcyon Gate');
@@ -1374,6 +1375,78 @@ try {
   check((await navyCard.getAttribute('class')).includes('is-highlighted'), 'Show on timeline from the right-click menu marks an Undated Entry');
   await navyCard.locator('.wb-entry-link').click();
   await titleIs('Kethran Navy');
+
+  // --- M3.3: Time Spans on Relations ---
+  const relationBoundary = (name) => connectionDialog().getByRole('group', { name, exact: true });
+  const setRelationBoundary = async (name, option, date) => {
+    const boundary = relationBoundary(name);
+    await boundary.getByRole('combobox').selectOption(option);
+    if (date) await boundary.getByLabel('Date', { exact: true }).fill(date);
+  };
+  const enableRelationTime = () => connectionDialog().getByRole('checkbox', { name: 'Time span' }).check();
+  const saveRelation = () => connectionDialog().getByRole('button', { name: 'Save', exact: true }).click();
+
+  await openByName('Ilya Corrin');
+  await chooseDirection('member of');
+  await lookFor('Kethran Navy');
+  await chooseEntry('Kethran Navy');
+  await editConnection('Kethran Navy');
+  await connectionDialog().getByLabel('Role').fill('Pilot');
+  await enableRelationTime();
+  await setRelationBoundary('Start', 'exact', '50179');
+  await setRelationBoundary('End', 'exact', '50184');
+  check(await relationBoundary('End').locator('option[value="none"]').count() === 0, 'a Relation time span requires an end');
+  check(await relationBoundary('End').locator('option[value="unknown"]').count() === 1, 'a Relation can have an unknown end');
+  await shot(page, '87-edit-relation-time');
+  await saveRelation();
+  await connection('Kethran Navy').getByText('50179 – 50184 GZ', { exact: true }).waitFor();
+  check(await connection('Kethran Navy').locator('.connection-entry + .wb-rel-span + .connection-details').textContent() === 'Pilot',
+    'the membership time span comes between the entry name and role');
+
+  await chooseDirection('member of');
+  await enableRelationTime();
+  await setRelationBoundary('Start', 'exact', '50185');
+  await setRelationBoundary('End', 'open');
+  await lookFor('Free Lanes Compact');
+  await chooseEntry('Free Lanes Compact');
+  await connection('Free Lanes Compact').getByText('50185 GZ – today', { exact: true }).waitFor();
+  check(await connection('Kethran Navy').evaluate((el) => el.classList.contains('is-ended'))
+    && !(await connection('Free Lanes Compact').evaluate((el) => el.classList.contains('is-ended'))), 'only the ended membership is faded');
+  await page.getByRole('heading', { name: 'Relations', exact: true }).hover();
+  await page.locator('.shell-content').evaluate((container) => { container.scrollTop = 0; });
+  await shot(page, '88-membership-time');
+  await page.locator('.wb-entry-head-actions').getByRole('button', { name: 'Network' }).click();
+  await settled();
+  check(await canvas.locator('.network-relation.is-outside-present').count() === 1, 'the ended membership has a faint line in the Network');
+  await shot(page, '89-network-relation-time');
+
+  await makeEntry('Haven', 'Place');
+  await openByName('Andara Prime');
+  await row('Capital').getByRole('button', { name: 'Edit relation to Vesper' }).click();
+  await enableRelationTime();
+  await setRelationBoundary('Start', 'exact', '50160');
+  await setRelationBoundary('End', 'exact', '6.50220');
+  await saveRelation();
+  await addReference('Capital');
+  await enableRelationTime();
+  await setRelationBoundary('Start', 'unknown');
+  await setRelationBoundary('End', 'exact', '50160');
+  await lookFor('Andara');
+  await chooseEntry('Andara');
+  await referenceValue('Capital', 'Vesper').waitFor();
+  await referenceValue('Capital', 'earlier: Andara (until 50160 GZ)').waitFor();
+  check(await connectionDialog().count() === 0, 'a capital handover in the same year saves without Replace');
+  await addReference('Capital');
+  await enableRelationTime();
+  await setRelationBoundary('Start', 'exact', '6.50220');
+  await setRelationBoundary('End', 'open');
+  await lookFor('Haven');
+  await chooseEntry('Haven');
+  await referenceValue('Capital', 'Haven (6.50220 GZ – today)').waitFor();
+  await referenceValue('Capital', 'Vesper').waitFor();
+  check(await row('Capital').getByRole('button', { name: /^earlier:/ }).count() === 1, 'only the past capital has the earlier prefix');
+  await page.getByRole('heading', { name: 'Fields', exact: true }).hover();
+  await shot(page, '90-capital-history');
 
   // 6. Switch world: start screen with recent list
   await page.locator('.wb-world').click();

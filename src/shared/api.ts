@@ -380,6 +380,7 @@ export interface RelationInfo {
   role: string;
   /** Set for Relation Types with hasParentage, otherwise null. */
   parentage: Parentage | null;
+  timeSpan: TimeSpan | null;
   createdAt: string;
   createdBy: string;
   updatedAt: string;
@@ -403,7 +404,7 @@ export type Connection =
 
 export interface EntryConnections {
   /** Stored Relations shown in Reference Fields, grouped by field id. */
-  references: Record<string, RelationConnection[]>;
+  references: Record<string, ReferenceConnections>;
   groups: Array<{
     id: string;
     label: string;
@@ -412,6 +413,13 @@ export interface EntryConnections {
   mentionedIn: ConnectionEntry[];
   updatedAt: string;
   updatedBy: string;
+}
+
+export interface ReferenceConnections {
+  /** Targets at the Present, or the latest past Relation when none applies. */
+  current: RelationConnection[];
+  /** All other targets shown below the main value. */
+  others: RelationConnection[];
 }
 
 // --- Network (M2.4) ----------------------------------------------------------------------
@@ -433,6 +441,7 @@ export interface NetworkRelationLine {
   certainty: Certainty;
   role: string;
   parentage: Parentage | null;
+  appliesAtPresent: boolean;
 }
 
 /** The text of `sourceId` mentions `targetId`. */
@@ -518,12 +527,14 @@ export interface NewRelationInput {
   role?: string;
   /** Relation Types with hasParentage only. Default biological. */
   parentage?: Parentage;
-  /** For single-target types: replace the source's current Relation of this type instead of failing. */
+  timeSpan?: TimeSpan | null;
+  /** For single-target types: replace the overlapping Relations of the source. */
   replace?: boolean;
 }
 
 export interface NewReferenceInput {
   otherEntryId: string;
+  timeSpan?: TimeSpan | null;
   replace?: boolean;
 }
 
@@ -532,6 +543,9 @@ export interface UpdateRelationInput {
   certainty?: Certainty;
   role?: string;
   parentage?: Parentage;
+  /** Null removes the Time Span. Omit to keep the stored Time Span. */
+  timeSpan?: TimeSpan | null;
+  replace?: boolean;
 }
 
 /**
@@ -585,6 +599,7 @@ export const ERROR_CODES = [
   'relation_self',
   'relation_type_not_allowed',
   'relation_duplicate',
+  'relation_overlap',
   'relation_cycle',
   'relation_single_target',
   'relation_label_duplicate',
@@ -607,9 +622,9 @@ export interface ApiErrorBody {
 
 /** What some errors tell besides their code, so the interface can ask or explain. */
 export interface ApiErrorDetails {
-  /** relation_single_target: the Relation the new one would replace. */
+  /** The overlapping Relation, or the first to replace for relation_single_target. */
   existing?: RelationRef;
-  /** relation_rule_violated: the Relations that break the changed Relation Type. */
+  /** The Relations that would be replaced or that break the changed Relation Type. */
   conflicts?: RelationRef[];
   /** relation_rule_violated: the Reference Fields that would lose their allowed Entry Type. */
   fieldConflicts?: ReferenceFieldConflict[];

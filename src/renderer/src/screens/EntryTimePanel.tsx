@@ -1,7 +1,7 @@
 import { useCallback, useId, useRef, useState, type MouseEventHandler } from 'react';
 import type { EntryDetail, WorldTime } from '../../../shared/api';
 import type { WorldDate } from '../../../shared/calendar';
-import { ageOf, type EntryTimeRules, type TimeBoundary, type TimeSpan } from '../../../shared/time-span';
+import { ageOf, isUncertainBoundary, type EntryTimeRules, type TimeBoundary, type TimeSpan } from '../../../shared/time-span';
 import { api, codeOf } from '../api/client';
 import { whenSaved } from '../editor/EntryEditor';
 import { errorText, t } from '../i18n/i18n';
@@ -41,7 +41,7 @@ export function EntryTimePanel({ worldId, worldTime, entry, rules, onSaved }: Pr
     setEditing(true);
   };
   const span = entry.timeSpan;
-  const startLabel = !span?.end && rules.pointLabel ? rules.pointLabel : rules.startLabel;
+  const startLabel = span?.end ? rules.startLabel : rules.pointLabel ?? rules.startLabel;
   const age = span && rules.showAge ? formatAge(span, worldTime.present) : undefined;
 
   return (
@@ -89,7 +89,7 @@ interface TimeRowProps {
 }
 
 function TimeRow({ label, boundary, eraSuffix, age, openLabel, onEdit }: TimeRowProps) {
-  const uncertain = boundary?.kind === 'date' && boundary.precision !== 'exact';
+  const uncertain = isUncertainBoundary(boundary);
   const date = boundary?.kind === 'open' && openLabel ? openLabel : boundary && formatTimeBoundary(boundary, eraSuffix);
   return (
     <div className="wb-field-row">
@@ -112,7 +112,7 @@ interface DialogProps extends Omit<Props, 'worldTime'> {
 }
 
 function EntryTimeDialog({ worldId, entry, rules, eraSuffix, onSaved, onClose }: DialogProps) {
-  const allowNoEnd = rules.pointLabel !== null;
+  const allowNoEnd = rules.allowsNoEnd;
   const [draft, setDraft] = useState(() => timeSpanDraft(entry.timeSpan, allowNoEnd));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);

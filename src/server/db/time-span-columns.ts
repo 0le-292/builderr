@@ -40,6 +40,10 @@ export function timeSpanFromRow(row: TimeSpanRow): TimeSpan {
   return end ? { start, end } : { start };
 }
 
+export function optionalTimeSpanFromRow(row: TimeSpanRow): TimeSpan | null {
+  return row.start_kind === null ? null : timeSpanFromRow(row);
+}
+
 function boundaryValues(boundary: TimeBoundary | undefined): Array<string | number | null> {
   if (boundary?.kind !== 'date') return [boundary?.kind ?? null, null, null, null, null, null];
   const { kind, date, precision } = boundary;
@@ -47,6 +51,6 @@ function boundaryValues(boundary: TimeBoundary | undefined): Array<string | numb
   return [kind, date.value, date.granularity, precision, second?.value ?? null, second?.granularity ?? null];
 }
 
-export function timeSpanValues(span: TimeSpan): Array<string | number | null> {
-  return [...boundaryValues(span.start), ...boundaryValues(span.end)];
+export function timeSpanValues(span: TimeSpan | null): Array<string | number | null> {
+  return [...boundaryValues(span?.start), ...boundaryValues(span?.end)];
 }

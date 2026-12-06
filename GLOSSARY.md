@@ -179,6 +179,10 @@ _Avoid_: unbekannt
 Eine Grenze, die es gibt, deren Zeitpunkt aber niemand kennt.
 _Avoid_: offen, leer
 
+**Ended** (beendet) bezeichnet eine **Relation** mit unbekanntem Ende oder einem datierten Ende vor der **Present**. Der Vergleich verwendet die gröbere **Date Granularity** von Ende und **Present**. Im Code `relationHasEnded`.
+
+**Applies at Present** (gilt bei der Present) heißt, dass eine **Relation** zeitlos ist oder spätestens bei der **Present** angefangen hat und ihr Ende frühestens bei der **Present** liegt. Ein unbekannter Anfang zählt als früher, ein offenes Ende als später. Für jede datierte Grenze gilt die gröbere **Date Granularity** der Grenze und der **Present**. Im Code `relationAppliesAtPresent`.
+
 **Lifespan** (Lebensspanne):
 Der **Time Span** eines Characters von Geburt bis Tod („Born – Died“). Gehört fest zum **Base Type** Character und ist kein **Field**.
 _Avoid_: Lebensdauer. Wie alt eine **Life Form** typischerweise wird, heißt „Life expectancy“.

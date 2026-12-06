@@ -477,7 +477,8 @@ export function NetworkPage({ worldId, rootId, types, memory, revision, onOpenEn
                 const key = lineKey(line);
                 const active = key === hoverLine || (hoverEntry !== null && (line.sourceId === hoverEntry || line.targetId === hoverEntry));
                 const d = `M ${shape.start.x} ${shape.start.y} Q ${shape.control.x} ${shape.control.y} ${shape.end.x} ${shape.end.y}`;
-                const className = line.kind === 'mention' ? 'network-mention' : `network-relation is-${line.certainty}`;
+                const className = line.kind === 'mention' ? 'network-mention'
+                  : `network-relation is-${line.certainty}${line.appliesAtPresent ? '' : ' is-outside-present'}`;
                 const directed = line.kind === 'mention' || relationTypes.get(line.typeId)?.directed;
                 return (
                   <g key={key} className={`${className}${active ? ' is-active' : ''}`} data-line={key}>

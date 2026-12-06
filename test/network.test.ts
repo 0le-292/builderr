@@ -48,7 +48,7 @@ describe('Network: neighbors of an Entry', () => {
     expect(n.lines).toHaveLength(4);
     expect(n.lines).toContainEqual({
       kind: 'relation', id: member.id, typeId: member.typeId, sourceId: kira.id, targetId: rebellion.id,
-      certainty: 'rumor', role: 'Commander', parentage: null,
+      certainty: 'rumor', role: 'Commander', parentage: null, appliesAtPresent: true,
     });
     expect(n.lines).toContainEqual(expect.objectContaining({ id: parent.id, sourceId: mara.id, targetId: kira.id, parentage: 'adopted' }));
     expect(n.lines).toContainEqual(expect.objectContaining({ id: maraMember.id }));

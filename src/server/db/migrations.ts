@@ -609,4 +609,43 @@ export const MIGRATIONS: ReadonlyArray<(db: WorldDb) => void> = [
       db.prepare('UPDATE world SET present_value = ? WHERE singleton = 1').run(secondsAtYearStart(world.present_year));
     }
   },
+  // 10: Relations can recur. Existing Relations keep their IDs and remain timeless.
+  (db) => {
+    db.exec(`
+      CREATE TABLE relation_new (
+        id         TEXT PRIMARY KEY,
+        type_id    TEXT NOT NULL REFERENCES relation_type(id) ON DELETE CASCADE,
+        source_id  TEXT NOT NULL REFERENCES entry(id) ON DELETE CASCADE,
+        target_id  TEXT NOT NULL REFERENCES entry(id) ON DELETE CASCADE,
+        certainty  TEXT NOT NULL DEFAULT 'confirmed' CHECK (certainty IN ('confirmed', 'rumor', 'disputed')),
+        role       TEXT NOT NULL DEFAULT '',
+        parentage  TEXT CHECK (parentage IN ('biological', 'adopted', 'step', 'foster')),
+        created_at TEXT NOT NULL,
+        created_by TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        updated_by TEXT NOT NULL,
+        start_kind TEXT CHECK (start_kind IN ('date', 'unknown')),
+        start_value INTEGER,
+        start_granularity TEXT,
+        start_precision TEXT,
+        start_value2 INTEGER,
+        start_granularity2 TEXT,
+        end_kind TEXT CHECK (end_kind IN ('date', 'unknown', 'open')),
+        end_value INTEGER,
+        end_granularity TEXT,
+        end_precision TEXT,
+        end_value2 INTEGER,
+        end_granularity2 TEXT,
+        CHECK (source_id <> target_id),
+        CHECK ((start_kind IS NULL) = (end_kind IS NULL))
+      ) STRICT;
+      INSERT INTO relation_new (id, type_id, source_id, target_id, certainty, role, parentage, created_at, created_by, updated_at, updated_by)
+        SELECT id, type_id, source_id, target_id, certainty, role, parentage, created_at, created_by, updated_at, updated_by FROM relation;
+      DROP TABLE relation;
+      ALTER TABLE relation_new RENAME TO relation;
+      CREATE INDEX relation_by_source ON relation(source_id, type_id);
+      CREATE INDEX relation_by_target ON relation(target_id, type_id);
+      CREATE INDEX relation_by_type ON relation(type_id);
+    `);
+  },
 ];
