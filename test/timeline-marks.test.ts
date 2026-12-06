@@ -50,14 +50,17 @@ describe('Timeline marks', () => {
     ]);
   });
 
-  it('ends an unknown end with hatching and a dashed edge, and starts an unknown start the same way', () => {
+  it('draws an unknown end as a short bar, hatching and a dashed edge, and an unknown start mirrored', () => {
+    // Like the design: it existed for a while, then nobody knows. The lengths are fixed pixels.
     expect(marks({ start: date('50164'), end: { kind: 'unknown' } })).toEqual([
-      { kind: 'fuzz', x: 640, width: FADE_PX },
-      { kind: 'edge', x: 640 + FADE_PX },
+      { kind: 'core', x: 640, width: FADE_PX },
+      { kind: 'fuzz', x: 640 + FADE_PX, width: FADE_PX },
+      { kind: 'edge', x: 640 + 2 * FADE_PX },
     ]);
     expect(marks({ start: { kind: 'unknown' }, end: date('50170') })).toEqual([
-      { kind: 'edge', x: 700 - FADE_PX },
-      { kind: 'fuzz', x: 700 - FADE_PX, width: FADE_PX },
+      { kind: 'edge', x: 700 - 2 * FADE_PX },
+      { kind: 'fuzz', x: 700 - 2 * FADE_PX, width: FADE_PX },
+      { kind: 'core', x: 700 - FADE_PX, width: FADE_PX },
     ]);
     expect(marks({ start: { kind: 'unknown' }, end: { kind: 'unknown' } })).toEqual([]);
   });

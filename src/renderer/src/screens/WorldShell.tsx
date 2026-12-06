@@ -471,7 +471,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
               types={typeById}
               highlight={timeline.highlight}
               memory={timelineMemory.current}
-              revision={`${connectionsRevision}|${entries?.length ?? 0}`}
+              reloadKey={`${connectionsRevision}|${entries?.length ?? 0}`}
               onOpenEntry={(id) => openEntry(id)}
               onHighlight={openTimeline}
             />

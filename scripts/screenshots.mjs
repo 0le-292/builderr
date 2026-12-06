@@ -1332,10 +1332,18 @@ try {
   const chip = page.locator('.timeline-highlight');
   await chip.waitFor();
   check((await chip.textContent()).includes('Ilya Corrin'), 'Show on timeline highlights the Entry');
-  check(await timelineRow('Ilya Corrin').getAttribute('class').then((c) => c.includes('is-focus')), 'the highlighted row is in the accent color');
-  check(await timelineRow('Siege of Halcyon Gate').getAttribute('class').then((c) => c.includes('is-focus'))
-    && await timelineRow('The Lane Wars').getAttribute('class').then((c) => c.includes('is-focus')), 'the Events Ilya took part in are highlighted too');
-  check(!(await timelineRow('Harlan Corrin').getAttribute('class')).includes('is-focus'), 'others stay as they are');
+  check(await timelineRow('Ilya Corrin').getAttribute('class').then((c) => c.includes('is-highlighted')), 'the highlighted row is in the accent color');
+  check(await timelineRow('Siege of Halcyon Gate').getAttribute('class').then((c) => c.includes('is-highlighted'))
+    && await timelineRow('The Lane Wars').getAttribute('class').then((c) => c.includes('is-highlighted')), 'the Events Ilya took part in are highlighted too');
+  check(!(await timelineRow('Harlan Corrin').getAttribute('class')).includes('is-highlighted'), 'others stay as they are');
+  const area = await page.locator('.timeline-scroll').boundingBox();
+  await page.waitForFunction(() => {
+    const row = document.querySelector('.timeline-row.is-highlighted');
+    const scroller = document.querySelector('.timeline-scroll');
+    return row && scroller && scroller.scrollTop > 0;
+  });
+  const ilyaBox = await timelineRow('Ilya Corrin').boundingBox();
+  check(ilyaBox.y >= area.y && ilyaBox.y + ilyaBox.height <= area.y + area.height, 'Show on timeline scrolls to the highlighted row');
   await shot(page, '86-timeline-highlight');
   await chip.getByRole('button', { name: 'Clear highlight' }).click();
   await chip.waitFor({ state: 'detached' });
@@ -1344,7 +1352,7 @@ try {
   await page.getByRole('menuitem', { name: 'Show on timeline' }).click();
   await chip.filter({ hasText: 'Kethran Navy' }).waitFor();
   const navyCard = page.locator('.timeline-undated-card', { hasText: 'Kethran Navy' });
-  check((await navyCard.getAttribute('class')).includes('is-focus'), 'Show on timeline from the right-click menu marks an Undated Entry');
+  check((await navyCard.getAttribute('class')).includes('is-highlighted'), 'Show on timeline from the right-click menu marks an Undated Entry');
   await navyCard.locator('.wb-entry-link').click();
   await titleIs('Kethran Navy');
 

@@ -105,7 +105,8 @@ function fitPpy(width: number, extent: Extent): number {
   return width / (years * (1 + FIT_ROOM));
 }
 
-const clamp = (ppy: number, limits: ZoomLimits) => Math.min(limits.max, Math.max(limits.min, ppy));
+/** A zoom kept within the limits. */
+export const clampZoom = (ppy: number, limits: ZoomLimits) => Math.min(limits.max, Math.max(limits.min, ppy));
 
 /** Zoomed out as far as Fit all, or until a millennium is shown, whichever shows more. */
 export function zoomLimits(width: number, extent: Extent): ZoomLimits {
@@ -114,20 +115,20 @@ export function zoomLimits(width: number, extent: Extent): ZoomLimits {
 
 /** Everything in view, centered. */
 export function fitAll(width: number, extent: Extent): TimelineView {
-  const ppy = clamp(fitPpy(width, extent), zoomLimits(width, extent));
+  const ppy = clampZoom(fitPpy(width, extent), zoomLimits(width, extent));
   const middle = (yearsOf(extent.start) + yearsOf(extent.end)) / 2;
   return { ppy, left: middle - width / 2 / ppy };
 }
 
 /** A new zoom that keeps the year under the mouse (`x` pixels into the track) where it is. */
 export function zoomAt(view: TimelineView, ppy: number, x: number, limits: ZoomLimits): TimelineView {
-  const next = clamp(ppy, limits);
+  const next = clampZoom(ppy, limits);
   const year = view.left + x / view.ppy;
   return { ppy: next, left: year - x / next };
 }
 
 /** A zoom button: that zoom, with the Present near the right edge. */
 export function presetView(ppy: number, presentYear: number, width: number, limits: ZoomLimits): TimelineView {
-  const next = clamp(ppy, limits);
+  const next = clampZoom(ppy, limits);
   return { ppy: next, left: presentYear - (width * PRESENT_AT) / next };
 }

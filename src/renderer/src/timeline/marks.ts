@@ -7,6 +7,7 @@ import { dateRange, type DateBoundary, type TimeSpan } from '../../../shared/tim
 import { xOf, type TimelineView } from './scale';
 
 /** Pixel sizes from the design variables (timeline-fade, timeline-arrow-gap, timeline-bar-min). */
+// An unknown boundary draws a bar and hatching of one `fade` each, so it reads like the design.
 export interface MarkSizes {
   /** Hatching for before, after and unknown boundaries has this fixed width at every zoom. */
   fade: number;
@@ -88,13 +89,24 @@ export function timeSpanMarks(span: TimeSpan, present: number, view: TimelineVie
   const arrow: TimelineMark[] = end.kind === 'open' ? [{ kind: 'arrow', x: presentX }] : [];
 
   if (coreStart === null) {
-    // Unknown start: it began some time before what is known.
+    // Unknown start: a short bar before what is known, hatching and a dashed edge (fixed pixels).
     if (coreEnd === null) return [];
-    return [{ kind: 'edge', x: coreEnd - fade }, { kind: 'fuzz', x: coreEnd - fade, width: fade }, ...marks, ...arrow];
+    return [
+      { kind: 'edge', x: coreEnd - 2 * fade },
+      { kind: 'fuzz', x: coreEnd - 2 * fade, width: fade },
+      { kind: 'core', x: coreEnd - fade, width: fade },
+      ...marks,
+      ...arrow,
+    ];
   }
   if (coreEnd === null) {
-    // Unknown end: it is over, nobody knows when.
-    return [...marks, { kind: 'fuzz', x: coreStart, width: fade }, { kind: 'edge', x: coreStart + fade }];
+    // Unknown end: it existed for a while and is over, nobody knows when (design: bar, hatching, dashed edge).
+    return [
+      ...marks,
+      { kind: 'core', x: coreStart, width: fade },
+      { kind: 'fuzz', x: coreStart + fade, width: fade },
+      { kind: 'edge', x: coreStart + 2 * fade },
+    ];
   }
   return [...marks, { kind: 'core', x: coreStart, width: Math.max(minBar, coreEnd - coreStart) }, ...arrow];
 }

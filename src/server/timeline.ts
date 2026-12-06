@@ -16,6 +16,9 @@ const GROUP_OF: Partial<Record<BaseType, TimelineGroupId>> = {
   state: 'organizations-states',
 };
 
+/** The Base Types with a time of their own (ADR 0007), all of them on the Timeline. */
+const ON_TIMELINE = Object.keys(GROUP_OF) as BaseType[];
+
 /** Where a row sorts: its start, else its known end; null goes last. */
 function sortValue(span: TimeSpan): number | null {
   if (span.start.kind === 'date') return referenceValue(span.start);
@@ -30,8 +33,8 @@ export function timeline(db: WorldDb, highlightId: string | null): Timeline {
      FROM entry e
      JOIN entry_type t ON t.id = e.type_id
      LEFT JOIN entry_time_span s ON s.entry_id = e.id
-     WHERE e.trashed_at IS NULL AND t.base_type IN ('event', 'character', 'organization', 'state')`,
-  ).all() as unknown as Array<TimeSpanRow & { id: string; type_id: string; name: string; base_type: BaseType; entry_id: string | null }>;
+     WHERE e.trashed_at IS NULL AND t.base_type IN (${ON_TIMELINE.map(() => '?').join(', ')})`,
+  ).all(...ON_TIMELINE) as unknown as Array<TimeSpanRow & { id: string; type_id: string; name: string; base_type: BaseType; entry_id: string | null }>;
 
   const order = new Intl.Collator(en.app.locale, { sensitivity: 'base', numeric: true });
   const byName = (a: TimelineEntry, b: TimelineEntry) => order.compare(a.name, b.name) || a.id.localeCompare(b.id);

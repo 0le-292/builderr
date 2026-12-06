@@ -5,7 +5,7 @@
 // timeline/marks.ts; this file only draws and handles the mouse.
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
-import { LIMITS, type EntryTypeInfo, type Timeline, type TimelineGroupId, type TimelineRow, type WorldInfo } from '../../../shared/api';
+import { LIMITS, type EntryTypeInfo, type Timeline, type TimelineEntry, type TimelineGroupId, type TimelineRow, type WorldInfo } from '../../../shared/api';
 import { calendarStart } from '../../../shared/calendar';
 import { dateRange, type TimeBoundary, type TimeSpan } from '../../../shared/time-span';
 import { api, codeOf } from '../api/client';
@@ -13,7 +13,7 @@ import { errorText, formatYear, t, typeLabel } from '../i18n/i18n';
 import { formatTimeSpan } from '../i18n/time-span';
 import { timeSpanMarks, type MarkSizes, type TimelineMark } from '../timeline/marks';
 import {
-  axisTicks, fitAll, presetView, zoomAt, zoomLimits, ZOOM_PRESETS,
+  axisTicks, clampZoom, fitAll, presetView, xOf, zoomAt, zoomLimits, ZOOM_PRESETS,
   type Extent, type TickLabel, type TimelineView, type ZoomPreset,
 } from '../timeline/scale';
 import { Button, Icon, TypeIcon } from '../ui/components';
@@ -34,8 +34,12 @@ interface Props {
   /** Entry to mark in the accent color, with the Events it took part in. */
   highlight: string | null;
   memory: TimelineMemory;
-  /** Changes when Entries or Relations changed elsewhere; the Timeline is loaded again. */
-  revision: unknown;
+  /**
+   * Loads the Timeline again when it changes while the page is shown (Relations, Entries
+   * created or moved to the Trash). Other changes are seen anyway: the page is rebuilt
+   * every time it opens.
+   */
+  reloadKey: string;
   onOpenEntry: (id: string) => void;
   onHighlight: (id: string | null) => void;
 }
@@ -77,7 +81,7 @@ function tickText(label: TickLabel): string {
   return String(label.year);
 }
 
-export function TimelinePage({ world, types, highlight, memory, revision, onOpenEntry, onHighlight }: Props) {
+export function TimelinePage({ world, types, highlight, memory, reloadKey, onOpenEntry, onHighlight }: Props) {
   const [data, setData] = useState<Timeline | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -123,7 +127,7 @@ export function TimelinePage({ world, types, highlight, memory, revision, onOpen
     return () => {
       live = false;
     };
-  }, [world.id, world.presentYear, highlight, revision, attempt]);
+  }, [world.id, world.presentYear, highlight, reloadKey, attempt]);
 
   useLayoutEffect(() => {
     const page = pageRef.current;
@@ -157,7 +161,8 @@ export function TimelinePage({ world, types, highlight, memory, revision, onOpen
     if (!view && width > 0 && data) setView(presetView(ZOOM_PRESETS.decades, presentYear, width, limits));
   }, [view, width, data, presentYear, limits, setView]);
 
-  const focus = useMemo(() => {
+  /** The highlighted Entry and the Events it took part in. */
+  const highlighted = useMemo(() => {
     const ids = new Set<string>();
     if (data?.highlight) {
       ids.add(data.highlight.entryId);
@@ -171,7 +176,7 @@ export function TimelinePage({ world, types, highlight, memory, revision, onOpen
     const target = data?.highlight?.entryId ?? null;
     if (!target || !view || !metrics || revealed.current === target) return;
     revealed.current = target;
-    const row = data!.groups.flatMap((g) => g.rows).find((r) => r.entry.id === target);
+    const row = findRow(data!, target);
     if (row) {
       const marks = timeSpanMarks(row.timeSpan, present, view, metrics);
       const first = Math.min(...marks.map((m) => m.x));
@@ -254,16 +259,15 @@ export function TimelinePage({ world, types, highlight, memory, revision, onOpen
   }
 
   const highlightName = data?.highlight
-    ? (data.groups.flatMap((g) => g.rows).find((r) => r.entry.id === data.highlight!.entryId)?.entry.name
-      ?? data.undated.find((u) => u.id === data.highlight!.entryId)?.name)
+    ? (findRow(data, data.highlight.entryId)?.entry.name ?? data.undated.find((u) => u.id === data.highlight!.entryId)?.name)
     : undefined;
   const allClosed = !!data && data.groups.every((g) => closed.has(g.id));
   const ticks = view && metrics && width > 0 ? axisTicks(view, width, metrics.tickGap) : [];
   // The Present as the scale places it (exact at 1 January). Left of the track, all is after it.
-  const presentX = view ? (presentYear - view.left) * view.ppy : Infinity;
+  const presentX = view ? xOf(view, present) : Infinity;
   const darkFrom = Math.max(0, presentX);
   const presentShown = presentX >= 0 && presentX <= width;
-  const pressed = (preset: ZoomPreset) => !!view && Math.abs(view.ppy - Math.min(limits.max, Math.max(limits.min, ZOOM_PRESETS[preset]))) < ZOOM_EPSILON;
+  const pressed = (preset: ZoomPreset) => !!view && Math.abs(view.ppy - clampZoom(ZOOM_PRESETS[preset], limits)) < ZOOM_EPSILON;
 
   const marksOf = (row: TimelineRow) => (view && metrics ? timeSpanMarks(row.timeSpan, present, view, metrics) : []);
   const drawMarks = (marks: TimelineMark[]) =>
@@ -392,7 +396,7 @@ export function TimelinePage({ world, types, highlight, memory, revision, onOpen
                     </div>
                     <div className="timeline-lane-track">
                       {isClosed && group.rows.map((row) => (
-                        <div key={row.entry.id} className={`tl-marks tl-mini${focus.has(row.entry.id) ? ' is-focus' : ''}`}>
+                        <div key={row.entry.id} className={`tl-marks tl-mini${highlighted.has(row.entry.id) ? ' is-highlighted' : ''}`}>
                           {drawMarks(marksOf(row))}
                         </div>
                       ))}
@@ -403,15 +407,12 @@ export function TimelinePage({ world, types, highlight, memory, revision, onOpen
                     return (
                       <div
                         key={row.entry.id}
-                        className={`timeline-lane timeline-row${focus.has(row.entry.id) ? ' is-focus' : ''}`}
+                        className={`timeline-lane timeline-row${highlighted.has(row.entry.id) ? ' is-highlighted' : ''}`}
                         data-entry-id={row.entry.id}
                         data-timeline-id={row.entry.id}
                       >
                         <div className="timeline-names timeline-row-names" title={row.entry.name}>
-                          <button type="button" className="timeline-entry wb-entry-link text-ui" onClick={() => onOpenEntry(row.entry.id)}>
-                            {type && <TypeIcon type={type.baseType} />}
-                            <span className="wb-entry-link-name">{row.entry.name}</span>
-                          </button>
+                          <EntryButton entry={row.entry} type={type} className="timeline-entry text-ui" onOpen={onOpenEntry} />
                           <span className="timeline-row-date text-caption">{formatTimeSpan(row.timeSpan, world.eraSuffix)}</span>
                         </div>
                         <div className="timeline-lane-track">
@@ -441,14 +442,11 @@ export function TimelinePage({ world, types, highlight, memory, revision, onOpen
               return (
                 <span
                   key={entry.id}
-                  className={`timeline-undated-card text-ui${focus.has(entry.id) ? ' is-focus' : ''}`}
+                  className={`timeline-undated-card text-ui${highlighted.has(entry.id) ? ' is-highlighted' : ''}`}
                   data-entry-id={entry.id}
                   data-timeline-id={entry.id}
                 >
-                  <button type="button" className="wb-entry-link" onClick={() => onOpenEntry(entry.id)}>
-                    {type && <TypeIcon type={type.baseType} />}
-                    <span className="wb-entry-link-name">{entry.name}</span>
-                  </button>
+                  <EntryButton entry={entry} type={type} onOpen={onOpenEntry} />
                   {type && <span className="timeline-undated-type text-caption">{typeLabel(type)}</span>}
                 </span>
               );
@@ -457,6 +455,21 @@ export function TimelinePage({ world, types, highlight, memory, revision, onOpen
         </section>
       )}
     </div>
+  );
+}
+
+function findRow(data: Timeline, id: string): TimelineRow | undefined {
+  for (const group of data.groups) for (const row of group.rows) if (row.entry.id === id) return row;
+  return undefined;
+}
+
+/** An Entry's name as a link with its type icon. */
+function EntryButton({ entry, type, className, onOpen }: { entry: TimelineEntry; type: EntryTypeInfo | undefined; className?: string; onOpen: (id: string) => void }) {
+  return (
+    <button type="button" className={`wb-entry-link${className ? ` ${className}` : ''}`} onClick={() => onOpen(entry.id)}>
+      {type && <TypeIcon type={type.baseType} />}
+      <span className="wb-entry-link-name">{entry.name}</span>
+    </button>
   );
 }
 

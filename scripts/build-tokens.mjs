@@ -49,8 +49,15 @@ const defined = new Set([...css0.matchAll(/--([a-z0-9-]+):/g)].map((m) => m[1]))
 const extra = new Set(['duration-fast', 'duration-base', 'ease']); // motion, defined in components.css
 const missing = new Set();
 const appCss = ['components.css', 'app.css'].map((file) => [file, readFileSync(resolve(root, 'src/renderer/src/styles', file), 'utf8')]);
-// Local helpers set in the app's own CSS (e.g. --tl-color for the Timeline marks) count as defined.
-for (const [, text] of appCss) for (const m of text.matchAll(/(--[a-z0-9-]+)\s*:/g)) extra.add(m[1].slice(2));
+// Local helpers in the app's own CSS (e.g. --tl-color for the Timeline marks) count as defined,
+// but only when they just pass on a design variable, so no raw value slips in this way.
+for (const [file, text] of appCss) {
+  for (const m of text.matchAll(/--([a-z0-9-]+)\s*:\s*([^;}]+)/g)) {
+    if (extra.has(m[1])) continue;
+    if (/^var\(--[a-z0-9-]+\)$/.test(m[2].trim())) extra.add(m[1]);
+    else missing.add(`${file}: --${m[1]} must pass on a design variable, not "${m[2].trim()}"`);
+  }
+}
 for (const [file, text] of appCss) {
   for (const m of text.matchAll(/var\(--([a-z0-9-]+)/g)) if (!defined.has(m[1]) && !extra.has(m[1])) missing.add(`${file}: --${m[1]}`);
 }
