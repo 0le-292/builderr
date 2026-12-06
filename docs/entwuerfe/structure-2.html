@@ -20,8 +20,10 @@
 <body>
 <div id="root"></div>
 <script>
+const above = 0;
 renderDraft(h('main', { className: 'm4-view', 'aria-label': 'Structure of Kethran Republic' },
-  h(StructureDrawing, { previewHover: 'joint' })));
+  h(StructureHeader, { above }),
+  h(StructureDrawing, { above, previewHover: 'joint' })));
 </script>
 </body>
 </html>

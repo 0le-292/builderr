@@ -12,7 +12,7 @@ Zu jedem Entwurf gibt es ein Bild im Farbthema Graphite, 1440 px breit. Bei den 
 | [ort.png](ort.png) | [ort.html](ort.html) | Place tree und Place overview auf Kethra IV (M4.1) |
 | [ort-2.png](ort-2.png) | [ort-2.html](ort-2.html) | Direkte und geerbte Kontrolle auf Port Vale (M4.1) |
 | [structure.png](structure.png) | [structure.html](structure.html) | Structure der Kethran Republic mit ausgewählter Kethran Navy (M4.1) |
-| [structure-2.png](structure-2.png) | [structure-2.html](structure-2.html) | Structure beim Überfahren der Joint Border Authority (M4.1) |
+| [structure-2.png](structure-2.png) | [structure-2.html](structure-2.html) | Structure mit „Above − 0 +“ beim Überfahren der Joint Border Authority (M4.1) |
 
 Die `*.dc.html` stammen aus der Design-Fläche. Die M4.1-Seiten lassen sich direkt im Browser öffnen und verwenden die Bausteine aus `design/system/` und die Stile des Programms. Die Bilder zeigen jeweils einen Beispielzustand für die Freigabe.
 
@@ -45,7 +45,7 @@ Ersetzt durch [stammbaum.html](stammbaum.html). Bis zur Freigabe bleibt das [urs
 
 ## Neue Muster in M4.1
 
-- **Family tree und Structure.** Beide Seiten nutzen den Kopf des Netzes. Links steht ein gemeinsamer Regler für die Tiefe in beide Richtungen. Die Bilder zeigen „− Level 2 +“. Die Legende steht rechts in derselben Zeile. Die Linienart zeigt die Gewissheit. Worte und Ring kennzeichnen die Art der Verbindung. Beim Überfahren eines Kästchens färben sich seine Linien in der Akzentfarbe. Ein Rahmen markiert den Start-Eintrag, eine hellere Fläche das ausgewählte Kästchen in Structure.
+- **Family tree und Structure.** Beide Seiten nutzen den Kopf des Netzes. Links stehen zwei Regler mit dem Namen vor den Knöpfen und der Zahl zwischen „−“ und „+“. Im Stammbaum heißen sie „Ancestors“ und „Descendants“, in Structure „Above“ und „Below“. Beim Überfahren erklären die Knöpfe ihre Wirkung. Bei 0 ist die Zahl gedämpft, wie in `structure-2.html`. Die Legende steht rechts in derselben Zeile. Die Linienart zeigt die Gewissheit. Eine Gerüchtlinie trägt zusätzlich „Rumor“. Worte und Ring kennzeichnen die Art der Verbindung. Beim Überfahren eines Kästchens färben sich seine Linien in der Akzentfarbe. Ein Rahmen markiert den Start-Eintrag, eine hellere Fläche das ausgewählte Kästchen in Structure.
 - **Place tree.** Eine eingerückte Ortszeile hat einen eigenen Pfeil zum Aufklappen. Der Name öffnet den Eintrag. Bestehende Seitenleistenzeilen liefern Farbe, Höhe und Auswahlzustand.
 - **Place overview und Structure-Seitenteil.** Vorhandene Verbindungszeilen zeigen bei Bedarf die Herkunft neben dem Namen, etwa „in Ashfall Region“ und „via Kethra IV“. Historische und geerbte Zeilen nutzen gedämpfte Farben. Die Ortsübersicht steht nach den Feldern in der rechten Spalte. In Structure steht das Seitenteil neben der Zeichnung, solange ein Kästchen ausgewählt ist.
 

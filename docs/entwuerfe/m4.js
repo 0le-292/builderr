@@ -86,23 +86,25 @@ function Shell({ children, current, characters, placeTree, placeCount, entryPage
       children));
 }
 
-function LevelControl({ level }) {
-  return h('div', { className: 'network-levels', role: 'group', 'aria-label': 'Levels' },
+function DepthControl({ label, value, less, more }) {
+  const atMinimum = value === 0;
+  return h('div', { className: 'network-levels m4-depth', role: 'group', 'aria-label': label },
+    h('span', { className: 'network-level text-ui' }, label),
     h(W.Button, {
-      size: 'sm', variant: 'ghost', className: 'wb-btn-icon', title: 'Show one level less'
+      size: 'sm', variant: 'ghost', className: 'wb-btn-icon', title: less, disabled: atMinimum
     }, h(AppIcon, { name: 'minus' })),
-    h('span', { className: 'network-level text-ui', 'aria-live': 'polite' }, 'Level ', level),
+    h('span', { className: 'network-level text-ui wb-number' + (atMinimum ? ' m4-depth-zero' : '') }, value),
     h(W.Button, {
-      size: 'sm', variant: 'ghost', icon: 'plus', iconOnly: true, 'aria-label': 'Show one level more'
+      size: 'sm', variant: 'ghost', icon: 'plus', iconOnly: true, title: more, 'aria-label': more
     }));
 }
 
-function ViewHeader({ title, type, level, hidden, toggleUncertain, children }) {
+function ViewHeader({ title, type, controls, hidden = false, toggleUncertain, children }) {
   return h('header', { className: 'network-head' },
     h('h1', { className: 'network-title text-title' },
       h(W.TypeTag, { type, variant: 'icon' }), h('span', null, title)),
     h('div', { className: 'network-tools m4-tools' },
-      h(LevelControl, { level }),
+      controls.map(control => h(DepthControl, { key: control.label, ...control })),
       h(W.Button, { size: 'sm', variant: 'ghost', className: hidden ? 'm4-toggle is-on' : 'm4-toggle',
         'aria-pressed': hidden, onClick: toggleUncertain },
         hidden && h(AppIcon, { name: 'check' }), 'Hide uncertain'),

@@ -20,12 +20,28 @@ const tiers = [
   ]
 ];
 
-const entries = tiers.flatMap((row, depth) => row.map(entry => ({
-  ...entry, x: entry.x ?? diagram.columns[entry.column], y: diagram.firstRow + depth * diagram.rowStep
-})));
-const byId = Object.fromEntries(entries.map(entry => [entry.id, entry]));
-const height = diagram.firstRow + (tiers.length - 1) * diagram.rowStep + diagram.cardHeight + diagram.firstRow;
 const typeLabel = type => type === 'state' ? 'State' : 'Organization';
+
+function structureLayout(above) {
+  const rows = above === 0 ? tiers.slice(1) : tiers;
+  const entries = rows.flatMap((row, depth) => row.map(entry => ({
+    ...entry, x: entry.x ?? diagram.columns[entry.column], y: diagram.firstRow + depth * diagram.rowStep
+  })));
+  const byId = Object.fromEntries(entries.map(entry => [entry.id, entry]));
+  const height = diagram.firstRow + (rows.length - 1) * diagram.rowStep + diagram.cardHeight + diagram.firstRow;
+  return { entries, byId, height };
+}
+
+function StructureHeader({ above, hidden, toggleUncertain }) {
+  return h(ViewHeader, {
+    title: 'Structure of Kethran Republic', type: 'state',
+    controls: [
+      { label: 'Above', value: above, less: 'Show one less level above', more: 'Show one more level above' },
+      { label: 'Below', value: 2, less: 'Show one less level below', more: 'Show one more level below' }
+    ],
+    hidden, toggleUncertain
+  });
+}
 
 function StructureCard({ entry, hovered, onHover }) {
   const { id, name, type, dates, categories, lead, more, ended, x, y } = entry;
@@ -46,7 +62,7 @@ function StructureCard({ entry, hovered, onHover }) {
       more && h('span', { className: 'structure-lead-count wb-number text-caption', title: 'Two more leaders' }, '+' + more)));
 }
 
-function structureLines() {
+function structureLines(byId) {
   const { andara, republic, commonwealth, navy, varn, harbor, joint } = byId;
   const { cardWidth, cardHeight, rootJointPort, jointVarnPort } = diagram;
   const bottom = entry => entry.y + cardHeight;
@@ -56,8 +72,7 @@ function structureLines() {
   const branchY = (bottom(republic) + navy.y) / 2;
   const jointTurnY = (bottom(varn) + joint.y) / 2;
 
-  return [
-    { entries: ['andara', 'republic'], d: `M${andara.x} ${bottom(andara)} V${republic.y}` },
+  const lines = [
     { entries: ['republic', 'navy'], d: `M${republic.x} ${bottom(republic)} V${navy.y}` },
     { entries: ['republic', 'commonwealth'], d: `M${republic.x} ${bottom(republic)} V${branchY} H${commonwealth.x} V${commonwealth.y}` },
     { entries: ['republic', 'varn'], d: `M${republic.x + cardWidth / 2} ${middleY(republic)} H${varn.x} V${varn.y}` },
@@ -65,12 +80,17 @@ function structureLines() {
     { entries: ['republic', 'joint'], d: `M${jointDeparture} ${bottom(republic)} V${branchY} H${jointLaneX} V${joint.y}` },
     { entries: ['varn', 'joint'], d: `M${varn.x} ${bottom(varn)} V${jointTurnY} H${jointArrival} V${joint.y}` }
   ];
+  if (andara) {
+    lines.unshift({ entries: ['andara', 'republic'], d: `M${andara.x} ${bottom(andara)} V${republic.y}` });
+  }
+  return lines;
 }
 
-function StructureDrawing({ previewHover }) {
+function StructureDrawing({ above, previewHover }) {
   const [pointerEntry, setPointerEntry] = React.useState(null);
   const hovered = pointerEntry ?? previewHover;
   const { width, cardWidth, cardHeight } = diagram;
+  const { entries, byId, height } = structureLayout(above);
   const { republic, varn } = byId;
   const varnLabelY = (republic.y + cardHeight + varn.y) / 2;
 
@@ -79,7 +99,7 @@ function StructureDrawing({ previewHover }) {
       className: 'm4-drawing',
       style: { width, height, '--diagram-card-width': cardWidth + 'px', '--diagram-card-height': cardHeight + 'px' }
     },
-      h(DiagramLines, { width, height, lines: structureLines(), hovered }),
+      h(DiagramLines, { width, height, lines: structureLines(byId), hovered }),
       entries.map(entry => h(StructureCard, { key: entry.id, entry, hovered: hovered === entry.id, onHover: setPointerEntry })),
       h('span', { className: 'm4-line-label text-caption', style: { left: varn.x, top: varnLabelY } }, 'Vassal')));
 }

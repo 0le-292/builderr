@@ -71,13 +71,13 @@ function NavyPanel({ hidden }) {
 
 function Structure() {
   const [hidden, setHidden] = React.useState(false);
+  const above = 1;
 
   return h(Shell, null,
     h('main', { className: 'm4-view' },
-      h(ViewHeader, { title: 'Structure of Kethran Republic', type: 'state', level: 2,
-        hidden, toggleUncertain: () => setHidden(!hidden) }),
+      h(StructureHeader, { above, hidden, toggleUncertain: () => setHidden(!hidden) }),
       h('div', { className: 'structure-content' },
-        h(StructureDrawing), h(NavyPanel, { hidden }))));
+        h(StructureDrawing, { above }), h(NavyPanel, { hidden }))));
 }
 
 renderDraft(h(Structure));

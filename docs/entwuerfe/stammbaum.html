@@ -20,6 +20,7 @@
   }
   .family-ring { display: grid; place-items: center; padding: 0; width: var(--space-5); height: var(--space-5); }
   .family-pair-date { padding-inline: 0; }
+  .family-rumor-label { color: var(--certainty-rumor); }
   .family-key-line { width: var(--space-5); border-top: var(--diagram-stroke) solid var(--certainty-confirmed); }
 </style>
 </head>
@@ -150,7 +151,9 @@ function familyLines(hideUncertain) {
   const { dace, ilya, neri, tesh } = personById;
   if (!hideUncertain) {
     const rumorY = ilya.y - rumorLane;
-    line(`M${dace.x} ${dace.y + cardHeight} V${rumorY} H${ilya.x + rumorPort} V${ilya.y}`, ['dace', 'ilya'], 'is-rumor');
+    const rumorX = ilya.x + rumorPort;
+    line(`M${dace.x} ${dace.y + cardHeight} V${rumorY} H${rumorX} V${ilya.y}`, ['dace', 'ilya'], 'is-rumor');
+    label('Rumor', midpoint(dace.x, rumorX), rumorY, 'family-rumor-label');
   }
 
   const siblingY = neri.y + cardHeight + siblingDrop;
@@ -170,11 +173,17 @@ function FamilyTree() {
   return h(Shell, { characters: sidebarCharacters },
     h('main', { className: 'm4-view' },
       h(ViewHeader, {
-        title: 'Family tree of Ilya Corrin', type: 'character', level: 2,
+        title: 'Family tree of Ilya Corrin', type: 'character',
+        controls: [
+          { label: 'Ancestors', value: 2,
+            less: 'Show one generation of ancestors less', more: 'Show one more generation of ancestors' },
+          { label: 'Descendants', value: 2,
+            less: 'Show one generation of descendants less', more: 'Show one more generation of descendants' }
+        ],
         hidden, toggleUncertain: () => setHidden(!hidden)
       },
-        h('li', null, h(W.Icon, { name: 'ring' }), 'Married to'),
-        h('li', null, h('span', { className: 'family-key-line', 'aria-hidden': true }), 'Partner of')),
+        h('li', null, h(W.Icon, { name: 'ring' }), 'married to'),
+        h('li', null, h('span', { className: 'family-key-line', 'aria-hidden': true }), 'partner of')),
       h('div', { className: 'm4-drawing-scroll wb-scroll' },
         h('div', {
           className: 'm4-drawing',
