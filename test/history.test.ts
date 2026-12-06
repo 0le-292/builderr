@@ -70,6 +70,19 @@ describe('back and forward', () => {
     expect(h.canGoForward(gone)).toBe(true);
   });
 
+  it('keeps the Timeline as a page, a new step for each highlighted Entry', () => {
+    const h = new NavHistory();
+    h.visit({ kind: 'timeline', highlight: null });
+    h.visit(entry('A'));
+    h.visit({ kind: 'timeline', highlight: 'A' });
+    h.visit({ kind: 'timeline', highlight: 'A' });
+    h.visit({ kind: 'timeline', highlight: null });
+    expect(h.back()).toEqual({ kind: 'timeline', highlight: 'A' });
+    expect(h.back()).toEqual(entry('A'));
+    expect(h.back()).toEqual({ kind: 'timeline', highlight: null });
+    expect(h.canGoBack()).toBe(false);
+  });
+
   it('stays small', () => {
     const h = new NavHistory();
     for (let i = 0; i < HISTORY_MAX + 50; i++) h.visit(entry(String(i)));

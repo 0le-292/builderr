@@ -454,6 +454,50 @@ export interface EntryNeighborhood {
   lines: NetworkLine[];
 }
 
+// --- Timeline (M3.2) ------------------------------------------------------------------------
+
+/** The groups of the Timeline, in their order. Relations follow in M3.4. */
+export const TIMELINE_GROUPS = ['events', 'lifespans', 'organizations-states'] as const;
+export type TimelineGroupId = (typeof TIMELINE_GROUPS)[number];
+
+/** An Entry as the Timeline shows it. typeId says its Entry Type, for the icon. */
+export interface TimelineEntry {
+  id: string;
+  typeId: string;
+  name: string;
+}
+
+export interface TimelineRow {
+  entry: TimelineEntry;
+  timeSpan: TimeSpan;
+}
+
+/**
+ * Rows sorted by start, earliest first. An unknown start sorts by the known end,
+ * without any date the row goes last.
+ */
+export interface TimelineGroup {
+  id: TimelineGroupId;
+  rows: TimelineRow[];
+}
+
+/** What the Timeline marks in the accent color for one Entry. */
+export interface TimelineHighlight {
+  entryId: string;
+  /** Events the Entry "took part in". */
+  eventIds: string[];
+}
+
+/** Everything the Timeline shows, in one answer. Entries in the Trash are left out. */
+export interface Timeline {
+  presentYear: number;
+  groups: TimelineGroup[];
+  /** Characters, Events, Organizations and States without a Time Span, by name. */
+  undated: TimelineEntry[];
+  /** Set when asked for an Entry that is not in the Trash. */
+  highlight: TimelineHighlight | null;
+}
+
 /** A Relation with the names of both Entries, for messages: "Kethra IV is already located in Andara". */
 export interface RelationRef {
   id: string;

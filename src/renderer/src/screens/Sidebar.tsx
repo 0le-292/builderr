@@ -21,6 +21,9 @@ interface Props {
   onSwitchWorld: () => void;
   /** Opens the Quick Switcher. */
   onSearch: () => void;
+  /** The Timeline page is shown. */
+  timelineOpen: boolean;
+  onTimeline: () => void;
 }
 
 export function Sidebar(p: Props) {
@@ -47,6 +50,17 @@ export function Sidebar(p: Props) {
           </span>
           <span className="side-search-label">{t('search.open')}</span>
           <Keys keys={[t('search.keyCtrl'), t('search.keyK')]} />
+        </button>
+        <button
+          type="button"
+          className={`wb-side-row side-timeline${p.timelineOpen ? ' is-selected' : ''}`}
+          aria-current={p.timelineOpen ? 'page' : undefined}
+          onClick={p.onTimeline}
+        >
+          <span className="wb-side-icon">
+            <Icon name="timeline" />
+          </span>
+          <span className="wb-side-label">{t('sidebar.timeline')}</span>
         </button>
       </div>
 

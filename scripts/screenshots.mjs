@@ -1,4 +1,4 @@
-// Starts the built app (npm run build first), clicks through the M1.1 to M3.1 flows and
+// Starts the built app (npm run build first), clicks through the M1.1 to M3.2 flows and
 // saves screenshots to screenshots/. Runs in the cloud with a virtual display
 // (Xvfb), never on the author's PC. Usage: bash scripts/xvfb.sh npm run screenshots
 import { _electron as electron } from 'playwright-core';
@@ -602,8 +602,9 @@ try {
   const navy = page.locator('.wb-side-entry', { hasText: 'Kethran Navy' });
   await navy.click({ button: 'right' });
   await menu.waitFor();
-  check((await menu.locator('.menu-item-label').allTextContents()).join('|') === 'Open|Show in network|Add to favorites|Move to trash', 'entry menu');
+  check((await menu.locator('.menu-item-label').allTextContents()).join('|') === 'Open|Show in network|Show on timeline|Add to favorites|Move to trash', 'entry menu');
   await shot(page, '48-context-entry');
+  await page.keyboard.press('ArrowDown');
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('ArrowDown');
@@ -612,7 +613,7 @@ try {
   check(true, 'Add to favorites from the right-click menu');
   await ed().locator('.mention', { hasText: 'Kethran Navy' }).first().click({ button: 'right' });
   await menu.waitFor();
-  check((await menu.locator('.menu-item-label').allTextContents()).join('|') === 'Open|Show in network|Remove from favorites|Move to trash', 'a Mention gets the entry menu');
+  check((await menu.locator('.menu-item-label').allTextContents()).join('|') === 'Open|Show in network|Show on timeline|Remove from favorites|Move to trash', 'a Mention gets the entry menu');
   await item('Open').click();
   await titleIs('Kethran Navy');
 
@@ -1244,6 +1245,108 @@ try {
   await openByName('Human');
   await page.getByText('Life expectancy in years', { exact: true }).waitFor();
   check(await timeBlock.count() === 0, 'Life forms show Life expectancy in years without a Time Span');
+
+  // --- M3.2: the Timeline ---
+  // A Time Span from years only: World Dates are seconds since 1 January of year 0 (ADR 0003).
+  const yearDate = (y) => ({
+    value: (365 * y + Math.floor((y + 3) / 4) - Math.floor((y + 99) / 100) + Math.floor((y + 399) / 400)) * 86400,
+    granularity: 'year',
+  });
+  const at = (y, precision = 'exact') => ({ kind: 'date', date: yearDate(y), precision });
+  const tlEntries = await apiCall('GET', `/api/worlds/${worldId}/entries`);
+  const entryNamed = async (name, typeId) => tlEntries.find((e) => e.name === name) ?? (await made(name, typeId));
+  const dated = async (name, typeId, span) => {
+    const entry = await entryNamed(name, typeId);
+    await apiCall('PUT', `/api/worlds/${worldId}/entries/${entry.id}/time-span`, span);
+    return entry;
+  };
+  const ilya = await dated('Ilya Corrin', 'character', { start: at(50161, 'circa'), end: { kind: 'open' } });
+  await dated('Harlan Corrin', 'character', { start: at(50098), end: at(50170) });
+  await dated('Kael Corrin', 'character', { start: at(50164), end: { kind: 'unknown' } });
+  const laneWars = await dated('The Lane Wars', 'event', {
+    start: { kind: 'date', precision: 'between', date: yearDate(50175), date2: yearDate(50177) },
+    end: at(50189),
+  });
+  const siege = await dated('Siege of Halcyon Gate', 'event', { start: at(50184) });
+  await dated('Treaty of Varn', 'event', { start: at(50190, 'circa') });
+  await dated('Raid on Varn Station', 'event', { start: at(50230) });
+  await dated('Free Lanes Compact', 'organization', { start: at(50171), end: { kind: 'open' } });
+  const tookPartIn = relTypes.types.find((ty) => ty.key === 'took-part-in').id;
+  for (const event of [siege, laneWars]) {
+    await apiCall('POST', `/api/worlds/${worldId}/relations`, { typeId: tookPartIn, sourceId: ilya.id, targetId: event.id });
+  }
+
+  const timelineRow = (name) => page.locator('.timeline-row', { has: page.locator('.wb-entry-link-name', { hasText: new RegExp(`^${name}$`) }) });
+  const zoomButton = (name) => page.getByRole('group', { name: 'Zoom' }).getByRole('button', { name, exact: true });
+  const tickLabels = async () => (await page.locator('.timeline-tick-label').allTextContents()).filter(Boolean);
+  await page.locator('.wb-sidebar-top').getByRole('button', { name: 'Timeline', exact: true }).click();
+  await page.getByRole('heading', { name: 'Timeline', exact: true }).waitFor();
+  await timelineRow('Ilya Corrin').waitFor();
+  check((await page.locator('.timeline-group-toggle .text-label').allTextContents()).join('|') === 'Events|Lifespans|Organizations & States', 'the Timeline shows its three groups');
+  const lifespanNames = await page.locator('.timeline-group').nth(1).locator('.timeline-row .wb-entry-link-name').allTextContents();
+  check(lifespanNames.slice(0, 3).join('|') === 'Harlan Corrin|Ilya Corrin|Kael Corrin', `Lifespans are sorted by their start (${lifespanNames.join(', ')})`);
+  check(await timelineRow('Ilya Corrin').locator('.tl-fuzz').count() === 1 && await timelineRow('Ilya Corrin').locator('.tl-arrow').count() === 1, 'a circa birth is hatched and an open end has an arrow');
+  check(await timelineRow('The Lane Wars').locator('.tl-fuzz').count() === 1 && await timelineRow('The Lane Wars').locator('.tl-core').count() === 1, 'the war is a bar with a hatched start');
+  check(await timelineRow('Treaty of Varn').locator('.tl-tick').count() === 1 && await timelineRow('Treaty of Varn').locator('.tl-fuzz').count() === 1, 'a circa Event is a stroke with hatching');
+  check(await timelineRow('Kael Corrin').locator('.tl-edge').count() === 1, 'an unknown end has a dashed edge');
+  check(await timelineRow('Ilya Corrin').locator('.timeline-row-date').textContent() === 'c. 50161 GZ – today', 'the row shows its date as text');
+  const presentLine = await page.locator('.timeline-present-line').boundingBox();
+  const raidTick = await timelineRow('Raid on Varn Station').locator('.tl-tick').boundingBox();
+  check(presentLine && raidTick && raidTick.x > presentLine.x, 'an Event after the Present lies in the darkened area');
+  check(await page.locator('.timeline-after-present').count() === 2, 'the area after the Present is darkened');
+  check((await page.locator('.timeline-undated-card').allTextContents()).some((text) => text.trim().startsWith('Kethran Navy')), 'Undated lists Entries without a date');
+  check(await zoomButton('Decades').getAttribute('aria-pressed') === 'true', 'the Timeline opens at Decades');
+  await shot(page, '82-timeline');
+
+  await zoomButton('Years').click();
+  await page.waitForFunction(() => document.querySelector('.timeline-zoom [aria-pressed="true"]')?.textContent === 'Years');
+  const yearTicks = await tickLabels();
+  check(yearTicks.length > 3 && Number(yearTicks[1]) - Number(yearTicks[0]) <= 2, `Years shows single years (${yearTicks.slice(0, 4).join(', ')})`);
+  await shot(page, '83-timeline-years');
+  await zoomButton('Fit all').click();
+  const track = await page.locator('.timeline-track').boundingBox();
+  const harlan = await timelineRow('Harlan Corrin').locator('.tl-core').boundingBox();
+  check(harlan.x >= track.x && harlan.x + harlan.width <= track.x + track.width, 'Fit all brings everything into view');
+  await shot(page, '84-timeline-fit-all');
+  await zoomButton('Centuries').click();
+  const beforeWheel = await tickLabels();
+  await page.mouse.move(track.x + track.width / 2, track.y + 120);
+  await page.keyboard.down('Control');
+  await page.mouse.wheel(0, -600);
+  await page.keyboard.up('Control');
+  await page.waitForFunction((before) => [...document.querySelectorAll('.timeline-tick-label')].map((el) => el.textContent).filter(Boolean).join('|') !== before, beforeWheel.join('|'));
+  check(await zoomButton('Centuries').getAttribute('aria-pressed') === 'false', 'Ctrl + wheel zooms in steplessly');
+  await zoomButton('Decades').click();
+
+  await page.getByRole('button', { name: /^Lifespans/ }).click();
+  await timelineRow('Harlan Corrin').waitFor({ state: 'detached' });
+  check(await page.locator('.timeline-group').nth(1).locator('.tl-mini').count() >= 3, 'a collapsed group shows its bars small in one line');
+  await shot(page, '85-timeline-collapsed');
+  await page.getByRole('button', { name: 'Collapse all' }).click();
+  await page.getByRole('button', { name: 'Expand all' }).click();
+  await timelineRow('Harlan Corrin').waitFor();
+
+  await timelineRow('Ilya Corrin').locator('.timeline-entry').click();
+  await titleIs('Ilya Corrin');
+  await page.locator('.wb-entry-head-actions').getByRole('button', { name: 'Show on timeline' }).click();
+  const chip = page.locator('.timeline-highlight');
+  await chip.waitFor();
+  check((await chip.textContent()).includes('Ilya Corrin'), 'Show on timeline highlights the Entry');
+  check(await timelineRow('Ilya Corrin').getAttribute('class').then((c) => c.includes('is-focus')), 'the highlighted row is in the accent color');
+  check(await timelineRow('Siege of Halcyon Gate').getAttribute('class').then((c) => c.includes('is-focus'))
+    && await timelineRow('The Lane Wars').getAttribute('class').then((c) => c.includes('is-focus')), 'the Events Ilya took part in are highlighted too');
+  check(!(await timelineRow('Harlan Corrin').getAttribute('class')).includes('is-focus'), 'others stay as they are');
+  await shot(page, '86-timeline-highlight');
+  await chip.getByRole('button', { name: 'Clear highlight' }).click();
+  await chip.waitFor({ state: 'detached' });
+
+  await page.locator('.wb-side-fav', { hasText: 'Kethran Navy' }).click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Show on timeline' }).click();
+  await chip.filter({ hasText: 'Kethran Navy' }).waitFor();
+  const navyCard = page.locator('.timeline-undated-card', { hasText: 'Kethran Navy' });
+  check((await navyCard.getAttribute('class')).includes('is-focus'), 'Show on timeline from the right-click menu marks an Undated Entry');
+  await navyCard.locator('.wb-entry-link').click();
+  await titleIs('Kethran Navy');
 
   // 6. Switch world: start screen with recent list
   await page.locator('.wb-world').click();

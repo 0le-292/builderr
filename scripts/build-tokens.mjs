@@ -48,8 +48,10 @@ const css0 = [fontFaces, rootVars.join('\n'), ...themeBlocks].join('\n');
 const defined = new Set([...css0.matchAll(/--([a-z0-9-]+):/g)].map((m) => m[1]));
 const extra = new Set(['duration-fast', 'duration-base', 'ease']); // motion, defined in components.css
 const missing = new Set();
-for (const file of ['components.css', 'app.css']) {
-  const text = readFileSync(resolve(root, 'src/renderer/src/styles', file), 'utf8');
+const appCss = ['components.css', 'app.css'].map((file) => [file, readFileSync(resolve(root, 'src/renderer/src/styles', file), 'utf8')]);
+// Local helpers set in the app's own CSS (e.g. --tl-color for the Timeline marks) count as defined.
+for (const [, text] of appCss) for (const m of text.matchAll(/(--[a-z0-9-]+)\s*:/g)) extra.add(m[1].slice(2));
+for (const [file, text] of appCss) {
   for (const m of text.matchAll(/var\(--([a-z0-9-]+)/g)) if (!defined.has(m[1]) && !extra.has(m[1])) missing.add(`${file}: --${m[1]}`);
 }
 if (missing.size) {
