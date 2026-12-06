@@ -461,11 +461,22 @@ try {
   await switchSave;
   await page.waitForFunction(() => document.querySelector('.shell')?.inert === false);
   check(await page.locator('.wb-world').count() === 1, 'a failed closed editor prevents switching worlds');
-  const closeAllowed = await app.evaluate(({ BrowserWindow, ipcMain }) => new Promise((resolve) => {
-    ipcMain.once('wb:ready-to-close', (_event, saved) => resolve(saved));
+  // The program then asks whether to close anyway (#65); here the answer is "Keep open".
+  const closeAnswer = await app.evaluate(({ BrowserWindow, dialog, ipcMain }) => new Promise((resolve) => {
+    const original = dialog.showMessageBox;
+    let saved;
+    ipcMain.once('wb:ready-to-close', (_event, value) => { saved = value; });
+    dialog.showMessageBox = async (_win, options) => {
+      dialog.showMessageBox = original;
+      setTimeout(() => resolve({ saved, buttons: options.buttons }), 0);
+      return { response: 1, checkboxChecked: false };
+    };
     BrowserWindow.getAllWindows()[0].close();
   }));
-  check(closeAllowed === false && !page.isClosed(), 'a failed closed editor prevents closing the window');
+  check(closeAnswer.saved === false && closeAnswer.buttons.join('|') === 'Close anyway|Keep open',
+    'a failed save asks whether to close anyway');
+  await page.waitForTimeout(300);
+  check(!page.isClosed(), '"Keep open" keeps the window and the World open');
 
   await page.unroute(saveTextPath);
   await saveNotice.getByRole('button', { name: 'Try again' }).click();

@@ -117,7 +117,7 @@ export function readNumber(text: string): { value: number } | { error: NumberPro
   }
   const whole = (m[2] ?? '0').replace(/[. ]/g, '');
   const n = Number(`${m[1]}${whole}${m[4] ? `.${m[4]}` : ''}`);
-  if (!Number.isFinite(n)) return { error: 'number_invalid' };
+  if (!Number.isFinite(n) || Math.abs(n) > LIMITS.numberAbsMax) return { error: 'number_invalid' };
   return { value: n === 0 ? 0 : n };
 }
 
@@ -147,7 +147,7 @@ export function normalizeFieldValue(
       return { value: v === '' ? null : v };
     }
     case 'number':
-      if (typeof value !== 'number' || !Number.isFinite(value)) return { error: 'number_invalid' };
+      if (typeof value !== 'number' || !Number.isFinite(value) || Math.abs(value) > LIMITS.numberAbsMax) return { error: 'number_invalid' };
       return { value };
     case 'boolean':
       return typeof value === 'boolean' ? { value } : { error: 'field_value_invalid' };

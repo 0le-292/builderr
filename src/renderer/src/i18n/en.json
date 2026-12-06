@@ -1,4 +1,11 @@
 {
+  "closeWindow": {
+    "notSaved": "Your latest changes are not saved",
+    "saveFailed": "Saving failed. If you close now, the changes since the last save are lost.",
+    "noAnswer": "The window is not responding. If you close now, unsaved changes may be lost.",
+    "closeAnyway": "Close anyway",
+    "keepOpen": "Keep open"
+  },
   "app": {
     "name": "Worldbuilding",
     "windowTitleWorld": "{world} – Worldbuilding",

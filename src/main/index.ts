@@ -6,6 +6,7 @@ import { app, BrowserWindow, dialog, ipcMain, Menu, session, shell, type IpcMain
 import { randomBytes } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
+import en from '../renderer/src/i18n/en.json';
 import { THEME_SURFACE, DEFAULT_THEME } from '../shared/design.generated';
 import { isWebAddress } from '../shared/web-address';
 import { startServer, type RunningServer } from '../server/index';
@@ -15,6 +16,9 @@ import { IPC } from '../preload/channels';
 if (process.env.WB_USER_DATA) app.setPath('userData', process.env.WB_USER_DATA);
 
 if (!app.requestSingleInstanceLock()) app.quit();
+
+/** How long the window may take to save before the author is asked whether to close anyway. */
+const CLOSE_ANSWER_TIMEOUT_MS = 10_000;
 
 let server: RunningServer | null = null;
 let win: BrowserWindow | null = null;
@@ -73,23 +77,55 @@ async function start(): Promise<void> {
 
   // Closing (also through quitting): let the window save what is left first, e.g. the
   // last words typed. The browser's own "beforeunload" is not reliable for this.
+  // If saving fails or the window does not answer, the author decides (#65): nothing is lost
+  // without being asked, and the program can always be closed.
   let saveDone = false;
   let asked = false;
+  let answerTimer: ReturnType<typeof setTimeout> | undefined;
+  let dialogOpen = false;
+  const closeNow = () => {
+    saveDone = true;
+    win?.close();
+  };
+  const askCloseAnyway = async (detail: string) => {
+    if (!win || saveDone || dialogOpen) return;
+    dialogOpen = true;
+    const { response } = await dialog.showMessageBox(win, {
+      type: 'warning',
+      message: en.closeWindow.notSaved,
+      detail,
+      buttons: [en.closeWindow.closeAnyway, en.closeWindow.keepOpen],
+      defaultId: 1,
+      cancelId: 1,
+      noLink: true,
+    });
+    dialogOpen = false;
+    asked = false;
+    if (response === 0) closeNow();
+  };
   const finishClose = (event: IpcMainEvent, saved: boolean) => {
     if (!asked || event.sender !== win?.webContents) return;
-    asked = false;
-    if (saved !== true) return;
-    saveDone = true;
-    win.close();
+    clearTimeout(answerTimer);
+    if (saved === true) {
+      asked = false;
+      closeNow();
+      return;
+    }
+    void askCloseAnyway(en.closeWindow.saveFailed);
   };
   ipcMain.on(IPC.readyToClose, finishClose);
-  win.once('closed', () => ipcMain.removeListener(IPC.readyToClose, finishClose));
+  win.once('closed', () => {
+    clearTimeout(answerTimer);
+    ipcMain.removeListener(IPC.readyToClose, finishClose);
+  });
   win.on('close', (e) => {
     if (saveDone) return;
     e.preventDefault();
     if (asked) return;
     asked = true;
     win?.webContents.send(IPC.beforeClose);
+    // A window that does not answer (hung) must not keep the program open for good.
+    answerTimer = setTimeout(() => void askCloseAnyway(en.closeWindow.noAnswer), CLOSE_ANSWER_TIMEOUT_MS);
   });
 
   // Right-click: Electron shows no menu itself. The window draws its own (ui/ContextMenu.tsx)

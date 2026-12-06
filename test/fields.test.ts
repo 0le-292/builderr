@@ -46,12 +46,19 @@ describe('field values', () => {
     expect(res.body.updatedBy).toBe('Jonas');
   });
 
-  it.each([1e-101, Number.MAX_VALUE, Number.MIN_VALUE])('stores the finite number %d exactly', async (value) => {
+  it.each([1e-101, 1e15, -1e15, Number.MIN_VALUE])('stores the number %d exactly', async (value) => {
     const s = await worldServer();
     const planet = await s.create('Kethra IV', 'place');
     const result = await s.call('PUT', `${s.base}/entries/${planet.id}/fields/place.gravity`, { value });
     expect(result.status).toBe(200);
     expect(result.body.values['place.gravity']).toBe(value);
+  });
+
+  it('refuses numbers beyond ±1e15, which JavaScript cannot keep exact (#65)', async () => {
+    const s = await worldServer();
+    const planet = await s.create('Kethra IV', 'place');
+    const result = await s.call('PUT', `${s.base}/entries/${planet.id}/fields/place.gravity`, { value: 1e16 });
+    expect(result.body.error.code).toBe('number_invalid');
   });
 
   it('empties a field with null or an empty text', async () => {
