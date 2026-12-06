@@ -10,7 +10,7 @@ import { api, codeOf } from '../api/client';
 import { errorText, relationGroupLabel, relationLabel, t, typeLabel } from '../i18n/i18n';
 import { lineKey, visibleNetwork, type NetworkFilter } from '../network/graph';
 import { NetworkLayout, type LayoutLine, type LayoutPoint } from '../network/layout';
-import { Button, MenuItem, Toggle, TypeIcon, useMenu } from '../ui/components';
+import { Button, CertaintyLine, MenuItem, Toggle, TypeIcon, useMenu } from '../ui/components';
 
 /** What the Network around one Entry keeps while the World is open, so Back returns to it as it was. */
 export interface NetworkMemory {
@@ -550,9 +550,7 @@ function Legend({ mentions }: { mentions: boolean }) {
 function LegendItem({ className, label }: { className: string; label: string }) {
   return (
     <li className={`wb-certainty ${className}`}>
-      <svg className="wb-certainty-line" viewBox="0 0 20 8" aria-hidden="true">
-        <line x1="1" y1="4" x2="19" y2="4" />
-      </svg>
+      <CertaintyLine />
       <span className="wb-certainty-label">{label}</span>
     </li>
   );

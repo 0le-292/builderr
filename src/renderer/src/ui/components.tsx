@@ -3,7 +3,7 @@
 // No component holds its own text: everything arrives as props from the language file.
 
 import { useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type RefObject } from 'react';
-import type { BaseType } from '../../../shared/api';
+import type { BaseType, Certainty } from '../../../shared/api';
 import { matchRanges } from '../../../shared/find-entries';
 import { ICONS, type IconName } from './icons';
 
@@ -57,6 +57,15 @@ type InputProps = Omit<InputHTMLAttributes<HTMLInputElement>, 'size'> & {
   icon?: IconName;
   size?: 'md' | 'sm';
 };
+
+/** The line that shows a Certainty: solid, dashed (rumor) or dotted (disputed). Without certainty it takes the style of its parent. */
+export function CertaintyLine({ certainty }: { certainty?: Certainty }) {
+  return (
+    <svg className={cx('wb-certainty-line', certainty && `wb-certainty-${certainty}`)} viewBox="0 0 20 8" aria-hidden="true">
+      <line x1="1" y1="4" x2="19" y2="4" />
+    </svg>
+  );
+}
 
 /** An on/off switch as a small button with a check mark: "Hide uncertain". */
 export function Toggle({ on, onChange, children }: { on: boolean; onChange: (on: boolean) => void; children: string }) {

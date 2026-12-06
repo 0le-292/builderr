@@ -148,6 +148,10 @@ describe('Timeline from the internal server', () => {
     // To an Entry in the Trash: not on the Timeline.
     await s.connect('member-of', aren.id, gone.id, { timeSpan: { start: date('50100'), end: date('50110') } });
     await s.call('POST', `${s.base}/entries/${gone.id}/trash`);
+    // From an Entry in the Trash: not on the Timeline either.
+    const ghost = await s.create('Ghost');
+    await s.connect('member-of', ghost.id, navy.id, { timeSpan: { start: date('50100'), end: date('50110') } });
+    await s.call('POST', `${s.base}/entries/${ghost.id}/trash`);
 
     const t = await s.timeline();
     expect(s.names(t).relations).toEqual([

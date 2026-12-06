@@ -19,7 +19,7 @@ import {
   axisTicks, clampZoom, fitAll, presetView, xOf, zoomAt, zoomLimits, ZOOM_PRESETS,
   type Extent, type TickLabel, type TimelineView, type ZoomPreset,
 } from '../timeline/scale';
-import { Button, Icon, Toggle, TypeIcon } from '../ui/components';
+import { Button, CertaintyLine, Icon, Toggle, TypeIcon } from '../ui/components';
 
 /** What the Timeline keeps while the World is open, so Back returns to it as it was. Not stored. */
 export interface TimelineMemory {
@@ -513,9 +513,7 @@ function RelationName({ relation, onOpen }: { relation: TimelineRelation; onOpen
     .filter((part) => part !== '');
   return (
     <span className="timeline-relation text-ui">
-      <svg className={`wb-certainty-line wb-certainty-${certainty}`} viewBox="0 0 20 8" aria-hidden="true">
-        <line x1="1" y1="4" x2="19" y2="4" />
-      </svg>
+      <CertaintyLine certainty={certainty} />
       {certainty !== 'confirmed' && (
         <span className={`timeline-certainty text-caption wb-certainty-text-${certainty}`}>{t(`connections.certainty.${certainty}`)}</span>
       )}

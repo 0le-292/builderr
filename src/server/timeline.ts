@@ -80,6 +80,9 @@ export function timeline(db: WorldDb, present: WorldDate, highlightId: string | 
   return { present, groups, undated: undated.sort(byName), highlight: highlight(db, highlightId) };
 }
 
+/** A Relation is on the Timeline when it has a Time Span and neither Entry is in the Trash (`r`, `s`, `t` in the query). */
+const ON_TIMELINE_RELATION = 'r.start_kind IS NOT NULL AND s.trashed_at IS NULL AND t.trashed_at IS NULL';
+
 type RelationRow = TimeSpanRow & {
   id: string;
   certainty: Certainty;
@@ -105,7 +108,7 @@ function datedRelations(db: WorldDb): Array<Extract<TimelineRow, { kind: 'relati
      JOIN relation_type rt ON rt.id = r.type_id
      JOIN entry s ON s.id = r.source_id
      JOIN entry t ON t.id = r.target_id
-     WHERE r.start_kind IS NOT NULL AND s.trashed_at IS NULL AND t.trashed_at IS NULL`,
+     WHERE ${ON_TIMELINE_RELATION}`,
   ).all() as unknown as RelationRow[];
   return rows.map((row) => {
     const relation: TimelineRelation = {
@@ -132,8 +135,7 @@ function highlight(db: WorldDb, entryId: string | null): TimelineHighlight | nul
     `SELECT r.id FROM relation r
      JOIN entry s ON s.id = r.source_id
      JOIN entry t ON t.id = r.target_id
-     WHERE r.start_kind IS NOT NULL AND (r.source_id = ? OR r.target_id = ?)
-       AND s.trashed_at IS NULL AND t.trashed_at IS NULL
+     WHERE (r.source_id = ? OR r.target_id = ?) AND ${ON_TIMELINE_RELATION}
      ORDER BY r.created_at, r.id`,
   ).all(entryId, entryId) as Array<{ id: string }>;
   return { entryId, eventIds: events.map((row) => row.id), relationIds: relations.map((row) => row.id) };
