@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { AppState, WorldInfo } from '../../shared/api';
 import { api, codeOf } from './api/client';
+import { saveAllEditors } from './editor/saver';
 import { errorText, t } from './i18n/i18n';
 import { WelcomeScreen } from './screens/AuthorScreens';
 import { StartScreen } from './screens/StartScreen';
@@ -59,6 +60,9 @@ export function App() {
         layout={state.layout}
         onWorld={setWorld}
         onSwitchWorld={async () => {
+          // Text still being saved must reach the World before it closes (#52). If a save
+          // fails, stay: the editor shows its "Try again" hint and nothing is lost.
+          if (!(await saveAllEditors())) return;
           await api.closeWorld(world.id).catch(() => undefined);
           setWorld(null);
           setStartError(null);

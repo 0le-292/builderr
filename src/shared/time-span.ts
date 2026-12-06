@@ -105,11 +105,13 @@ export function ageOf(span: TimeSpan, presentYear: number): { years: number; app
   const { start, end } = span;
   if (start.kind !== 'date' || !end || end.kind === 'unknown') return null;
   const born = ageYear(start);
-  const until = end.kind === 'date' ? ageYear(end) : presentYear;
+  // A death after the Present has not happened yet at the Present (Story 19 and 22).
+  const deceased = end.kind === 'date' && calendarYear(referenceValue(end)) <= presentYear;
+  const until = deceased ? ageYear(end) : presentYear;
   if (born === null || until === null || until < born) return null;
   return {
     years: until - born,
-    approximate: start.precision !== 'exact' || (end.kind === 'date' && end.precision !== 'exact'),
-    deceased: end.kind === 'date',
+    approximate: start.precision !== 'exact' || (deceased && end.precision !== 'exact'),
+    deceased,
   };
 }

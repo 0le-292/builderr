@@ -109,7 +109,7 @@ Eine neue Seite **Timeline** zeigt alles auf einer Zeitachse: Events, Lifespans,
 - Erlaubt nur für die **Base Types** Character, Organization, State und Event (eigene Typen zählen als ihr Base Type). Sonst `time_not_allowed`.
 - Bei Character, Organization und State ist ein Ende Pflicht, sobald es eine Zeitangabe gibt. Standard beim ersten Eingeben: `open` (lebt / besteht noch).
 - Eintrag lesen liefert die Zeitangabe mit. Setzen und Entfernen über den internen Server, mit „zuletzt geändert von“.
-- Alter: Present-Jahr minus Geburtsjahr (nur Jahre), bei Tod Todesjahr minus Geburtsjahr. Ungenau, wenn eine der beiden Grenzen nicht exact ist. Kein Alter bei unbekannter Geburt oder „between“ mit verschiedenen Jahren (dann nichts anzeigen).
+- Alter: Present-Jahr minus Geburtsjahr (nur Jahre), bei Tod Todesjahr minus Geburtsjahr. Liegt das Todesjahr nach dem Present-Jahr, lebt die Figur in der Present noch: Dann gilt das aktuelle Alter, und nur die Geburt entscheidet über „c.“ (#52). Ungenau, wenn eine der beiden verwendeten Grenzen nicht exact ist. Kein Alter bei unbekannter Geburt oder „between“ mit verschiedenen Jahren (dann nichts anzeigen).
 - Der Anzeigetext des Start-Felds `life-form.lifespan` wird in der Sprachdatei zu „Life expectancy in years“. Gespeichert wird nichts anders.
 - Eingabe-Bausteine (Datumsfeld mit Genauigkeitsliste, Anfang/Ende-Auswahl) werden so gebaut, dass M3.3 sie im Bearbeiten-Fenster der Verbindung wiederverwendet.
 

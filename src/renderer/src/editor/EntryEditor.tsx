@@ -12,12 +12,8 @@ import { Button } from '../ui/components';
 import { requestContextMenu } from '../ui/ContextMenu';
 import { editorExtensions, requestLinkCard } from './extensions';
 import { LinkCard, openWebLink } from './LinkCard';
+import { saveAllEditors, Saver } from './saver';
 import { EditorWorldContext, type EditorWorld } from './world';
-
-/** Quiet time after the last key press before saving. */
-const SAVE_DELAY_MS = 800;
-/** Wait before trying a failed save again. */
-const RETRY_MS = 5000;
 
 /** Saves still running, per Entry. Opening an Entry waits for them, so it never shows an older text. */
 const running = new Map<string, Promise<unknown>>();
@@ -26,9 +22,8 @@ export function whenSaved(entryId?: string): Promise<unknown> {
   return entryId === undefined ? Promise.all(running.values()) : running.get(entryId) ?? Promise.resolve();
 }
 
-/** Every open editor's saver. Before the window closes, all of them save what is left. */
-const savers = new Set<Saver>();
-window.wb?.onBeforeClose(() => Promise.all([...savers].map((s) => s.flush())));
+// Before the window closes, every open editor saves what is left.
+window.wb?.onBeforeClose(() => saveAllEditors());
 
 interface Props {
   worldId: string;
@@ -45,7 +40,7 @@ export function EntryEditor({ worldId, entry, world, onSaved }: Props) {
   const [failed, setFailed] = useState(false);
 
   // One saver per opened Entry; lives as long as the editor.
-  const saver = useRef<Saver | null>(null);
+  const saver = useRef<Saver<TextDoc, EntryDetail> | null>(null);
   saver.current ??= new Saver(
     (doc) => api.setText(worldId, entry.id, doc),
     (e) => onSavedRef.current(e),
@@ -87,11 +82,8 @@ export function EntryEditor({ worldId, entry, world, onSaved }: Props) {
   // writing mode, ...) it saves what is left once, without retrying after.
   useEffect(() => {
     const s = saver.current!;
-    savers.add(s);
-    return () => {
-      savers.delete(s);
-      void s.close();
-    };
+    s.open();
+    return () => void s.close();
   }, []);
 
   return (
@@ -139,67 +131,4 @@ export function EntryEditor({ worldId, entry, world, onSaved }: Props) {
       )}
     </EditorWorldContext.Provider>
   );
-}
-
-/**
- * Sends the newest text to the server, one save at a time. Changes made while a save
- * runs are sent right after it. A failed text stays pending and is tried again.
- */
-class Saver {
-  private pending: TextDoc | null = null;
-  private timer: number | undefined;
-  private current: Promise<void> | null = null;
-  private closed = false;
-
-  constructor(
-    private readonly send: (doc: TextDoc) => Promise<EntryDetail>,
-    private readonly onSaved: (entry: EntryDetail) => void,
-    private readonly onFailed: (failed: boolean) => void,
-    private readonly track: (p: Promise<unknown>) => void,
-  ) {}
-
-  changed(doc: TextDoc): void {
-    this.pending = doc;
-    this.schedule(SAVE_DELAY_MS);
-  }
-
-  /** Saves what is left once and stops retrying. For when the editor goes away. */
-  close(): Promise<void> {
-    const done = this.flush();
-    this.closed = true;
-    return done;
-  }
-
-  /** Saves now. Resolves when everything is saved (or the save failed). */
-  flush(): Promise<void> {
-    window.clearTimeout(this.timer);
-    if (this.current) return this.current.then(() => (this.pending ? this.flush() : undefined));
-    if (!this.pending) return Promise.resolve();
-    const doc = this.pending;
-    this.pending = null;
-    this.current = this.send(doc).then(
-      (entry) => {
-        this.onFailed(false);
-        this.onSaved(entry);
-      },
-      () => {
-        // Keep the newest text: a change typed meanwhile is newer than the failed one.
-        this.pending ??= doc;
-        this.onFailed(true);
-        this.schedule(RETRY_MS);
-      },
-    );
-    const done = this.current.finally(() => {
-      this.current = null;
-      if (this.pending) this.schedule(SAVE_DELAY_MS);
-    });
-    this.track(done);
-    return done;
-  }
-
-  private schedule(ms: number): void {
-    window.clearTimeout(this.timer);
-    if (this.closed) return;
-    this.timer = window.setTimeout(() => void this.flush(), ms);
-  }
 }

@@ -22,6 +22,7 @@ import {
   type UpdateFieldInput,
   type WorldTypes,
 } from '../shared/api';
+import { builtinName } from '../shared/builtin-names';
 import { checkLabel, checkUnit, relationOtherTypes, sameName } from '../shared/validation';
 import { transaction } from './db/transaction';
 import type { WorldDb } from './db/world-db';
@@ -393,7 +394,12 @@ export class TemplateStore {
 
   // --- Inside --------------------------------------------------------------------------------
 
-  /** Moves values of matching Extra Fields on Entries of `typeId` into Template Field `fieldId`. */
+  /**
+   * Moves values of matching Extra Fields on Entries of `typeId` into Template Field `fieldId`.
+   * An Extra Field with the same name that cannot join (other kind, or a chosen option the
+   * Template Field's list does not have) refuses the whole change: otherwise its Entry would
+   * end up with two Fields of the same name (#52).
+   */
   private mergeExtras(typeId: string, fieldId: string): void {
     const target = this.field(fieldId);
     const extras = this.db
@@ -401,20 +407,74 @@ export class TemplateStore {
         `SELECT ${FIELD_COLUMNS.split(', ').map((c) => `f.${c}`).join(', ')} FROM field f JOIN entry e ON e.id = f.entry_id WHERE e.type_id = ?`,
       )
       .all(typeId) as unknown as FieldRow[];
+    const joining: Array<{ extra: FieldRow; options: Map<string, string> | null }> = [];
+    const conflicts: string[] = [];
     for (const x of extras) {
-      const differs =
-        x.kind !== target.kind ||
-        x.list_id !== target.list_id ||
-        x.multiple !== target.multiple ||
-        x.relation_type_id !== target.relation_type_id ||
-        x.direction !== target.direction;
-      if (!sameFieldName(x, target) || differs) {
+      const sameName = sameFieldName(x, target);
+      const sameShape =
+        x.kind === target.kind &&
+        x.multiple === target.multiple &&
+        x.relation_type_id === target.relation_type_id &&
+        x.direction === target.direction;
+      if (!sameName || !sameShape) {
         if (sameFieldReference(x, target)) throw new WorldError('field_reference_duplicate');
+        if (sameName) conflicts.push(x.entry_id!);
         continue;
       }
-      this.db.prepare('UPDATE field_value SET field_id = ? WHERE field_id = ?').run(fieldId, x.id);
-      this.db.prepare('DELETE FROM field WHERE id = ?').run(x.id);
+      if (x.list_id === target.list_id) {
+        joining.push({ extra: x, options: null });
+        continue;
+      }
+      const options = this.matchChosenOptions(x, target.list_id!);
+      if (options) joining.push({ extra: x, options });
+      else conflicts.push(x.entry_id!);
     }
+    if (conflicts.length > 0) throw new WorldError('field_name_conflict', { entries: this.entryNames(conflicts) });
+
+    const move = this.db.prepare('UPDATE field_value SET field_id = ?, value = ? WHERE field_id = ? AND entry_id = ?');
+    for (const { extra, options } of joining) {
+      const values = this.db.prepare('SELECT entry_id, value FROM field_value WHERE field_id = ?').all(extra.id) as unknown as Array<{
+        entry_id: string;
+        value: string;
+      }>;
+      for (const v of values) {
+        const value = options ? JSON.stringify((JSON.parse(v.value) as string[]).map((id) => options.get(id)!)) : v.value;
+        move.run(fieldId, value, extra.id, v.entry_id);
+      }
+      this.db.prepare('DELETE FROM field WHERE id = ?').run(extra.id);
+      if (extra.list_id) this.dropListIfUnused(extra.list_id);
+    }
+  }
+
+  /**
+   * For a choice Extra Field with its own list: the matching option of `listId` for every
+   * chosen option, matched by name. Null when one of them has no match.
+   */
+  private matchChosenOptions(extra: FieldRow, listId: string): Map<string, string> | null {
+    const label = (o: { key: string | null; name: string | null }) => o.name ?? builtinName('option', o.key) ?? '';
+    const options = (id: string) =>
+      this.db.prepare('SELECT id, key, name FROM choice_option WHERE list_id = ?').all(id) as unknown as Array<{
+        id: string;
+        key: string | null;
+        name: string | null;
+      }>;
+    const own = new Map(options(extra.list_id!).map((o) => [o.id, label(o)]));
+    const theirs = options(listId);
+    const chosen = (this.db.prepare('SELECT value FROM field_value WHERE field_id = ?').all(extra.id) as unknown as Array<{ value: string }>)
+      .flatMap((v) => JSON.parse(v.value) as string[]);
+    const result = new Map<string, string>();
+    for (const id of chosen) {
+      const match = theirs.find((o) => sameName(label(o), own.get(id) ?? ''));
+      if (!match) return null;
+      result.set(id, match.id);
+    }
+    return result;
+  }
+
+  /** Names of these Entries, for a message that lists them. */
+  private entryNames(ids: string[]): string[] {
+    const name = this.db.prepare('SELECT name FROM entry WHERE id = ?');
+    return [...new Set(ids)].map((id) => (name.get(id) as { name: string }).name).sort((a, b) => a.localeCompare(b));
   }
 
   private ownType(id: string): TypeRow {
