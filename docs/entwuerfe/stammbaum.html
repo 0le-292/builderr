@@ -170,7 +170,7 @@ function FamilyTree() {
   return h(Shell, { characters: sidebarCharacters },
     h('main', { className: 'm4-view' },
       h(ViewHeader, {
-        title: 'Family tree of Ilya Corrin', type: 'character', above: 2, below: 2,
+        title: 'Family tree of Ilya Corrin', type: 'character', level: 2,
         hidden, toggleUncertain: () => setHidden(!hidden)
       },
         h('li', null, h(W.Icon, { name: 'ring' }), 'Married to'),

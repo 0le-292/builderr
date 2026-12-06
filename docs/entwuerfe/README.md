@@ -45,7 +45,7 @@ Ersetzt durch [stammbaum.html](stammbaum.html). Bis zur Freigabe bleibt das [urs
 
 ## Neue Muster in M4.1
 
-- **Family tree und Structure.** Beide Seiten nutzen den Kopf des Netzes. Die Knöpfe für die Tiefe oben und unten stehen links, die Legende rechts in derselben Zeile. Die Linienart zeigt die Gewissheit. Worte und Ring kennzeichnen die Art der Verbindung. Beim Überfahren eines Kästchens färben sich seine Linien in der Akzentfarbe. Ein Rahmen markiert den Start-Eintrag, eine hellere Fläche das ausgewählte Kästchen in Structure.
+- **Family tree und Structure.** Beide Seiten nutzen den Kopf des Netzes. Links steht ein gemeinsamer Regler für die Tiefe in beide Richtungen. Die Bilder zeigen „− Level 2 +“. Die Legende steht rechts in derselben Zeile. Die Linienart zeigt die Gewissheit. Worte und Ring kennzeichnen die Art der Verbindung. Beim Überfahren eines Kästchens färben sich seine Linien in der Akzentfarbe. Ein Rahmen markiert den Start-Eintrag, eine hellere Fläche das ausgewählte Kästchen in Structure.
 - **Place tree.** Eine eingerückte Ortszeile hat einen eigenen Pfeil zum Aufklappen. Der Name öffnet den Eintrag. Bestehende Seitenleistenzeilen liefern Farbe, Höhe und Auswahlzustand.
 - **Place overview und Structure-Seitenteil.** Vorhandene Verbindungszeilen zeigen bei Bedarf die Herkunft neben dem Namen, etwa „in Ashfall Region“ und „via Kethra IV“. Historische und geerbte Zeilen nutzen gedämpfte Farben. Die Ortsübersicht steht nach den Feldern in der rechten Spalte. In Structure steht das Seitenteil neben der Zeichnung, solange ein Kästchen ausgewählt ist.
 

@@ -6,14 +6,6 @@
 
 .m4-view { display: flex; flex-direction: column; flex: 1; min-height: 0; }
 .m4-muted { color: var(--ink-muted); }
-.m4-depth-controls {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--space-2) var(--space-6);
-  margin-inline-end: var(--space-2);
-}
-.m4-depth-controls .network-levels { gap: 0; }
 .m4-tools .network-levels .wb-btn > span { display: flex; }
 .m4-toggle > span { display: inline-flex; align-items: center; gap: var(--space-2); }
 .m4-tools .network-legend { align-items: center; }
