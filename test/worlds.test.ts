@@ -240,7 +240,8 @@ describe('opening a world', () => {
     const state = await s.call('GET', '/api/app');
     expect(state.body.recentWorlds).toHaveLength(10);
     expect(state.body.recentWorlds[0].name).toBe('World 12');
-  });
+    // 12 world files: the Windows runner on GitHub needs more than the default 5 s (#64).
+  }, 30_000);
 });
 
 describe('world settings', () => {

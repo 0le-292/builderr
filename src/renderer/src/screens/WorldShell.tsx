@@ -5,7 +5,6 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { EntryDetail, EntrySummary, EntryTypeInfo, LayoutPrefs, RelationInfo, WorldInfo, WorldTypes } from '../../../shared/api';
-import { entryTimeRules } from '../../../shared/time-span';
 import { api, codeOf } from '../api/client';
 import { errorText, formatRelative, formatWorldDateWithEra, t, typeLabel } from '../i18n/i18n';
 import { NavHistory, type Place } from '../navigation/history';
@@ -105,7 +104,6 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
   const types = catalog.types;
   const typeById = useMemo(() => new Map(types.map((ty) => [ty.id, ty])), [types]);
   /** Only Characters, Events, Organizations and States have a time of their own (ADR 0007). */
-  const onTimeline = (typeId: string) => !!entryTimeRules(typeById.get(typeId)?.baseType);
   const selected = entries?.find((e) => e.id === selectedId) ?? null;
 
   const changeLayout = (patch: Partial<LayoutPrefs>) => {
@@ -319,9 +317,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
     return [
       { label: t('contextMenu.open'), icon: 'enter', disabled: !entry, onSelect: () => openEntry(id) },
       { label: t('contextMenu.showInNetwork'), icon: 'network', disabled: !entry, onSelect: () => openNetwork(id) },
-      ...(entry && onTimeline(entry.typeId)
-        ? [{ label: t('contextMenu.showOnTimeline'), icon: 'timeline' as const, onSelect: () => openTimeline(id) }]
-        : []),
+      { label: t('contextMenu.showOnTimeline'), icon: 'timeline', disabled: !entry, onSelect: () => openTimeline(id) },
       entry?.favorite
         ? { label: t('contextMenu.favoriteRemove'), icon: 'star-filled', onSelect: () => void setFavorite(id, false) }
         : { label: t('contextMenu.favoriteAdd'), icon: 'star', disabled: !entry, onSelect: () => void setFavorite(id, true) },
@@ -494,7 +490,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
               onConnectionRemoved={connectionRemoved}
               onOpenEntry={(id) => openEntry(id)}
               onNetwork={() => openNetwork(selected.id)}
-              onTimeline={onTimeline(selected.typeId) ? () => openTimeline(selected.id) : undefined}
+              onTimeline={() => openTimeline(selected.id)}
               onCreateEntry={createFromEditor}
               onChanged={upsert}
               onTypes={setCatalog}

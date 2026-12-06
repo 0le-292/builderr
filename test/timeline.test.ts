@@ -114,9 +114,11 @@ describe('Timeline from the internal server', () => {
     await s.call('POST', `${s.base}/entries/${burned.id}/trash`);
 
     const t = await s.timeline(ilya.id);
-    expect(t.highlight).toEqual({ entryId: ilya.id, eventIds: expect.arrayContaining([siege.id, treaty.id]), relationIds: [] });
+    expect(t.highlight).toEqual({ entryId: ilya.id, name: 'Ilya', eventIds: expect.arrayContaining([siege.id, treaty.id]), relationIds: [] });
     expect(t.highlight!.eventIds).toHaveLength(2);
-    expect((await s.timeline(siege.id)).highlight).toEqual({ entryId: siege.id, eventIds: [], relationIds: [] });
+    expect((await s.timeline(siege.id)).highlight).toEqual({ entryId: siege.id, name: 'Siege', eventIds: [], relationIds: [] });
+    // An Entry without a time of its own can be highlighted too; its name comes along (#62).
+    expect((await s.timeline(home.id)).highlight).toEqual({ entryId: home.id, name: 'Kethra IV', eventIds: [], relationIds: [] });
 
     await s.call('POST', `${s.base}/entries/${kael.id}/trash`);
     expect((await s.timeline(kael.id)).highlight).toBeNull();

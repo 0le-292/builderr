@@ -505,6 +505,8 @@ export interface TimelineGroup {
 /** What the Timeline marks in the accent color for one Entry. */
 export interface TimelineHighlight {
   entryId: string;
+  /** Its name, also when it has nothing on the Timeline (e.g. a Location without dated Relations). */
+  name: string;
   /** Events the Entry "took part in". */
   eventIds: string[];
   /** The Entry's Relations with a Time Span, on either side. */
