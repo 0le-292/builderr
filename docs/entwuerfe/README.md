@@ -1,6 +1,6 @@
 # Freigegebene Entwürfe
 
-Kopien aus der Design-Fläche „Worldbuilding – Entwürfe“ (Issue #2, freigegeben am 02.12.2026). Sie liegen hier, damit auch Coding-Agenten ohne Zugriff auf die Design-Fläche (Codex) sie lesen können.
+Die ersten drei sind Kopien aus der Design-Fläche „Worldbuilding – Entwürfe“ (Issue #2, freigegeben am 02.12.2026). Sie liegen hier, damit auch Coding-Agenten ohne Zugriff auf die Design-Fläche (Codex) sie lesen können. **Ab M4 entstehen Entwürfe direkt hier** als HTML-Seite plus Bild, gebaut mit dem Design System unter `design/system/`. Wie das geht: [design/system/ENTWUERFE.md](../../design/system/ENTWUERFE.md).
 
 **Zu jedem Entwurf gibt es ein Bild** (`*.png`, Farbthema Graphite, 1440 px breit), aufgenommen am 06.12.2026 aus der Design-Fläche. **Das Bild zeigt, wie es aussehen soll**; der Quelltext daneben hilft nur beim Nachschlagen von Einzelheiten. Das Bild zeigt den Stand vom 02.12.2026: Was unten unter „Was **nicht** gilt“ steht, ist auch auf dem Bild noch zu sehen und trotzdem nicht zu bauen. Beispieldaten (Namen, Jahreszahlen) sind nur Beispiele.
 
@@ -37,4 +37,4 @@ Die Eintragsseite (gebaut in M1/M2). Für M3 wichtig: In der Liste der Verbindun
 
 ## stammbaum.dc.html
 
-Der Stammbaum für M4. Noch nicht durchgeplant: Was davon gilt, legt die Befragung zu M4 fest. Bis dahin gilt der Entwurf so, wie er ist, außer den Reitern oben (wie bei der Timeline gibt es sie nicht).
+Der Stammbaum aus M0. In der Befragung zu M4 (06.12.2026, `docs/specs/m4-spezialansichten.md`) geändert: keine Reiter oben; „Hide uncertain“ statt „Show rumors“; Kopfzeile mit „+“/„−“ getrennt für Generationen nach oben und unten; alle Ehen einer Person, beendete blasser; „sibling of“ ohne gemeinsame Eltern als Klammer-Linie. Wird in M4.1 (#69) durch `stammbaum.html` ersetzt. Bis dahin dient er als Vorlage für das Probestück M4.0 (#68), dort ausnahmsweise genau wie im Bild.

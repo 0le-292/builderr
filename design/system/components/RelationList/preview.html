@@ -1,0 +1,24 @@
+<!-- @dsCard group="App" height=400 -->
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>RelationList</title>
+<style>html, body { background: var(--surface); } #root { background: var(--surface); min-height: 100vh; } .pv { padding: var(--space-6); display: flex; flex-direction: column; gap: var(--space-4); } .row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); } .note { color: var(--ink-muted); }</style>
+</head>
+<body>
+<div id="root"></div>
+<script>
+var W = window.Worldbuilding, h = React.createElement;
+
+var groups = [
+  { label: 'Child of', items: [{ entry: { type: 'character', name: 'Doran Varrin' }, certainty: 'confirmed', certaintyLabel: 'confirmed' }] },
+  { label: 'Parent of', items: [{ entry: { type: 'character', name: 'Teo Varrin' }, certainty: 'disputed', certaintyLabel: 'disputed', span: 'from c. 50192 GZ', spanUncertain: true }] },
+  { label: 'Member of', items: [
+    { entry: { type: 'organization', name: 'Varrin Shipyards' }, certainty: 'confirmed', certaintyLabel: 'confirmed', span: '50181 – 50199 GZ' },
+    { entry: { type: 'state', name: 'Halcyon Compact' }, certainty: 'confirmed', certaintyLabel: 'confirmed', span: '50199 GZ – death' }] },
+  { label: 'Allied with', items: [{ entry: { type: 'character', name: 'Mara Quell' }, certainty: 'rumor', certaintyLabel: 'rumor', span: '50205 – ? GZ', spanUncertain: true }] },
+  { label: 'Lived in', items: [{ entry: { type: 'place', name: 'Tarn Station' }, certainty: 'confirmed', certaintyLabel: 'confirmed', span: '50190 – 50214 GZ' }] }
+];
+ReactDOM.createRoot(document.getElementById('root')).render(h('div', { className: 'pv', style: { maxWidth: '680px' } }, h(W.RelationList, { title: 'Relations', groups: groups, addLabel: 'Add relation' })));
+</script>
+</body>
+</html>

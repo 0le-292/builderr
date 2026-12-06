@@ -1,0 +1,132 @@
+{
+ "v": 3,
+ "layout": "files",
+ "createdOnFiles": {
+  "v": 1,
+  "at": "2026-12-02T16:46:58Z"
+ },
+ "title": "Worldbuilding",
+ "namespace": "Worldbuilding",
+ "libraries": [
+  {
+   "name": "react",
+   "version": "18.3.1",
+   "global": "React",
+   "file": "components/lib/react.production.min.js"
+  },
+  {
+   "name": "react-dom",
+   "version": "18.3.1",
+   "global": "ReactDOM",
+   "file": "components/lib/react-dom.production.min.js"
+  }
+ ],
+ "sections": {},
+ "groups": [
+  "Icons"
+ ],
+ "assetGroups": {
+  "Icons": {
+   "name": "Icons",
+   "tile": "s",
+   "order": [
+    "character.svg",
+    "life-form.svg",
+    "place.svg",
+    "organization.svg",
+    "state.svg",
+    "event.svg",
+    "vehicle.svg",
+    "item.svg",
+    "technology.svg",
+    "culture.svg",
+    "concept.svg",
+    "note.svg"
+   ],
+   "files": {
+    "character.svg": {
+     "name": "character.svg",
+     "blob": "8fadf454d5b30c03ac551a2ff9ddbf7d",
+     "size": 262,
+     "type": "image/svg+xml"
+    },
+    "life-form.svg": {
+     "name": "life-form.svg",
+     "blob": "d58a4f4671ddda230d7d4a2e86415fe2",
+     "size": 622,
+     "type": "image/svg+xml"
+    },
+    "place.svg": {
+     "name": "place.svg",
+     "blob": "ed00a13a545dfafd1a7b26136c079a08",
+     "size": 342,
+     "type": "image/svg+xml"
+    },
+    "organization.svg": {
+     "name": "organization.svg",
+     "blob": "ed1ee1eb3de312e8c7af5caeff3a6c56",
+     "size": 322,
+     "type": "image/svg+xml"
+    },
+    "state.svg": {
+     "name": "state.svg",
+     "blob": "c2c9bb09cd25197ced6986a05fafc324",
+     "size": 425,
+     "type": "image/svg+xml"
+    },
+    "event.svg": {
+     "name": "event.svg",
+     "blob": "8579f6ff1eb52d12f2e3a899d6d155ee",
+     "size": 419,
+     "type": "image/svg+xml"
+    },
+    "vehicle.svg": {
+     "name": "vehicle.svg",
+     "blob": "c54987fc22fb1b035dcecabac174eb84",
+     "size": 477,
+     "type": "image/svg+xml"
+    },
+    "item.svg": {
+     "name": "item.svg",
+     "blob": "472328b71f36425020526bdf3b6683fc",
+     "size": 409,
+     "type": "image/svg+xml"
+    },
+    "technology.svg": {
+     "name": "technology.svg",
+     "blob": "c4d6bbff70c4fc4f1be0d0858b787ee3",
+     "size": 645,
+     "type": "image/svg+xml"
+    },
+    "culture.svg": {
+     "name": "culture.svg",
+     "blob": "5b1cc6a6956c18079dc6b70f81ea27c7",
+     "size": 581,
+     "type": "image/svg+xml"
+    },
+    "concept.svg": {
+     "name": "concept.svg",
+     "blob": "a2f2631aef1f2d68308ecf95914f782f",
+     "size": 355,
+     "type": "image/svg+xml"
+    },
+    "note.svg": {
+     "name": "note.svg",
+     "blob": "195fec07e36094f1a2d6061296ed1e61",
+     "size": 357,
+     "type": "image/svg+xml"
+    }
+   }
+  }
+ },
+ "blobs": {},
+ "docs": {
+  "sections": []
+ },
+ "lastChange": {
+  "by": "Claude",
+  "at": "2026-12-02T18:57:40Z",
+  "via": "Claude (cloud session)",
+  "note": "Graphite is the default theme (Ink optional, theme id dark -> ink); scrollbar tokens and .wb-scroll; time-present; icons star, ring, panel-left/right, feather, chevrons; Sidebar favorites; width-panel. Right column of the entry page stays on the page surface; no shortcuts for panels or writing mode"
+ }
+}

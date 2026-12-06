@@ -1,0 +1,59 @@
+<!-- @dsCard height=288 -->
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Worldbuilding</title>
+<style>
+  html, body { margin: 0; height: 100%; }
+  body { background: var(--surface); color: var(--ink); overflow: hidden; }
+  .cover { position: relative; height: 288px; overflow: hidden; }
+  .band { position: absolute; top: 0; left: 0; width: 960px; height: 136px; }
+  .band svg { display: block; }
+  .accent { fill: var(--accent); }
+  .copper { fill: var(--kind-being); }
+  .blue { fill: var(--kind-group); }
+  .green { fill: var(--kind-place); }
+  .axis { stroke: var(--line); stroke-width: 1; }
+  .edge { stroke-width: 1.5; stroke-dasharray: 2 2; }
+  .edge.green-s { stroke: var(--kind-place); }
+  .bar { rx: var(--radius-sm); }
+  .words { position: absolute; left: var(--space-8); right: var(--space-8); bottom: var(--space-8); }
+  .name { margin: 0; font-family: var(--font-prose); font-size: 64px; line-height: .95; font-weight: 600; letter-spacing: -.01em; color: var(--ink); }
+  .tag { margin: var(--space-3) 0 0 2px; font-family: var(--font-sans); font-size: 14px; line-height: 20px; color: var(--ink-muted); }
+</style>
+</head>
+<body>
+<div class="cover">
+<div class="band" aria-hidden="true">
+<svg viewBox="0 0 960 136" width="960" height="136">
+<!--
+  blocks      accent (lapis) 360×20, kind-being 400×20, kind-group 600×20 bleeding off the right edge, kind-place 220×20 — four timeline lanes, about a third of 960×288
+  arrangement a strip of unequal bands: four lanes of a timeline at a space-2 gap, starting at space-6 from the top, staggered like lifespans
+  pattern     hatching, from the README's signature "Unsicherheit in der Zeit als Schraffur": the uncertain ends of two bars, plus one dashed edge for an unknown bound
+  scales      lane height space-5, gap space-2, top inset space-6, hatch pitch space-1 (rotated 45°), bar corners radius-sm, axis hairline line
+-->
+<defs>
+  <pattern id="h-v" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="2" height="6" class="accent"/></pattern>
+  <pattern id="h-g" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="2" height="6" class="green"/></pattern>
+</defs>
+<line class="axis" x1="0" x2="960" y1="34" y2="34"/>
+<line class="axis" x1="0" x2="960" y1="62" y2="62"/>
+<line class="axis" x1="0" x2="960" y1="90" y2="90"/>
+<line class="axis" x1="0" x2="960" y1="118" y2="118"/>
+<rect x="440" y="24" width="48" height="20" fill="url(#h-v)"/>
+<rect class="accent bar" x="488" y="24" width="360" height="20" rx="4"/>
+<rect class="copper bar" x="96" y="52" width="400" height="20" rx="4"/>
+<rect class="blue bar" x="312" y="80" width="660" height="20" rx="4"/>
+<rect class="green bar" x="32" y="108" width="220" height="20" rx="4"/>
+<rect x="252" y="108" width="88" height="20" fill="url(#h-g)"/>
+<line class="edge green-s" x1="340" x2="340" y1="104" y2="132"/>
+</svg>
+</div>
+<div class="words">
+<h1 class="name">Worldbuilding</h1>
+<p class="tag">Eine Welt festhalten und alles darin verbinden.</p>
+</div>
+</div>
+</body>
+</html>

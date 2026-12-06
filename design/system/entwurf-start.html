@@ -1,0 +1,72 @@
+<!doctype html>
+<!--
+  Startseite für Entwürfe. Kopieren nach docs/entwuerfe/<name>.html und dort ausbauen.
+  Lädt dieselben Design-Variablen und Stile wie das Programm (src/renderer/src/styles)
+  und die Bausteine aus design/system/components (window.Worldbuilding, React 18).
+  Erklärung: design/system/ENTWUERFE.md
+-->
+<html lang="en" data-theme="graphite">
+<head>
+<meta charset="utf-8">
+<title>Draft – start page</title>
+<link rel="stylesheet" href="../../src/renderer/src/styles/tokens.css">
+<link rel="stylesheet" href="../../src/renderer/src/styles/components.css">
+<script src="../../design/system/components/lib/react.production.min.js"></script>
+<script src="../../design/system/components/lib/react-dom.production.min.js"></script>
+<script src="../../design/system/components/bundle.js"></script>
+<style>
+  /* Nur Layout des Entwurfs. Farben, Abstände, Schriften ausschließlich über var(--…). */
+  html, body { margin: 0; height: 100%; background: var(--surface); color: var(--ink); font-family: var(--font-sans); }
+  .draft { display: flex; height: 100vh; }
+  .draft-side { flex: 0 0 var(--width-sidebar); display: flex; background: var(--surface-sunken); }
+  .draft-side > * { flex: 1 1 auto; }
+  .draft-main { flex: 1 1 auto; display: flex; flex-direction: column; min-width: 0; }
+  .draft-top { display: flex; align-items: center; gap: var(--space-3); height: var(--size-control); padding: var(--space-2) var(--space-4); border-bottom: 1px solid var(--line); }
+  .draft-head { display: flex; align-items: baseline; gap: var(--space-3); padding: var(--space-4) var(--space-6); }
+  .draft-body { flex: 1 1 auto; overflow: auto; padding: var(--space-6); }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script>
+var W = window.Worldbuilding, h = React.createElement;
+
+// Beispielwelt „Kethra Reach“. Namen und Jahre sind nur Beispiele.
+var sidebar = {
+  world: { name: 'Kethra Reach', label: 'Switch world' },
+  search: { placeholder: 'Search', shortcut: ['Ctrl', 'K'] },
+  favorites: { label: 'Favorites', items: [
+    { type: 'character', name: 'Ilya Corrin' },
+    { type: 'place', name: 'Kethra IV' }
+  ] },
+  sections: [
+    { type: 'character', label: 'Characters', count: 15 },
+    { type: 'place', label: 'Places', count: 9 },
+    { type: 'organization', label: 'Organizations', count: 5 },
+    { type: 'state', label: 'States', count: 2 },
+    { type: 'event', label: 'Events', count: 11 }
+  ]
+};
+
+function Page() {
+  return h('div', { className: 'draft' },
+    h('div', { className: 'draft-side' }, h(W.Sidebar, sidebar)),
+    h('div', { className: 'draft-main' },
+      h('div', { className: 'draft-top' }, h(W.Button, { variant: 'ghost', icon: 'panel-left', iconOnly: true, 'aria-label': 'Collapse sidebar' })),
+      h('div', { className: 'draft-head' },
+        h('span', { className: 'text-title' }, 'View title'),
+        h('span', { className: 'text-label', style: { color: 'var(--ink-muted)' } }, 'Short context line')),
+      h('div', { className: 'draft-body wb-scroll' },
+        h('p', { className: 'text-ui' }, 'Content of the draft goes here. Use the building blocks: '),
+        h('div', { style: { display: 'flex', gap: 'var(--space-3)', alignItems: 'center', flexWrap: 'wrap' } },
+          h(W.Button, { variant: 'secondary', icon: 'plus' }, 'Add relation'),
+          h(W.EntryLink, { type: 'character', name: 'Ilya Corrin' }),
+          h(W.TypeTag, { type: 'state', label: 'State' }),
+          h(W.CertaintyMark, { certainty: 'rumor', label: 'rumor', showLabel: true }),
+          h('span', { className: 'text-label', style: { color: 'var(--ink-muted)', fontVariantNumeric: 'tabular-nums' } }, '50185 GZ – today'))
+      )));
+}
+ReactDOM.createRoot(document.getElementById('root')).render(h(Page));
+</script>
+</body>
+</html>

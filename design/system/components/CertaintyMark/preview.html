@@ -1,0 +1,18 @@
+<!-- @dsCard group="Foundations" height=120 -->
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>CertaintyMark</title>
+<style>html, body { background: var(--surface); } #root { background: var(--surface); min-height: 100vh; } .pv { padding: var(--space-6); display: flex; flex-direction: column; gap: var(--space-4); } .row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); } .note { color: var(--ink-muted); }</style>
+</head>
+<body>
+<div id="root"></div>
+<script>
+var W = window.Worldbuilding, h = React.createElement;
+
+ReactDOM.createRoot(document.getElementById('root')).render(h('div', { className: 'pv' }, h('div', { className: 'row', style: { gap: 'var(--space-6)' } },
+  h(W.CertaintyMark, { certainty: 'confirmed', label: 'confirmed', showLabel: true }),
+  h(W.CertaintyMark, { certainty: 'rumor', label: 'rumor' }),
+  h(W.CertaintyMark, { certainty: 'disputed', label: 'disputed' }))));
+</script>
+</body>
+</html>

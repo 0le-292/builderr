@@ -1,0 +1,19 @@
+<!-- @dsCard group="Controls" height=200 -->
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Button</title>
+<style>html, body { background: var(--surface); } #root { background: var(--surface); min-height: 100vh; } .pv { padding: var(--space-6); display: flex; flex-direction: column; gap: var(--space-4); } .row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); } .note { color: var(--ink-muted); }</style>
+</head>
+<body>
+<div id="root"></div>
+<script>
+var W = window.Worldbuilding, h = React.createElement;
+
+function Row(p) { return h('div', { className: 'row' }, p.children); }
+ReactDOM.createRoot(document.getElementById('root')).render(h('div', { className: 'pv' },
+  h(Row, null, h(W.Button, { variant: 'primary', icon: 'plus' }, 'New entry'), h(W.Button, null, 'Cancel'), h(W.Button, { variant: 'ghost', icon: 'link' }, 'Add relation'), h(W.Button, { variant: 'danger' }, 'Delete forever')),
+  h(Row, null, h(W.Button, { variant: 'secondary', size: 'sm' }, 'Rename'), h(W.Button, { variant: 'ghost', size: 'sm', icon: 'plus' }, 'Add field'), h(W.Button, { variant: 'ghost', iconOnly: true, icon: 'more', 'aria-label': 'More actions' }), h(W.Button, { disabled: true }, 'Restore'))
+));
+</script>
+</body>
+</html>
