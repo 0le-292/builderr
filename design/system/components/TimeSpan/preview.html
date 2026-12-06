@@ -1,0 +1,22 @@
+<!-- @dsCard group="Foundations" height=260 -->
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>TimeSpan</title>
+<style>html, body { background: var(--surface); } #root { background: var(--surface); min-height: 100vh; } .pv { padding: var(--space-6); display: flex; flex-direction: column; gap: var(--space-4); } .row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); } .note { color: var(--ink-muted); }</style>
+</head>
+<body>
+<div id="root"></div>
+<script>
+var W = window.Worldbuilding, h = React.createElement;
+
+var r = [50140, 50240];
+ReactDOM.createRoot(document.getElementById('root')).render(h('div', { className: 'pv' },
+  h(W.TimeSpan, { label: 'Ilsa Varrin', dateText: 'c. 50160 – 50214 GZ', range: r, start: 50160, startFuzz: 6, end: 50214 }),
+  h(W.TimeSpan, { label: 'Siege of Tarn Station', dateText: '50203 GZ', range: r, point: 50203 }),
+  h(W.TimeSpan, { label: 'Founding of Kethra', dateText: 'between 50145 and 50155 GZ', range: r, point: 50150, startFuzz: 5, pointKnown: false }),
+  h(W.TimeSpan, { label: 'Halcyon Compact', dateText: '50171 GZ – today', range: r, start: 50171, endBound: 'open' }),
+  h(W.TimeSpan, { label: 'Alliance with Mara Quell', dateText: '50205 – unknown', range: r, start: 50205, end: 50212, endFuzz: 14, endBound: 'unknown' })
+));
+</script>
+</body>
+</html>

@@ -1,0 +1,24 @@
+<!-- @dsCard group="App" height=330 -->
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>FieldList</title>
+<style>html, body { background: var(--surface); } #root { background: var(--surface); min-height: 100vh; } .pv { padding: var(--space-6); display: flex; flex-direction: column; gap: var(--space-4); } .row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); } .note { color: var(--ink-muted); }</style>
+</head>
+<body>
+<div id="root"></div>
+<script>
+var W = window.Worldbuilding, h = React.createElement;
+
+var fields = [
+  { label: 'Life form', kind: 'reference', refs: [{ type: 'life-form', name: 'Human' }] },
+  { label: 'Born', kind: 'date', value: 'c. 50160 GZ', uncertain: true },
+  { label: 'Died', kind: 'date', value: '50214 GZ' },
+  { label: 'Birthplace', kind: 'reference', refs: [{ type: 'place', name: 'Kethra IV' }] },
+  { label: 'Occupation', value: 'Shipwright, later admiral of the Compact fleet' },
+  { label: 'Height', kind: 'number', value: '1.74 m' },
+  { label: 'Eye colour', value: 'Empty', empty: true }
+];
+ReactDOM.createRoot(document.getElementById('root')).render(h('div', { className: 'pv', style: { maxWidth: '680px' } }, h(W.FieldList, { title: 'Fields', fields: fields, addLabel: 'Add field' })));
+</script>
+</body>
+</html>

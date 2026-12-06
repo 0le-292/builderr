@@ -206,10 +206,20 @@ Ansicht aller **Events**, **Lifespans**, **Existences** und **Relations** mit **
 Ein **Entry** auf der **Timeline** in der Akzentfarbe, dazu die **Events**, an denen er laut „took part in“ teilnahm, und seine **Relations** mit **Time Span**. Entsteht über „Show on timeline“, wird nicht gespeichert.
 
 **Family Tree** (Stammbaum):
-Ansicht der Abstammungs- und Partner-**Relations** zwischen Characters.
+Ansicht der Familien-**Relations** („parent of“, „married to“, „partner of“, „sibling of“) um einen Character, mit einstellbarer Zahl an Generationen nach oben und unten. Jede Person erscheint höchstens einmal, ein Kind hängt an seinen tatsächlichen Eltern. Wie beim **Network** merkt sich die Installation Tiefe und Schalter pro Start-Person.
+_Avoid_: Familienansicht, Genealogie
+
 
 **Place Tree** (Ortsbaum):
-Die Rangfolge aller **Places** über „located in“.
+Die Rangfolge aller **Places** über das „located in“, das bei der **Present** gilt. Steht in der Seitenleiste in der Gruppe „Places“.
+
+**Place Overview** (Ortsübersicht):
+Abschnitt auf der Seite eines **Place**, berechnet aus **Relations**: „Inside“ (alle **Places** darin, auch tiefer), „Life forms from here“ („comes from“, auch aus tieferen **Places**) und „Controlled by“ („controls“). Kontrolle wird von übergeordneten **Places** geerbt und mit „via …“ gezeigt; direkte Kontrolle steht darüber und blendet geerbte nie aus.
+_Avoid_: Planetenseite, Ortsseite
+
+**Structure** (Aufbau):
+Ansicht um einen **State** oder eine **Organization**: das Organigramm über „part of“ und „vassal of“ nach oben und unten, mit Leitung bei der **Present** in jedem Kästchen und einem Seitenteil mit Members, Territory und Products. Bündnisse und Kriege gehören nicht dazu, die zeigt das **Network**.
+_Avoid_: Hierarchy, Org chart, Organigramm (im Code)
 
 **Network** (Netz):
 Ansicht eines **Entry** und seiner Nachbarn über **Relations** als Graph. Ein Klick auf einen Nachbarn holt dessen Nachbarn dazu (**Unfold**), „+“ und „−“ eine ganze Ebene (**Level**). Aufgeklappte **Entries**, Schalter und Anordnung merkt sich die Installation pro Start-**Entry**, sie überstehen einen Neustart; „Reset“ klappt alles ein und ordnet neu an. Nicht Teil der **World**: Der andere Autor hat sein eigenes Netz.

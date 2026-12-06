@@ -13,7 +13,7 @@
 - **Keinen Pull Request selbst anlegen.** Den legt der Nutzer über den Knopf in Codex an.
 - **Nur die Paketmanager sind erreichbar**, sonst kein Internet. Alles Nötige installiert `scripts/codex-setup.sh` vorher. Neue Pakete nur, wenn das Issue es verlangt, und dann im Ergebnis erwähnen.
 - **Xvfb liegt nicht im System**, sondern unter `.tools/xvfb` im Repo-Ordner (kein root in der Umgebung). Deshalb nie `xvfb-run` direkt aufrufen, sondern immer `bash scripts/xvfb.sh <Befehl>`. Die Einrichtung nicht nachbauen, sondern melden, wenn etwas fehlt.
-- **Kein Zugriff auf die Design-Fläche** (die liegt bei Claude). Freigegebene Entwürfe, die ein Issue braucht, liegen als Kopie unter `docs/entwuerfe/` (Erklärung in der README dort). Maßgeblich für Farben, Abstände und Schriften sind immer `design/tokens.json` und die vorhandenen Bausteine in `src/renderer/`. Braucht ein Issue eine neue Ansicht, für die es weder Entwurf noch Baustein gibt, sag das, statt eine eigene zu erfinden.
+- **Kein Zugriff auf die Design-Fläche** (die liegt bei Claude). Das Design System liegt als Kopie unter `design/system/` (Regeln im README, Bausteine), freigegebene Entwürfe unter `docs/entwuerfe/` (Erklärung in der README dort). Maßgeblich für Farben, Abstände und Schriften sind immer `design/tokens.json` und die vorhandenen Bausteine in `src/renderer/`. Braucht ein Issue eine neue Ansicht, für die es noch keinen freigegebenen Entwurf gibt, sag das, statt eine eigene zu erfinden. Entwürfe entstehen in eigenen Entwurfs-Issues.
 - **Specs** liegen unter `docs/specs/`, wenn ein Issue darauf verweist. Das Issue im Prompt gilt; die Spec liefert die Einzelheiten.
 
 ## Prüfen, bevor du fertig bist
@@ -29,9 +29,13 @@ bash scripts/xvfb.sh npm run screenshots
 
 **Bei Oberflächen-Issues mit Entwurf:** Öffne das Entwurfsbild (`docs/entwuerfe/*.png`) **vor** dem Bauen und schau es dir an. Am Ende öffnest du deine eigenen Screenshots und vergleichst sie mit dem Bild: Anordnung, Reihenfolge, welche Elemente da sind, Abstände, Schriftgrößen, Farbrollen (gedämpft, Akzent, Gewissheit). Abweichungen beheben. Was bewusst abweicht (README „Was nicht gilt“, Spec, Issue), listest du im Ergebnis unter **„Abweichungen vom Entwurf“** auf, mit Grund. Steht dort nichts, heißt das: Es sieht aus wie im Entwurf.
 
+## Entwürfe
+
+Ein Entwurfs-Issue verlangt eine HTML-Seite plus Bild unter `docs/entwuerfe/`, keinen Programmcode. Anleitung, Regeln und Werkzeuge: **[design/system/ENTWUERFE.md](design/system/ENTWUERFE.md)**. Das Bild nimmst du mit `bash scripts/xvfb.sh node scripts/draft-shot.mjs docs/entwuerfe/<name>.html [Höhe]` auf und siehst es dir an, bevor du fertig meldest. `src/`, Tests und Datenbank bleiben dabei unberührt.
+
 ## Welche Issues Codex bekommt
 
-Jedes Bau-Issue hat eine Zeile **„Geeignet für: Codex“** oder **„Geeignet für: Claude“**. Bekommst du ein Issue mit „Claude“, sag das zuerst und frag nach, statt loszulegen.
+Jedes Bau-Issue hat eine Zeile **„Geeignet für: Codex“** oder **„Geeignet für: Claude“**. Bekommst du ein Issue mit „Claude“, sag das zuerst und frag nach, statt loszulegen. Steht dort „Codex (Claude, falls …)“, gilt Codex, solange der Nutzer nichts anderes sagt.
 
 ## Datenbank
 

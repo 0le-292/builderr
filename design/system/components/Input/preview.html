@@ -1,0 +1,20 @@
+<!-- @dsCard group="Controls" height=260 -->
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Input</title>
+<style>html, body { background: var(--surface); } #root { background: var(--surface); min-height: 100vh; } .pv { padding: var(--space-6); display: flex; flex-direction: column; gap: var(--space-4); } .row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); } .note { color: var(--ink-muted); }</style>
+</head>
+<body>
+<div id="root"></div>
+<script>
+var W = window.Worldbuilding, h = React.createElement;
+
+ReactDOM.createRoot(document.getElementById('root')).render(h('div', { className: 'pv', style: { maxWidth: '360px' } },
+  h(W.Input, { label: 'Name', defaultValue: 'Kethra IV' }),
+  h(W.Input, { label: 'Era suffix', placeholder: 'GZ', hint: 'Shown after every year, as in 50214 GZ' }),
+  h(W.Input, { label: 'Year', defaultValue: '50 214', error: 'Write the year as one number, like 50214' }),
+  h(W.Input, { size: 'sm', icon: 'search', placeholder: 'Search', shortcut: ['Ctrl', 'K'], 'aria-label': 'Search' })
+));
+</script>
+</body>
+</html>
