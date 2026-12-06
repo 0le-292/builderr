@@ -9,6 +9,7 @@ import type {
   EntryConnections,
   EntryDetail,
   EntryNeighborhood,
+  NetworkView,
   EntrySummary,
   EntryWithTypes,
   ErrorCode,
@@ -144,6 +145,9 @@ export const api = {
     call<RelationInfo>('POST', `/api/worlds/${world}/entries/${entry}/fields/${field}/references`, input),
   network: (world: string, entry: string, mentions: boolean) =>
     call<EntryNeighborhood>('GET', `/api/worlds/${world}/entries/${entry}/network${mentions ? '?mentions=1' : ''}`),
+  networkView: (world: string, entry: string) => call<NetworkView | null>('GET', `/api/worlds/${world}/entries/${entry}/network-view`),
+  saveNetworkView: (world: string, entry: string, view: NetworkView) =>
+    call<void>('PUT', `/api/worlds/${world}/entries/${entry}/network-view`, view),
   relationsOf: (world: string, entry: string) => call<RelationInfo[]>('GET', `/api/worlds/${world}/entries/${entry}/relations`),
   createRelation: (world: string, input: NewRelationInput) => call<RelationInfo>('POST', `/api/worlds/${world}/relations`, input),
   updateRelation: (world: string, id: string, patch: UpdateRelationInput) => call<RelationInfo>('PATCH', `/api/worlds/${world}/relations/${id}`, patch),

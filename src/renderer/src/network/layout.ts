@@ -1,8 +1,11 @@
 // Automatic arrangement of the Network (M2.4): a small force simulation. Lines pull their
-// Entries together, all Entries push each other apart, and their boxes never overlap. Nothing
-// is stored: the arrangement starts new every time the Network opens. An Entry the author
-// drags stays where it was dropped. Measures are in screen pixels at zoom 1; the two
+// Entries together, all Entries push each other apart, and their boxes never overlap. An Entry
+// the author drags stays where it was dropped. The arrangement can be taken out (`snapshot`)
+// and put back (`restore`), so it survives a restart (Issue #53); a put-back arrangement stands
+// still until something changes. Measures are in screen pixels at zoom 1; the two
 // distances come from design variables (NetworkPage passes them in), the defaults are for tests.
+
+import type { NetworkPosition } from '../../../shared/api';
 
 export interface LayoutPoint {
   x: number;
@@ -44,6 +47,8 @@ export class NetworkLayout {
   private visible: string[] = [];
   private lines: LayoutLine[] = [];
   private alpha = 1;
+  /** Set by `restore`: the next `update` only learns what is shown and moves nothing it already knows. */
+  private restored = false;
   spacing: LayoutSpacing = DEFAULT_SPACING;
 
   /**
@@ -53,10 +58,12 @@ export class NetworkLayout {
    */
   update(entries: ReadonlyArray<{ id: string; radius: number }>, lines: readonly LayoutLine[], anchorOf: (id: string) => string | undefined): void {
     let added = 0;
+    let resized = false;
     const placed = new Map<string, number>();
     for (const { id, radius } of entries) {
       const known = this.bodies.get(id);
       if (known) {
+        resized ||= known.radius !== radius;
         known.radius = radius;
         continue;
       }
@@ -71,10 +78,44 @@ export class NetworkLayout {
       this.bodies.set(id, { x: centre.x + Math.cos(angle) * distance, y: centre.y + Math.sin(angle) * distance, vx: 0, vy: 0, radius, fixed: false });
       added++;
     }
-    this.visible = entries.map((e) => e.id);
-    const shown = new Set(this.visible);
-    this.lines = lines.filter(([a, b]) => shown.has(a) && shown.has(b));
-    this.alpha = Math.max(this.alpha, added > 0 ? 0.8 : 0.3);
+    const visible = entries.map((e) => e.id);
+    const shown = new Set(visible);
+    const shownLines = lines.filter(([a, b]) => shown.has(a) && shown.has(b));
+    const first = this.restored;
+    this.restored = false;
+    const changed = added > 0 || (!first && (!sameList(visible, this.visible) || !sameList(shownLines.map(String), this.lines.map(String))));
+    this.visible = visible;
+    this.lines = shownLines;
+    if (first && !changed) return;
+    // A put-back arrangement only makes room for newcomers instead of being shaken up.
+    if (changed) this.alpha = Math.max(this.alpha, added > 0 && !first ? 0.8 : 0.3);
+    // Only the boxes grew or shrank (measured after drawing): move apart what now overlaps,
+    // without stirring an arrangement that is at rest.
+    else if (resized) this.separate(this.visible.map((id) => this.bodies.get(id)!));
+  }
+
+  /** Every known Entry's place, also of those hidden right now, to keep it for later. */
+  snapshot(): Record<string, NetworkPosition> {
+    const result: Record<string, NetworkPosition> = {};
+    for (const [id, b] of this.bodies) result[id] = { x: b.x, y: b.y, fixed: b.fixed };
+    return result;
+  }
+
+  /** Puts a kept arrangement back. It counts as at rest; only new Entries or lines set it moving. */
+  restore(positions: Readonly<Record<string, NetworkPosition>>): void {
+    this.bodies.clear();
+    for (const [id, p] of Object.entries(positions)) this.bodies.set(id, { x: p.x, y: p.y, vx: 0, vy: 0, radius: 0, fixed: p.fixed });
+    this.alpha = this.bodies.size > 0 ? 0 : 1;
+    this.restored = this.bodies.size > 0;
+  }
+
+  /** Forgets every place, also of dragged Entries: the next `update` arranges from scratch. */
+  reset(): void {
+    this.bodies.clear();
+    this.visible = [];
+    this.lines = [];
+    this.alpha = 1;
+    this.restored = false;
   }
 
   position(id: string): LayoutPoint | undefined {
@@ -159,6 +200,10 @@ export class NetworkLayout {
       }
     }
   }
+}
+
+function sameList(a: readonly string[], b: readonly string[]): boolean {
+  return a.length === b.length && a.every((x, i) => x === b[i]);
 }
 
 function push(b: Body, fx: number, fy: number): void {

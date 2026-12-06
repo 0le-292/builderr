@@ -13,6 +13,7 @@ import { requestContextMenu } from '../ui/ContextMenu';
 import { editorExtensions, requestLinkCard } from './extensions';
 import { LinkCard, openWebLink } from './LinkCard';
 import { EditorWorldContext, type EditorWorld } from './world';
+import { saveBeforeClose } from '../api/before-close';
 
 /** Quiet time after the last key press before saving. */
 const SAVE_DELAY_MS = 800;
@@ -28,7 +29,7 @@ export function whenSaved(entryId?: string): Promise<unknown> {
 
 /** Every open editor's saver. Before the window closes, all of them save what is left. */
 const savers = new Set<Saver>();
-window.wb?.onBeforeClose(() => Promise.all([...savers].map((s) => s.flush())));
+saveBeforeClose(() => Promise.all([...savers].map((s) => s.flush())));
 
 interface Props {
   worldId: string;

@@ -344,6 +344,10 @@ button.start-world-open:focus-visible { outline: 2px solid var(--focus-ring); ou
 .network-title { display: flex; align-items: center; gap: var(--space-2); margin: 0; color: var(--ink); }
 .network-tools { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); margin-left: calc(var(--space-2) * -1); }
 .network-hint { margin: 0; color: var(--ink-muted); }
+.network-levels { display: flex; align-items: center; gap: var(--space-1); }
+.network-level { color: var(--ink-secondary); white-space: nowrap; }
+/* Ghost buttons stay without a frame when there is nothing to fold or unfold. */
+.network-levels .wb-btn:disabled { border-color: transparent; }
 .menu.menu-start { width: max-content; min-width: var(--width-field-label); }
 .network-legend { display: flex; flex-wrap: wrap; gap: var(--space-4); margin: 0 0 0 auto; padding: 0; list-style: none; color: var(--ink-muted); }
 .network-legend .wb-certainty-label, .network-legend-mention span { color: var(--ink-muted); }
