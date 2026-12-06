@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { schemaVersion } from '../src/server/db/world-db';
 import type { EntryConnections, EntryNeighborhood, RelationInfo } from '../src/shared/api';
 import { parseWorldDate } from '../src/shared/calendar';
-import { relationAppliesAtPresent, relationHasEnded, relationStartsAfterPresent } from '../src/shared/relations';
+import { relationAppliesAtPresent, relationHasEnded, relationSpansOverlap, relationStartsAfterPresent } from '../src/shared/relations';
 import type { DateBoundary, TimeSpan } from '../src/shared/time-span';
 import { testServer, worldServer, writeLegacyWorld } from './helpers';
 
@@ -42,6 +42,22 @@ describe('Time Spans on Relations', () => {
     expect(relationStartsAfterPresent(timeSpan, date)).toBe(future);
     expect(relationHasEnded(timeSpan, date)).toBe(ended);
     expect(relationAppliesAtPresent(timeSpan, date)).toBe(applies);
+  });
+
+  const sinceUnknown = { start: unknown, end: open };
+  const until50160 = { start: unknown, end: at(50160) };
+  const whollyUnknown = { start: unknown, end: unknown };
+
+  it.each([
+    { a: sinceUnknown, b: span(50100, 50120), overlaps: true },
+    { a: sinceUnknown, b: span(50300, 50310), overlaps: true },
+    { a: until50160, b: { start: at(50160), end: open }, overlaps: false },
+    { a: until50160, b: span(50100, 50120), overlaps: true },
+    ...[null, sinceUnknown, until50160, span(50100, 50120), whollyUnknown].map((b) =>
+      ({ a: whollyUnknown, b, overlaps: false })),
+  ])('reports overlap $overlaps between $a and $b in both directions', ({ a, b, overlaps }) => {
+    expect(relationSpansOverlap(a, b)).toBe(overlaps);
+    expect(relationSpansOverlap(b, a)).toBe(overlaps);
   });
 
   it('sets, changes and clears a span, touches both Entries, and restores a deleted span', async () => {
@@ -118,7 +134,7 @@ describe('Time Spans on Relations', () => {
     expect((await add(academy.id, { start: midnight, end: midnight })).body.error.code).toBe('relation_overlap');
   });
 
-  it('uses reference values, compares only known dates and treats an open end as unlimited', async () => {
+  it('uses reference values and treats an unknown start and an open end as unlimited', async () => {
     const s = await setup();
     const source = await s.create('Mara');
     const target = await s.create('Navy', 'organization');
@@ -129,6 +145,7 @@ describe('Time Spans on Relations', () => {
     expect((await add({ start: at(50170), end: open })).status).toBe(201);
     expect((await add({ start: { ...at(50168), precision: 'circa' }, end: at(50169) })).status).toBe(201);
     expect((await add({ start: unknown, end: open })).body.error.code).toBe('relation_overlap');
+    expect((await add(span(50100, 50120))).body.error.code).toBe('relation_overlap');
     expect((await add(span(50154, 50156))).body.error.code).toBe('relation_overlap');
     expect((await add(span(50159, 50161))).body.error.code).toBe('relation_overlap');
     expect((await add(span(50220, 50221))).body.error.code).toBe('relation_overlap');
@@ -151,18 +168,20 @@ describe('Time Spans on Relations', () => {
   it('checks one target at a time in settings and replaces only the overlapping targets', async () => {
     const s = await setup();
     const source = await s.create('Mara');
-    const [a, b, c, d] = await Promise.all(['Navy', 'Fleet', 'Academy', 'Guild'].map((name) => s.create(name, 'organization')));
+    const [a, b, c, d, e] = await Promise.all(['Navy', 'Fleet', 'Academy', 'Guild', 'Guard'].map((name) => s.create(name, 'organization')));
     const save = (target: string, timeSpan: TimeSpan) => s.connect('member-of', source.id, target, timeSpan);
     const rule = (singleTarget: boolean) => s.call('PATCH', `${s.base}/relation-types/member-of`, { singleTarget });
-    const first = await save(a.id, span(50150, 50160));
+    const first = await save(a.id, { start: unknown, end: at(50160) });
     const second = await save(b.id, span(50160, 50170));
     const third = await save(c.id, span(50180, 50190));
     const clashes = await save(d.id, span(50158, 50166));
+    const earlierClash = await save(e.id, span(50120, 50130));
     const refused = await rule(true);
     expect(refused.status).toBe(409);
     expect(refused.body.error.code).toBe('relation_rule_violated');
-    expect(refused.body.error.conflicts.map(({ id }: RelationInfo) => id).sort()).toEqual([first.body.id, second.body.id, clashes.body.id].sort());
+    expect(refused.body.error.conflicts.map(({ id }: RelationInfo) => id).sort()).toEqual([first.body.id, second.body.id, clashes.body.id, earlierClash.body.id].sort());
     await s.call('DELETE', `${s.relations}/${clashes.body.id}`);
+    await s.call('DELETE', `${s.relations}/${earlierClash.body.id}`);
     expect((await rule(true)).status).toBe(200);
     expect((await save(d.id, span(50158, 50166))).body.error.code).toBe('relation_single_target');
     const fourth = await save(d.id, span(50172, 50175));
@@ -203,6 +222,35 @@ describe('Time Spans on Relations', () => {
     expect((await s.call('PATCH', s.base, { present: '50220' })).status).toBe(200);
     expect((await capitals())?.current).toMatchObject([{ entry: { name: 'Haven' } }]);
     expect((await capitals())?.others).toMatchObject([{ entry: { name: 'Vesper' } }, { entry: { name: 'Varn' } }]);
+  });
+
+  it('shows only the new capital at the handover and still shows all current states on the reverse side', async () => {
+    const s = await setup();
+    const state = await s.create('Andara', 'state');
+    const other = await s.create('Kethra', 'state');
+    const varn = await s.create('Varn', 'place');
+    const haven = await s.create('Haven', 'place');
+    const capital = (sourceId: string, targetId: string, timeSpan: TimeSpan) =>
+      s.connect('has-capital', sourceId, targetId, timeSpan);
+    expect((await capital(state.id, varn.id, { start: unknown, end: at(50150) })).status).toBe(201);
+    expect((await capital(state.id, haven.id, { start: at(50150), end: open })).status).toBe(201);
+    expect((await capital(other.id, haven.id, { start: at(50140), end: open })).status).toBe(201);
+    const reverse = await s.call('POST', `${s.base}/types/place/fields`, {
+      kind: 'reference', name: 'Capital of', relationTypeId: 'has-capital', direction: 'target',
+    });
+    expect(reverse.status).toBe(201);
+    const reverseId = reverse.body.fields.find((f: { name: string | null }) => f.name === 'Capital of').id;
+
+    for (const present of ['50150', '50151']) {
+      expect((await s.call('PATCH', s.base, { present })).status).toBe(200);
+      expect((await s.view(state.id)).references['state.capital']).toMatchObject({
+        current: [{ entry: { name: 'Haven' } }],
+        others: [{ entry: { name: 'Varn' } }],
+      });
+      expect((await s.view(haven.id)).references[reverseId]?.current).toMatchObject([
+        { entry: { name: 'Andara' } }, { entry: { name: 'Kethra' } },
+      ]);
+    }
   });
 
   it('shows a future-only target in the secondary list', async () => {

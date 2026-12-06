@@ -2,23 +2,17 @@
 // groups, the Relations with a Time Span as a group of their own, sorted, plus the Undated
 // Entries, in one answer. Entries in the Trash and their Relations are left out.
 
-import type { BaseType, Certainty, Timeline, TimelineEntry, TimelineGroupId, TimelineHighlight, TimelineRelation, TimelineRow } from '../shared/api';
+import type { Certainty, Timeline, TimelineEntry, TimelineGroupId, TimelineHighlight, TimelineRelation, TimelineRow } from '../shared/api';
 import { TIMELINE_GROUPS } from '../shared/api';
 import type { WorldDate } from '../shared/calendar';
-import { referenceValue, type TimeSpan } from '../shared/time-span';
+import { ENTRY_TIME_RULES, referenceValue, type TimeSpan } from '../shared/time-span';
 import en from '../renderer/src/i18n/en.json';
 import { timeSpanFromRow, type TimeSpanRow } from './db/time-span-columns';
 import type { WorldDb } from './db/world-db';
 
-const GROUP_OF: Partial<Record<BaseType, Exclude<TimelineGroupId, 'relations'>>> = {
-  event: 'events',
-  character: 'lifespans',
-  organization: 'organizations-states',
-  state: 'organizations-states',
-};
-
 /** The Base Types with a time of their own (ADR 0007), all of them on the Timeline. */
-const ON_TIMELINE = Object.keys(GROUP_OF) as BaseType[];
+type TimedBaseType = keyof typeof ENTRY_TIME_RULES;
+const ON_TIMELINE = Object.keys(ENTRY_TIME_RULES);
 
 /** Where a row sorts: its start, else its known end; null goes last. */
 function sortValue(span: TimeSpan): number | null {
@@ -34,7 +28,7 @@ export function timeline(db: WorldDb, present: WorldDate, highlightId: string | 
      JOIN entry_type t ON t.id = e.type_id
      LEFT JOIN entry_time_span s ON s.entry_id = e.id
      WHERE e.trashed_at IS NULL AND t.base_type IN (${ON_TIMELINE.map(() => '?').join(', ')})`,
-  ).all(...ON_TIMELINE) as unknown as Array<TimeSpanRow & { id: string; type_id: string; name: string; base_type: BaseType; entry_id: string | null }>;
+  ).all(...ON_TIMELINE) as unknown as Array<TimeSpanRow & { id: string; type_id: string; name: string; base_type: TimedBaseType; entry_id: string | null }>;
 
   const order = new Intl.Collator(en.app.locale, { sensitivity: 'base', numeric: true });
   const byName = (a: TimelineEntry, b: TimelineEntry) => order.compare(a.name, b.name) || a.id.localeCompare(b.id);
@@ -59,7 +53,7 @@ export function timeline(db: WorldDb, present: WorldDate, highlightId: string | 
       continue;
     }
     const timeSpan = timeSpanFromRow(row);
-    grouped.get(GROUP_OF[row.base_type]!)!.push({ row: { kind: 'entry', entry, timeSpan }, sort: sortValue(timeSpan) });
+    grouped.get(ENTRY_TIME_RULES[row.base_type].timelineGroup)!.push({ row: { kind: 'entry', entry, timeSpan }, sort: sortValue(timeSpan) });
   }
   for (const row of datedRelations(db)) grouped.get('relations')!.push({ row, sort: sortValue(row.timeSpan) });
 

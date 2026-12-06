@@ -3,9 +3,11 @@
 // Ctrl+K anywhere opens the Quick Switcher (in the editor only without selected text, see WebLink).
 // The mouse's side buttons go Back/Forward through the pages opened before (navigation/history.ts).
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { EntryDetail, EntrySummary, EntryTypeInfo, LayoutPrefs, RelationInfo, WorldInfo, WorldTypes } from '../../../shared/api';
 import { api, codeOf } from '../api/client';
+import { saveEntryText } from '../editor/EntryEditor';
+import { hasClosedSaveFailure, saveAllEditors, subscribeToClosedSaveFailures } from '../editor/saver';
 import { errorText, formatRelative, formatWorldDateWithEra, t, typeLabel } from '../i18n/i18n';
 import { NavHistory, type Place } from '../navigation/history';
 import { Button, TypeIcon, useScrollingClass } from '../ui/components';
@@ -24,7 +26,7 @@ interface Props {
   authorName: string;
   layout: LayoutPrefs;
   onWorld: (w: WorldInfo) => void;
-  onSwitchWorld: () => void;
+  onSwitchWorld: () => Promise<void>;
 }
 
 type UndoNotice =
@@ -49,6 +51,9 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
   const [undoNotice, setUndoNotice] = useState<UndoNotice | null>(null);
   const [undoError, setUndoError] = useState<string | null>(null);
   const [undoBusy, setUndoBusy] = useState(false);
+  const closedSaveFailed = useSyncExternalStore(subscribeToClosedSaveFailures, hasClosedSaveFailure);
+  const [retryingSave, setRetryingSave] = useState(false);
+  const [switchingWorld, setSwitchingWorld] = useState(false);
   const [connectionsRevision, setConnectionsRevision] = useState(0);
   const [switcherOpen, setSwitcherOpen] = useState(false);
   /** The search page is open while this is set. */
@@ -125,16 +130,17 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
     [entries],
   );
 
-  const upsert = (e: EntryDetail) => {
+  const upsert = useCallback((e: EntryDetail) => {
     const summary: EntrySummary = { id: e.id, typeId: e.typeId, name: e.name, aliases: e.aliases, updatedAt: e.updatedAt, favorite: e.favorite };
     setEntries((list) => {
       const rest = (list ?? []).filter((x) => x.id !== e.id);
       return e.trashedAt ? rest : [...rest, summary];
     });
-  };
+  }, []);
 
   /** Into the Trash, from its page or a right-click anywhere. Undo is offered for a while. */
   const moveToTrash = async (id: string) => {
+    if (!(await saveEntryText(world.id, id))) return;
     const result = await api.trashEntry(world.id, id);
     upsert(result);
     if (selectedId === id) {
@@ -358,8 +364,26 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
     else if (created) openEntry(created.id, created.typeId);
   };
 
+  const retrySave = async () => {
+    setRetryingSave(true);
+    try {
+      await saveAllEditors();
+    } finally {
+      setRetryingSave(false);
+    }
+  };
+
+  const switchWorld = async () => {
+    setSwitchingWorld(true);
+    try {
+      await onSwitchWorld();
+    } finally {
+      setSwitchingWorld(false);
+    }
+  };
+
   return (
-    <div className={`shell${writing ? ' is-writing' : ''}`} onContextMenu={onContextMenu}>
+    <div className={`shell${writing ? ' is-writing' : ''}`} onContextMenu={onContextMenu} inert={switchingWorld}>
       {layout.sidebarOpen && !writing && entries && (
         <Sidebar
           world={world}
@@ -386,7 +410,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
           }}
           timelineOpen={!!timeline && !settingsOpen && !searchOpen}
           onTimeline={() => openTimeline(null)}
-          onSwitchWorld={onSwitchWorld}
+          onSwitchWorld={() => void switchWorld()}
           onSearch={() => setSwitcherOpen(true)}
         />
       )}
@@ -439,6 +463,14 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
           </header>
         )}
 
+        {closedSaveFailed && (
+          <div className="shell-bar editor-save-notice text-ui" role="alert">
+            <span>{t('editor.saveFailed')}</span>
+            <Button variant="ghost" size="sm" disabled={retryingSave} onClick={() => void retrySave()}>
+              {t('editor.retry')}
+            </Button>
+          </div>
+        )}
         <div className="shell-content wb-scroll" ref={contentRef}>
           {settingsOpen && entries ? (
             <SettingsPage

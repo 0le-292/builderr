@@ -147,11 +147,15 @@ export class EntryStore {
     return this.get(id);
   }
 
-  /** Takes the Entry out of the Trash, exactly as it was. */
+  /** Takes the Entry out of the Trash and resolves any conflicts with its current Template. */
   restore(id: string): EntryDetail {
-    this.get(id);
-    this.db.prepare('UPDATE entry SET trashed_at = NULL, trashed_by = NULL WHERE id = ?').run(id);
-    return this.get(id);
+    return transaction(this.db, () => {
+      const entry = this.get(id);
+      if (entry.trashedAt === null) return entry;
+      this.templates.reconcileRestoredFields(entry, this.extraFields(id));
+      this.db.prepare('UPDATE entry SET trashed_at = NULL, trashed_by = NULL WHERE id = ?').run(id);
+      return this.get(id);
+    });
   }
 
   setFavorite(id: string, favorite: boolean): EntryDetail {

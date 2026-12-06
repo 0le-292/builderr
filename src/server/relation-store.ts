@@ -136,18 +136,21 @@ export class RelationStore {
     const result: EntryConnections = { references: {}, groups: [], mentionedIn: [], updatedAt: current.updated_at, updatedBy: current.updated_by };
     if (current.trashed_at !== null) return result;
 
-    const references = new Map<string, string[]>();
-    const valuesByField = new Map<string, RelationConnection[]>();
-    for (const field of this.referenceFields(entryId)) {
-      const key = `${field.relation_type_id}:${field.direction}`;
-      const fields = references.get(key) ?? [];
-      valuesByField.set(field.id, []);
-      fields.push(field.id);
-      references.set(key, fields);
-    }
     const groups = this.groupRows();
     const types = this.typeRows();
     const byId = new Map(types.map((type) => [type.id, type]));
+    const references = new Map<string, string[]>();
+    const valuesByField = new Map<string, { values: RelationConnection[]; singleTarget: boolean }>();
+    for (const field of this.referenceFields(entryId)) {
+      const key = `${field.relation_type_id}:${field.direction}`;
+      const fields = references.get(key) ?? [];
+      valuesByField.set(field.id, {
+        values: [],
+        singleTarget: field.direction === 'source' && byId.get(field.relation_type_id)?.single_target === 1,
+      });
+      fields.push(field.id);
+      references.set(key, fields);
+    }
     const parentType = types.find((type) => type.key === 'parent-of');
     const siblings = parentType && current.base_type === 'character' ? this.siblingsOf(entryId, parentType.id) : [];
     const siblingIds = new Set(siblings.map((sibling) => sibling.id));
@@ -168,7 +171,7 @@ export class RelationStore {
       const end = isSource || !type.directed ? 'source' : 'target';
       const fields = references.get(`${type.id}:${end}`);
       if (fields) {
-        for (const field of fields) valuesByField.get(field)!.push(connection);
+        for (const field of fields) valuesByField.get(field)!.values.push(connection);
         if (type.key === 'sibling-of') siblingIds.delete(entry.id);
         continue;
       }
@@ -191,8 +194,8 @@ export class RelationStore {
     const byName = (a: ConnectionEntry, b: ConnectionEntry) => order.compare(a.name, b.name) || a.id.localeCompare(b.id);
     const byEntryAndStart = (a: Connection, b: Connection) => byName(a.entry, b.entry)
       || (a.kind === 'relation' && b.kind === 'relation' ? byStart(a, b) : 0);
-    for (const [fieldId, values] of valuesByField) {
-      result.references[fieldId] = referenceConnections(values.sort(byEntryAndStart), present);
+    for (const [fieldId, { values, singleTarget }] of valuesByField) {
+      result.references[fieldId] = referenceConnections(values.sort(byEntryAndStart), present, singleTarget);
     }
     for (const group of groups) {
       const sections = sectionsByGroup.get(group.id);
@@ -776,7 +779,7 @@ function byStart(a: RelationConnection, b: RelationConnection): number {
   return start(a) === start(b) ? 0 : start(a) - start(b);
 }
 
-function referenceConnections(values: RelationConnection[], present: WorldDate): ReferenceConnections {
+function referenceConnections(values: RelationConnection[], present: WorldDate, singleTarget: boolean): ReferenceConnections {
   const current: RelationConnection[] = [];
   const earlier: RelationConnection[] = [];
   const future: RelationConnection[] = [];
@@ -785,6 +788,11 @@ function referenceConnections(values: RelationConnection[], present: WorldDate):
     if (relationAppliesAtPresent(timeSpan, present)) current.push(value);
     else if (relationStartsAfterPresent(timeSpan, present)) future.push(value);
     else earlier.push(value);
+  }
+  if (singleTarget && current.length > 1) {
+    // At a handover both boundaries include the Present. The later start takes over.
+    current.sort((a, b) => byStart(b, a));
+    earlier.push(...current.splice(1));
   }
   const lastKnown = (value: RelationConnection) => {
     const span = value.relation.timeSpan;

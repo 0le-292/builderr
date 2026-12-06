@@ -123,7 +123,7 @@ function EntryTimeDialog({ worldId, entry, rules, eraSuffix, onSaved, onClose }:
     setBusy(true);
     setError(null);
     try {
-      await whenSaved(entry.id);
+      await whenSaved(worldId, entry.id);
       onSaved(await (span ? api.setTimeSpan(worldId, entry.id, span) : api.removeTimeSpan(worldId, entry.id)));
       onClose();
     } catch (err) {

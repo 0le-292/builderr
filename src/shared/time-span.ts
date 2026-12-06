@@ -20,20 +20,20 @@ export interface TimeSpan {
 
 const EXISTENCE_RULES = {
   title: 'existence', startLabel: 'founded', endLabel: 'dissolved', pointLabel: null, openEndLabel: 'openEnd',
-  allowsNoEnd: false, showAge: false,
+  allowsNoEnd: false, showAge: false, timelineGroup: 'organizations-states',
 } as const;
 
 /** Time Span support and language keys for the fixed time section of each Base Type. */
 export const ENTRY_TIME_RULES = {
   character: {
     title: 'lifespan', startLabel: 'born', endLabel: 'died', pointLabel: null, openEndLabel: 'openEnd',
-    allowsNoEnd: false, showAge: true,
+    allowsNoEnd: false, showAge: true, timelineGroup: 'lifespans',
   },
   organization: EXISTENCE_RULES,
   state: EXISTENCE_RULES,
   event: {
     title: 'eventDate', startLabel: 'start', endLabel: 'end', pointLabel: 'when', openEndLabel: 'today',
-    allowsNoEnd: true, showAge: false,
+    allowsNoEnd: true, showAge: false, timelineGroup: 'events',
   },
 } as const;
 export type EntryTimeRules = (typeof ENTRY_TIME_RULES)[keyof typeof ENTRY_TIME_RULES];

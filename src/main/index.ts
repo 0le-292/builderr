@@ -2,7 +2,7 @@
 // offers the few things only the desktop can do (native folder picker, clipboard,
 // spelling suggestions for the right-click menu).
 
-import { app, BrowserWindow, dialog, ipcMain, Menu, session, shell } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, Menu, session, shell, type IpcMainEvent } from 'electron';
 import { randomBytes } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -15,9 +15,6 @@ import { IPC } from '../preload/channels';
 if (process.env.WB_USER_DATA) app.setPath('userData', process.env.WB_USER_DATA);
 
 if (!app.requestSingleInstanceLock()) app.quit();
-
-/** Longest wait for the window to save before it closes anyway. */
-const CLOSE_SAVE_TIMEOUT_MS = 5000;
 
 let server: RunningServer | null = null;
 let win: BrowserWindow | null = null;
@@ -78,19 +75,20 @@ async function start(): Promise<void> {
   // last words typed. The browser's own "beforeunload" is not reliable for this.
   let saveDone = false;
   let asked = false;
+  const finishClose = (event: IpcMainEvent, saved: boolean) => {
+    if (!asked || event.sender !== win?.webContents) return;
+    asked = false;
+    if (saved !== true) return;
+    saveDone = true;
+    win.close();
+  };
+  ipcMain.on(IPC.readyToClose, finishClose);
+  win.once('closed', () => ipcMain.removeListener(IPC.readyToClose, finishClose));
   win.on('close', (e) => {
     if (saveDone) return;
     e.preventDefault();
     if (asked) return;
     asked = true;
-    const finish = () => {
-      if (saveDone) return;
-      saveDone = true;
-      win?.close();
-    };
-    ipcMain.once(IPC.readyToClose, finish);
-    // A window that does not answer must not keep the app open.
-    setTimeout(finish, CLOSE_SAVE_TIMEOUT_MS);
     win?.webContents.send(IPC.beforeClose);
   });
 

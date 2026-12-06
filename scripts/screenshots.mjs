@@ -446,6 +446,34 @@ try {
   await shot(page, '37-writing-mode-text');
   await page.getByRole('button', { name: 'Exit writing mode' }).click();
 
+  // A failure after navigation must keep both the World and the window open (#62).
+  const saveTextPath = '**/api/worlds/*/entries/*/text';
+  await page.route(saveTextPath, (route) => route.fulfill({ status: 500, json: { error: { code: 'internal' } } }));
+  await ed().locator('p').last().click();
+  await page.keyboard.press('End');
+  await type(' Words kept for retry.');
+  await page.locator('.wb-side-fav', { hasText: 'Kethra Prime' }).click();
+  const saveNotice = page.locator('.editor-save-notice');
+  await saveNotice.getByText("Couldn't save", { exact: false }).waitFor();
+  await page.locator('.wb-world').click();
+  const switchSave = page.waitForResponse((response) => response.url().endsWith('/text') && response.status() === 500);
+  await page.getByRole('menuitem', { name: 'Switch world' }).click();
+  await switchSave;
+  await page.waitForFunction(() => document.querySelector('.shell')?.inert === false);
+  check(await page.locator('.wb-world').count() === 1, 'a failed closed editor prevents switching worlds');
+  const closeAllowed = await app.evaluate(({ BrowserWindow, ipcMain }) => new Promise((resolve) => {
+    ipcMain.once('wb:ready-to-close', (_event, saved) => resolve(saved));
+    BrowserWindow.getAllWindows()[0].close();
+  }));
+  check(closeAllowed === false && !page.isClosed(), 'a failed closed editor prevents closing the window');
+
+  await page.unroute(saveTextPath);
+  await saveNotice.getByRole('button', { name: 'Try again' }).click();
+  await saveNotice.waitFor({ state: 'detached' });
+  await page.locator('.wb-side-fav', { hasText: 'Ilya Corrin' }).click();
+  await ed().getByText('Words kept for retry.').waitFor();
+  check(true, 'the general Try again saves the text of the closed editor');
+
   // Typing and closing the app right away: the last words are still saved
   await ed().locator('p').last().click();
   await page.keyboard.press('End');
@@ -1464,6 +1492,25 @@ try {
   await page.getByRole('heading', { name: 'Fields', exact: true }).hover();
   await shot(page, '90-capital-history');
 
+  const setPresent = async (date) => {
+    await page.locator('.wb-world').click();
+    await page.getByRole('menuitem', { name: 'Settings' }).click();
+    await page.getByLabel('Present').fill(date);
+    await page.getByRole('button', { name: 'Save changes' }).click();
+    await page.locator('.settings-saved').waitFor();
+    await page.getByRole('button', { name: 'Close settings' }).click();
+  };
+  await setPresent('6.50220');
+  await openByName('Andara Prime');
+  await referenceValue('Capital', 'Haven').waitFor();
+  await referenceValue('Capital', 'earlier: Vesper (50160 – 6.50220 GZ)').waitFor();
+  check(await row('Capital').locator('.connection-row:not(.is-reference-history)').count() === 1,
+    'Haven is the sole main Capital at the handover, with Vesper under earlier (#62)');
+  await shot(page, '97-capital-handover');
+  await setPresent('12.3.50220');
+  await openByName('Andara Prime');
+  await referenceValue('Capital', 'Vesper').waitFor();
+
   // --- M3.4: Relations on the Timeline ---
   const neri = await made('Neri Asko', 'character');
   const partnerOf = relTypes.types.find((ty) => ty.key === 'partner-of').id;
@@ -1552,13 +1599,14 @@ try {
     await page.getByRole('heading', { name: 'Network of Kira' }).waitFor();
     await netSettled();
   };
-  /** Where `a` stands from `b`, in the Network's own measure (independent of the zoom). */
-  const offset = async (a, b) => {
-    const zoom = Number((await page.locator('.network-stage').getAttribute('style')).match(/scale\(([\d.]+)\)/)[1]);
-    const p = await netBox(a).boundingBox();
-    const q = await netBox(b).boundingBox();
-    return { x: (p.x + p.width / 2 - q.x - q.width / 2) / zoom, y: (p.y + p.height / 2 - q.y - q.height / 2) / zoom };
-  };
+  const networkPositions = () => page.locator('.network-canvas .network-entry').evaluateAll((nodes) =>
+    Object.fromEntries(nodes.map((node) => [node.dataset.entryId, {
+      x: parseFloat(node.style.left),
+      y: parseFloat(node.style.top),
+    }])),
+  );
+  // CSS serializes layout coordinates to fewer decimal places than the saved data.
+  const samePosition = (a, b) => b && Math.abs(a.x - b.x) < 0.01 && Math.abs(a.y - b.y) < 0.01;
 
   await openKiraNetwork();
   check((await levelText()) === 'Level 2', 'with the Rebellion unfolded the network shows Level 2');
@@ -1581,25 +1629,30 @@ try {
   await page.mouse.move(dragFrom.x + dragFrom.width / 2 + 90, dragFrom.y + dragFrom.height / 2 - 50, { steps: 6 });
   await page.mouse.up();
   await netSettled();
-  const tovanBefore = await offset('Tovan', 'Kira');
-  const maraBefore = await offset('Mara', 'Kira');
   await shot(page, '77-network-levels');
+  const positionsBefore = await networkPositions();
+  const tovanId = await netBox('Tovan').getAttribute('data-entry-id');
 
   // Close the window right away (the last save happens while closing) and start again.
   await closeWindow(app);
   ({ app, page } = await launch());
   await page.locator('.shell-world-title').waitFor();
   await openByName('Kira');
+  const restoredView = page.waitForResponse((response) =>
+    response.request().method() === 'GET' && response.url().endsWith('/network-view') && response.ok(),
+  );
   await openKiraNetwork();
   await netBox('Free Worlds').waitFor();
   check((await levelText()) === 'Level 2', 'after a restart the network is unfolded as it was left');
   check(await page.getByRole('button', { name: 'Mentions', exact: true }).getAttribute('aria-pressed') === 'true', 'the switches are kept too');
   await netBox('Neri').waitFor();
-  const tovanAfter = await offset('Tovan', 'Kira');
-  const maraAfter = await offset('Mara', 'Kira');
-  // Up to 3 px: boxes are measured anew after a start, which may nudge an Entry by a pixel or so.
-  check(Math.abs(tovanAfter.x - tovanBefore.x) < 3 && Math.abs(tovanAfter.y - tovanBefore.y) < 3, `the dragged entry is where it was dropped (${JSON.stringify(tovanBefore)} / ${JSON.stringify(tovanAfter)})`);
-  check(Math.abs(maraAfter.x - maraBefore.x) < 3 && Math.abs(maraAfter.y - maraBefore.y) < 3, `the rest of the arrangement is kept as well (${JSON.stringify(maraBefore)} / ${JSON.stringify(maraAfter)})`);
+  const savedNetwork = await (await restoredView).json();
+  const positionsAfter = await networkPositions();
+  check(savedNetwork.positions[tovanId]?.fixed && samePosition(positionsBefore[tovanId], positionsAfter[tovanId]),
+    'the dragged entry is where it was dropped');
+  // Measuring node boxes again can move unpinned entries. Check the positions loaded before that layout pass.
+  check(Object.entries(positionsBefore).every(([id, position]) => samePosition(position, savedNetwork.positions[id])),
+    'the saved positions of all visible entries are loaded after a restart');
   await shot(page, '78-network-after-restart');
 
   await page.getByRole('button', { name: 'Reset', exact: true }).click();

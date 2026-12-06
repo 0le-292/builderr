@@ -13,6 +13,7 @@ import {
   type BuiltinList,
   type ChoiceListInfo,
   type EntryTypeInfo,
+  type EntryDetail,
   type ExtraReferenceField,
   type FieldDef,
   type FieldKind,
@@ -23,6 +24,7 @@ import {
   type WorldTypes,
 } from '../shared/api';
 import { builtinName } from '../shared/builtin-names';
+import en from '../renderer/src/i18n/en.json';
 import { checkLabel, checkUnit, relationOtherTypes, sameName } from '../shared/validation';
 import { transaction } from './db/transaction';
 import type { WorldDb } from './db/world-db';
@@ -409,43 +411,71 @@ export class TemplateStore {
          FROM field f JOIN entry e ON e.id = f.entry_id WHERE e.type_id = ?`,
       )
       .all(typeId) as unknown as Array<FieldRow & { trashed: number }>;
-    const joining: Array<{ extra: FieldRow; options: Map<string, string> | null }> = [];
+    const joining: Array<{ extra: FieldRow; options?: Map<string, string> }> = [];
     const conflicts: string[] = [];
-    for (const x of extras) {
-      const named = sameFieldName(x, target);
-      const sameShape =
-        x.kind === target.kind &&
-        x.multiple === target.multiple &&
-        x.relation_type_id === target.relation_type_id &&
-        x.direction === target.direction;
-      if (!named || !sameShape) {
-        if (sameFieldReference(x, target)) throw new WorldError('field_reference_duplicate');
-        if (named && !x.trashed) conflicts.push(x.entry_id!);
-        continue;
+    for (const extra of extras) {
+      const named = sameFieldName(extra, target);
+      const options = named ? this.extraOptionsForTemplate(extra, target) : null;
+      if (options === null) {
+        if (sameFieldReference(extra, target)) throw new WorldError('field_reference_duplicate');
+        if (named && !extra.trashed) conflicts.push(extra.entry_id!);
+      } else {
+        joining.push({ extra, options });
       }
-      if (x.list_id === target.list_id) {
-        joining.push({ extra: x, options: null });
-        continue;
-      }
-      const options = this.matchChosenOptions(x, target.list_id!);
-      if (options) joining.push({ extra: x, options });
-      else if (!x.trashed) conflicts.push(x.entry_id!);
     }
     if (conflicts.length > 0) throw new WorldError('field_name_conflict', { entries: this.entryNames(conflicts) });
 
-    const move = this.db.prepare('UPDATE field_value SET field_id = ?, value = ? WHERE field_id = ? AND entry_id = ?');
-    for (const { extra, options } of joining) {
-      const values = this.db.prepare('SELECT entry_id, value FROM field_value WHERE field_id = ?').all(extra.id) as unknown as Array<{
-        entry_id: string;
-        value: string;
-      }>;
-      for (const v of values) {
-        const value = options ? JSON.stringify((JSON.parse(v.value) as string[]).map((id) => options.get(id)!)) : v.value;
-        move.run(fieldId, value, extra.id, v.entry_id);
+    for (const { extra, options } of joining) this.moveExtraIntoTemplate(extra, target.id, options);
+  }
+
+  /** Reconcile an Entry's Extra Fields with the current Template, inside the restore transaction. */
+  reconcileRestoredFields(entry: EntryDetail, extras: FieldRow[]): void {
+    const template = this.template(entry.typeId);
+    const label = (field: FieldRow) => field.name ?? builtinName('field', field.key) ?? '';
+    const names = new Map([...template, ...extras].map((field) => [field.id, label(field)]));
+    const occupiedValues = new Set(Object.keys(entry.values));
+    for (const extra of extras) {
+      const name = names.get(extra.id)!;
+      const target = template.find((field) => sameName(names.get(field.id)!, name));
+      if (!target) continue;
+
+      const options = this.extraOptionsForTemplate(extra, target);
+      const hasValue = occupiedValues.has(extra.id);
+      if (options !== null && !(hasValue && occupiedValues.has(target.id))) {
+        this.moveExtraIntoTemplate(extra, target.id, options);
+        if (hasValue) occupiedValues.add(target.id);
+        continue;
       }
-      this.db.prepare('DELETE FROM field WHERE id = ?').run(extra.id);
-      if (extra.list_id) this.dropListIfUnused(extra.list_id);
+
+      let restoredName: string;
+      let number = 1;
+      do {
+        const suffix = en.fieldMenu.restoredSuffix.replace('{number}', number === 1 ? '' : ` ${number}`);
+        restoredName = name.slice(0, LIMITS.labelMaxLength - suffix.length).trimEnd() + suffix;
+        number++;
+      } while ([...names.values()].some((taken) => sameName(taken, restoredName)));
+      this.db.prepare('UPDATE field SET name = ? WHERE id = ?').run(restoredName, extra.id);
+      names.set(extra.id, restoredName);
     }
+  }
+
+  /** Null if incompatible, undefined if no choice option IDs need to change. */
+  private extraOptionsForTemplate(extra: FieldRow, target: FieldRow): Map<string, string> | null | undefined {
+    if (extra.kind !== target.kind || extra.multiple !== target.multiple
+      || extra.relation_type_id !== target.relation_type_id || extra.direction !== target.direction) return null;
+    if (extra.list_id !== target.list_id) return this.matchChosenOptions(extra, target.list_id!);
+  }
+
+  private moveExtraIntoTemplate(extra: FieldRow, fieldId: string, options?: Map<string, string>): void {
+    const values = this.db.prepare('SELECT entry_id, value FROM field_value WHERE field_id = ?')
+      .all(extra.id) as unknown as Array<{ entry_id: string; value: string }>;
+    const move = this.db.prepare('UPDATE field_value SET field_id = ?, value = ? WHERE field_id = ? AND entry_id = ?');
+    for (const stored of values) {
+      const value = options ? JSON.stringify((JSON.parse(stored.value) as string[]).map((id) => options.get(id)!)) : stored.value;
+      move.run(fieldId, value, extra.id, stored.entry_id);
+    }
+    this.db.prepare('DELETE FROM field WHERE id = ?').run(extra.id);
+    if (extra.list_id) this.dropListIfUnused(extra.list_id);
   }
 
   /**
