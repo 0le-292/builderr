@@ -206,7 +206,7 @@ Ansicht aller **Events**, **Lifespans**, **Existences** und **Relations** mit **
 Ein **Entry** auf der **Timeline** in der Akzentfarbe, dazu die **Events**, an denen er laut „took part in“ teilnahm, und seine **Relations** mit **Time Span**. Entsteht über „Show on timeline“, wird nicht gespeichert.
 
 **Family Tree** (Stammbaum):
-Ansicht der Familien-**Relations** („parent of“, „married to“, „partner of“, „sibling of“) um einen Character, mit einstellbarer Zahl an Generationen nach oben und unten. Jede Person erscheint höchstens einmal, ein Kind hängt an seinen tatsächlichen Eltern. Wie beim **Network** merkt sich die Installation Tiefe und Schalter pro Start-Person.
+Ansicht der Familien-**Relations** („parent of“, „married to“, „partner of“, „sibling of“) um einen Character, mit getrennt einstellbarer Zahl an Generationen: „Ancestors“ (nach oben) und „Descendants“ (nach unten). In der **Structure** heißen die beiden Regler „Above“ und „Below“. Jede Person erscheint höchstens einmal, ein Kind hängt an seinen tatsächlichen Eltern. Wie beim **Network** merkt sich die Installation Tiefe und Schalter pro Start-Person.
 _Avoid_: Familienansicht, Genealogie
 
 
