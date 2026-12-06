@@ -1,21 +1,25 @@
 // Data exchanged between the interface and the internal server (ADR 0001).
 // Shared by both sides so they can never drift apart.
 
+import type { WorldDate } from './calendar';
 import type { ThemeId } from './design.generated';
 import type { TextDoc } from './text';
+import type { TimeSpan } from './time-span';
 
 /** A World as the interface sees it. */
 export interface WorldInfo {
   /** Stable id stored inside the world file. Survives moving the folder. */
   id: string;
   name: string;
-  /** Text after the year, e.g. "GZ" in "50214 GZ". May be empty. */
+  /** Text after a World Date, e.g. "GZ" in "50214 GZ". May be empty. */
   eraSuffix: string;
-  /** The year the story currently stands at. Stored as a plain year until M3 (World Date, ADR 0003). */
-  presentYear: number;
+  /** Where the story currently stands, given as a year, month or day. */
+  present: WorldDate;
   /** Absolute path of the world folder. */
   path: string;
 }
+
+export type WorldTime = Pick<WorldInfo, 'eraSuffix' | 'present'>;
 
 export interface RecentWorld {
   path: string;
@@ -48,13 +52,13 @@ export interface CreateWorldInput {
   parentDir: string;
   name: string;
   eraSuffix: string;
-  presentYear: number;
+  present: string;
 }
 
 export interface UpdateWorldInput {
   name?: string;
   eraSuffix?: string;
-  presentYear?: number;
+  present?: string;
 }
 
 // --- Entries (M1.2) ------------------------------------------------------------
@@ -94,7 +98,7 @@ export interface EntryTypeInfo {
 
 /**
  * What a Field holds. A 'reference' Field holds no value of its own: its content are the
- * Relations of one Relation Type in one direction (ADR 0006). Dates follow in M3.
+ * Relations of one Relation Type in one direction (ADR 0006).
  */
 export const FIELD_KINDS = ['text', 'number', 'boolean', 'choice', 'reference'] as const;
 export type FieldKind = (typeof FIELD_KINDS)[number];
@@ -223,6 +227,8 @@ export interface EntryDetail extends EntrySummary {
    * exist at all are missing.
    */
   mentioned: MentionedEntry[];
+  /** Lifespan, Existence or Event date. Null for an Undated Entry. */
+  timeSpan: TimeSpan | null;
 }
 
 /** An Entry a text points to, as a Mention shows it. */
@@ -374,6 +380,7 @@ export interface RelationInfo {
   role: string;
   /** Set for Relation Types with hasParentage, otherwise null. */
   parentage: Parentage | null;
+  timeSpan: TimeSpan | null;
   createdAt: string;
   createdBy: string;
   updatedAt: string;
@@ -397,7 +404,7 @@ export type Connection =
 
 export interface EntryConnections {
   /** Stored Relations shown in Reference Fields, grouped by field id. */
-  references: Record<string, RelationConnection[]>;
+  references: Record<string, ReferenceConnections>;
   groups: Array<{
     id: string;
     label: string;
@@ -406,6 +413,13 @@ export interface EntryConnections {
   mentionedIn: ConnectionEntry[];
   updatedAt: string;
   updatedBy: string;
+}
+
+export interface ReferenceConnections {
+  /** Targets at the Present, or the latest past Relation when none applies. */
+  current: RelationConnection[];
+  /** All other targets shown below the main value. */
+  others: RelationConnection[];
 }
 
 // --- Network (M2.4) ----------------------------------------------------------------------
@@ -427,6 +441,7 @@ export interface NetworkRelationLine {
   certainty: Certainty;
   role: string;
   parentage: Parentage | null;
+  appliesAtPresent: boolean;
 }
 
 /** The text of `sourceId` mentions `targetId`. */
@@ -447,6 +462,65 @@ export interface EntryNeighborhood {
   /** The Entry itself and its neighbors, by name. */
   entries: NetworkEntry[];
   lines: NetworkLine[];
+}
+
+// --- Timeline (M3.2, M3.4) -----------------------------------------------------------------
+
+/** The groups of the Timeline, in their order. */
+export const TIMELINE_GROUPS = ['events', 'lifespans', 'organizations-states', 'relations'] as const;
+export type TimelineGroupId = (typeof TIMELINE_GROUPS)[number];
+
+/** An Entry as the Timeline shows it. typeId says its Entry Type, for the icon. */
+export interface TimelineEntry {
+  id: string;
+  typeId: string;
+  name: string;
+}
+
+/**
+ * A Relation with a Time Span as the Timeline shows it: "Ilya Corrin, member of Kethran Navy".
+ * The type comes along so the interface can name it without asking again.
+ */
+export interface TimelineRelation {
+  id: string;
+  type: Pick<RelationTypeInfo, 'id' | 'key' | 'forwardName' | 'backwardName'>;
+  source: TimelineEntry;
+  target: TimelineEntry;
+  certainty: Certainty;
+}
+
+export type TimelineRow =
+  | { kind: 'entry'; entry: TimelineEntry; timeSpan: TimeSpan }
+  | { kind: 'relation'; relation: TimelineRelation; timeSpan: TimeSpan };
+
+/**
+ * Rows sorted by start, earliest first. An unknown start sorts by the known end,
+ * without any date the row goes last. "relations" holds Relation rows only, the others Entry rows.
+ */
+export interface TimelineGroup {
+  id: TimelineGroupId;
+  rows: TimelineRow[];
+}
+
+/** What the Timeline marks in the accent color for one Entry. */
+export interface TimelineHighlight {
+  entryId: string;
+  /** Its name, also when it has nothing on the Timeline (e.g. a Location without dated Relations). */
+  name: string;
+  /** Events the Entry "took part in". */
+  eventIds: string[];
+  /** The Entry's Relations with a Time Span, on either side. */
+  relationIds: string[];
+}
+
+/** Everything the Timeline shows, in one answer. Entries in the Trash and their Relations are left out. */
+export interface Timeline {
+  present: WorldDate;
+  groups: TimelineGroup[];
+  /** Characters, Events, Organizations and States without a Time Span, by name. */
+  undated: TimelineEntry[];
+  /** Set when asked for an Entry that is not in the Trash. */
+  highlight: TimelineHighlight | null;
 }
 
 /** The switches of the Network. */
@@ -496,12 +570,14 @@ export interface NewRelationInput {
   role?: string;
   /** Relation Types with hasParentage only. Default biological. */
   parentage?: Parentage;
-  /** For single-target types: replace the source's current Relation of this type instead of failing. */
+  timeSpan?: TimeSpan | null;
+  /** For single-target types: replace the overlapping Relations of the source. */
   replace?: boolean;
 }
 
 export interface NewReferenceInput {
   otherEntryId: string;
+  timeSpan?: TimeSpan | null;
   replace?: boolean;
 }
 
@@ -510,6 +586,9 @@ export interface UpdateRelationInput {
   certainty?: Certainty;
   role?: string;
   parentage?: Parentage;
+  /** Null removes the Time Span. Omit to keep the stored Time Span. */
+  timeSpan?: TimeSpan | null;
+  replace?: boolean;
 }
 
 /**
@@ -521,7 +600,8 @@ export const ERROR_CODES = [
   'name_required',
   'name_too_long',
   'era_suffix_too_long',
-  'present_year_invalid',
+  'era_suffix_looks_like_time',
+  'present_date_invalid',
   'parent_dir_missing',
   'world_folder_exists',
   'not_a_world',
@@ -540,6 +620,7 @@ export const ERROR_CODES = [
   'field_not_found',
   'field_kind_unknown',
   'field_name_duplicate',
+  'field_name_conflict',
   'field_reference_duplicate',
   'field_value_invalid',
   'text_too_long',
@@ -551,12 +632,17 @@ export const ERROR_CODES = [
   'too_many_fields',
   'too_many_options',
   'entry_text_too_long',
+  'date_invalid',
+  'date_out_of_range',
+  'time_span_end_before_start',
+  'time_not_allowed',
   'relation_not_found',
   'relation_type_not_found',
   'relation_group_not_found',
   'relation_self',
   'relation_type_not_allowed',
   'relation_duplicate',
+  'relation_overlap',
   'relation_cycle',
   'relation_single_target',
   'relation_label_duplicate',
@@ -579,14 +665,16 @@ export interface ApiErrorBody {
 
 /** What some errors tell besides their code, so the interface can ask or explain. */
 export interface ApiErrorDetails {
-  /** relation_single_target: the Relation the new one would replace. */
+  /** The overlapping Relation, or the first to replace for relation_single_target. */
   existing?: RelationRef;
-  /** relation_rule_violated: the Relations that break the changed Relation Type. */
+  /** The Relations that would be replaced or that break the changed Relation Type. */
   conflicts?: RelationRef[];
   /** relation_rule_violated: the Reference Fields that would lose their allowed Entry Type. */
   fieldConflicts?: ReferenceFieldConflict[];
   /** relation_type_in_use: how many Relations deleting the type would delete. */
   count?: number;
+  /** field_name_conflict: names of the Entries whose same-named Extra Field cannot join. */
+  entries?: string[];
 }
 
 export interface ReferenceFieldConflict {
@@ -606,7 +694,7 @@ export const LIMITS = {
   labelMaxLength: 60,
   unitMaxLength: 12,
   textValueMaxLength: 2000,
-  /** Field values beyond this lose precision in JavaScript. */
+  /** Field values beyond this lose precision in JavaScript, so they are refused instead of changed silently. */
   numberAbsMax: 1e15,
   fieldsMax: 100,
   /** Size of an Entry's text as stored (editor JSON). Roughly 300,000 words. */

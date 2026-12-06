@@ -25,6 +25,7 @@ import type {
   RelationInfo,
   SearchResult,
   SetTextInput,
+  Timeline,
   UpdateEntryInput,
   UpdateFieldInput,
   UpdateRelationInput,
@@ -34,6 +35,7 @@ import type {
   WorldRelationTypes,
   WorldTypes,
 } from '../../../shared/api';
+import type { TimeSpan } from '../../../shared/time-span';
 
 export class ApiError extends Error {
   constructor(
@@ -84,6 +86,10 @@ export const api = {
   createEntry: (world: string, input: CreateEntryInput) => call<EntryDetail>('POST', `/api/worlds/${world}/entries`, input),
   updateEntry: (world: string, id: string, patch: UpdateEntryInput) =>
     call<EntryDetail>('PATCH', `/api/worlds/${world}/entries/${id}`, patch),
+  setTimeSpan: (world: string, id: string, span: TimeSpan) =>
+    call<EntryDetail>('PUT', `/api/worlds/${world}/entries/${id}/time-span`, span),
+  removeTimeSpan: (world: string, id: string) =>
+    call<EntryDetail>('DELETE', `/api/worlds/${world}/entries/${id}/time-span`),
   setText: (world: string, id: string, text: SetTextInput['text']) =>
     call<EntryDetail>('PUT', `/api/worlds/${world}/entries/${id}/text`, { text } satisfies SetTextInput),
   trashEntry: (world: string, id: string) => call<EntryDetail>('POST', `/api/worlds/${world}/entries/${id}/trash`),
@@ -145,6 +151,9 @@ export const api = {
     call<RelationInfo>('POST', `/api/worlds/${world}/entries/${entry}/fields/${field}/references`, input),
   network: (world: string, entry: string, mentions: boolean) =>
     call<EntryNeighborhood>('GET', `/api/worlds/${world}/entries/${entry}/network${mentions ? '?mentions=1' : ''}`),
+  /** The Timeline (M3.2), with what to mark for `highlight` when given. */
+  timeline: (world: string, highlight: string | null) =>
+    call<Timeline>('GET', `/api/worlds/${world}/timeline${highlight ? `?highlight=${encodeURIComponent(highlight)}` : ''}`),
   networkView: (world: string, entry: string) => call<NetworkView | null>('GET', `/api/worlds/${world}/entries/${entry}/network-view`),
   saveNetworkView: (world: string, entry: string, view: NetworkView) =>
     call<void>('PUT', `/api/worlds/${world}/entries/${entry}/network-view`, view),
@@ -157,4 +166,9 @@ export const api = {
 
 export function codeOf(err: unknown): ErrorCode {
   return err instanceof ApiError ? err.code : 'internal';
+}
+
+/** What an error tells besides its code, e.g. the Entries in a field_name_conflict. */
+export function detailsOf(err: unknown): ApiErrorDetails {
+  return err instanceof ApiError ? err.details : {};
 }

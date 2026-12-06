@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Family tree – Ilya Corrin</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/worldbuilding/tokens.css">
+<link rel="stylesheet" href="ds/worldbuilding/components/bundle.css">
+<script src="ds/worldbuilding/components/bundle.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+a{color:inherit}
+.shell-side>*{flex:1 1 auto;display:flex}
+.shell-side .wb-sidebar{height:auto;min-height:100%}
+.tab{display:inline-flex;align-items:center;height:var(--size-control-sm);padding:0 var(--space-3);border-radius:var(--radius-md);color:var(--ink-secondary);text-decoration:none;transition:background-color 100ms cubic-bezier(.2,.6,.2,1),color 100ms cubic-bezier(.2,.6,.2,1)}
+.tab:hover{background:var(--surface-hover);color:var(--ink)}
+.tab.is-active{background:var(--surface-active);color:var(--accent-text)}
+.tab:focus-visible,.person:focus-visible{outline:2px solid var(--focus-ring);outline-offset:2px}
+.is-on .wb-btn{color:var(--accent-text)}
+.tree-scroll{cursor:grab;user-select:none}
+.tree-scroll.is-dragging{cursor:grabbing}
+.person{position:absolute;width:168px;height:64px;box-sizing:border-box;display:flex;flex-direction:column;justify-content:center;gap:2px;padding:0 var(--space-3);border:1px solid var(--line);border-radius:var(--radius-md);background:var(--surface-raised);color:var(--ink);text-decoration:none;cursor:pointer;transition:background-color 100ms cubic-bezier(.2,.6,.2,1),border-color 100ms cubic-bezier(.2,.6,.2,1)}
+.person:hover{background:var(--surface-hover);border-color:var(--line-strong)}
+.person:hover .pname{text-decoration:underline;text-decoration-color:var(--accent-text);text-underline-offset:3px}
+.person.is-focus{border-color:var(--accent)}
+.lk{fill:none;stroke:var(--certainty-confirmed);stroke-width:1.5}
+.lk-rumor{fill:none;stroke:var(--certainty-rumor);stroke-width:1.5;stroke-dasharray:5 4}
+.ring{position:absolute;width:20px;height:20px;margin:-10px 0 0 -10px;display:flex;align-items:center;justify-content:center;background:var(--surface);color:var(--ink-secondary)}
+.span-label{position:absolute;width:88px;margin-left:-44px;text-align:center;color:var(--ink-muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+</style>
+</helmet>
+<div data-theme="{{theme}}" style="display: flex; flex-wrap: wrap; min-height: 1000px; background: var(--surface); color: var(--ink); font-family: var(--font-sans);">
+
+<sc-if value="{{leftOpen}}" hint-placeholder-val="{{ true }}">
+<div class="shell-side" style="flex: 1 1 var(--width-sidebar); max-width: var(--width-sidebar); display: flex; flex-direction: column;">
+<x-import component-from-global-scope="Worldbuilding.Sidebar" world="{{world}}" search="{{search}}" favorites="{{favorites}}" sections="{{sections}}" footer="{{footer}}"></x-import>
+</div>
+</sc-if>
+
+<div style="flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column;">
+
+<header style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--space-3); padding: var(--space-2) var(--space-4); border-bottom: 1px solid var(--line);">
+<div style="display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2);">
+<span class="{{leftCls}}"><x-import component-from-global-scope="Worldbuilding.Button" variant="ghost" size="sm" icon="panel-left" icon-only="{{yes}}" aria-label="Toggle sidebar" title="Toggle sidebar" aria-pressed="{{leftOpen}}" on-click="{{toggleLeft}}"></x-import></span>
+<nav aria-label="Views" style="display: flex; flex-wrap: wrap; gap: var(--space-1);">
+<a class="tab text-ui-strong" href="{{hrefEntry}}">Entries</a>
+<a class="tab text-ui-strong" href="{{hrefTimeline}}">Timeline</a>
+<a class="tab is-active text-ui-strong" href="{{hrefTree}}" aria-current="page">Family tree</a>
+<a class="tab text-ui-strong" href="#network">Network</a>
+</nav>
+</div>
+<x-import component-from-global-scope="Worldbuilding.Button" variant="secondary" size="sm" icon="plus">New entry</x-import>
+</header>
+
+<main style="flex: 1; min-width: 0; display: flex; flex-direction: column;">
+
+<div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--space-4); padding: var(--space-6) var(--space-6) var(--space-4);">
+<div style="display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--space-3);">
+<h1 class="text-title" style="margin: 0; color: var(--ink);">Family tree</h1>
+<span class="text-caption" style="color: var(--ink-muted);">Centered on Ilya Corrin, 2 generations up, 1 down</span>
+</div>
+<div style="display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-4);">
+<label class="text-ui" style="display: inline-flex; align-items: center; gap: var(--space-2); color: var(--ink-secondary); cursor: pointer;">
+<input type="checkbox" checked="{{showRumors}}" onChange="{{toggleRumors}}" style="width: 16px; height: 16px; margin: 0; accent-color: var(--accent);">
+Show rumors
+</label>
+<x-import component-from-global-scope="Worldbuilding.Button" variant="secondary" size="sm" icon="search">Center on…</x-import>
+</div>
+</div>
+
+<div class="text-caption" style="display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-6); padding: 0 var(--space-6) var(--space-4); color: var(--ink-muted);">
+<x-import component-from-global-scope="Worldbuilding.CertaintyMark" certainty="confirmed" label="Confirmed" show-label="{{yes}}"></x-import>
+<x-import component-from-global-scope="Worldbuilding.CertaintyMark" certainty="rumor" label="Rumor" show-label="{{yes}}"></x-import>
+<x-import component-from-global-scope="Worldbuilding.CertaintyMark" certainty="disputed" label="Disputed" show-label="{{yes}}"></x-import>
+<span style="display: inline-flex; align-items: center; gap: var(--space-2); color: var(--ink-secondary);"><x-import component-from-global-scope="Worldbuilding.Icon" name="ring"></x-import>Married to</span>
+<span style="display: inline-flex; align-items: center; gap: var(--space-2);"><span style="width: 20px; height: 0; border-top: 1.5px solid var(--certainty-confirmed);"></span>Partner of (no ring)</span>
+<span>Years on a couple: marriage or partnership. Adopted, step and foster are written on the child’s line.</span>
+</div>
+
+<div class="wb-scroll tree-scroll" ref="{{scrollRef}}" onScroll="{{onScroll}}" onPointerDown="{{onDown}}" onPointerMove="{{onMove}}" onPointerUp="{{onUp}}" onPointerCancel="{{onUp}}" style="overflow: auto; border-top: 1px solid var(--line); padding: var(--space-8) var(--space-6) var(--space-10);">
+<div style="position: relative; width: 1128px; height: 648px; margin: 0 auto;">
+
+<svg aria-hidden="true" width="1128" height="648" viewBox="0 0 1128 648" style="position: absolute; left: 0; top: 0;">
+<path class="lk" d="M196 80 H284 M240 80 V184 H320 V216"></path>
+<path class="lk" d="M88 112 V216"></path>
+<path class="lk" d="M740 80 H828 M784 80 V184 M576 184 H832 M576 184 V216 M832 184 V216"></path>
+<path class="lk" d="M404 248 H492 M448 248 V352 M256 352 H512 M256 352 V384 M512 352 V384"></path>
+<path class="lk" d="M596 416 H684 M640 416 V552"></path>
+</svg>
+
+<span class="span-label text-caption" style="left: 240px; top: 52px;">50120–50139</span>
+<span class="ring" style="left: 240px; top: 80px;"><x-import component-from-global-scope="Worldbuilding.Icon" name="ring" title="Married to"></x-import></span>
+<span class="span-label text-caption" style="left: 784px; top: 52px;">50126–50168</span>
+<span class="ring" style="left: 784px; top: 80px;"><x-import component-from-global-scope="Worldbuilding.Icon" name="ring" title="Married to"></x-import></span>
+<span class="span-label text-caption" style="left: 448px; top: 220px;">50158–50179</span>
+<span class="ring" style="left: 448px; top: 248px;"><x-import component-from-global-scope="Worldbuilding.Icon" name="ring" title="Married to"></x-import></span>
+<span class="span-label text-caption" style="left: 640px; top: 392px;">since 50193</span>
+
+<span class="text-caption" style="position: absolute; left: 96px; top: 148px; color: var(--ink-muted); white-space: nowrap;">other parent unknown</span>
+<span class="text-caption" style="position: absolute; left: 840px; top: 192px; color: var(--ink-muted); white-space: nowrap;">adopted</span>
+
+<sc-if value="{{showRumors}}" hint-placeholder-val="{{ true }}">
+<svg aria-hidden="true" width="1128" height="648" viewBox="0 0 1128 648" style="position: absolute; left: 0; top: 0;">
+<path class="lk-rumor" d="M1040 280 V364 H566 V384"></path>
+</svg>
+<span class="text-caption" style="position: absolute; left: 1048px; top: 304px; color: var(--certainty-rumor);">rumor</span>
+<a class="person" href="#dace-halvorn" style="left: 956px; top: 216px;">
+<span class="pname text-ui-strong" style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">Dace Halvorn</span>
+<span class="text-caption wb-date-uncertain" style="align-self: flex-start; color: var(--ink-muted); font-variant-numeric: tabular-nums; white-space: nowrap;">before 50140 – after 50186</span>
+</a>
+</sc-if>
+
+<sc-for list="{{people}}" as="p" hint-placeholder-count="12">
+<a class="person {{p.cls}}" href="{{p.href}}" aria-current="{{p.current}}" title="Open {{p.name}}" style="{{p.pos}}">
+<span class="pname text-ui-strong" style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">{{p.name}}</span>
+<span class="text-caption {{p.dateCls}}" style="align-self: flex-start; color: var(--ink-muted); font-variant-numeric: tabular-nums; white-space: nowrap;">{{p.dates}}</span>
+</a>
+</sc-for>
+
+</div>
+</div>
+
+</main>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["graphite","ink"],"default":"graphite","section":"Theme"},"$preview":{"width":1440,"height":1000}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const st = this.state || {};
+    const theme = this.props.theme === 'ink' ? 'ink' : 'graphite';
+    const sfx = theme === 'ink' ? 'Ink' : '';
+    const showRumors = st.rumors !== false;
+    const leftOpen = st.left !== false;
+    const entryHref = 'Main' + sfx + '.dc.html';
+    const person = (name, dates, cx, top, opts) => {
+      const o = opts || {};
+      return { name: name, dates: dates, pos: 'left:' + (cx - 84) + 'px;top:' + top + 'px', cls: o.focus ? 'is-focus' : '', current: o.focus ? 'page' : 'false', dateCls: o.uncertain ? 'wb-date-uncertain' : '', href: o.focus ? entryHref : '#entry' };
+    };
+    if (!this.scrollRef) {
+      this.scrollRef = el => { this.sc = el; };
+      this.onScroll = () => {
+        if (!this.sc) return;
+        this.sc.classList.add('is-scrolling');
+        clearTimeout(this.scrollTimer);
+        this.scrollTimer = setTimeout(() => this.sc && this.sc.classList.remove('is-scrolling'), 800);
+      };
+      this.onDown = e => {
+        if (e.button !== 0 || !this.sc || (e.target.closest && e.target.closest('a,button,input,label'))) return;
+        this.drag = { x: e.clientX, y: e.clientY, l: this.sc.scrollLeft, t: this.sc.scrollTop, moved: false, id: e.pointerId };
+      };
+      this.onMove = e => {
+        const d = this.drag;
+        if (!d || !this.sc) return;
+        const dx = e.clientX - d.x, dy = e.clientY - d.y;
+        if (!d.moved && Math.abs(dx) + Math.abs(dy) < 5) return;
+        if (!d.moved) { d.moved = true; this.sc.classList.add('is-dragging'); try { this.sc.setPointerCapture(d.id); } catch (err) {} }
+        this.sc.scrollLeft = d.l - dx;
+        this.sc.scrollTop = d.t - dy;
+      };
+      this.onUp = () => { if (this.sc) this.sc.classList.remove('is-dragging'); this.drag = null; };
+    }
+    const chars = ['Aren Corrin', 'Dace Halvorn', 'Harlan Corrin', 'Ilya Corrin', 'Jory Vance', 'Kael Corrin', 'Lise Ombra', 'Neri Asko', 'Orla Ombra', 'Oren Tal', 'Sel Ombra', 'Tam Asko-Corrin', 'Tesh Varo', 'Tomas Ombra', 'Vesna Corrin'];
+    return {
+      theme: theme,
+      hrefEntry: entryHref,
+      hrefTimeline: 'Timeline' + sfx + '.dc.html',
+      hrefTree: 'FamilyTree' + sfx + '.dc.html',
+      yes: true,
+      leftOpen: leftOpen,
+      leftCls: leftOpen ? 'is-on' : '',
+      toggleLeft: () => this.setState({ left: !leftOpen }),
+      showRumors: showRumors,
+      toggleRumors: () => this.setState({ rumors: !showRumors }),
+      scrollRef: this.scrollRef,
+      onScroll: this.onScroll,
+      onDown: this.onDown,
+      onMove: this.onMove,
+      onUp: this.onUp,
+      people: [
+        person('Harlan Corrin', '50098 – 50170', 112, 48),
+        person('Vesna Corrin', 'c. 50102 – 50175', 368, 48, { uncertain: true }),
+        person('Tomas Ombra', '50105 – 50168', 656, 48),
+        person('Lise Ombra', '50110 – 50181', 912, 48),
+        person('Jory Vance', '50141 – 50190', 88, 216),
+        person('Aren Corrin', '50128 – 50179', 320, 216),
+        person('Sel Ombra', '50134 – 50197', 576, 216),
+        person('Orla Ombra', 'Undated', 832, 216),
+        person('Kael Corrin', '50164 – unknown', 256, 384),
+        person('Ilya Corrin', 'c. 50161 – today', 512, 384, { focus: true, uncertain: true }),
+        person('Neri Asko', '50166 – today', 768, 384),
+        person('Tam Asko-Corrin', '50199 – today', 640, 552)
+      ],
+      world: { name: 'Kethra Reach', label: 'World' },
+      search: { placeholder: 'Search', shortcut: ['Ctrl', 'K'] },
+      favorites: { label: 'Favorites', items: [{ type: 'character', name: 'Ilya Corrin' }, { type: 'place', name: 'Kethra IV' }, { type: 'note', name: 'Act II: the betrayal' }] },
+      sections: [
+        { type: 'character', label: 'Characters', count: 15, expanded: true, entries: chars.map(n => ({ name: n })) },
+        { type: 'life-form', label: 'Life forms', count: 3 },
+        { type: 'place', label: 'Places', count: 9 },
+        { type: 'organization', label: 'Organizations', count: 5 },
+        { type: 'state', label: 'States', count: 2 },
+        { type: 'event', label: 'Events', count: 11 },
+        { type: 'vehicle', label: 'Vehicles', count: 4 },
+        { type: 'item', label: 'Items', count: 2 },
+        { type: 'technology', label: 'Technology', count: 3 },
+        { type: 'culture', label: 'Cultures', count: 1 },
+        { type: 'concept', label: 'Concepts', count: 2 },
+        { type: 'note', label: 'Notes', count: 6 }
+      ],
+      footer: [{ icon: 'trash', label: 'Trash' }, { icon: 'settings', label: 'Settings' }]
+    };
+  }
+}
+</script>
+</body>
+</html>

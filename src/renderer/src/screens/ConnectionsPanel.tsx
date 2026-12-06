@@ -16,18 +16,23 @@ import {
   type RelationEnd,
   type RelationRef,
   type RelationTypeInfo,
+  type WorldTime,
 } from '../../../shared/api';
 import { fold } from '../../../shared/find-entries';
-import { relationEndpoints, relationSide } from '../../../shared/relations';
+import { relationEndpoints, relationHasEnded, relationSide, relationStartsAfterPresent } from '../../../shared/relations';
+import { isUncertainBoundary } from '../../../shared/time-span';
 import { relationOtherTypes } from '../../../shared/validation';
 import { api, ApiError, codeOf } from '../api/client';
 import { EntrySuggestionList, suggestEntries, type EntryChoice, type KeyHandler } from '../editor/SuggestionMenus';
 import { errorText, relationLabel, t } from '../i18n/i18n';
-import { Button, Dialog, Icon, Input, TypeIcon } from '../ui/components';
+import { formatTimeBoundary, formatTimeSpan } from '../i18n/time-span';
+import { Button, CertaintyLine, Checkbox, Dialog, Icon, Input, TypeIcon } from '../ui/components';
+import { readTimeSpanDraft, timeSpanDraft, TimeSpanFields, type TimeSpanDraft } from '../ui/TimeSpanFields';
 import { NewEntryDialog } from './NewEntryDialog';
 
 interface ConnectionActions {
   worldId: string;
+  worldTime: WorldTime;
   onChanged: () => void;
   onRemoved: (relation: RelationInfo, name: string) => void;
 }
@@ -79,6 +84,7 @@ export function ConnectionsPanel({ data, error, onRetry, context }: Props) {
                           key={connection.kind === 'relation' ? connection.relation.id : connection.entry.id}
                           connection={connection}
                           baseType={baseTypes.get(connection.entry.id)}
+                          worldTime={context.worldTime}
                           onOpenEntry={onOpenEntry}
                           onEdit={(relation) => setEditing({ label, name: connection.entry.name, relation })}
                         />
@@ -121,28 +127,41 @@ export function ConnectionsPanel({ data, error, onRetry, context }: Props) {
   );
 }
 
-export function ConnectionRow({ connection, baseType, inField = false, onOpenEntry, onEdit }: {
+export function ConnectionRow({ connection, baseType, worldTime, inField = false, secondary = false, onOpenEntry, onEdit }: {
   connection: Connection;
   baseType?: BaseType;
+  worldTime: WorldTime;
   inField?: boolean;
+  secondary?: boolean;
   onOpenEntry: (id: string) => void;
   onEdit: (relation: RelationInfo) => void;
 }) {
   const certainty = connection.kind === 'relation' ? connection.relation.certainty : 'confirmed';
+  const span = connection.kind === 'relation' ? connection.relation.timeSpan : null;
+  const ended = !inField && relationHasEnded(span, worldTime.present);
+  const period = span && formatTimeSpan(span, worldTime.eraSuffix);
+  const uncertain = span && [span.start, span.end].some(isUncertainBoundary);
+  const earlier = secondary && !relationStartsAfterPresent(span, worldTime.present);
+  const referencePeriod = earlier && span?.start.kind === 'unknown' && span.end?.kind === 'date'
+    ? t('timeSpan.until', { end: formatTimeBoundary(span.end, worldTime.eraSuffix) }) : period;
   return (
-    <li className={inField ? 'connection-row' : 'connection-row wb-rel-item'}>
+    <li className={`connection-row${inField ? '' : ' wb-rel-item'}${ended ? ' is-ended' : ''}${secondary ? ' is-reference-history' : ''}`}>
       {!inField && (
-        <svg className={`wb-certainty-line wb-certainty-${certainty}`} viewBox="0 0 20 8" aria-hidden="true">
-          <line x1="1" y1="4" x2="19" y2="4" />
-        </svg>
+        <CertaintyLine certainty={certainty} />
       )}
       <button
         type="button" className="connection-entry wb-entry-link" data-entry-id={connection.entry.id}
         onClick={() => onOpenEntry(connection.entry.id)}
       >
-        {baseType && <TypeIcon type={baseType} />}
-        <span className="wb-entry-link-name">{connection.entry.name}</span>
+        {secondary
+          ? <span className="text-caption">
+              {earlier && <>{t('fieldValue.earlier')}{' '}</>}
+              <span className="wb-entry-link-name">{connection.entry.name}</span>
+              {referencePeriod && <> {t('fieldValue.referencePeriod', { period: referencePeriod })}</>}
+            </span>
+          : <>{baseType && <TypeIcon type={baseType} />}<span className="wb-entry-link-name">{connection.entry.name}</span></>}
       </button>
+      {!inField && period && <span className={`wb-rel-span text-caption${uncertain ? ' wb-date-uncertain' : ''}`}>{period}</span>}
       <ConnectionDetails connection={connection} inField={inField} />
       {connection.kind === 'relation' && (
         <Button variant="ghost" size="sm" icon="pencil" iconOnly onClick={() => onEdit(connection.relation)}>
@@ -181,18 +200,19 @@ interface RelationChoice {
   otherTypes: BaseType[];
 }
 
-type AddProps = Pick<ConnectionContext, 'worldId' | 'entryId' | 'types' | 'entries' | 'onChanged' | 'onCreatedEntry'> & {
+type AddProps = Pick<ConnectionContext, 'worldId' | 'worldTime' | 'entryId' | 'types' | 'entries' | 'onChanged' | 'onCreatedEntry'> & {
   baseType: BaseType;
   reference?: { id: string; label: string; relationTypeId: string; direction: RelationEnd };
   onClose: () => void;
 };
 
-export function AddConnectionDialog({ worldId, entryId, baseType, types, entries, reference, onCreatedEntry, onChanged, onClose }: AddProps) {
+export function AddConnectionDialog({ worldId, worldTime, entryId, baseType, types, entries, reference, onCreatedEntry, onChanged, onClose }: AddProps) {
   const [relationChoices, setRelationChoices] = useState<RelationChoice[] | null>(null);
   const [pickedRelation, setPickedRelation] = useState<RelationChoice | null>(null);
   const [query, setQuery] = useState('');
   const [newName, setNewName] = useState<string | null>(null);
-  const [replace, setReplace] = useState<{ existing: RelationRef; otherEntryId: string } | null>(null);
+  const [replace, setReplace] = useState<{ conflicts: RelationRef[]; otherEntryId: string } | null>(null);
+  const [timeDraft, setTimeDraft] = useState<TimeSpanDraft | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const list = useRef<KeyHandler>(null);
@@ -227,23 +247,30 @@ export function AddConnectionDialog({ worldId, entryId, baseType, types, entries
 
   const save = async (otherEntryId: string, replaceCurrent = false) => {
     if (busy || !relationChoice) return;
+    const time = readRelationTimeDraft(timeDraft, worldTime.eraSuffix);
+    if ('error' in time) {
+      setError(errorText(time.error));
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
       if (reference) {
-        await api.addReference(worldId, entryId, reference.id, { otherEntryId, replace: replaceCurrent });
+        await api.addReference(worldId, entryId, reference.id, { otherEntryId, timeSpan: time.value, replace: replaceCurrent });
       } else {
         await api.createRelation(worldId, {
           typeId: relationChoice.type.id,
           ...relationEndpoints(entryId, otherEntryId, relationChoice.end),
+          timeSpan: time.value,
           replace: replaceCurrent,
         });
       }
       onChanged();
       onClose();
     } catch (err) {
-      if (err instanceof ApiError && err.code === 'relation_single_target' && err.details.existing) {
-        setReplace({ existing: err.details.existing, otherEntryId });
+      const conflicts = replacementConflicts(err);
+      if (conflicts) {
+        setReplace({ conflicts, otherEntryId });
       } else {
         setReplace(null);
         setError(errorText(codeOf(err)));
@@ -276,25 +303,16 @@ export function AddConnectionDialog({ worldId, entryId, baseType, types, entries
   }
 
   if (replace && relationChoice) {
-    const { sourceName: source, targetName: target } = replace.existing;
-    const label = relationLabel(relationChoice.type, 'forward');
-    const key = relationChoice.type.key === 'located-in' && relationChoice.type.forwardName === null ? 'connections.replaceLocatedIn' : 'connections.replaceOther';
-    const confirm = () => void save(replace.otherEntryId, true);
+    const label = timeDraft ? undefined : relationLabel(relationChoice.type, 'forward');
     return (
-      <Dialog
-        key="replace"
-        title={t('connections.replaceTitle')}
-        onClose={cancelReplace}
-        onSubmit={confirm}
-        actions={
-          <>
-            <Button variant="ghost" disabled={busy} onClick={cancelReplace}>{t('entry.cancel')}</Button>
-            <Button variant="danger" type="submit" disabled={busy}>{t('connections.replace')}</Button>
-          </>
-        }
-      >
-        <p>{t(key, { source, target, label })}</p>
-      </Dialog>
+      <ReplaceConnectionDialog
+        conflicts={replace.conflicts}
+        label={label}
+        locatedIn={relationChoice.type.key === 'located-in' && relationChoice.type.forwardName === null && !timeDraft}
+        busy={busy}
+        onCancel={cancelReplace}
+        onConfirm={() => void save(replace.otherEntryId, true)}
+      />
     );
   }
 
@@ -302,8 +320,13 @@ export function AddConnectionDialog({ worldId, entryId, baseType, types, entries
   const choices = relationChoice ? suggestEntries(entries.filter((e) => e.id !== entryId && allowedIds.has(e.typeId)), query) : [];
   const pick = (choice: EntryChoice) => {
     if (busy) return;
-    if (choice.kind === 'create') setNewName(choice.name);
-    else void save(choice.entry.id);
+    if (choice.kind === 'entry') {
+      void save(choice.entry.id);
+      return;
+    }
+    const time = readRelationTimeDraft(timeDraft, worldTime.eraSuffix);
+    if ('error' in time) setError(errorText(time.error));
+    else setNewName(choice.name);
   };
 
   return (
@@ -354,6 +377,10 @@ export function AddConnectionDialog({ worldId, entryId, baseType, types, entries
             {relationChoices && matchingRelations.length === 0 && !error && <div className="menu-note">{t('connections.noTypes')}</div>}
           </div>
         )}
+        {relationChoice && <RelationTimeFields draft={timeDraft} disabled={busy} onChange={(next) => {
+          setTimeDraft(next);
+          setError(null);
+        }} />}
         {(directionError || error) && <p className="wb-field-error-text" role="alert">{directionError || error}</p>}
       </div>
     </Dialog>
@@ -367,30 +394,44 @@ interface EditProps extends ConnectionActions {
   onClose: () => void;
 }
 
-export function EditConnectionDialog({ worldId, relation, name, label, onClose, onChanged, onRemoved }: EditProps) {
+export function EditConnectionDialog({ worldId, worldTime, relation, name, label, onClose, onChanged, onRemoved }: EditProps) {
   const [certainty, setCertainty] = useState(relation.certainty);
   const [role, setRole] = useState(relation.role);
   const [parentage, setParentage] = useState(relation.parentage);
+  const [timeDraft, setTimeDraft] = useState(() => relation.timeSpan && timeSpanDraft(relation.timeSpan, false));
+  const [replace, setReplace] = useState<RelationRef[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const dismiss = useCallback(() => { if (!busy) onClose(); }, [busy, onClose]);
+  const cancelReplace = useCallback(() => { if (!busy) setReplace(null); }, [busy]);
 
-  const change = async (remove: boolean) => {
+  const change = async (remove: boolean, replaceCurrent = false) => {
     if (busy) return;
+    const time = remove ? { value: null } : readRelationTimeDraft(timeDraft, worldTime.eraSuffix);
+    if ('error' in time) {
+      setError(errorText(time.error));
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
       if (remove) onRemoved(await api.deleteRelation(worldId, relation.id), name);
       else {
-        await api.updateRelation(worldId, relation.id, { certainty, role, ...(parentage ? { parentage } : {}) });
+        await api.updateRelation(worldId, relation.id, {
+          certainty, role, ...(parentage ? { parentage } : {}), timeSpan: time.value, replace: replaceCurrent,
+        });
         onChanged();
       }
       onClose();
     } catch (err) {
-      setError(errorText(codeOf(err)));
+      const conflicts = replacementConflicts(err);
+      setReplace(conflicts);
+      if (!conflicts) setError(errorText(codeOf(err)));
       setBusy(false);
     }
   };
+
+  if (replace) return <ReplaceConnectionDialog conflicts={replace} busy={busy} onCancel={cancelReplace} onConfirm={() => void change(false, true)} />;
 
   return (
     <Dialog
@@ -423,8 +464,66 @@ export function EditConnectionDialog({ worldId, relation, name, label, onClose, 
             </select>
           </label>
         )}
+        <RelationTimeFields draft={timeDraft} disabled={busy} onChange={(next) => {
+          setTimeDraft(next);
+          setError(null);
+        }} />
         {error && <p className="wb-field-error-text" role="alert">{error}</p>}
       </div>
+    </Dialog>
+  );
+}
+
+function readRelationTimeDraft(draft: TimeSpanDraft | null, eraSuffix: string) {
+  return draft ? readTimeSpanDraft(draft, eraSuffix, false) : { value: null };
+}
+
+function RelationTimeFields({ draft, disabled, onChange }: {
+  draft: TimeSpanDraft | null;
+  disabled: boolean;
+  onChange: (draft: TimeSpanDraft | null) => void;
+}) {
+  return (
+    <fieldset className="relation-time-fields form-stack" disabled={disabled}>
+      <Checkbox label={t('connections.timeSpan')} checked={draft !== null} onChange={(checked) => onChange(checked ? timeSpanDraft(null, false) : null)} />
+      {draft && <TimeSpanFields draft={draft} startLabel={t('timeSpan.start')} endLabel={t('timeSpan.end')} disabled={disabled} onChange={onChange} />}
+    </fieldset>
+  );
+}
+
+function replacementConflicts(err: unknown): RelationRef[] | null {
+  if (!(err instanceof ApiError) || err.code !== 'relation_single_target' || !err.details.existing) return null;
+  return err.details.conflicts ?? [err.details.existing];
+}
+
+function ReplaceConnectionDialog({ conflicts, label, locatedIn, busy, onCancel, onConfirm }: {
+  conflicts: RelationRef[];
+  label?: string;
+  locatedIn?: boolean;
+  busy: boolean;
+  onCancel: () => void;
+  onConfirm: () => void;
+}) {
+  const { sourceName: source, targetName: target } = conflicts[0]!;
+  const describeSingleTarget = label !== undefined && conflicts.length === 1;
+  return (
+    <Dialog
+      title={t('connections.replaceTitle')}
+      onClose={onCancel}
+      onSubmit={onConfirm}
+      actions={
+        <>
+          <Button variant="ghost" disabled={busy} onClick={onCancel}>{t('entry.cancel')}</Button>
+          <Button variant="danger" type="submit" disabled={busy}>{t('connections.replace')}</Button>
+        </>
+      }
+    >
+      {describeSingleTarget
+        ? <p>{t(locatedIn ? 'connections.replaceLocatedIn' : 'connections.replaceOther', { source, target, label })}</p>
+        : <>
+            <p>{t('connections.replaceOverlapping')}</p>
+            <ul>{conflicts.map((item) => <li key={item.id}>{item.targetName}</li>)}</ul>
+          </>}
     </Dialog>
   );
 }

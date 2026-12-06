@@ -1,10 +1,14 @@
 import { useEffect, useState } from 'react';
 import type { AppState, WorldInfo } from '../../shared/api';
 import { api, codeOf } from './api/client';
+import { saveBeforeClose } from './api/before-close';
+import { saveAllEditors } from './editor/saver';
 import { errorText, t } from './i18n/i18n';
 import { WelcomeScreen } from './screens/AuthorScreens';
 import { StartScreen } from './screens/StartScreen';
 import { WorldShell } from './screens/WorldShell';
+
+saveBeforeClose(saveAllEditors);
 
 type Phase = { kind: 'loading' } | { kind: 'failed' } | { kind: 'ready'; state: AppState };
 
@@ -59,6 +63,9 @@ export function App() {
         layout={state.layout}
         onWorld={setWorld}
         onSwitchWorld={async () => {
+          // Text still being saved must reach the World before it closes (#52). If a save
+          // fails, stay and let the author try saving again.
+          if (!(await saveAllEditors())) return;
           await api.closeWorld(world.id).catch(() => undefined);
           setWorld(null);
           setStartError(null);

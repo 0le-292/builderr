@@ -2,6 +2,14 @@
 
 Kopien aus der Design-Fläche „Worldbuilding – Entwürfe“ (Issue #2, freigegeben am 02.12.2026). Sie liegen hier, damit auch Coding-Agenten ohne Zugriff auf die Design-Fläche (Codex) sie lesen können.
 
+**Zu jedem Entwurf gibt es ein Bild** (`*.png`, Farbthema Graphite, 1440 px breit), aufgenommen am 06.12.2026 aus der Design-Fläche. **Das Bild zeigt, wie es aussehen soll**; der Quelltext daneben hilft nur beim Nachschlagen von Einzelheiten. Das Bild zeigt den Stand vom 02.12.2026: Was unten unter „Was **nicht** gilt“ steht, ist auch auf dem Bild noch zu sehen und trotzdem nicht zu bauen. Beispieldaten (Namen, Jahreszahlen) sind nur Beispiele.
+
+| Bild | Quelltext | Für |
+|---|---|---|
+| `eintragsseite.png` | `eintragsseite.dc.html` | Eintragsseite (M1/M2, Zeitblock in M3) |
+| `timeline.png` | `timeline.dc.html` | Timeline (M3) |
+| `stammbaum.png` | `stammbaum.dc.html` | Stammbaum (M4) |
+
 Die Dateien sind Quelltext der Design-Fläche, kein lauffähiger Programmcode. Sie verweisen auf Bausteine (`Worldbuilding.Button`, `Worldbuilding.EntryLink`, `Worldbuilding.CertaintyMark` …), die es im Programm unter `src/renderer/src/ui/` gibt. Maßgeblich für Farben, Abstände und Schriften sind immer `design/tokens.json` und die vorhandenen Bausteine, nie feste Werte aus diesen Dateien.
 
 ## timeline.dc.html
@@ -26,3 +34,7 @@ Was **nicht** gilt (in der Befragung zu M3 geändert, siehe `docs/specs/m3-zeit.
 ## eintragsseite.dc.html
 
 Die Eintragsseite (gebaut in M1/M2). Für M3 wichtig: In der Liste der Verbindungen steht der Zeitraum klein hinter dem Namen (`span`, z. B. „50185 GZ – today“), unsichere Zeiträume gedämpft. Die Zeitangabe des Eintrags (dort noch als Feld „Born“) steht in M3 stattdessen als eigener Block oben in der rechten Spalte, über den Feldern (ADR 0007).
+
+## stammbaum.dc.html
+
+Der Stammbaum für M4. Noch nicht durchgeplant: Was davon gilt, legt die Befragung zu M4 fest. Bis dahin gilt der Entwurf so, wie er ist, außer den Reitern oben (wie bei der Timeline gibt es sie nicht).

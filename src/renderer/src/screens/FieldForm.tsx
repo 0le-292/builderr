@@ -8,7 +8,7 @@ import {
 } from '../../../shared/api';
 import { relationSide } from '../../../shared/relations';
 import { checkLabel, checkUnit, relationOtherTypes, sameName } from '../../../shared/validation';
-import { api, codeOf } from '../api/client';
+import { api, codeOf, detailsOf } from '../api/client';
 import { errorText, relationLabel, t } from '../i18n/i18n';
 import { Button, Checkbox, Input } from '../ui/components';
 
@@ -89,7 +89,7 @@ export function FieldForm({ worldId, type, fields, onAllOfTypeLabel, onSubmit, o
         onAll,
       );
     } catch (err) {
-      setError(errorText(codeOf(err)));
+      setError(errorText(codeOf(err), detailsOf(err)));
       setBusy(false);
     }
   };

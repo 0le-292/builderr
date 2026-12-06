@@ -29,21 +29,11 @@ export function checkAuthorName(name: string): ErrorCode | null {
 }
 
 export function checkEraSuffix(suffix: string): ErrorCode | null {
-  return suffix.trim().length > LIMITS.eraSuffixMaxLength ? 'era_suffix_too_long' : null;
-}
-
-export function checkPresentYear(year: number): ErrorCode | null {
-  if (!Number.isSafeInteger(year) || Math.abs(year) > LIMITS.yearAbsMax) return 'present_year_invalid';
+  const trimmed = suffix.trim();
+  if (trimmed.length > LIMITS.eraSuffixMaxLength) return 'era_suffix_too_long';
+  // A pasted "12.3.50214 14:30" would read as a time, not as a date with Era Suffix (#52).
+  if (/^\d{1,2}:\d{2}$/.test(trimmed)) return 'era_suffix_looks_like_time';
   return null;
-}
-
-/** Reads a year typed by a person: "50214", "50.214", "50 214", "-1200". Returns null if it is not a whole number. */
-export function parseYear(text: string): number | null {
-  const t = text.trim().replace(/^−/, '-');
-  // Thousands separators only in groups of three, so "1.5" is rejected instead of read as 15.
-  if (!/^-?(\d+|\d{1,3}([\s.,'_]\d{3})+)$/.test(t)) return null;
-  const n = Number(t.replace(/[\s.,'_]/g, ''));
-  return Number.isSafeInteger(n) ? n : null;
 }
 
 const WINDOWS_RESERVED = /^(con|prn|aux|nul|com[0-9]|lpt[0-9])$/i;

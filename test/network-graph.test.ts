@@ -3,8 +3,8 @@ import type { Certainty, EntryNeighborhood, NetworkLine } from '../src/shared/ap
 import { foldLevel, shownLevel, unfoldLevel, visibleNetwork, type NetworkFilter } from '../src/renderer/src/network/graph';
 
 const entry = (name: string) => ({ id: name, typeId: 'character', name });
-const rel = (id: string, typeId: string, sourceId: string, targetId: string, certainty: Certainty = 'confirmed'): NetworkLine =>
-  ({ kind: 'relation', id, typeId, sourceId, targetId, certainty, role: '', parentage: null });
+const rel = (id: string, typeId: string, sourceId: string, targetId: string, certainty: Certainty = 'confirmed', appliesAtPresent = true): NetworkLine =>
+  ({ kind: 'relation', id, typeId, sourceId, targetId, certainty, role: '', parentage: null, appliesAtPresent });
 const groups: Record<string, string> = { 'parent-of': 'family', 'member-of': 'organization', 'allied-with': 'diplomacy' };
 const groupOf = (typeId: string) => groups[typeId];
 const all: NetworkFilter = { hideUncertain: false, groupId: null, mentions: false };
@@ -31,6 +31,13 @@ const ids = (v: ReturnType<typeof visibleNetwork>) => ({
 });
 
 describe('What the Network shows', () => {
+  it('draws recurring Relations as one line and uses the visible Relation at the Present', () => {
+    const past = rel('past', 'member-of', 'Kira', 'Rebellion', 'confirmed', false);
+    const current = rel('current', 'member-of', 'Kira', 'Rebellion', 'rumor');
+    const part = { ...kira, lines: [past, current] };
+    expect(visibleNetwork('Kira', [part], all, groupOf).lines).toEqual([current]);
+    expect(visibleNetwork('Kira', [part], { ...all, hideUncertain: true }, groupOf).lines).toEqual([past]);
+  });
   it('joins unfolded Entries without doubling Entries or lines', () => {
     expect(ids(visibleNetwork('Kira', [kira, rebellion], all, groupOf))).toEqual({
       entries: ['Free Worlds', 'Kira', 'Mara', 'Rebellion', 'Tovan'],

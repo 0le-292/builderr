@@ -1,12 +1,14 @@
 // The window while a World is open: sidebar, top bar, the open Entry (or the
-// World's home page, its settings, the search page or an Entry's Network), Writing Mode and the dialogs.
+// World's home page, its settings, the search page, an Entry's Network or the Timeline), Writing Mode and the dialogs.
 // Ctrl+K anywhere opens the Quick Switcher (in the editor only without selected text, see WebLink).
 // The mouse's side buttons go Back/Forward through the pages opened before (navigation/history.ts).
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { EntryDetail, EntrySummary, EntryTypeInfo, LayoutPrefs, RelationInfo, WorldInfo, WorldTypes } from '../../../shared/api';
 import { api, codeOf } from '../api/client';
-import { errorText, formatRelative, formatYear, t, typeLabel } from '../i18n/i18n';
+import { saveEntryText } from '../editor/EntryEditor';
+import { hasClosedSaveFailure, saveAllEditors, subscribeToClosedSaveFailures } from '../editor/saver';
+import { errorText, formatRelative, formatWorldDateWithEra, t, typeLabel } from '../i18n/i18n';
 import { NavHistory, type Place } from '../navigation/history';
 import { Button, TypeIcon, useScrollingClass } from '../ui/components';
 import { isTextTarget, requestContextMenu, type MenuEntry } from '../ui/ContextMenu';
@@ -17,13 +19,14 @@ import { QuickSwitcher } from './QuickSwitcher';
 import { SearchPage } from './SearchPage';
 import { Sidebar } from './Sidebar';
 import { SettingsPage } from './SettingsPage';
+import { TimelinePage, newTimelineMemory } from './TimelinePage';
 
 interface Props {
   world: WorldInfo;
   authorName: string;
   layout: LayoutPrefs;
   onWorld: (w: WorldInfo) => void;
-  onSwitchWorld: () => void;
+  onSwitchWorld: () => Promise<void>;
 }
 
 type UndoNotice =
@@ -48,6 +51,9 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
   const [undoNotice, setUndoNotice] = useState<UndoNotice | null>(null);
   const [undoError, setUndoError] = useState<string | null>(null);
   const [undoBusy, setUndoBusy] = useState(false);
+  const closedSaveFailed = useSyncExternalStore(subscribeToClosedSaveFailures, hasClosedSaveFailure);
+  const [retryingSave, setRetryingSave] = useState(false);
+  const [switchingWorld, setSwitchingWorld] = useState(false);
   const [connectionsRevision, setConnectionsRevision] = useState(0);
   const [switcherOpen, setSwitcherOpen] = useState(false);
   /** The search page is open while this is set. */
@@ -58,6 +64,10 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
   const [networkId, setNetworkId] = useState<string | null>(null);
   /** Unfolded nodes, filters and arrangement per Network, so Back returns to it as it was. Not stored. */
   const networkMemory = useRef(new Map<string, NetworkMemory>());
+  /** The Timeline is shown while this is set, with the Entry to highlight (or null). */
+  const [timeline, setTimeline] = useState<{ highlight: string | null } | null>(null);
+  /** Collapsed groups and zoom of the Timeline, so Back returns to it as it was. Not stored. */
+  const timelineMemory = useRef(newTimelineMemory());
   const contentRef = useScrollingClass<HTMLDivElement>();
   const history = useRef(new NavHistory());
 
@@ -98,6 +108,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
 
   const types = catalog.types;
   const typeById = useMemo(() => new Map(types.map((ty) => [ty.id, ty])), [types]);
+  /** Only Characters, Events, Organizations and States have a time of their own (ADR 0007). */
   const selected = entries?.find((e) => e.id === selectedId) ?? null;
 
   const changeLayout = (patch: Partial<LayoutPrefs>) => {
@@ -112,22 +123,24 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
       setSettingsOpen(false);
       setSearchOpen(false);
       setNetworkId(null);
+      setTimeline(null);
       const ty = typeId ?? entries?.find((e) => e.id === id)?.typeId;
       if (ty) setExpanded((s) => (s.has(ty) ? s : new Set(s).add(ty)));
     },
     [entries],
   );
 
-  const upsert = (e: EntryDetail) => {
+  const upsert = useCallback((e: EntryDetail) => {
     const summary: EntrySummary = { id: e.id, typeId: e.typeId, name: e.name, aliases: e.aliases, updatedAt: e.updatedAt, favorite: e.favorite };
     setEntries((list) => {
       const rest = (list ?? []).filter((x) => x.id !== e.id);
       return e.trashedAt ? rest : [...rest, summary];
     });
-  };
+  }, []);
 
   /** Into the Trash, from its page or a right-click anywhere. Undo is offered for a while. */
   const moveToTrash = async (id: string) => {
+    if (!(await saveEntryText(world.id, id))) return;
     const result = await api.trashEntry(world.id, id);
     upsert(result);
     if (selectedId === id) {
@@ -151,6 +164,16 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
 
   const openNetwork = useCallback((id: string) => {
     setNetworkId(id);
+    setTimeline(null);
+    setSettingsOpen(false);
+    setSearchOpen(false);
+    setWriting(false);
+  }, []);
+
+  /** The Timeline, optionally highlighting an Entry ("Show on timeline"). */
+  const openTimeline = useCallback((highlight: string | null) => {
+    setTimeline({ highlight });
+    setNetworkId(null);
     setSettingsOpen(false);
     setSearchOpen(false);
     setWriting(false);
@@ -206,6 +229,8 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
       ? { kind: 'search', query: searchQuery }
       : networkId
         ? { kind: 'network', id: networkId }
+        : timeline
+        ? { kind: 'timeline', highlight: timeline.highlight }
         : selectedId
         ? { kind: 'entry', id: selectedId }
         : { kind: 'home' };
@@ -229,11 +254,13 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
       if (p.kind === 'search') setSearchQuery(p.query);
       if (p.kind === 'home') setSelectedId(null);
       if (p.kind !== 'network') setNetworkId(null);
+      if (p.kind !== 'timeline') setTimeline(null);
       if (p.kind === 'entry') openEntry(p.id);
       else setWriting(false);
       if (p.kind === 'network') openNetwork(p.id);
+      if (p.kind === 'timeline') openTimeline(p.highlight);
     },
-    [openEntry, openNetwork],
+    [openEntry, openNetwork, openTimeline],
   );
 
   const nav = useMemo(
@@ -296,6 +323,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
     return [
       { label: t('contextMenu.open'), icon: 'enter', disabled: !entry, onSelect: () => openEntry(id) },
       { label: t('contextMenu.showInNetwork'), icon: 'network', disabled: !entry, onSelect: () => openNetwork(id) },
+      { label: t('contextMenu.showOnTimeline'), icon: 'timeline', disabled: !entry, onSelect: () => openTimeline(id) },
       entry?.favorite
         ? { label: t('contextMenu.favoriteRemove'), icon: 'star-filled', onSelect: () => void setFavorite(id, false) }
         : { label: t('contextMenu.favoriteAdd'), icon: 'star', disabled: !entry, onSelect: () => void setFavorite(id, true) },
@@ -306,7 +334,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
 
   const panelOpen = layout.panelOpen && !writing;
   const networkEntry = networkId ? (entries?.find((e) => e.id === networkId) ?? null) : null;
-  const entryShown = selected && !settingsOpen && !searchOpen && !networkEntry;
+  const entryShown = selected && !settingsOpen && !searchOpen && !networkEntry && !timeline;
 
   const openSearch = (query: string) => {
     setSwitcherOpen(false);
@@ -314,6 +342,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
     setSearchOpen(true);
     setSettingsOpen(false);
     setNetworkId(null);
+    setTimeline(null);
     setWriting(false);
   };
 
@@ -335,8 +364,26 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
     else if (created) openEntry(created.id, created.typeId);
   };
 
+  const retrySave = async () => {
+    setRetryingSave(true);
+    try {
+      await saveAllEditors();
+    } finally {
+      setRetryingSave(false);
+    }
+  };
+
+  const switchWorld = async () => {
+    setSwitchingWorld(true);
+    try {
+      await onSwitchWorld();
+    } finally {
+      setSwitchingWorld(false);
+    }
+  };
+
   return (
-    <div className={`shell${writing ? ' is-writing' : ''}`} onContextMenu={onContextMenu}>
+    <div className={`shell${writing ? ' is-writing' : ''}`} onContextMenu={onContextMenu} inert={switchingWorld}>
       {layout.sidebarOpen && !writing && entries && (
         <Sidebar
           world={world}
@@ -359,8 +406,11 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
           onSettings={() => {
             setSettingsOpen(true);
             setNetworkId(null);
+            setTimeline(null);
           }}
-          onSwitchWorld={onSwitchWorld}
+          timelineOpen={!!timeline && !settingsOpen && !searchOpen}
+          onTimeline={() => openTimeline(null)}
+          onSwitchWorld={() => void switchWorld()}
           onSearch={() => setSwitcherOpen(true)}
         />
       )}
@@ -413,13 +463,24 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
           </header>
         )}
 
+        {closedSaveFailed && (
+          <div className="shell-bar editor-save-notice text-ui" role="alert">
+            <span>{t('editor.saveFailed')}</span>
+            <Button variant="ghost" size="sm" disabled={retryingSave} onClick={() => void retrySave()}>
+              {t('editor.retry')}
+            </Button>
+          </div>
+        )}
         <div className="shell-content wb-scroll" ref={contentRef}>
           {settingsOpen && entries ? (
             <SettingsPage
               world={world}
               catalog={catalog}
               entries={entries}
-              onWorld={onWorld}
+              onWorld={(updated) => {
+                if (updated.present.value !== world.present.value) timelineMemory.current.view = null;
+                onWorld(updated);
+              }}
               onTypes={setCatalog}
               onClose={() => setSettingsOpen(false)}
             />
@@ -435,10 +496,21 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
               revision={connectionsRevision}
               onOpenEntry={(id) => openEntry(id)}
             />
+          ) : timeline ? (
+            <TimelinePage
+              world={world}
+              types={typeById}
+              highlight={timeline.highlight}
+              memory={timelineMemory.current}
+              reloadKey={`${connectionsRevision}|${entries?.length ?? 0}`}
+              onOpenEntry={(id) => openEntry(id)}
+              onHighlight={openTimeline}
+            />
           ) : selected ? (
             <EntryPage
               key={selected.id}
               worldId={world.id}
+              worldTime={world}
               entryId={selected.id}
               type={typeById.get(selected.typeId)}
               catalog={catalog}
@@ -450,6 +522,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
               onConnectionRemoved={connectionRemoved}
               onOpenEntry={(id) => openEntry(id)}
               onNetwork={() => openNetwork(selected.id)}
+              onTimeline={() => openTimeline(selected.id)}
               onCreateEntry={createFromEditor}
               onChanged={upsert}
               onTypes={setCatalog}
@@ -523,7 +596,7 @@ function WorldHome({ world, types, entries, onOpen, onNew }: HomeProps) {
   return (
     <div className="shell-page">
       <h1 className="shell-world-title text-entry-title">{world.name}</h1>
-      <p className="shell-world-meta text-ui">{t('shell.present', { date: formatYear(world.presentYear, world.eraSuffix) })}</p>
+      <p className="shell-world-meta text-ui">{t('shell.present', { date: formatWorldDateWithEra(world.present, world.eraSuffix) })}</p>
       {recent.length === 0 ? (
         <div className="shell-empty">
           <p className="text-ui-strong">{t('shell.emptyTitle')}</p>

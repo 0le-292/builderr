@@ -3,7 +3,10 @@
 // Trash and everything that touches them are left out, like everywhere else.
 
 import type { Certainty, EntryNeighborhood, NetworkLine, NetworkEntry, Parentage } from '../shared/api';
+import type { WorldDate } from '../shared/calendar';
+import { relationAppliesAtPresent } from '../shared/relations';
 import en from '../renderer/src/i18n/en.json';
+import { optionalTimeSpanFromRow, type TimeSpanRow } from './db/time-span-columns';
 import type { WorldDb } from './db/world-db';
 import { WorldError } from './world-store';
 
@@ -11,7 +14,7 @@ import { WorldError } from './world-store';
  * The Entry, its neighbors over Relations (and Mentions in both directions when `mentions`),
  * and every Relation and Mention between any two of them.
  */
-export function neighborhood(db: WorldDb, entryId: string, mentions: boolean): EntryNeighborhood {
+export function neighborhood(db: WorldDb, present: WorldDate, entryId: string, mentions: boolean): EntryNeighborhood {
   if (!db.prepare('SELECT 1 FROM entry WHERE id = ? AND trashed_at IS NULL').get(entryId)) throw new WorldError('entry_not_found');
 
   // All Entries of this network: the Entry and whoever is linked to it, active ones only.
@@ -31,10 +34,10 @@ export function neighborhood(db: WorldDb, entryId: string, mentions: boolean): E
     .sort((a, b) => order.compare(a.name, b.name) || a.id.localeCompare(b.id));
 
   const relations = db.prepare(
-    `${members} SELECT r.id, r.type_id, r.source_id, r.target_id, r.certainty, r.role, r.parentage FROM relation r
+    `${members} SELECT r.* FROM relation r
      WHERE r.source_id IN (SELECT id FROM members) AND r.target_id IN (SELECT id FROM members)
      ORDER BY r.created_at, r.id`,
-  ).all({ id: entryId }) as unknown as Array<{
+  ).all({ id: entryId }) as unknown as Array<TimeSpanRow & {
     id: string; type_id: string; source_id: string; target_id: string; certainty: string; role: string; parentage: string | null;
   }>;
   const lines: NetworkLine[] = relations.map((r) => ({
@@ -46,6 +49,7 @@ export function neighborhood(db: WorldDb, entryId: string, mentions: boolean): E
     certainty: r.certainty as Certainty,
     role: r.role,
     parentage: r.parentage as Parentage | null,
+    appliesAtPresent: relationAppliesAtPresent(optionalTimeSpanFromRow(r), present),
   }));
 
   if (mentions) {

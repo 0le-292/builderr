@@ -1,11 +1,19 @@
 {
+  "closeWindow": {
+    "notSaved": "Your latest changes are not saved",
+    "saveFailed": "Saving failed. If you close now, the changes since the last save are lost.",
+    "noAnswer": "The window is not responding. If you close now, unsaved changes may be lost.",
+    "closeAnyway": "Close anyway",
+    "keepOpen": "Keep open"
+  },
   "app": {
     "name": "Worldbuilding",
     "windowTitleWorld": "{world} – Worldbuilding",
     "loading": "Loading",
     "serverUnreachable": "The app could not start its data service. Close it and open it again",
     "locale": "en",
-    "numberLocale": "de-DE"
+    "numberLocale": "de-DE",
+    "listSeparator": ", "
   },
   "welcome": {
     "title": "Welcome to Worldbuilding",
@@ -38,10 +46,10 @@
     "namePlaceholder": "e.g. Andara Reach",
     "eraSuffixLabel": "Era suffix",
     "eraSuffixPlaceholder": "e.g. GZ",
-    "eraSuffixHint": "Shown after every year, as in 50214 GZ. Can stay empty",
+    "eraSuffixHint": "Shown after dates, as in 50214 GZ. Can stay empty",
     "presentLabel": "Present",
-    "presentPlaceholder": "e.g. 50214",
-    "presentHint": "The year your story is in right now. Open time spans end here",
+    "presentPlaceholder": "e.g. 3.50214",
+    "presentHint": "Where your story is now. Open time spans end here",
     "locationLabel": "Location",
     "chooseLocation": "Choose folder",
     "chooseLocationTitle": "Choose where to create the world",
@@ -82,9 +90,51 @@
     "year": "{year}",
     "yearWithEra": "{year} {era}"
   },
+  "timeSpan": {
+    "lifespan": "Lifespan",
+    "existence": "Existence",
+    "eventDate": "Date",
+    "born": "Born",
+    "died": "Died",
+    "founded": "Founded",
+    "dissolved": "Dissolved",
+    "when": "When",
+    "start": "Start",
+    "end": "End",
+    "edit": "Edit {title}",
+    "remove": "Remove time",
+    "undated": "Undated",
+    "unknown": "unknown",
+    "today": "today",
+    "openEnd": "—",
+    "circa": "c. {date}",
+    "before": "before {date}",
+    "after": "after {date}",
+    "between": "between {date} and {date2}",
+    "range": "{start} – {end}",
+    "until": "until {end}",
+    "age": "age {years}",
+    "diedAged": "died aged {years}",
+    "approximateYears": "c. {years}",
+    "ageDetail": " · {age}",
+    "options": {
+      "exact": "Exact",
+      "circa": "Circa",
+      "between": "Between",
+      "before": "Before",
+      "after": "After",
+      "unknown": "Unknown",
+      "open": "Today",
+      "none": "No end"
+    },
+    "dateLabel": "Date",
+    "secondDateLabel": "Second date",
+    "datePlaceholder": "e.g. 12.3.50214"
+  },
   "sidebar": {
     "favorites": "Favorites",
-    "noEntries": "No {type} yet"
+    "noEntries": "No {type} yet",
+    "timeline": "Timeline"
   },
   "types": {
     "character": {
@@ -177,14 +227,16 @@
     "noFields": "No fields yet",
     "trashed": "{name} was moved to the trash",
     "undo": "Undo",
-    "dismiss": "Dismiss"
+    "dismiss": "Dismiss",
+    "timeline": "Show on timeline"
   },
   "errors": {
     "invalid_input": "Something in the form is not filled in correctly",
     "name_required": "Enter a name",
     "name_too_long": "Use a shorter name",
     "era_suffix_too_long": "Use at most 12 characters",
-    "present_year_invalid": "Enter a whole year, e.g. 50214 or -1200",
+    "era_suffix_looks_like_time": "The era suffix can't look like a time, such as 14:30",
+    "present_date_invalid": "Enter a valid date as year, month.year or day.month.year",
     "parent_dir_missing": "This folder does not exist anymore. Choose another one",
     "world_folder_exists": "A folder with this name already exists here. Choose another name or location",
     "not_a_world": "This folder does not contain a world. Choose the folder that holds world.sqlite",
@@ -205,6 +257,7 @@
     "field_not_found": "This field does not exist anymore",
     "field_kind_unknown": "Choose a kind",
     "field_name_duplicate": "A field with this name already exists here",
+    "field_name_conflict": "Some entries already have a field with this name but a different kind or options: {entries}. Rename or remove those fields first",
     "field_reference_duplicate": "This entry already has a field for this relation type and direction",
     "field_value_invalid": "This value does not fit the field",
     "text_too_long": "Use at most 2000 characters",
@@ -216,14 +269,19 @@
     "too_many_fields": "A template or entry can have at most 100 fields",
     "too_many_options": "A list can have at most 200 options",
     "entry_text_too_long": "This text is too long to save. Split it into several entries",
+    "date_invalid": "Enter a valid date as year, month.year or day.month.year, optionally with HH:MM after a full date. For Between, the second date must be later.",
+    "date_out_of_range": "Enter a year between -250000000 and 250000000.",
+    "time_span_end_before_start": "The end cannot be earlier than the start.",
+    "time_not_allowed": "This entry type cannot have a time span.",
     "relation_not_found": "This relation does not exist anymore",
     "relation_type_not_found": "This relation type does not exist anymore",
     "relation_group_not_found": "This group does not exist anymore",
     "relation_self": "An entry cannot be connected to itself",
     "relation_type_not_allowed": "This relation type does not fit these two entries",
     "relation_duplicate": "These two entries already have this relation",
+    "relation_overlap": "The time span overlaps another relation of this type between these entries.",
     "relation_cycle": "This would make a circle: the relation leads back to where it started",
-    "relation_single_target": "This entry can only have one relation of this type",
+    "relation_single_target": "This entry can only have one target of this type at a time",
     "relation_label_duplicate": "Another relation type already uses this label",
     "relation_group_name_duplicate": "A group with this name already exists",
     "relation_group_not_empty": "This group still has relation types. Move or delete them first",
@@ -239,7 +297,7 @@
     "occupation": "Occupation",
     "title": "Title",
     "sapient": "Sapient",
-    "lifespan": "Lifespan in years",
+    "lifespan": "Life expectancy in years",
     "habitat": "Habitat",
     "place-kind": "Kind",
     "climate": "Climate",
@@ -308,7 +366,9 @@
     "noOptions": "This list has no options yet. Add them in the settings",
     "deleteExtraBody": "The field and its value are removed from this entry. This cannot be undone.",
     "deleteReferenceBody": "The field is removed from this entry. Its relations stay and are shown under Relations.",
-    "addReference": "Add to {name}"
+    "addReference": "Add to {name}",
+    "earlier": "earlier:",
+    "referencePeriod": "({period})"
   },
   "fieldForm": {
     "addField": "Add field",
@@ -336,6 +396,7 @@
     "more": "More for {name}",
     "rename": "Rename",
     "changeUnit": "Change unit",
+    "restoredSuffix": " (restored{number})",
     "showOnAll": "Show on all {types}",
     "delete": "Delete field",
     "editOptions": "Edit options",
@@ -417,8 +478,8 @@
     "betweenLabel": "Between",
     "noCycles": "No circles",
     "noCyclesHint": "A chain of these relations can never lead back to where it started, as in a family tree",
-    "singleTarget": "Only one target",
-    "singleTargetHint": "An entry can have only one relation of this type, as a place lies in only one place",
+    "singleTarget": "Only one target at a time",
+    "singleTargetHint": "An entry can have several targets of this type over time, as long as their time spans do not overlap",
     "groupLabel": "Group",
     "createRelationType": "Create relation type",
     "saveRelationType": "Save changes",
@@ -435,7 +496,7 @@
     "allTypes": "all types",
     "allButNotes": "all types except notes",
     "ruleNoCycles": "no circles",
-    "ruleSingleTarget": "one target",
+    "ruleSingleTarget": "one target at a time",
     "connectionsOne": "1 relation",
     "connectionsMany": "{count} relations",
     "conflictsIntro": "These relations do not fit the change. Nothing was changed.",
@@ -463,8 +524,8 @@
     "deletedEntry": "Deleted entry",
     "trashedEntry": "{name} is in the trash",
     "openEntry": "Open {name}",
-    "saveFailed": "Your latest changes are not saved yet. They stay here and are saved again in a few seconds",
-    "retry": "Save now",
+    "saveFailed": "Couldn't save your latest changes.",
+    "retry": "Try again",
     "blocks": {
       "paragraph": "Text",
       "heading": "Heading",
@@ -535,7 +596,8 @@
     "editLink": "Edit link",
     "removeLink": "Remove link",
     "back": "Back",
-    "forward": "Forward"
+    "forward": "Forward",
+    "showOnTimeline": "Show on timeline"
   },
   "relationGroups": {
     "family": "Family",
@@ -571,6 +633,7 @@
     "editTitle": "Edit relation",
     "editDetails": "{label}: {name}",
     "role": "Role",
+    "timeSpan": "Time span",
     "certaintyLabel": "Certainty",
     "certainty": {
       "confirmed": "confirmed",
@@ -589,6 +652,7 @@
     "replaceTitle": "Replace relation",
     "replaceLocatedIn": "{source} is already located in {target}. Replace?",
     "replaceOther": "{source} already has a “{label}” relation to {target}. Replace?",
+    "replaceOverlapping": "Replace the overlapping relations to these entries?",
     "replace": "Replace",
     "viaParents": "via parents",
     "half": "half",
@@ -757,5 +821,44 @@
     "loadError": "The network could not be loaded.",
     "retry": "Retry",
     "legendMention": "mention"
+  },
+  "timeline": {
+    "title": "Timeline",
+    "present": "Present {date}",
+    "presentLine": "Present",
+    "highlighted": "Highlighted",
+    "nothingDated": "Nothing dated yet",
+    "clearHighlight": "Clear highlight",
+    "zoom": "Zoom",
+    "fitAll": "Fit all",
+    "zoomLevels": {
+      "millennia": "Millennia",
+      "centuries": "Centuries",
+      "decades": "Decades",
+      "years": "Years"
+    },
+    "hideUncertain": "Hide uncertain",
+    "legendKnown": "Known",
+    "legendUncertain": "Uncertain (circa, between, before, after)",
+    "legendOpen": "Until the present",
+    "legendUnknownEnd": "Unknown end",
+    "legendSingle": "Single date",
+    "hint": "Drag to move, Ctrl + wheel to zoom, Shift + wheel to scroll sideways",
+    "collapseAll": "Collapse all",
+    "expandAll": "Expand all",
+    "groups": {
+      "events": "Events",
+      "lifespans": "Lifespans",
+      "organizations-states": "Organizations & States",
+      "relations": "Relations"
+    },
+    "relationName": "{source}, {label} {target}",
+    "month": "{month}.{year}",
+    "millions": "{n} M",
+    "undated": "Undated",
+    "undatedHint": "Characters, events, organizations and states without a date. Give them one on their page.",
+    "empty": "Nothing on the timeline yet. Give a character, event, organization or state a date on its page.",
+    "loadError": "The timeline could not be loaded.",
+    "retry": "Retry"
   }
 }

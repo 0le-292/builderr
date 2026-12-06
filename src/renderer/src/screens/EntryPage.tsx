@@ -3,17 +3,20 @@
 // Fields, Connections and incoming Mentions.
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { EntryConnections, EntryDetail, EntrySummary, EntryTypeInfo, RelationInfo, WorldTypes } from '../../../shared/api';
+import type { EntryConnections, EntryDetail, EntrySummary, EntryTypeInfo, RelationInfo, WorldTime, WorldTypes } from '../../../shared/api';
 import { entryBaseTypes } from '../../../shared/find-entries';
+import { entryTimeRules } from '../../../shared/time-span';
 import { api, codeOf } from '../api/client';
 import { EntryEditor, whenSaved } from '../editor/EntryEditor';
 import { errorText, formatRelative, t, typeLabel } from '../i18n/i18n';
 import { Button, Icon, Input, TypeTag, useDismiss } from '../ui/components';
 import { ConnectionsPanel } from './ConnectionsPanel';
+import { EntryTimePanel } from './EntryTimePanel';
 import { FieldsPanel, visibleEntryFields } from './FieldsPanel';
 
 interface Props {
   worldId: string;
+  worldTime: WorldTime;
   entryId: string;
   type: EntryTypeInfo | undefined;
   catalog: WorldTypes;
@@ -27,6 +30,8 @@ interface Props {
   onOpenEntry: (id: string) => void;
   /** The "Network" button: shows this Entry's Network. */
   onNetwork: () => void;
+  /** "Show on timeline", for every Entry (#62). */
+  onTimeline: () => void;
   /** "Create entry" in the suggestion list: asks for the type, resolves to the new Entry or null. */
   onCreateEntry: (name: string) => Promise<EntrySummary | null>;
   onChanged: (entry: EntryDetail) => void;
@@ -38,7 +43,7 @@ interface Props {
 }
 
 export function EntryPage(props: Props) {
-  const { worldId, entryId, type, catalog, entries, types, panelOpen, onOpenEntry, onNetwork, onCreateEntry, onChanged, onTypes, onTrash, onMissing } = props;
+  const { worldId, entryId, type, catalog, entries, types, panelOpen, onOpenEntry, onNetwork, onTimeline, onCreateEntry, onChanged, onTypes, onTrash, onMissing } = props;
   const { connectionsRevision, onConnectionsChanged, onConnectionRemoved } = props;
   const [entry, setEntry] = useState<EntryDetail | null>(null);
   const [renaming, setRenaming] = useState(false);
@@ -48,7 +53,7 @@ export function EntryPage(props: Props) {
   useEffect(() => {
     let alive = true;
     // A save of this Entry's text may still be running from a moment ago.
-    whenSaved(entryId)
+    whenSaved(worldId, entryId)
       .then(() => api.entry(worldId, entryId))
       .then(
       (e) => alive && (e.trashedAt ? onMissing() : setEntry(e)),
@@ -78,12 +83,12 @@ export function EntryPage(props: Props) {
     if (!ready || !panelOpen) return;
     let alive = true;
     setConnectionsError(null);
-    void whenSaved().then(() => alive ? api.connectionsOf(worldId, entryId) : undefined).then(
+    void whenSaved(worldId).then(() => alive ? api.connectionsOf(worldId, entryId) : undefined).then(
       (result) => { if (alive && result) setConnections(result); },
       (err) => { if (alive) setConnectionsError(errorText(codeOf(err))); },
     );
     return () => { alive = false; };
-  }, [worldId, entryId, ready, panelOpen, connectionsRevision, referenceIds, retry]);
+  }, [worldId, entryId, ready, panelOpen, connectionsRevision, referenceIds, retry, props.worldTime.present]);
 
   if (!entry) return <div className="entry-page" />;
 
@@ -103,9 +108,10 @@ export function EntryPage(props: Props) {
   };
 
   const lastEdit = connections && connections.updatedAt > entry.updatedAt ? connections : entry;
+  const timeRules = entryTimeRules(type?.baseType);
   const favLabel = entry.favorite ? t('entry.favoriteRemove') : t('entry.favoriteAdd');
   const connectionContext = {
-    worldId, entryId, baseType: type?.baseType, types, entries, baseTypes, onOpenEntry,
+    worldId, worldTime: props.worldTime, entryId, baseType: type?.baseType, types, entries, baseTypes, onOpenEntry,
     onCreatedEntry: onChanged,
     onChanged: onConnectionsChanged,
     onRemoved: onConnectionRemoved,
@@ -119,6 +125,9 @@ export function EntryPage(props: Props) {
           <div className="wb-entry-head-actions">
             <Button variant="ghost" size="sm" icon="network" onClick={onNetwork}>
               {t('entry.network')}
+            </Button>
+            <Button variant="ghost" size="sm" icon="timeline" onClick={onTimeline}>
+              {t('entry.timeline')}
             </Button>
             <Button
               variant="ghost"
@@ -153,11 +162,15 @@ export function EntryPage(props: Props) {
             worldId={worldId}
             entry={entry}
             world={{ entryId: entry.id, entries, mentioned: entry.mentioned, types, openEntry: onOpenEntry, createEntry: onCreateEntry }}
-            onSaved={apply}
+            onSaved={setEntry}
+            onEntryChanged={onChanged}
           />
         </div>
         {panelOpen && (
           <aside className="entry-panel" aria-label={t('connections.panel')}>
+            {timeRules && (
+              <EntryTimePanel worldId={worldId} worldTime={props.worldTime} entry={entry} rules={timeRules} onSaved={apply} />
+            )}
             <FieldsPanel
               worldId={worldId}
               entry={entry}

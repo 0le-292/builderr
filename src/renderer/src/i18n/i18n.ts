@@ -2,7 +2,8 @@
 // with the same keys.
 
 import en from './en.json';
-import type { ErrorCode } from '../../../shared/api';
+import type { ApiErrorDetails, ErrorCode } from '../../../shared/api';
+import { formatWorldDate, type WorldDate } from '../../../shared/calendar';
 
 type Leaves<T, P extends string = ''> = {
   [K in keyof T & string]: T[K] extends string ? `${P}${K}` : Leaves<T[K], `${P}${K}.`>;
@@ -19,14 +20,17 @@ export function t(key: TextKey, params: Record<string, string | number> = {}): s
   return value.replace(/\{(\w+)\}/g, (_, name: string) => String(params[name] ?? `{${name}}`));
 }
 
-export function errorText(code: ErrorCode): string {
-  return t(`errors.${code}` as TextKey);
+export function errorText(code: ErrorCode, details: ApiErrorDetails = {}): string {
+  return t(`errors.${code}` as TextKey, { entries: details.entries?.join(t('app.listSeparator')) ?? '' });
 }
 
-/** A year as the author reads it: "50214 GZ", "-1200". */
-export function formatYear(year: number, eraSuffix: string): string {
-  const y = String(year);
-  return eraSuffix ? t('date.yearWithEra', { year: y, era: eraSuffix }) : t('date.year', { year: y });
+export function formatWorldDateWithEra(date: WorldDate, eraSuffix: string): string {
+  return formatDateWithEra(formatWorldDate(date), eraSuffix);
+}
+
+/** Adds the world's Era Suffix to a date already formatted by its Calendar. */
+export function formatDateWithEra(date: string, eraSuffix: string): string {
+  return eraSuffix ? t('date.yearWithEra', { year: date, era: eraSuffix }) : t('date.year', { year: date });
 }
 
 /** Name of an Entry Type: own types carry their name, built-in ones come from the language file. */
@@ -70,6 +74,22 @@ export function optionLabel(option: { key: string | null; name: string | null })
  */
 export function formatNumber(n: number): string {
   return new Intl.NumberFormat(t('app.numberLocale'), { maximumFractionDigits: 6 }).format(n);
+}
+
+/**
+ * Same format as formatNumber, but without rounding: for a box that edits the number,
+ * so saving it unchanged keeps every decimal place (#52).
+ */
+export function formatNumberExact(n: number): string {
+  const sign = n < 0 ? '-' : '';
+  const [mantissa, exponent = '0'] = String(Math.abs(n)).split('e') as [string, string?];
+  const [whole, fraction = ''] = mantissa.split('.') as [string, string?];
+  const digits = whole + fraction;
+  const point = whole.length + Number(exponent);
+  const integer = point <= 0 ? '0' : digits.slice(0, point).padEnd(point, '0');
+  const decimals = point < 0 ? '0'.repeat(-point) + digits : digits.slice(point);
+  const grouped = integer.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+  return sign + grouped + (decimals ? `,${decimals}` : '');
 }
 
 /** Label of a Relation Type from one side: an own label, or the one it came with from the language file. */

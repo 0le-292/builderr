@@ -3,10 +3,10 @@
 // and the "+" for a new one. A click on a value edits it in place.
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { ChoiceListInfo, EntryConnections, EntryDetail, EntryTypeInfo, EntryWithTypes, FieldDef, FieldValue, RelationConnection, WorldTypes } from '../../../shared/api';
+import type { ChoiceListInfo, EntryConnections, EntryDetail, EntryTypeInfo, EntryWithTypes, FieldDef, FieldValue, ReferenceConnections, RelationConnection, WorldTypes } from '../../../shared/api';
 import { readNumber, type NumberProblem } from '../../../shared/validation';
-import { api, codeOf } from '../api/client';
-import { errorText, fieldLabel, formatNumber, optionLabel, t, typeLabel } from '../i18n/i18n';
+import { api, codeOf, detailsOf } from '../api/client';
+import { errorText, fieldLabel, formatNumber, formatNumberExact, optionLabel, t, typeLabel } from '../i18n/i18n';
 import { Button, ConfirmDialog, MenuItem, useMenu } from '../ui/components';
 import { AddConnectionDialog, ConnectionRow, EditConnectionDialog, type ConnectionContext } from './ConnectionsPanel';
 import { FieldForm } from './FieldForm';
@@ -84,7 +84,7 @@ interface RowProps {
   entry: EntryDetail;
   field: FieldDef;
   list: ChoiceListInfo | undefined;
-  references: RelationConnection[] | undefined;
+  references: ReferenceConnections | undefined;
   connectionContext: ConnectionContext;
   onAllLabel: string;
   onEntry: (entry: EntryDetail) => void;
@@ -101,7 +101,7 @@ function FieldRow({ worldId, entry, field, list, references, connectionContext, 
   const extra = field.entryId !== null;
   const isReference = field.kind === 'reference';
   const value = entry.values[field.id];
-  const hasValue = isReference ? Boolean(references?.length) : value !== undefined;
+  const hasValue = isReference ? Boolean(references?.current.length || references?.others.length) : value !== undefined;
   const label = fieldLabel(field);
   const addReferenceLabel = t('fieldValue.addReference', { name: label });
   const { baseType } = connectionContext;
@@ -113,7 +113,7 @@ function FieldRow({ worldId, entry, field, list, references, connectionContext, 
       setError(null);
       return true;
     } catch (err) {
-      setError(errorText(codeOf(err)));
+      setError(errorText(codeOf(err), detailsOf(err)));
       return false;
     }
   };
@@ -155,7 +155,7 @@ function FieldRow({ worldId, entry, field, list, references, connectionContext, 
           ? <ReferenceValue
               label={label}
               addLabel={addReferenceLabel}
-              connections={references ?? []}
+              connections={references}
               context={connectionContext}
               onAdd={() => setAddingReference(true)}
             />
@@ -230,14 +230,14 @@ function FieldRow({ worldId, entry, field, list, references, connectionContext, 
 function ReferenceValue({ label, addLabel, connections, context, onAdd }: {
   label: string;
   addLabel: string;
-  connections: RelationConnection[];
+  connections: ReferenceConnections | undefined;
   context: ConnectionContext;
   onAdd: () => void;
 }) {
   const [editing, setEditing] = useState<RelationConnection | null>(null);
   const closeEdit = useCallback(() => setEditing(null), []);
 
-  if (connections.length === 0) {
+  if (!connections || (!connections.current.length && !connections.others.length)) {
     return (
       <button type="button" className="field-value-button" aria-label={addLabel} title={addLabel} disabled={!context.baseType} onClick={onAdd}>
         <span className="wb-field-empty">{t('fieldValue.empty')}</span>
@@ -245,19 +245,23 @@ function ReferenceValue({ label, addLabel, connections, context, onAdd }: {
     );
   }
 
+  const row = (connection: RelationConnection, secondary = false) => (
+    <ConnectionRow
+      key={connection.relation.id}
+      connection={connection}
+      inField
+      secondary={secondary}
+      worldTime={context.worldTime}
+      baseType={context.baseTypes.get(connection.entry.id)}
+      onOpenEntry={context.onOpenEntry}
+      onEdit={() => setEditing(connection)}
+    />
+  );
   return (
     <>
       <ul className="connection-list wb-ref-list">
-        {connections.map((connection) => (
-          <ConnectionRow
-            key={connection.relation.id}
-            connection={connection}
-            inField
-            baseType={context.baseTypes.get(connection.entry.id)}
-            onOpenEntry={context.onOpenEntry}
-            onEdit={() => setEditing(connection)}
-          />
-        ))}
+        {connections.current.map((connection) => row(connection))}
+        {connections.others.map((connection) => row(connection, true))}
       </ul>
       {editing && <EditConnectionDialog {...context} label={label} name={editing.entry.name} relation={editing.relation} onClose={closeEdit} />}
     </>
@@ -292,8 +296,8 @@ function TypedValue({ field, value, label, onSave, onTyping }: Omit<ValueProps, 
         type="button"
         className="field-value-button"
         aria-label={t('fieldValue.edit', { name: label })}
-        // A number starts in the same format it is shown in, so saving it unchanged reads it back unchanged.
-        onClick={() => setDraft(shown ?? '')}
+        // A number starts in the authors' format without rounding, so saving it unchanged keeps it exactly.
+        onClick={() => setDraft(value === undefined ? '' : isNumber ? formatNumberExact(value as number) : String(value))}
       >
         {shown === null ? (
           <span className="wb-field-empty">{t('fieldValue.empty')}</span>
@@ -319,7 +323,7 @@ function TypedValue({ field, value, label, onSave, onTyping }: Omit<ValueProps, 
 
   // While typing, show what the number will be read as, so "1.200" vs "1,200" cannot go wrong unnoticed.
   const read = isNumber && draft.trim() !== '' ? readNumber(draft) : null;
-  const preview = read && 'value' in read ? formatNumber(read.value) : null;
+  const preview = read && 'value' in read ? formatNumberExact(read.value) : null;
 
   return (
     <div className="field-edit">

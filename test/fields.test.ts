@@ -46,6 +46,21 @@ describe('field values', () => {
     expect(res.body.updatedBy).toBe('Jonas');
   });
 
+  it.each([1e-101, 1e15, -1e15, Number.MIN_VALUE])('stores the number %d exactly', async (value) => {
+    const s = await worldServer();
+    const planet = await s.create('Kethra IV', 'place');
+    const result = await s.call('PUT', `${s.base}/entries/${planet.id}/fields/place.gravity`, { value });
+    expect(result.status).toBe(200);
+    expect(result.body.values['place.gravity']).toBe(value);
+  });
+
+  it('refuses numbers beyond ±1e15, which JavaScript cannot keep exact (#65)', async () => {
+    const s = await worldServer();
+    const planet = await s.create('Kethra IV', 'place');
+    const result = await s.call('PUT', `${s.base}/entries/${planet.id}/fields/place.gravity`, { value: 1e16 });
+    expect(result.body.error.code).toBe('number_invalid');
+  });
+
   it('empties a field with null or an empty text', async () => {
     const s = await worldServer();
     const p = await s.create('Kethra IV', 'place');
@@ -74,6 +89,74 @@ describe('field values', () => {
     const p = await s.create('Kethra IV', 'place');
     const res = await s.call('PUT', `${s.base}/entries/${p.id}/fields/${field}`, { value });
     expect(res.body.error.code).toBe(code);
+  });
+});
+
+describe('restoring Entries after Template changes', () => {
+  it.each([
+    { kind: 'number', existingSuffix: false, restoredName: 'Rank (restored)' },
+    { kind: 'number', existingSuffix: true, restoredName: 'Rank (restored 2)' },
+    { kind: 'text', existingSuffix: false, restoredName: null },
+  ])('keeps Rank when the Template adds a $kind field (occupied suffix: $existingSuffix)', async ({
+    kind, existingSuffix, restoredName,
+  }) => {
+    const s = await worldServer();
+    const entry = await s.create('A');
+    const path = `${s.base}/entries/${entry.id}`;
+    const addExtra = (name: string) => s.call('POST', `${path}/fields`, { name, kind: 'text', onAllOfType: false });
+    const extra = await addExtra('Rank');
+    expect(extra.status).toBe(201);
+    const extraId = extra.body.entry.extraFields[0].id;
+    expect((await s.call('PUT', `${path}/fields/${extraId}`, { value: 'Captain' })).status).toBe(200);
+    if (existingSuffix) expect((await addExtra('Rank (restored)')).status).toBe(201);
+
+    expect((await s.call('POST', `${path}/trash`)).status).toBe(200);
+    const added = await s.call('POST', `${s.base}/types/character/fields`, { name: 'Rank', kind });
+    expect(added.status).toBe(201);
+    const restored = await s.call('POST', `${path}/restore`);
+
+    expect(restored.status).toBe(200);
+    expect(restored.body.trashedAt).toBeNull();
+    const fields = [...template(added.body, 'character'), ...restored.body.extraFields] as FieldDef[];
+    const rank = fields.filter((field) => field.name === 'Rank');
+    expect(rank).toMatchObject([{ kind, typeId: 'character' }]);
+    if (restoredName) expect(restored.body.extraFields).toContainEqual(
+      expect.objectContaining({ id: extraId, name: restoredName, kind: 'text' }),
+    );
+    else expect(restored.body.extraFields).toEqual([]);
+    expect(restored.body.values).toEqual({ [restoredName ? extraId : rank[0]!.id]: 'Captain' });
+  });
+
+  it.each([true, false])('checks choice options when a Template Field was renamed during Trash (matching: %s)', async (compatible) => {
+    const s = await worldServer();
+    const entry = await s.create('A');
+    const path = `${s.base}/entries/${entry.id}`;
+    const extra = await s.call('POST', `${path}/fields`, {
+      name: 'Rank', kind: 'choice', onAllOfType: false, options: ['Captain'],
+    });
+    expect(extra.status).toBe(201);
+    const field = extra.body.entry.extraFields[0] as FieldDef;
+    const captain = extra.body.types.lists.find((l: { id: string }) => l.id === field.listId).options[0].id;
+    expect((await s.call('PUT', `${path}/fields/${field.id}`, { value: [captain] })).status).toBe(200);
+    expect((await s.call('POST', `${path}/trash`)).status).toBe(200);
+
+    const added = await s.call('POST', `${s.base}/types/character/fields`, {
+      name: 'Title in the fleet', kind: 'choice', options: [compatible ? 'Captain' : 'Admiral'],
+    });
+    expect(added.status).toBe(201);
+    const target = template(added.body, 'character').find((f) => f.name === 'Title in the fleet')!;
+    const option = (added.body as WorldTypes).lists.find((l) => l.id === target.listId)!.options[0]!.id;
+    expect((await s.call('PATCH', `${s.base}/fields/${target.id}`, { name: 'Rank' })).status).toBe(200);
+
+    const restored = await s.call('POST', `${path}/restore`);
+    expect(restored.status).toBe(200);
+    if (compatible) {
+      expect(restored.body.extraFields).toEqual([]);
+      expect(restored.body.values).toEqual({ [target.id]: [option] });
+    } else {
+      expect(restored.body.extraFields).toMatchObject([{ id: field.id, name: 'Rank (restored)' }]);
+      expect(restored.body.values).toEqual({ [field.id]: [captain] });
+    }
   });
 });
 
@@ -170,7 +253,7 @@ describe('reference fields', () => {
     expect(types.types.find((type) => type.id === typeId)).toMatchObject({
       sourceTypes: ['character', 'life-form'], forwardName: null,
     });
-    expect((await s.view(kira.id)).references['character.homeworld']).toEqual([]);
+    expect((await s.view(kira.id)).references['character.homeworld']!.current).toEqual([]);
   });
 
   it('fills and clears Species through Relations, with no second value or search hit', async () => {
@@ -189,7 +272,7 @@ describe('reference fields', () => {
     await s.call('PATCH', `${s.base}/relations/${created.body.id}`, { certainty: 'rumor', role: 'Ancestor' });
     const kiraView = await s.view(kira.id);
     expect(kiraView.groups).toEqual([]);
-    expect(kiraView.references[field]).toMatchObject([
+    expect(kiraView.references[field]!.current).toMatchObject([
       { entry: { name: 'Human' }, relation: { id: created.body.id, certainty: 'rumor', role: 'Ancestor' } },
       { entry: { name: 'Hybrid' } },
     ]);
@@ -204,7 +287,7 @@ describe('reference fields', () => {
     expect(search.hits.map((hit) => hit.entry.id)).toEqual([human.id]);
 
     expect((await s.call('DELETE', `${s.base}/relations/${created.body.id}`)).status).toBe(200);
-    expect((await s.view(kira.id)).references[field]).toMatchObject([{ entry: { name: 'Hybrid' } }]);
+    expect((await s.view(kira.id)).references[field]!.current).toMatchObject([{ entry: { name: 'Hybrid' } }]);
     expect((await s.view(human.id)).groups).toEqual([]);
   });
 
@@ -229,7 +312,7 @@ describe('reference fields', () => {
     const shownOnAll = await s.call('POST', fieldsPath, { ...body, onAllOfType: true });
     const field = template(shownOnAll.body.types, 'state').find((f) => f.name === 'Flagship')!;
     expect(field).toMatchObject(body);
-    expect((await s.view(state.id)).references[field.id]).toMatchObject([{ relation: { id: connection.body.id } }]);
+    expect((await s.view(state.id)).references[field.id]!.current).toMatchObject([{ relation: { id: connection.body.id } }]);
     expect((await s.view(state.id)).groups).toEqual([]);
     expect((await s.call('DELETE', `${s.base}/fields/${field.id}`)).status).toBe(200);
     expect((await s.call('GET', s.entry(state.id))).body.extraFields).toEqual([]);
@@ -273,7 +356,7 @@ describe('reference fields', () => {
     expect(conflict.status).toBe(409);
     expect(conflict.body.error).toMatchObject({ code: 'relation_single_target', existing: { id: first.body.id } });
     expect((await s.fill(colony.id, field, vesper.id, true)).status).toBe(201);
-    expect((await s.view(colony.id)).references[field]).toMatchObject([{ entry: { id: vesper.id } }]);
+    expect((await s.view(colony.id)).references[field]!.current).toMatchObject([{ entry: { id: vesper.id } }]);
     expect((await s.view(andara.id)).groups).toEqual([]);
   });
 
@@ -290,7 +373,7 @@ describe('reference fields', () => {
     expect((await s.fill(target.id, field, source.id)).body).toMatchObject({ sourceId: source.id, targetId: target.id });
     const view = await s.view(target.id);
     expect(view.groups).toEqual([]);
-    expect(view.references[field]).toMatchObject([{ entry: { id: source.id } }]);
+    expect(view.references[field]!.current).toMatchObject([{ entry: { id: source.id } }]);
     expect((await s.view(source.id)).groups[0]!.sections[0]).toMatchObject({
       label: 'Allied with', connections: [{ entry: { id: target.id } }],
     });
@@ -420,6 +503,96 @@ describe('templates in the settings', () => {
     const halcyon = (await s.call('GET', `${s.base}/entries/${b.id}`)).body;
     expect(halcyon.extraFields).toEqual([]);
     expect(halcyon.values[gravity.id]).toBe(1.1);
+  });
+});
+
+describe('Extra Fields with the same name as a new Template Field (#52)', () => {
+  const extra = async (s: S, entryId: string, body: Record<string, unknown>) => {
+    const res = await s.call('POST', `${s.base}/entries/${entryId}/fields`, { ...body, onAllOfType: false });
+    const field = res.body.entry.extraFields.at(-1);
+    const list = res.body.types.lists.find((l: { id: string }) => l.id === field.listId);
+    const option = (name: string) => list.options.find((o: { name: string }) => o.name === name).id;
+    return { field, option };
+  };
+  const entry = async (s: S, id: string) => (await s.call('GET', `${s.base}/entries/${id}`)).body;
+  const optionNames = (types: WorldTypes, listId: string, ids: string[]) =>
+    ids.map((id) => types.lists.find((l) => l.id === listId)!.options.find((o) => o.id === id)!.name);
+
+  it.each([false, true])('takes over a choice field with matching option names (several at once: %s)', async (multiple) => {
+    const s = await worldServer();
+    const a = await s.create('Ilya');
+    const b = await s.create('Mara');
+    const rankA = await extra(s, a.id, { name: 'Rank', kind: 'choice', multiple, options: ['Captain', 'Admiral'] });
+    const rankB = await extra(s, b.id, { name: 'rank', kind: 'choice', multiple, options: ['admiral', 'Captain', 'Ensign'] });
+    await s.call('PUT', `${s.base}/entries/${a.id}/fields/${rankA.field.id}`, { value: [rankA.option('Captain')] });
+    const chosen = multiple ? [rankB.option('admiral'), rankB.option('Captain')] : [rankB.option('admiral')];
+    await s.call('PUT', `${s.base}/entries/${b.id}/fields/${rankB.field.id}`, { value: chosen });
+
+    const res = await s.call('POST', `${s.base}/entries/${a.id}/fields/${rankA.field.id}/promote`);
+    expect(res.status).toBe(200);
+    const tf = template(res.body.types, 'character').find((f: FieldDef) => f.name === 'Rank')!;
+    const mara = await entry(s, b.id);
+    expect(mara.extraFields).toEqual([]);
+    expect(optionNames(res.body.types, tf.listId!, mara.values[tf.id])).toEqual(multiple ? ['Admiral', 'Captain'] : ['Admiral']);
+    // B's own list is gone with its field.
+    expect(res.body.types.lists.some((l: { id: string }) => l.id === rankB.field.listId)).toBe(false);
+  });
+
+  it('takes over into a new choice Template Field added with "show on all"', async () => {
+    const s = await worldServer();
+    const a = await s.create('Ilya');
+    const b = await s.create('Mara');
+    const rankB = await extra(s, b.id, { name: 'Rank', kind: 'choice', options: ['Admiral'] });
+    await s.call('PUT', `${s.base}/entries/${b.id}/fields/${rankB.field.id}`, { value: [rankB.option('Admiral')] });
+    const res = await s.call('POST', `${s.base}/entries/${a.id}/fields`, { name: 'Rank', kind: 'choice', options: ['Captain', 'Admiral'], onAllOfType: true });
+    expect(res.status).toBe(201);
+    const tf = template(res.body.types, 'character').find((f: FieldDef) => f.name === 'Rank')!;
+    const mara = await entry(s, b.id);
+    expect(mara.extraFields).toEqual([]);
+    expect(optionNames(res.body.types, tf.listId!, mara.values[tf.id])).toEqual(['Admiral']);
+  });
+
+  it.each([
+    ['a chosen option the template does not have', { name: 'Rank', kind: 'choice', options: ['Ensign'] }],
+    ['a different kind', { name: 'Rank', kind: 'text' }],
+    ['a single choice against several at once', { name: 'Rank', kind: 'choice', multiple: true, options: ['Captain'] }],
+  ] as Array<[string, { name: string; kind: string; multiple?: boolean; options?: string[] }]>)('refuses and changes nothing for %s', async (_, other) => {
+    const s = await worldServer();
+    const a = await s.create('Ilya');
+    const b = await s.create('Mara');
+    const rankA = await extra(s, a.id, { name: 'Rank', kind: 'choice', options: ['Captain'] });
+    const rankB = await extra(s, b.id, other);
+    const value = other.kind === 'text' ? 'Commodore' : [rankB.option(other.options![0]!)];
+    await s.call('PUT', `${s.base}/entries/${b.id}/fields/${rankB.field.id}`, { value });
+    const before = { a: await entry(s, a.id), b: await entry(s, b.id), types: await typesOf(s) };
+
+    const res = await s.call('POST', `${s.base}/entries/${a.id}/fields/${rankA.field.id}/promote`);
+    expect(res.status).toBe(409);
+    expect(res.body.error).toEqual({ code: 'field_name_conflict', entries: ['Mara'] });
+    expect({ a: await entry(s, a.id), b: await entry(s, b.id), types: await typesOf(s) }).toEqual(before);
+  });
+
+  it('leaves a same-named Extra Field on an Entry in the Trash alone instead of refusing', async () => {
+    const s = await worldServer();
+    const a = await s.create('Ilya');
+    const b = await s.create('Mara');
+    const ageB = await extra(s, b.id, { name: 'Age', kind: 'text' });
+    await s.call('POST', `${s.base}/entries/${b.id}/trash`);
+    const res = await s.call('POST', `${s.base}/entries/${a.id}/fields`, { name: 'Age', kind: 'number', onAllOfType: true });
+    expect(res.status).toBe(201);
+    expect((await entry(s, b.id)).extraFields.map((f: FieldDef) => f.id)).toEqual([ageB.field.id]);
+  });
+
+  it('refuses a new Template Field when an Entry has an Extra Field of another kind with that name', async () => {
+    const s = await worldServer();
+    const a = await s.create('Ilya');
+    const b = await s.create('Mara');
+    await extra(s, b.id, { name: 'Age', kind: 'text' });
+    const res = await s.call('POST', `${s.base}/entries/${a.id}/fields`, { name: 'Age', kind: 'number', onAllOfType: true });
+    expect(res.body.error).toEqual({ code: 'field_name_conflict', entries: ['Mara'] });
+    const viaSettings = await s.call('POST', `${s.base}/types/character/fields`, { name: 'age', kind: 'number' });
+    expect(viaSettings.body.error.code).toBe('field_name_conflict');
+    expect(template(await typesOf(s), 'character').some((f) => f.name === 'Age')).toBe(false);
   });
 });
 

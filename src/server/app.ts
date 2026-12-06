@@ -34,6 +34,7 @@ import {
   type UpdateWorldInput,
 } from '../shared/api';
 import { checkTextDoc } from '../shared/text';
+import { readTimeSpan, type TimeSpan } from '../shared/time-span';
 import { checkAuthorName } from '../shared/validation';
 import { AppSettingsStore } from './app-settings';
 import { EntryStore } from './entry-store';
@@ -42,6 +43,7 @@ import { asNetworkView, NetworkViewStore } from './network-views';
 import { RelationStore } from './relation-store';
 import { searchWorld } from './search';
 import { TemplateStore } from './template-store';
+import { timeline } from './timeline';
 import { WorldError, WorldStore } from './world-store';
 
 export interface ServerOptions {
@@ -93,7 +95,7 @@ export function createApp(options: ServerOptions) {
         'relation_group_not_found',
       ].includes(err.code);
       // Conflicts the interface answers with a question ("Replace?", "Delete 40 connections?") or a list.
-      const conflict = ['world_folder_exists', 'relation_single_target', 'relation_type_in_use', 'relation_rule_violated'].includes(err.code);
+      const conflict = ['world_folder_exists', 'relation_single_target', 'relation_overlap', 'relation_type_in_use', 'relation_rule_violated', 'field_name_conflict'].includes(err.code);
       return c.json<ApiErrorBody>({ error: { ...err.details, code: err.code } }, notFound ? 404 : conflict ? 409 : 400);
     }
     console.error(err);
@@ -219,6 +221,14 @@ export function createApp(options: ServerOptions) {
     return c.json(entries(c).update(c.req.param('entryId'), patch));
   });
 
+  app.put('/api/worlds/:id/entries/:entryId/time-span', async (c) => {
+    const body = await readJson(c);
+    return c.json(entries(c).setTimeSpan(c.req.param('entryId'), body ?? {}));
+  });
+  app.delete('/api/worlds/:id/entries/:entryId/time-span', (c) =>
+    c.json(entries(c).setTimeSpan(c.req.param('entryId'), null)),
+  );
+
   app.put('/api/worlds/:id/entries/:entryId/text', async (c) => {
     const body = await readJson(c);
     const text = checkTextDoc(body?.text);
@@ -257,6 +267,7 @@ export function createApp(options: ServerOptions) {
     return c.json(relations(c).addReference(c.req.param('entryId'), c.req.param('fieldId'), {
       otherEntryId: body.otherEntryId,
       replace: body.replace,
+      timeSpan: optionalRelationTimeSpan(body.timeSpan),
     }), 201);
   });
   app.post('/api/worlds/:id/entries/:entryId/fields/:fieldId/promote', (c) =>
@@ -373,13 +384,20 @@ export function createApp(options: ServerOptions) {
   );
 
   app.get('/api/worlds/:id/entries/:entryId/relations', (c) => c.json(relations(c).forEntry(c.req.param('entryId'))));
-  app.get('/api/worlds/:id/entries/:entryId/connections', (c) =>
-    c.json(relations(c).connections(c.req.param('entryId'))),
-  );
+  app.get('/api/worlds/:id/entries/:entryId/connections', (c) => {
+    const present = worlds.info(c.req.param('id')).present;
+    return c.json(relations(c).connections(c.req.param('entryId'), present));
+  });
+  /** The Timeline (M3.2). `?highlight=<entryId>` adds what to mark for that Entry. */
+  app.get('/api/worlds/:id/timeline', (c) => {
+    const id = c.req.param('id');
+    return c.json(timeline(worlds.db(id), worlds.info(id).present, c.req.query('highlight') ?? null));
+  });
   /** The Network around an Entry (M2.4). `?mentions=1` adds Mentions in both directions. */
-  app.get('/api/worlds/:id/entries/:entryId/network', (c) =>
-    c.json(neighborhood(worlds.db(c.req.param('id')), c.req.param('entryId'), c.req.query('mentions') === '1')),
-  );
+  app.get('/api/worlds/:id/entries/:entryId/network', (c) => {
+    const id = c.req.param('id');
+    return c.json(neighborhood(worlds.db(id), worlds.info(id).present, c.req.param('entryId'), c.req.query('mentions') === '1'));
+  });
   /** How the author left the Network of an Entry (Issue #53), kept per installation. Null: never opened. */
   app.get('/api/worlds/:id/entries/:entryId/network-view', (c) => {
     worlds.db(c.req.param('id'));
@@ -430,10 +448,9 @@ async function readJson(c: Context): Promise<Record<string, unknown> | null> {
 
 function asCreateInput(b: Record<string, unknown> | null): CreateWorldInput | null {
   if (!b) return null;
-  const { parentDir, name, eraSuffix, presentYear } = b;
-  if (typeof parentDir !== 'string' || typeof name !== 'string') return null;
-  if (typeof eraSuffix !== 'string' || typeof presentYear !== 'number') return null;
-  return { parentDir, name, eraSuffix, presentYear };
+  const { parentDir, name, eraSuffix, present } = b;
+  if (typeof parentDir !== 'string' || typeof name !== 'string' || typeof eraSuffix !== 'string' || typeof present !== 'string') return null;
+  return { parentDir, name, eraSuffix, present };
 }
 
 function asUpdateInput(b: Record<string, unknown> | null): UpdateWorldInput | null {
@@ -447,9 +464,9 @@ function asUpdateInput(b: Record<string, unknown> | null): UpdateWorldInput | nu
     if (typeof b.eraSuffix !== 'string') return null;
     patch.eraSuffix = b.eraSuffix;
   }
-  if (b.presentYear !== undefined) {
-    if (typeof b.presentYear !== 'number') return null;
-    patch.presentYear = b.presentYear;
+  if (b.present !== undefined) {
+    if (typeof b.present !== 'string') return null;
+    patch.present = b.present;
   }
   return patch;
 }
@@ -509,12 +526,7 @@ function asNewRelation(b: Record<string, unknown> | null): NewRelationInput | nu
   if (!b || typeof b.typeId !== 'string' || typeof b.sourceId !== 'string' || typeof b.targetId !== 'string') return null;
   const details = asRelationPatch(b);
   if (!details) return null;
-  const input: NewRelationInput = { typeId: b.typeId, sourceId: b.sourceId, targetId: b.targetId, ...details };
-  if (b.replace !== undefined) {
-    if (typeof b.replace !== 'boolean') return null;
-    input.replace = b.replace;
-  }
-  return input;
+  return { typeId: b.typeId, sourceId: b.sourceId, targetId: b.targetId, ...details };
 }
 
 function asBaseTypes(v: unknown): BaseType[] | null {
@@ -560,10 +572,17 @@ function asRelationInfo(b: unknown): RelationInfo | null {
   if (!texts.every((k) => typeof r[k] === 'string')) return null;
   if (!(CERTAINTIES as readonly unknown[]).includes(r.certainty)) return null;
   if (r.parentage !== null && !(PARENTAGES as readonly unknown[]).includes(r.parentage)) return null;
-  return r as unknown as RelationInfo;
+  return { ...r, timeSpan: optionalRelationTimeSpan(r.timeSpan) ?? null } as RelationInfo;
 }
 
-/** Certainty, Role and Parentage: the parts of a Relation that can change. */
+function optionalRelationTimeSpan(input: unknown): TimeSpan | null | undefined {
+  if (input === undefined || input === null) return input;
+  const parsed = readTimeSpan(input, false);
+  if ('error' in parsed) throw new WorldError(parsed.error);
+  return parsed.value;
+}
+
+/** Details that can be set when creating or editing a Relation. */
 function asRelationPatch(b: Record<string, unknown> | null): UpdateRelationInput | null {
   if (!b) return null;
   const patch: UpdateRelationInput = {};
@@ -579,6 +598,11 @@ function asRelationPatch(b: Record<string, unknown> | null): UpdateRelationInput
     if (!(PARENTAGES as readonly unknown[]).includes(b.parentage)) return null;
     patch.parentage = b.parentage as Parentage;
   }
+  if (b.replace !== undefined) {
+    if (typeof b.replace !== 'boolean') return null;
+    patch.replace = b.replace;
+  }
+  if (b.timeSpan !== undefined) patch.timeSpan = optionalRelationTimeSpan(b.timeSpan);
   return patch;
 }
 

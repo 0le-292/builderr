@@ -572,4 +572,80 @@ export const MIGRATIONS: ReadonlyArray<(db: WorldDb) => void> = [
       }
     }
   },
+  // 8: Lifespans, Existences and Event dates. Existing Entries are Undated.
+  (db) => {
+    db.exec(`
+      CREATE TABLE entry_time_span (
+        entry_id TEXT PRIMARY KEY NOT NULL REFERENCES entry(id) ON DELETE CASCADE,
+        start_kind TEXT NOT NULL CHECK (start_kind IN ('date', 'unknown')),
+        start_value INTEGER,
+        start_granularity TEXT,
+        start_precision TEXT,
+        start_value2 INTEGER,
+        start_granularity2 TEXT,
+        end_kind TEXT CHECK (end_kind IN ('date', 'unknown', 'open')),
+        end_value INTEGER,
+        end_granularity TEXT,
+        end_precision TEXT,
+        end_value2 INTEGER,
+        end_granularity2 TEXT
+      ) STRICT;
+    `);
+  },
+  // 9: Present becomes a World Date. Existing years keep year granularity.
+  (db) => {
+    // Calendar conversion, written out: a released step must never change.
+    const secondsAtYearStart = (year: number) => {
+      const days = 365 * year + Math.floor((year + 3) / 4) - Math.floor((year + 99) / 100) + Math.floor((year + 399) / 400);
+      return days * 86_400;
+    };
+    const world = db.prepare('SELECT present_year FROM world WHERE singleton = 1').get() as { present_year: number } | undefined;
+    db.exec(`
+      ALTER TABLE world RENAME COLUMN present_year TO present_value;
+      ALTER TABLE world ADD COLUMN present_granularity TEXT NOT NULL DEFAULT 'year'
+        CHECK (present_granularity IN ('year', 'month', 'day'));
+    `);
+    if (world) {
+      db.prepare('UPDATE world SET present_value = ? WHERE singleton = 1').run(secondsAtYearStart(world.present_year));
+    }
+  },
+  // 10: Relations can recur. Existing Relations keep their IDs and remain timeless.
+  (db) => {
+    db.exec(`
+      CREATE TABLE relation_new (
+        id         TEXT PRIMARY KEY,
+        type_id    TEXT NOT NULL REFERENCES relation_type(id) ON DELETE CASCADE,
+        source_id  TEXT NOT NULL REFERENCES entry(id) ON DELETE CASCADE,
+        target_id  TEXT NOT NULL REFERENCES entry(id) ON DELETE CASCADE,
+        certainty  TEXT NOT NULL DEFAULT 'confirmed' CHECK (certainty IN ('confirmed', 'rumor', 'disputed')),
+        role       TEXT NOT NULL DEFAULT '',
+        parentage  TEXT CHECK (parentage IN ('biological', 'adopted', 'step', 'foster')),
+        created_at TEXT NOT NULL,
+        created_by TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        updated_by TEXT NOT NULL,
+        start_kind TEXT CHECK (start_kind IN ('date', 'unknown')),
+        start_value INTEGER,
+        start_granularity TEXT,
+        start_precision TEXT,
+        start_value2 INTEGER,
+        start_granularity2 TEXT,
+        end_kind TEXT CHECK (end_kind IN ('date', 'unknown', 'open')),
+        end_value INTEGER,
+        end_granularity TEXT,
+        end_precision TEXT,
+        end_value2 INTEGER,
+        end_granularity2 TEXT,
+        CHECK (source_id <> target_id),
+        CHECK ((start_kind IS NULL) = (end_kind IS NULL))
+      ) STRICT;
+      INSERT INTO relation_new (id, type_id, source_id, target_id, certainty, role, parentage, created_at, created_by, updated_at, updated_by)
+        SELECT id, type_id, source_id, target_id, certainty, role, parentage, created_at, created_by, updated_at, updated_by FROM relation;
+      DROP TABLE relation;
+      ALTER TABLE relation_new RENAME TO relation;
+      CREATE INDEX relation_by_source ON relation(source_id, type_id);
+      CREATE INDEX relation_by_target ON relation(target_id, type_id);
+      CREATE INDEX relation_by_type ON relation(type_id);
+    `);
+  },
 ];

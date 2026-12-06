@@ -144,13 +144,13 @@ Wenn aus einem **Entry** ein anderer hervorgeht (eine Rebellion wird ein **State
 ## Zeit
 
 **Calendar** (Kalender):
-Die Zeitrechnung einer **World**: Monate, Tage und Stunden wie auf der Erde, eine eigene Jahreszählung mit **Era Suffix**, keine Untergrenze. Jahre vor dem Nullpunkt sind negativ (-3000000 GZ).
+Die Zeitrechnung einer **World**: Monate, Tage und Stunden wie auf der Erde und eine eigene Jahreszählung mit **Era Suffix**. Die Jahre reichen von -250000000 bis 250000000 und schließen das Jahr 0 ein. Jahre vor dem Nullpunkt sind negativ (-3000000 GZ).
 
 **Era Suffix** (Ära-Kürzel):
 Die Bezeichnung hinter der Jahreszahl, z. B. „GZ“ in „50214 GZ“. Jahre stehen immer ohne Tausenderpunkt, sonst wären sie mit einem Datum verwechselbar.
 
 **Present** (Gegenwart):
-Das Jahr, in dem die Geschichte der **World** gerade steht, z. B. 50214 GZ. Welt-Einstellung neben dem **Era Suffix**. Offene Grenzen („today“) enden hier, und die **Timeline** zeigt an dieser Stelle eine Linie.
+Das **World Date**, an dem die Geschichte der **World** gerade steht, z. B. 3.50214 GZ. Welt-Einstellung neben dem **Era Suffix**, mit der Feinheit Jahr, Monat oder Tag. Offene Grenzen („today“) enden hier, und die **Timeline** zeigt an dieser Stelle eine Linie.
 _Avoid_: heute (als Datum des Rechners), Now
 
 **World Date** (Weltdatum):
@@ -160,8 +160,16 @@ _Avoid_: Timestamp, Datum (ohne Präzision)
 **Date Precision** (Datumsgenauigkeit):
 Wie genau ein **World Date** bekannt ist: exact, circa, between, before oder after. Hat etwas gar kein Datum, ist es **Undated**.
 
+**Date Granularity** (Feinheit) bezeichnet die kleinste angegebene Einheit eines **World Date**. Sie ist Jahr, Monat, Tag oder Minute. Auch ein ungenaues Datum wie „c. 12.3.50214“ hat die Feinheit Tag.
+
 **Time Span** (Zeitraum):
 Anfang und Ende einer **Relation**, eines **Event**, einer **Lifespan** oder einer **Existence**. Der Anfang ist ein **World Date** oder **unknown**, nie **open**: Alles hat einmal angefangen. Das Ende ist ein **World Date**, **open** oder **unknown**. Ein **Event** ohne Ende ist ein einzelner Zeitpunkt.
+
+Eine **Boundary** (Grenze) ist der Anfang oder das Ende eines **Time Span**.
+
+Der **Reference Value** (Bezugswert) ist die Zahl einer datierten **Boundary** für Sortierung und Vergleiche. Bei between ist das die Zahl des ersten Datums.
+
+Die **Date Range** (Bereich) ist das Intervall, in dem eine datierte **Boundary** nach ihrer **Date Precision** liegt. Die **Timeline** nutzt es zum Zeichnen. Before und after lassen jeweils eine Seite offen.
 
 **Open** (offen):
 Ein Ende, das es noch nicht gibt: Das Bündnis besteht bis zur **Present**. In der Oberfläche „today“.
@@ -170,6 +178,10 @@ _Avoid_: unbekannt
 **Unknown** (unbekannt):
 Eine Grenze, die es gibt, deren Zeitpunkt aber niemand kennt.
 _Avoid_: offen, leer
+
+**Ended** (beendet) bezeichnet eine **Relation** mit unbekanntem Ende oder einem datierten Ende vor der **Present**. Der Vergleich verwendet die gröbere **Date Granularity** von Ende und **Present**. Im Code `relationHasEnded`.
+
+**Applies at Present** (gilt bei der Present) heißt, dass eine **Relation** zeitlos ist oder spätestens bei der **Present** angefangen hat und ihr Ende frühestens bei der **Present** liegt. Ein unbekannter Anfang zählt als früher, ein offenes Ende als später. Für jede datierte Grenze gilt die gröbere **Date Granularity** der Grenze und der **Present**. Im Code `relationAppliesAtPresent`.
 
 **Lifespan** (Lebensspanne):
 Der **Time Span** eines Characters von Geburt bis Tod („Born – Died“). Gehört fest zum **Base Type** Character und ist kein **Field**.
@@ -189,6 +201,9 @@ Ein **Entry**, der zu einem **World Date** oder in einem **Time Span** passiert.
 
 **Timeline** (Zeitleiste):
 Ansicht aller **Events**, **Lifespans**, **Existences** und **Relations** mit **Time Span** auf einer Zeitachse, in einklappbaren Gruppen.
+
+**Highlight** (Hervorhebung):
+Ein **Entry** auf der **Timeline** in der Akzentfarbe, dazu die **Events**, an denen er laut „took part in“ teilnahm, und seine **Relations** mit **Time Span**. Entsteht über „Show on timeline“, wird nicht gespeichert.
 
 **Family Tree** (Stammbaum):
 Ansicht der Abstammungs- und Partner-**Relations** zwischen Characters.

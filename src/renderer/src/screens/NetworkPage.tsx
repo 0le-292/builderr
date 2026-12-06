@@ -13,7 +13,7 @@ import { api, codeOf } from '../api/client';
 import { errorText, relationGroupLabel, relationLabel, t, typeLabel } from '../i18n/i18n';
 import { foldLevel, lineKey, shownLevel, unfoldLevel, visibleNetwork, type NetworkFilter } from '../network/graph';
 import { NetworkLayout, type LayoutLine, type LayoutPoint } from '../network/layout';
-import { Button, MenuItem, TypeIcon, useMenu } from '../ui/components';
+import { Button, CertaintyLine, MenuItem, Toggle, TypeIcon, useMenu } from '../ui/components';
 
 /**
  * What the Network around one Entry keeps while the World is open, so Back returns to it as it
@@ -617,7 +617,8 @@ function LoadedNetwork({ worldId, rootId, types, memory, revision, onOpenEntry }
                 const key = lineKey(line);
                 const active = key === hoverLine || (hoverEntry !== null && (line.sourceId === hoverEntry || line.targetId === hoverEntry));
                 const d = `M ${shape.start.x} ${shape.start.y} Q ${shape.control.x} ${shape.control.y} ${shape.end.x} ${shape.end.y}`;
-                const className = line.kind === 'mention' ? 'network-mention' : `network-relation is-${line.certainty}`;
+                const className = line.kind === 'mention' ? 'network-mention'
+                  : `network-relation is-${line.certainty}${line.appliesAtPresent ? '' : ' is-outside-present'}`;
                 const directed = line.kind === 'mention' || relationTypes.get(line.typeId)?.directed;
                 return (
                   <g key={key} className={`${className}${active ? ' is-active' : ''}`} data-line={key}>
@@ -674,14 +675,6 @@ function LoadedNetwork({ worldId, rootId, types, memory, revision, onOpenEntry }
   );
 }
 
-function Toggle({ on, onChange, children }: { on: boolean; onChange: (on: boolean) => void; children: string }) {
-  return (
-    <Button variant="ghost" size="sm" icon={on ? 'check' : undefined} className={on ? 'is-on' : undefined} aria-pressed={on} onClick={() => onChange(!on)}>
-      {children}
-    </Button>
-  );
-}
-
 /** What the line styles mean. Neutral like the lines themselves: only the style carries the Certainty. */
 function Legend({ mentions }: { mentions: boolean }) {
   return (
@@ -697,9 +690,7 @@ function Legend({ mentions }: { mentions: boolean }) {
 function LegendItem({ className, label }: { className: string; label: string }) {
   return (
     <li className={`wb-certainty ${className}`}>
-      <svg className="wb-certainty-line" viewBox="0 0 20 8" aria-hidden="true">
-        <line x1="1" y1="4" x2="19" y2="4" />
-      </svg>
+      <CertaintyLine />
       <span className="wb-certainty-label">{label}</span>
     </li>
   );

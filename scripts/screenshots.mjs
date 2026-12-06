@@ -1,4 +1,4 @@
-// Starts the built app (npm run build first), clicks through the M1.1 to M2.4 flows (and Issue #53) and
+// Starts the built app (npm run build first), clicks through the M1.1 to M3.4 flows (and Issue #53) and
 // saves screenshots to screenshots/. Runs in the cloud with a virtual display
 // (Xvfb), never on the author's PC. Usage: bash scripts/xvfb.sh npm run screenshots
 import { _electron as electron } from 'playwright-core';
@@ -71,36 +71,54 @@ try {
   // 3. Create world, with a mistake first
   await page.getByRole('button', { name: 'Create world' }).click();
   await page.getByLabel('Name').fill('Andara Reach');
-  await page.getByLabel('Present').fill('50.21');
+  await page.getByLabel('Present').fill('12.3.50214 14:30');
   await page.getByLabel('Era suffix').fill('GZ');
-  await page.getByRole('dialog').getByRole('button', { name: 'Create world' }).click();
-  await page.getByText('Enter a whole year').waitFor();
+  const createWorld = page.getByRole('dialog').getByRole('button', { name: 'Create world' });
+  await createWorld.click();
+  const presentError = page.getByText('Enter a valid date as year, month.year or day.month.year');
+  await presentError.waitFor();
   await shot(page, '03-create-world-error');
-  await page.getByLabel('Present').fill('50.214');
+  await page.getByLabel('Present').fill('3.50214');
+  await presentError.waitFor({ state: 'hidden' });
   await shot(page, '04-create-world');
-  await page.getByRole('dialog').getByRole('button', { name: 'Create world' }).click();
+  // The field must also show a server error when the typed date passed client validation.
+  await page.route('**/api/worlds', (route) => route.fulfill({
+    status: 400, json: { error: { code: 'present_date_invalid' } },
+  }), { times: 1 });
+  await createWorld.click();
+  await presentError.waitFor();
+  await createWorld.click();
 
   // 4. World open
   await page.locator('.shell-world-title', { hasText: 'Andara Reach' }).waitFor();
-  check((await page.locator('.shell-world-meta').textContent()) === 'Present 50214 GZ', 'present shown with era suffix');
+  check((await page.locator('.shell-world-meta').textContent()) === 'Present 3.50214 GZ', 'Present shows the month and era suffix');
   check((await page.title()) === 'Andara Reach – Worldbuilding', 'window title shows world');
   await shot(page, '05-world');
   await page.locator('.wb-world').click();
   await shot(page, '06-world-menu');
   await page.getByRole('menuitem', { name: 'Settings' }).click();
-  await page.getByLabel('Present').fill('50220');
+  check(await page.getByLabel('Present').inputValue() === '3.50214', 'settings show the saved Present with its month');
+  await page.getByLabel('Present').fill('12.3.50220');
   await shot(page, '07-world-settings');
   await page.getByRole('button', { name: 'Save changes' }).click();
   await page.locator('.settings-saved').waitFor();
   await page.getByRole('button', { name: 'Close settings' }).click();
-  await page.getByText('Present 50220 GZ').waitFor();
-  check(true, 'present changed in world settings');
+  await page.getByText('Present 12.3.50220 GZ').waitFor();
+  check(true, 'the Present changed to a day in world settings');
+
+  // #62: an empty world's Timeline still has its axis and the Present line.
+  await page.locator('.wb-sidebar-top').getByRole('button', { name: 'Timeline', exact: true }).click();
+  await page.locator('.timeline-present-line').waitFor();
+  check(await page.locator('.timeline-axis-row').count() === 1 && (await page.locator('.timeline-tick-label').allTextContents()).filter(Boolean).length > 2,
+    'without dated rows the Timeline shows its axis');
+  check(await page.locator('.timeline-present-label').count() === 1 && await page.locator('.timeline-empty').count() === 1, 'and the Present line with the empty hint');
+  await shot(page, '94-timeline-empty');
 
   // 5. Close the app with the world open, start again: world opens by itself
   await quit(app);
   ({ app, page } = await launch());
   await page.locator('.shell-world-title', { hasText: 'Andara Reach' }).waitFor();
-  check((await page.locator('.shell-world-meta').textContent()) === 'Present 50220 GZ', 'world reopened after restart with saved settings');
+  check((await page.locator('.shell-world-meta').textContent()) === 'Present 12.3.50220 GZ', 'world reopened after restart with saved settings');
 
   // --- M1.2: entries, types, aliases, favorites, trash, panels, writing mode ---
   const bar = page.locator('.shell-bar');
@@ -428,6 +446,45 @@ try {
   await shot(page, '37-writing-mode-text');
   await page.getByRole('button', { name: 'Exit writing mode' }).click();
 
+  // A failure after navigation must keep both the World and the window open (#62).
+  const saveTextPath = '**/api/worlds/*/entries/*/text';
+  await page.route(saveTextPath, (route) => route.fulfill({ status: 500, json: { error: { code: 'internal' } } }));
+  await ed().locator('p').last().click();
+  await page.keyboard.press('End');
+  await type(' Words kept for retry.');
+  await page.locator('.wb-side-fav', { hasText: 'Kethra Prime' }).click();
+  const saveNotice = page.locator('.editor-save-notice');
+  await saveNotice.getByText("Couldn't save", { exact: false }).waitFor();
+  await page.locator('.wb-world').click();
+  const switchSave = page.waitForResponse((response) => response.url().endsWith('/text') && response.status() === 500);
+  await page.getByRole('menuitem', { name: 'Switch world' }).click();
+  await switchSave;
+  await page.waitForFunction(() => document.querySelector('.shell')?.inert === false);
+  check(await page.locator('.wb-world').count() === 1, 'a failed closed editor prevents switching worlds');
+  // The program then asks whether to close anyway (#65); here the answer is "Keep open".
+  const closeAnswer = await app.evaluate(({ BrowserWindow, dialog, ipcMain }) => new Promise((resolve) => {
+    const original = dialog.showMessageBox;
+    let saved;
+    ipcMain.once('wb:ready-to-close', (_event, value) => { saved = value; });
+    dialog.showMessageBox = async (_win, options) => {
+      dialog.showMessageBox = original;
+      setTimeout(() => resolve({ saved, buttons: options.buttons }), 0);
+      return { response: 1, checkboxChecked: false };
+    };
+    BrowserWindow.getAllWindows()[0].close();
+  }));
+  check(closeAnswer.saved === false && closeAnswer.buttons.join('|') === 'Close anyway|Keep open',
+    'a failed save asks whether to close anyway');
+  await page.waitForTimeout(300);
+  check(!page.isClosed(), '"Keep open" keeps the window and the World open');
+
+  await page.unroute(saveTextPath);
+  await saveNotice.getByRole('button', { name: 'Try again' }).click();
+  await saveNotice.waitFor({ state: 'detached' });
+  await page.locator('.wb-side-fav', { hasText: 'Ilya Corrin' }).click();
+  await ed().getByText('Words kept for retry.').waitFor();
+  check(true, 'the general Try again saves the text of the closed editor');
+
   // Typing and closing the app right away: the last words are still saved
   await ed().locator('p').last().click();
   await page.keyboard.press('End');
@@ -602,8 +659,9 @@ try {
   const navy = page.locator('.wb-side-entry', { hasText: 'Kethran Navy' });
   await navy.click({ button: 'right' });
   await menu.waitFor();
-  check((await menu.locator('.menu-item-label').allTextContents()).join('|') === 'Open|Show in network|Add to favorites|Move to trash', 'entry menu');
+  check((await menu.locator('.menu-item-label').allTextContents()).join('|') === 'Open|Show in network|Show on timeline|Add to favorites|Move to trash', 'entry menu');
   await shot(page, '48-context-entry');
+  await page.keyboard.press('ArrowDown');
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('ArrowDown');
@@ -612,7 +670,7 @@ try {
   check(true, 'Add to favorites from the right-click menu');
   await ed().locator('.mention', { hasText: 'Kethran Navy' }).first().click({ button: 'right' });
   await menu.waitFor();
-  check((await menu.locator('.menu-item-label').allTextContents()).join('|') === 'Open|Show in network|Remove from favorites|Move to trash', 'a Mention gets the entry menu');
+  check((await menu.locator('.menu-item-label').allTextContents()).join('|') === 'Open|Show in network|Show on timeline|Remove from favorites|Move to trash', 'a Mention gets the entry menu');
   await item('Open').click();
   await titleIs('Kethran Navy');
 
@@ -673,7 +731,7 @@ try {
   await page.locator('.settings-type-rows .wb-side-row', { hasText: 'Places' }).click();
   await page.locator('.settings-template-title', { hasText: 'Places' }).waitFor();
   check(
-    (await page.locator('.settings-field-kind').first().textContent()) === 'Place → Place · no circles · one target',
+    (await page.locator('.settings-field-kind').first().textContent()) === 'Place → Place · no circles · one target at a time',
     'located in shows its allowed types and rules',
   );
   await shot(page, '51-settings-relations-places');
@@ -697,12 +755,12 @@ try {
   await relForm.getByRole('group', { name: 'From' }).getByRole('checkbox', { name: 'Character' }).click();
   await relForm.getByRole('group', { name: 'From' }).getByRole('checkbox', { name: 'Vehicle' }).click();
   await relForm.getByRole('group', { name: 'To' }).getByRole('checkbox', { name: 'Organization' }).click();
-  await relForm.getByRole('checkbox', { name: 'Only one target' }).check();
+  await relForm.getByRole('checkbox', { name: 'Only one target at a time' }).check();
   await shot(page, '52-new-relation-type');
   await relForm.getByRole('button', { name: 'Create relation type' }).click();
   await page.locator('.settings-field-name', { hasText: 'smuggles for / uses smuggler' }).waitFor();
   check(
-    (await page.locator('.settings-field-kind').last().textContent()) === 'Character, Vehicle → Organization · one target',
+    (await page.locator('.settings-field-kind').last().textContent()) === 'Character, Vehicle → Organization · one target at a time',
     'own relation type created at the end of its group',
   );
 
@@ -1167,6 +1225,381 @@ try {
   await box('Kira').waitFor();
   await openByName('Kira');
 
+  // --- M3.1: fixed Time Spans on the entry page ---
+  const entryBar = page.locator('header.shell-bar');
+  const timeBlock = page.getByRole('region', { name: /^(Lifespan|Existence|Date)$/ });
+  const timeRow = (label) => timeBlock.locator('.wb-field-row').filter({
+    has: page.getByText(label, { exact: true }),
+  });
+  const timeDialog = page.getByRole('dialog');
+  const boundaryChoice = (name) => timeDialog.getByRole('combobox', { name, exact: true });
+  const saveTime = () => timeDialog.getByRole('button', { name: 'Save', exact: true }).click();
+  await openByName('Ilya Corrin');
+  await timeBlock.getByRole('button', { name: 'Undated' }).click();
+  const born = timeDialog.getByRole('group', { name: 'Born' });
+  check(await timeDialog.getByRole('combobox').count() === 2, 'the Lifespan editor has one selection per boundary');
+  check(await boundaryChoice('Born').inputValue() === 'exact', 'the birth defaults to Exact');
+  check(await boundaryChoice('Died').inputValue() === 'open', 'a new Lifespan ends at Today by default');
+  await boundaryChoice('Born').selectOption('circa');
+  await born.getByLabel('Date', { exact: true }).fill('9.50167');
+  await shot(page, '77-lifespan-editor');
+  await saveTime();
+  const birthValue = timeRow('Born').getByRole('button', { name: 'c. 9.50167 GZ · age c. 52' });
+  await birthValue.waitFor();
+  check(await birthValue.locator('.wb-date-uncertain').textContent() === 'c. 9.50167 GZ', 'the circa birth date is marked uncertain and the age counts completed years');
+  await timeRow('Died').getByRole('button', { name: '—', exact: true }).waitFor();
+  check(await timeRow('Died').locator('.wb-date-uncertain').count() === 0, 'an open Lifespan end has no uncertainty mark');
+  await shot(page, '78-lifespan');
+
+  await entryBar.getByRole('button', { name: 'Toggle fields' }).click();
+  await timeBlock.waitFor({ state: 'detached' });
+  await entryBar.getByRole('button', { name: 'Toggle fields' }).click();
+  await page.getByRole('button', { name: 'Writing mode' }).click();
+  await timeBlock.waitFor({ state: 'detached' });
+  await page.getByRole('button', { name: 'Exit writing mode' }).click();
+  await birthValue.waitFor();
+  await birthValue.click();
+  await boundaryChoice('Died').selectOption('unknown');
+  await saveTime();
+  await timeRow('Died').getByRole('button', { name: 'unknown', exact: true }).waitFor();
+  check(await timeRow('Died').locator('.wb-date-uncertain').textContent() === 'unknown', 'an unknown end is marked uncertain');
+  await timeRow('Born').getByRole('button', { name: 'c. 9.50167 GZ', exact: true }).waitFor();
+
+  await openByName('Siege of Halcyon Gate');
+  await timeBlock.getByRole('button', { name: 'Undated' }).click();
+  const start = timeDialog.getByRole('group', { name: 'Start', exact: true });
+  const end = timeDialog.getByRole('group', { name: 'End', exact: true });
+  check(await timeDialog.getByRole('combobox').count() === 2, 'the Event editor has one selection per boundary');
+  check(await boundaryChoice('End').inputValue() === 'none', 'an Event defaults to a single date');
+  await boundaryChoice('Start').selectOption('between');
+  await start.getByLabel('Date', { exact: true }).fill('50175');
+  await start.getByLabel('Second date').fill('50177');
+  await boundaryChoice('End').selectOption('exact');
+  await end.getByLabel('Date', { exact: true }).fill('50170');
+  await saveTime();
+  await timeDialog.getByRole('alert').filter({ hasText: 'The end cannot be earlier than the start.' }).waitFor();
+  await end.getByLabel('Date', { exact: true }).fill('50184');
+  await shot(page, '79-event-time-editor');
+  await saveTime();
+  await timeRow('Start').getByRole('button', { name: 'between 50175 and 50177 GZ' }).waitFor();
+  const eventEnd = timeRow('End').getByRole('button', { name: '50184 GZ' });
+  await eventEnd.waitFor();
+  check(await timeBlock.locator('.wb-field-row').count() === 2, 'an Event range shows separate Start and End rows');
+  check(await eventEnd.locator('.wb-date-uncertain').count() === 0, 'the exact Event end has no uncertainty mark');
+  await shot(page, '80-event-time');
+  await eventEnd.click();
+  check(await start.getByLabel('Second date').inputValue() === '50177', 'the second date is restored for editing');
+  await boundaryChoice('Start').selectOption('exact');
+  await start.getByLabel('Date', { exact: true }).fill('50184');
+  await boundaryChoice('End').selectOption('none');
+  await saveTime();
+  const eventDate = timeRow('When').getByRole('button', { name: '50184 GZ' });
+  await eventDate.waitFor();
+  check(await timeBlock.locator('.wb-field-row').count() === 1, 'a single-date Event shows one When row');
+  await shot(page, '81-event-single-date');
+  await eventDate.click();
+  await timeDialog.getByRole('button', { name: 'Remove time', exact: true }).click();
+  await timeBlock.getByRole('button', { name: 'Undated' }).waitFor();
+  await openByName('Human');
+  await page.getByText('Life expectancy in years', { exact: true }).waitFor();
+  check(await timeBlock.count() === 0, 'Life forms show Life expectancy in years without a Time Span');
+
+  // --- M3.2: the Timeline ---
+  // A Time Span from years only: World Dates are seconds since 1 January of year 0 (ADR 0003).
+  const yearDate = (y) => ({
+    value: (365 * y + Math.floor((y + 3) / 4) - Math.floor((y + 99) / 100) + Math.floor((y + 399) / 400)) * 86400,
+    granularity: 'year',
+  });
+  const at = (y, precision = 'exact') => ({ kind: 'date', date: yearDate(y), precision });
+  const tlEntries = await apiCall('GET', `/api/worlds/${worldId}/entries`);
+  const entryNamed = async (name, typeId) => tlEntries.find((e) => e.name === name) ?? (await made(name, typeId));
+  const dated = async (name, typeId, span) => {
+    const entry = await entryNamed(name, typeId);
+    await apiCall('PUT', `/api/worlds/${worldId}/entries/${entry.id}/time-span`, span);
+    return entry;
+  };
+  const ilya = await dated('Ilya Corrin', 'character', { start: at(50161, 'circa'), end: { kind: 'open' } });
+  await dated('Harlan Corrin', 'character', { start: at(50098), end: at(50170) });
+  await dated('Kael Corrin', 'character', { start: at(50164), end: { kind: 'unknown' } });
+  const laneWars = await dated('The Lane Wars', 'event', {
+    start: { kind: 'date', precision: 'between', date: yearDate(50175), date2: yearDate(50177) },
+    end: at(50189),
+  });
+  const siege = await dated('Siege of Halcyon Gate', 'event', { start: at(50184) });
+  await dated('Treaty of Varn', 'event', { start: at(50190, 'circa') });
+  const jan1 = yearDate(50220).value;
+  await dated('Varn Armistice', 'event', {
+    start: { kind: 'date', precision: 'exact', date: { value: jan1 + 71 * 86400, granularity: 'day' } }, // 12 March, a leap year
+  });
+  await dated('Raid on Varn Station', 'event', {
+    start: { kind: 'date', precision: 'exact', date: { value: jan1 + 213 * 86400, granularity: 'month' } }, // 1 August
+  });
+  await dated('Free Lanes Compact', 'organization', { start: at(50171), end: { kind: 'open' } });
+  const tookPartIn = relTypes.types.find((ty) => ty.key === 'took-part-in').id;
+  for (const event of [siege, laneWars]) {
+    await apiCall('POST', `/api/worlds/${worldId}/relations`, { typeId: tookPartIn, sourceId: ilya.id, targetId: event.id });
+  }
+
+  const timelineRow = (name) => page.locator('.timeline-row:not(.is-relation)', { has: page.locator('.wb-entry-link-name', { hasText: new RegExp(`^${name}$`) }) });
+  const zoomButton = (name) => page.getByRole('group', { name: 'Zoom' }).getByRole('button', { name, exact: true });
+  const tickLabels = async () => (await page.locator('.timeline-tick-label').allTextContents()).filter(Boolean);
+  await page.locator('.wb-sidebar-top').getByRole('button', { name: 'Timeline', exact: true }).click();
+  await page.getByRole('heading', { name: 'Timeline', exact: true }).waitFor();
+  await page.getByText('Present 12.3.50220 GZ', { exact: true }).waitFor();
+  await timelineRow('Ilya Corrin').waitFor();
+  check((await page.locator('.timeline-group-toggle .text-label').allTextContents()).join('|') === 'Events|Lifespans|Organizations & States|Relations', 'the Timeline shows its four groups');
+  const lifespanNames = await page.locator('.timeline-group').nth(1).locator('.timeline-row .wb-entry-link-name').allTextContents();
+  check(lifespanNames.slice(0, 3).join('|') === 'Harlan Corrin|Ilya Corrin|Kael Corrin', `Lifespans are sorted by their start (${lifespanNames.join(', ')})`);
+  check(await timelineRow('Ilya Corrin').locator('.tl-fuzz').count() === 1 && await timelineRow('Ilya Corrin').locator('.tl-arrow').count() === 1, 'a circa birth is hatched and an open end has an arrow');
+  check(await timelineRow('The Lane Wars').locator('.tl-fuzz').count() === 1 && await timelineRow('The Lane Wars').locator('.tl-core').count() === 1, 'the war is a bar with a hatched start');
+  check(await timelineRow('Treaty of Varn').locator('.tl-tick').count() === 1 && await timelineRow('Treaty of Varn').locator('.tl-fuzz').count() === 1, 'a circa Event is a stroke with hatching');
+  check(await timelineRow('Kael Corrin').locator('.tl-edge').count() === 1, 'an unknown end has a dashed edge');
+  check(await timelineRow('Ilya Corrin').locator('.timeline-row-date').textContent() === 'c. 50161 GZ – today', 'the row shows its date as text');
+  const presentLine = await page.locator('.timeline-present-line').boundingBox();
+  const armisticeTick = await timelineRow('Varn Armistice').locator('.tl-tick').boundingBox();
+  const raidTick = await timelineRow('Raid on Varn Station').locator('.tl-tick').boundingBox();
+  check(presentLine && armisticeTick && Math.abs(armisticeTick.x + armisticeTick.width / 2 - presentLine.x) < 0.1, 'the Present line matches an Event on that exact day');
+  check(presentLine && raidTick && raidTick.x + raidTick.width / 2 > presentLine.x, 'an Event later in the same year lies in the darkened area');
+  check(await page.locator('.timeline-after-present').count() === 2, 'the area after the Present is darkened');
+  check((await page.locator('.timeline-undated-card').allTextContents()).some((text) => text.trim().startsWith('Kethran Navy')), 'Undated lists Entries without a date');
+  check(await zoomButton('Decades').getAttribute('aria-pressed') === 'true', 'the Timeline opens at Decades');
+  await shot(page, '82-timeline');
+
+  await zoomButton('Years').click();
+  await page.waitForFunction(() => document.querySelector('.timeline-zoom [aria-pressed="true"]')?.textContent === 'Years');
+  const yearTicks = await tickLabels();
+  check(yearTicks.length > 3 && Number(yearTicks[1]) - Number(yearTicks[0]) <= 2, `Years shows single years (${yearTicks.slice(0, 4).join(', ')})`);
+  await shot(page, '83-timeline-years');
+  await zoomButton('Fit all').click();
+  const track = await page.locator('.timeline-track').boundingBox();
+  const harlan = await timelineRow('Harlan Corrin').locator('.tl-core').boundingBox();
+  check(harlan.x >= track.x && harlan.x + harlan.width <= track.x + track.width, 'Fit all brings everything into view');
+  await shot(page, '84-timeline-fit-all');
+  await zoomButton('Centuries').click();
+  const beforeWheel = await tickLabels();
+  await page.mouse.move(track.x + track.width / 2, track.y + 120);
+  await page.keyboard.down('Control');
+  await page.mouse.wheel(0, -600);
+  await page.keyboard.up('Control');
+  await page.waitForFunction((before) => [...document.querySelectorAll('.timeline-tick-label')].map((el) => el.textContent).filter(Boolean).join('|') !== before, beforeWheel.join('|'));
+  check(await zoomButton('Centuries').getAttribute('aria-pressed') === 'false', 'Ctrl + wheel zooms in steplessly');
+  await zoomButton('Decades').click();
+
+  await page.getByRole('button', { name: /^Lifespans/ }).click();
+  await timelineRow('Harlan Corrin').waitFor({ state: 'detached' });
+  check(await page.locator('.timeline-group').nth(1).locator('.tl-mini').count() >= 3, 'a collapsed group shows its bars small in one line');
+  await shot(page, '85-timeline-collapsed');
+  await page.getByRole('button', { name: 'Collapse all' }).click();
+  await page.getByRole('button', { name: 'Expand all' }).click();
+  await timelineRow('Harlan Corrin').waitFor();
+
+  await timelineRow('Ilya Corrin').locator('.timeline-entry').click();
+  await titleIs('Ilya Corrin');
+  await page.locator('.wb-entry-head-actions').getByRole('button', { name: 'Show on timeline' }).click();
+  const chip = page.locator('.timeline-highlight');
+  await chip.waitFor();
+  check((await chip.textContent()).includes('Ilya Corrin'), 'Show on timeline highlights the Entry');
+  check(await timelineRow('Ilya Corrin').getAttribute('class').then((c) => c.includes('is-highlighted')), 'the highlighted row is in the accent color');
+  check(await timelineRow('Siege of Halcyon Gate').getAttribute('class').then((c) => c.includes('is-highlighted'))
+    && await timelineRow('The Lane Wars').getAttribute('class').then((c) => c.includes('is-highlighted')), 'the Events Ilya took part in are highlighted too');
+  check(!(await timelineRow('Harlan Corrin').getAttribute('class')).includes('is-highlighted'), 'others stay as they are');
+  const area = await page.locator('.timeline-scroll').boundingBox();
+  await page.waitForFunction(() => {
+    const row = document.querySelector('.timeline-row.is-highlighted');
+    const scroller = document.querySelector('.timeline-scroll');
+    return row && scroller && scroller.scrollTop > 0;
+  });
+  const ilyaBox = await timelineRow('Ilya Corrin').boundingBox();
+  check(ilyaBox.y >= area.y && ilyaBox.y + ilyaBox.height <= area.y + area.height, 'Show on timeline scrolls to the highlighted row');
+  await shot(page, '86-timeline-highlight');
+  await chip.getByRole('button', { name: 'Clear highlight' }).click();
+  await chip.waitFor({ state: 'detached' });
+
+  await page.locator('.wb-side-fav', { hasText: 'Kethran Navy' }).click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Show on timeline' }).click();
+  await chip.filter({ hasText: 'Kethran Navy' }).waitFor();
+  const navyCard = page.locator('.timeline-undated-card', { hasText: 'Kethran Navy' });
+  check((await navyCard.getAttribute('class')).includes('is-highlighted'), 'Show on timeline from the right-click menu marks an Undated Entry');
+  await page.waitForFunction(() => {
+    const card = document.querySelector('.timeline-undated-card.is-highlighted');
+    if (!card) return false;
+    const box = card.getBoundingClientRect();
+    return box.top >= 0 && box.bottom <= window.innerHeight;
+  });
+  check(true, 'Show on timeline scrolls down to the Undated card (#62)');
+  await shot(page, '95-timeline-undated');
+  await navyCard.locator('.wb-entry-link').click();
+  await titleIs('Kethran Navy');
+
+  // --- M3.3: Time Spans on Relations ---
+  const relationBoundary = (name) => connectionDialog().getByRole('group', { name, exact: true });
+  const setRelationBoundary = async (name, option, date) => {
+    const boundary = relationBoundary(name);
+    await boundary.getByRole('combobox').selectOption(option);
+    if (date) await boundary.getByLabel('Date', { exact: true }).fill(date);
+  };
+  const enableRelationTime = () => connectionDialog().getByRole('checkbox', { name: 'Time span' }).check();
+  const saveRelation = () => connectionDialog().getByRole('button', { name: 'Save', exact: true }).click();
+
+  await openByName('Ilya Corrin');
+  await chooseDirection('member of');
+  await lookFor('Kethran Navy');
+  await chooseEntry('Kethran Navy');
+  await editConnection('Kethran Navy');
+  await connectionDialog().getByLabel('Role').fill('Pilot');
+  await enableRelationTime();
+  await setRelationBoundary('Start', 'exact', '50179');
+  await setRelationBoundary('End', 'exact', '50184');
+  check(await relationBoundary('End').locator('option[value="none"]').count() === 0, 'a Relation time span requires an end');
+  check(await relationBoundary('End').locator('option[value="unknown"]').count() === 1, 'a Relation can have an unknown end');
+  await shot(page, '87-edit-relation-time');
+  await saveRelation();
+  await connection('Kethran Navy').getByText('50179 – 50184 GZ', { exact: true }).waitFor();
+  check(await connection('Kethran Navy').locator('.connection-entry + .wb-rel-span + .connection-details').textContent() === 'Pilot',
+    'the membership time span comes between the entry name and role');
+
+  await chooseDirection('member of');
+  await enableRelationTime();
+  await setRelationBoundary('Start', 'exact', '50185');
+  await setRelationBoundary('End', 'open');
+  await lookFor('Free Lanes Compact');
+  await chooseEntry('Free Lanes Compact');
+  await connection('Free Lanes Compact').getByText('50185 GZ – today', { exact: true }).waitFor();
+  check(await connection('Kethran Navy').evaluate((el) => el.classList.contains('is-ended'))
+    && !(await connection('Free Lanes Compact').evaluate((el) => el.classList.contains('is-ended'))), 'only the ended membership is faded');
+  await page.getByRole('heading', { name: 'Relations', exact: true }).hover();
+  await page.locator('.shell-content').evaluate((container) => { container.scrollTop = 0; });
+  await shot(page, '88-membership-time');
+  await page.locator('.wb-entry-head-actions').getByRole('button', { name: 'Network' }).click();
+  await settled();
+  check(await canvas.locator('.network-relation.is-outside-present').count() === 1, 'the ended membership has a faint line in the Network');
+  await shot(page, '89-network-relation-time');
+
+  await makeEntry('Haven', 'Place');
+  await openByName('Andara Prime');
+  await row('Capital').getByRole('button', { name: 'Edit relation to Vesper' }).click();
+  await enableRelationTime();
+  await setRelationBoundary('Start', 'exact', '50160');
+  await setRelationBoundary('End', 'exact', '6.50220');
+  await saveRelation();
+  await addReference('Capital');
+  await enableRelationTime();
+  await setRelationBoundary('Start', 'unknown');
+  await setRelationBoundary('End', 'exact', '50160');
+  await lookFor('Andara');
+  await chooseEntry('Andara');
+  await referenceValue('Capital', 'Vesper').waitFor();
+  await referenceValue('Capital', 'earlier: Andara (until 50160 GZ)').waitFor();
+  check(await connectionDialog().count() === 0, 'a capital handover in the same year saves without Replace');
+  await addReference('Capital');
+  await enableRelationTime();
+  await setRelationBoundary('Start', 'exact', '6.50220');
+  await setRelationBoundary('End', 'open');
+  await lookFor('Haven');
+  await chooseEntry('Haven');
+  await referenceValue('Capital', 'Haven (6.50220 GZ – today)').waitFor();
+  await referenceValue('Capital', 'Vesper').waitFor();
+  check(await row('Capital').getByRole('button', { name: /^earlier:/ }).count() === 1, 'only the past capital has the earlier prefix');
+  await page.getByRole('heading', { name: 'Fields', exact: true }).hover();
+  await shot(page, '90-capital-history');
+
+  const setPresent = async (date) => {
+    await page.locator('.wb-world').click();
+    await page.getByRole('menuitem', { name: 'Settings' }).click();
+    await page.getByLabel('Present').fill(date);
+    await page.getByRole('button', { name: 'Save changes' }).click();
+    await page.locator('.settings-saved').waitFor();
+    await page.getByRole('button', { name: 'Close settings' }).click();
+  };
+  await setPresent('6.50220');
+  await openByName('Andara Prime');
+  await referenceValue('Capital', 'Haven').waitFor();
+  await referenceValue('Capital', 'earlier: Vesper (50160 – 6.50220 GZ)').waitFor();
+  check(await row('Capital').locator('.connection-row:not(.is-reference-history)').count() === 1,
+    'Haven is the sole main Capital at the handover, with Vesper under earlier (#62)');
+  await shot(page, '97-capital-handover');
+  await setPresent('12.3.50220');
+  await openByName('Andara Prime');
+  await referenceValue('Capital', 'Vesper').waitFor();
+
+  // --- M3.4: Relations on the Timeline ---
+  const neri = await made('Neri Asko', 'character');
+  const partnerOf = relTypes.types.find((ty) => ty.key === 'partner-of').id;
+  await apiCall('POST', `/api/worlds/${worldId}/relations`, {
+    typeId: partnerOf, sourceId: ilya.id, targetId: neri.id, certainty: 'rumor', timeSpan: { start: at(50193), end: { kind: 'open' } },
+  });
+  const relationRow = (text) => page.locator('.timeline-row.is-relation', { has: page.locator(`.timeline-row-names[title="${text}"]`) });
+  const navyRow = relationRow('Ilya Corrin, member of Kethran Navy');
+  const rumorRow = page.locator('.timeline-row.is-relation', { has: page.locator('.timeline-certainty', { hasText: 'rumor' }) });
+  await page.locator('.wb-sidebar-top').getByRole('button', { name: 'Timeline', exact: true }).click();
+  await navyRow.waitFor();
+  check(await page.locator('.timeline-group-toggle .text-label').last().textContent() === 'Relations', 'Relations come last');
+  check(await navyRow.locator('.timeline-row-date').textContent() === '50179 – 50184 GZ' && await navyRow.locator('.tl-core').count() === 1,
+    'a membership with a Time Span is a bar on the Timeline');
+  check(await relationRow('Ilya Corrin, member of Free Lanes Compact').locator('.tl-arrow').count() === 1, 'an ongoing membership runs to the Present');
+  check(await rumorRow.count() === 1 && (await rumorRow.locator('.timeline-relation-text').textContent()).includes('partner of'), 'a rumored Relation shows the word rumor');
+  const relationNames = await page.locator('.timeline-row.is-relation .timeline-row-names').evaluateAll((els) => els.map((el) => el.title));
+  check(relationNames.indexOf('Ilya Corrin, member of Kethran Navy') < relationNames.indexOf('Ilya Corrin, member of Free Lanes Compact'),
+    `Relations are sorted by their start (${relationNames.join(', ')})`);
+  check(!relationNames.some((name) => name.includes('took part in')), 'timeless Relations stay off the Timeline');
+  // Done when (M3): a Lifespan, a war and a membership with a Time Span are on the Timeline.
+  check(await timelineRow('Ilya Corrin').locator('.tl-arrow').count() === 1 && await timelineRow('The Lane Wars').locator('.tl-core').count() === 1
+    && await navyRow.locator('.tl-core').count() === 1, 'a Lifespan, a war and a membership appear on the Timeline');
+  const havenRow = relationRow('Andara Prime, has capital Haven');
+  const havenCore = await havenRow.locator('.tl-core').boundingBox();
+  const havenArrow = await havenRow.locator('.tl-arrow').boundingBox();
+  const presentNow = await page.locator('.timeline-present-line').boundingBox();
+  check(havenCore && havenArrow && havenArrow.x > havenCore.x + havenCore.width / 2 && havenCore.x > presentNow.x,
+    'a span that begins after the Present has its arrow right behind its bar, not at the Present (#62)');
+  await navyRow.scrollIntoViewIfNeeded();
+  await shot(page, '91-timeline-relations');
+
+  const relationCount = () => page.locator('.timeline-group-toggle', { hasText: 'Relations' }).locator('.timeline-count').textContent();
+  const countBefore = Number(await relationCount());
+  const lifespansBefore = await page.locator('.timeline-group').nth(1).locator('.timeline-row').count();
+  await page.getByRole('button', { name: 'Hide uncertain' }).click();
+  await rumorRow.waitFor({ state: 'detached' });
+  check(Number(await relationCount()) === countBefore - 1 && await navyRow.count() === 1, 'Hide uncertain hides the rumor only');
+  check(await page.locator('.timeline-group').nth(1).locator('.timeline-row').count() === lifespansBefore, 'Hide uncertain leaves Entries alone');
+  await shot(page, '92-timeline-hide-uncertain');
+  await page.getByRole('button', { name: 'Hide uncertain' }).click();
+  await rumorRow.waitFor();
+
+  await openByName('Ilya Corrin');
+  await page.locator('.wb-entry-head-actions').getByRole('button', { name: 'Show on timeline' }).click();
+  await chip.filter({ hasText: 'Ilya Corrin' }).waitFor();
+  const isHighlighted = async (locator) => (await locator.getAttribute('class')).includes('is-highlighted');
+  check(await isHighlighted(navyRow) && await isHighlighted(relationRow('Ilya Corrin, member of Free Lanes Compact')) && await isHighlighted(rumorRow),
+    'highlighting a Character marks its Relations');
+  const capitalRows = page.locator('.timeline-row.is-relation', { has: page.locator('.timeline-row-names[title^="Andara Prime"]') });
+  check(await capitalRows.count() > 0 && !(await isHighlighted(capitalRows.first())), 'other Relations stay as they are');
+  await navyRow.scrollIntoViewIfNeeded();
+  await shot(page, '93-timeline-highlight-relations');
+
+  // #62: "Show on timeline" for a Location: it has no row of its own, its capital Relation comes into view.
+  await chip.getByRole('button', { name: 'Clear highlight' }).click();
+  await page.locator('.wb-side-entry', { hasText: 'Haven' }).click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Show on timeline' }).click();
+  await chip.filter({ hasText: 'Haven' }).waitFor();
+  check(await isHighlighted(havenRow) && await chip.locator('.timeline-highlight-none').count() === 0, 'a Location highlights its dated Relations');
+  await page.waitForFunction(() => {
+    const row = document.querySelector('.timeline-row.is-relation.is-highlighted');
+    const scroller = document.querySelector('.timeline-scroll');
+    if (!row || !scroller) return false;
+    const a = row.getBoundingClientRect();
+    const b = scroller.getBoundingClientRect();
+    return a.top >= b.top && a.bottom <= b.bottom;
+  });
+  check(true, 'Show on timeline scrolls to the Relation of a Location');
+  await shot(page, '96-timeline-place');
+  await openByName('Kethra IV');
+  await page.locator('.wb-entry-head-actions').getByRole('button', { name: 'Show on timeline' }).click();
+  await chip.filter({ hasText: 'Kethra IV' }).waitFor();
+  check(await chip.locator('.timeline-highlight-none').textContent() === 'Nothing dated yet', 'an Entry with nothing on the Timeline says so');
+  await chip.getByRole('button', { name: 'Clear highlight' }).click();
+
+  // Issue #53 last: it restarts the program, so the helpers bound to the first window end here.
+  await openByName('Kira');
   // Issue #53: Levels with "+" and "−"; unfolded Entries, switches and the arrangement survive
   // a restart; Reset starts over. These helpers ask the current window, also after the restart.
   const netBox = (name) => page.locator('.network-canvas .network-entry', { has: page.locator('.network-entry-name', { hasText: new RegExp(`^${name}$`) }) });
@@ -1177,13 +1610,14 @@ try {
     await page.getByRole('heading', { name: 'Network of Kira' }).waitFor();
     await netSettled();
   };
-  /** Where `a` stands from `b`, in the Network's own measure (independent of the zoom). */
-  const offset = async (a, b) => {
-    const zoom = Number((await page.locator('.network-stage').getAttribute('style')).match(/scale\(([\d.]+)\)/)[1]);
-    const p = await netBox(a).boundingBox();
-    const q = await netBox(b).boundingBox();
-    return { x: (p.x + p.width / 2 - q.x - q.width / 2) / zoom, y: (p.y + p.height / 2 - q.y - q.height / 2) / zoom };
-  };
+  const networkPositions = () => page.locator('.network-canvas .network-entry').evaluateAll((nodes) =>
+    Object.fromEntries(nodes.map((node) => [node.dataset.entryId, {
+      x: parseFloat(node.style.left),
+      y: parseFloat(node.style.top),
+    }])),
+  );
+  // CSS serializes layout coordinates to fewer decimal places than the saved data.
+  const samePosition = (a, b) => b && Math.abs(a.x - b.x) < 0.01 && Math.abs(a.y - b.y) < 0.01;
 
   await openKiraNetwork();
   check((await levelText()) === 'Level 2', 'with the Rebellion unfolded the network shows Level 2');
@@ -1206,25 +1640,30 @@ try {
   await page.mouse.move(dragFrom.x + dragFrom.width / 2 + 90, dragFrom.y + dragFrom.height / 2 - 50, { steps: 6 });
   await page.mouse.up();
   await netSettled();
-  const tovanBefore = await offset('Tovan', 'Kira');
-  const maraBefore = await offset('Mara', 'Kira');
   await shot(page, '77-network-levels');
+  const positionsBefore = await networkPositions();
+  const tovanId = await netBox('Tovan').getAttribute('data-entry-id');
 
   // Close the window right away (the last save happens while closing) and start again.
   await closeWindow(app);
   ({ app, page } = await launch());
   await page.locator('.shell-world-title').waitFor();
   await openByName('Kira');
+  const restoredView = page.waitForResponse((response) =>
+    response.request().method() === 'GET' && response.url().endsWith('/network-view') && response.ok(),
+  );
   await openKiraNetwork();
   await netBox('Free Worlds').waitFor();
   check((await levelText()) === 'Level 2', 'after a restart the network is unfolded as it was left');
   check(await page.getByRole('button', { name: 'Mentions', exact: true }).getAttribute('aria-pressed') === 'true', 'the switches are kept too');
   await netBox('Neri').waitFor();
-  const tovanAfter = await offset('Tovan', 'Kira');
-  const maraAfter = await offset('Mara', 'Kira');
-  // Up to 3 px: boxes are measured anew after a start, which may nudge an Entry by a pixel or so.
-  check(Math.abs(tovanAfter.x - tovanBefore.x) < 3 && Math.abs(tovanAfter.y - tovanBefore.y) < 3, `the dragged entry is where it was dropped (${JSON.stringify(tovanBefore)} / ${JSON.stringify(tovanAfter)})`);
-  check(Math.abs(maraAfter.x - maraBefore.x) < 3 && Math.abs(maraAfter.y - maraBefore.y) < 3, `the rest of the arrangement is kept as well (${JSON.stringify(maraBefore)} / ${JSON.stringify(maraAfter)})`);
+  const savedNetwork = await (await restoredView).json();
+  const positionsAfter = await networkPositions();
+  check(savedNetwork.positions[tovanId]?.fixed && samePosition(positionsBefore[tovanId], positionsAfter[tovanId]),
+    'the dragged entry is where it was dropped');
+  // Measuring node boxes again can move unpinned entries. Check the positions loaded before that layout pass.
+  check(Object.entries(positionsBefore).every(([id, position]) => samePosition(position, savedNetwork.positions[id])),
+    'the saved positions of all visible entries are loaded after a restart');
   await shot(page, '78-network-after-restart');
 
   await page.getByRole('button', { name: 'Reset', exact: true }).click();
