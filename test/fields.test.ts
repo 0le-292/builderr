@@ -46,6 +46,21 @@ describe('field values', () => {
     expect(res.body.updatedBy).toBe('Jonas');
   });
 
+  it.each([1e-101, 1e15, -1e15, Number.MIN_VALUE])('stores the number %d exactly', async (value) => {
+    const s = await worldServer();
+    const planet = await s.create('Kethra IV', 'place');
+    const result = await s.call('PUT', `${s.base}/entries/${planet.id}/fields/place.gravity`, { value });
+    expect(result.status).toBe(200);
+    expect(result.body.values['place.gravity']).toBe(value);
+  });
+
+  it('refuses numbers beyond ±1e15, which JavaScript cannot keep exact (#65)', async () => {
+    const s = await worldServer();
+    const planet = await s.create('Kethra IV', 'place');
+    const result = await s.call('PUT', `${s.base}/entries/${planet.id}/fields/place.gravity`, { value: 1e16 });
+    expect(result.body.error.code).toBe('number_invalid');
+  });
+
   it('empties a field with null or an empty text', async () => {
     const s = await worldServer();
     const p = await s.create('Kethra IV', 'place');
@@ -74,6 +89,74 @@ describe('field values', () => {
     const p = await s.create('Kethra IV', 'place');
     const res = await s.call('PUT', `${s.base}/entries/${p.id}/fields/${field}`, { value });
     expect(res.body.error.code).toBe(code);
+  });
+});
+
+describe('restoring Entries after Template changes', () => {
+  it.each([
+    { kind: 'number', existingSuffix: false, restoredName: 'Rank (restored)' },
+    { kind: 'number', existingSuffix: true, restoredName: 'Rank (restored 2)' },
+    { kind: 'text', existingSuffix: false, restoredName: null },
+  ])('keeps Rank when the Template adds a $kind field (occupied suffix: $existingSuffix)', async ({
+    kind, existingSuffix, restoredName,
+  }) => {
+    const s = await worldServer();
+    const entry = await s.create('A');
+    const path = `${s.base}/entries/${entry.id}`;
+    const addExtra = (name: string) => s.call('POST', `${path}/fields`, { name, kind: 'text', onAllOfType: false });
+    const extra = await addExtra('Rank');
+    expect(extra.status).toBe(201);
+    const extraId = extra.body.entry.extraFields[0].id;
+    expect((await s.call('PUT', `${path}/fields/${extraId}`, { value: 'Captain' })).status).toBe(200);
+    if (existingSuffix) expect((await addExtra('Rank (restored)')).status).toBe(201);
+
+    expect((await s.call('POST', `${path}/trash`)).status).toBe(200);
+    const added = await s.call('POST', `${s.base}/types/character/fields`, { name: 'Rank', kind });
+    expect(added.status).toBe(201);
+    const restored = await s.call('POST', `${path}/restore`);
+
+    expect(restored.status).toBe(200);
+    expect(restored.body.trashedAt).toBeNull();
+    const fields = [...template(added.body, 'character'), ...restored.body.extraFields] as FieldDef[];
+    const rank = fields.filter((field) => field.name === 'Rank');
+    expect(rank).toMatchObject([{ kind, typeId: 'character' }]);
+    if (restoredName) expect(restored.body.extraFields).toContainEqual(
+      expect.objectContaining({ id: extraId, name: restoredName, kind: 'text' }),
+    );
+    else expect(restored.body.extraFields).toEqual([]);
+    expect(restored.body.values).toEqual({ [restoredName ? extraId : rank[0]!.id]: 'Captain' });
+  });
+
+  it.each([true, false])('checks choice options when a Template Field was renamed during Trash (matching: %s)', async (compatible) => {
+    const s = await worldServer();
+    const entry = await s.create('A');
+    const path = `${s.base}/entries/${entry.id}`;
+    const extra = await s.call('POST', `${path}/fields`, {
+      name: 'Rank', kind: 'choice', onAllOfType: false, options: ['Captain'],
+    });
+    expect(extra.status).toBe(201);
+    const field = extra.body.entry.extraFields[0] as FieldDef;
+    const captain = extra.body.types.lists.find((l: { id: string }) => l.id === field.listId).options[0].id;
+    expect((await s.call('PUT', `${path}/fields/${field.id}`, { value: [captain] })).status).toBe(200);
+    expect((await s.call('POST', `${path}/trash`)).status).toBe(200);
+
+    const added = await s.call('POST', `${s.base}/types/character/fields`, {
+      name: 'Title in the fleet', kind: 'choice', options: [compatible ? 'Captain' : 'Admiral'],
+    });
+    expect(added.status).toBe(201);
+    const target = template(added.body, 'character').find((f) => f.name === 'Title in the fleet')!;
+    const option = (added.body as WorldTypes).lists.find((l) => l.id === target.listId)!.options[0]!.id;
+    expect((await s.call('PATCH', `${s.base}/fields/${target.id}`, { name: 'Rank' })).status).toBe(200);
+
+    const restored = await s.call('POST', `${path}/restore`);
+    expect(restored.status).toBe(200);
+    if (compatible) {
+      expect(restored.body.extraFields).toEqual([]);
+      expect(restored.body.values).toEqual({ [target.id]: [option] });
+    } else {
+      expect(restored.body.extraFields).toMatchObject([{ id: field.id, name: 'Rank (restored)' }]);
+      expect(restored.body.values).toEqual({ [field.id]: [captain] });
+    }
   });
 });
 

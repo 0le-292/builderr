@@ -5,53 +5,72 @@ const SAVE_DELAY_MS = 800;
 /** Wait before trying a failed save again. */
 const RETRY_MS = 5000;
 
-/** Every open editor's saver. */
-const openSavers = new Set<Saver<unknown, unknown>>();
-/** Rounds of saving while the author keeps typing, before giving up on waiting. */
-const SAVE_ALL_ROUNDS = 5;
+/** Open editors and closed editors whose text has yet to reach the server. */
+const savers = new Set<Saver<unknown, unknown>>();
+const failureListeners = new Set<() => void>();
 
-/**
- * Saves the text of every open editor now and waits for it, including saves still running.
- * False if one of them failed: its text stays and is tried again, its editor shows the hint.
- * Before the window closes and before switching worlds (#52).
- */
-export async function saveAllEditors(): Promise<boolean> {
-  const savers = [...openSavers];
-  // Text typed while waiting is sent too, so it does not count as a failure.
-  for (let round = 0; round < SAVE_ALL_ROUNDS; round++) {
-    await Promise.all(savers.map((s) => s.flush()));
-    if (savers.some((s) => s.failed) || savers.every((s) => !s.unsaved)) break;
-  }
-  return savers.every((s) => !s.unsaved);
+export function subscribeToClosedSaveFailures(listener: () => void): () => void {
+  failureListeners.add(listener);
+  return () => void failureListeners.delete(listener);
 }
 
-/**
- * Sends the newest text to the server, one save at a time. Changes made while a save
- * runs are sent right after it. A failed text stays pending and is tried again.
- */
+export function hasClosedSaveFailure(): boolean {
+  return [...savers].some((saver) => saver.closed && saver.failed);
+}
+
+function notifyFailureListeners(): void {
+  for (const listener of failureListeners) listener();
+}
+
+/** Waits for editor text before closing the window or switching worlds (#52). */
+export async function saveAllEditors(): Promise<boolean> {
+  // Include editors opened, or text typed, while the first saves were running.
+  for (let round = 0; round < 5; round++) {
+    const saving = [...savers];
+    await Promise.all(saving.map((saver) => saver.flush()));
+    if (saving.some((saver) => saver.failed)) return false;
+    if ([...savers].every((saver) => !saver.unsaved)) return true;
+  }
+  return false;
+}
+
+/** Sends the newest text to the server, one save at a time. */
 export class Saver<Doc, Saved> {
   private pending: Doc | null = null;
   private timer: ReturnType<typeof setTimeout> | undefined;
   private current: Promise<void> | null = null;
-  private closed = false;
+  private isClosed = true;
   /** The last save failed; its text is kept for trying again. */
   failed = false;
 
   constructor(
     private readonly send: (doc: Doc) => Promise<Saved>,
     private readonly onSaved: (saved: Saved) => void,
-    private readonly onFailed: (failed: boolean) => void,
-    private readonly track: (p: Promise<unknown>) => void,
+    private readonly onSettled: (failed: boolean) => void,
   ) {}
 
-  /** True while there is text the server does not have yet. */
+  get closed(): boolean {
+    return this.isClosed;
+  }
+
   get unsaved(): boolean {
     return this.pending !== null || this.current !== null;
   }
 
-  /** The editor is shown: saveAllEditors includes it. */
+  /** The latest draft, including text a reopened editor should show after a failed save. */
+  get draft(): Doc | null {
+    return this.pending;
+  }
+
+  get saving(): Promise<void> | null {
+    return this.current;
+  }
+
   open(): void {
-    openSavers.add(this as Saver<unknown, unknown>);
+    this.isClosed = false;
+    savers.add(this as Saver<unknown, unknown>);
+    if (this.pending !== null && !this.current) this.schedule(RETRY_MS);
+    notifyFailureListeners();
   }
 
   changed(doc: Doc): void {
@@ -59,41 +78,49 @@ export class Saver<Doc, Saved> {
     this.schedule(SAVE_DELAY_MS);
   }
 
-  /** Saves what is left once and stops retrying. For when the editor goes away. */
+  /** Save on navigation. A closed saver stays available for an explicit retry. */
   close(): Promise<void> {
-    openSavers.delete(this as Saver<unknown, unknown>);
+    this.isClosed = true;
     const done = this.flush();
-    this.closed = true;
+    this.forgetIfSaved();
+    notifyFailureListeners();
     return done;
   }
 
-  /** Saves now. Resolves when everything is saved (or the save failed). */
+  /** Saves now, stopping at the first failed attempt so callers can report it. */
   flush(): Promise<void> {
     clearTimeout(this.timer);
-    if (this.current) return this.current.then(() => (this.pending ? this.flush() : undefined));
-    if (!this.pending) return Promise.resolve();
-    const doc = this.pending;
-    this.pending = null;
-    this.current = this.send(doc).then(
-      (saved) => {
-        this.failed = false;
-        this.onFailed(false);
-        this.onSaved(saved);
-      },
-      () => {
-        // Keep the newest text: a change typed meanwhile is newer than the failed one.
-        this.pending ??= doc;
-        this.failed = true;
-        this.onFailed(true);
-        this.schedule(RETRY_MS);
-      },
-    );
-    const done = this.current.finally(() => {
+    if (this.current) return this.current;
+    if (this.pending === null) return Promise.resolve();
+
+    this.current = this.savePending().finally(() => {
       this.current = null;
-      if (this.pending) this.schedule(SAVE_DELAY_MS);
+      this.forgetIfSaved();
+      if (this.failed) this.schedule(RETRY_MS);
+      this.onSettled(this.failed);
+      notifyFailureListeners();
     });
-    this.track(done);
-    return done;
+    return this.current;
+  }
+
+  private async savePending(): Promise<void> {
+    while (this.pending !== null) {
+      const doc = this.pending;
+      let saved: Saved;
+      try {
+        saved = await this.send(doc);
+      } catch {
+        this.failed = true;
+        return;
+      }
+      if (this.pending === doc) this.pending = null;
+      this.failed = false;
+      this.onSaved(saved);
+    }
+  }
+
+  private forgetIfSaved(): void {
+    if (this.closed && !this.unsaved) savers.delete(this as Saver<unknown, unknown>);
   }
 
   private schedule(ms: number): void {

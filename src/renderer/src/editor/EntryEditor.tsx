@@ -12,51 +12,69 @@ import { Button } from '../ui/components';
 import { requestContextMenu } from '../ui/ContextMenu';
 import { editorExtensions, requestLinkCard } from './extensions';
 import { LinkCard, openWebLink } from './LinkCard';
-import { saveAllEditors, Saver } from './saver';
+import { Saver } from './saver';
 import { EditorWorldContext, type EditorWorld } from './world';
-import { saveBeforeClose } from '../api/before-close';
 
-/** Saves still running, per Entry. Opening an Entry waits for them, so it never shows an older text. */
-const running = new Map<string, Promise<unknown>>();
-
-export function whenSaved(entryId?: string): Promise<unknown> {
-  return entryId === undefined ? Promise.all(running.values()) : running.get(entryId) ?? Promise.resolve();
+interface EditorSave {
+  saver: Saver<TextDoc, EntryDetail>;
+  onSaved?: (entry: EntryDetail) => void;
+  onFailed?: (failed: boolean) => void;
 }
 
-// Before the window closes, every open editor saves what is left. All close tasks go through
-// one listener (before-close.ts), because the desktop part closes after the first answer.
-saveBeforeClose(() => saveAllEditors());
+// Keep one saver per Entry while open or unsaved, including across a return to the page.
+const editorSaves = new Map<string, EditorSave>();
+const saveKey = (worldId: string, entryId: string) => `${worldId}:${entryId}`;
+
+export function whenSaved(worldId: string, entryId?: string): Promise<unknown> {
+  if (entryId !== undefined) return editorSaves.get(saveKey(worldId, entryId))?.saver.saving ?? Promise.resolve();
+  return Promise.all([...editorSaves.values()].map(({ saver }) => saver.saving));
+}
+
+export async function saveEntryText(worldId: string, entryId: string): Promise<boolean> {
+  const saver = editorSaves.get(saveKey(worldId, entryId))?.saver;
+  await saver?.flush();
+  return !saver?.unsaved;
+}
 
 interface Props {
   worldId: string;
   entry: EntryDetail;
   world: EditorWorld;
   onSaved: (entry: EntryDetail) => void;
+  onEntryChanged: (entry: EntryDetail) => void;
 }
 
-export function EntryEditor({ worldId, entry, world, onSaved }: Props) {
+export function EntryEditor({ worldId, entry, world, onSaved, onEntryChanged }: Props) {
   const worldRef = useRef(world);
   worldRef.current = world;
   const onSavedRef = useRef(onSaved);
   onSavedRef.current = onSaved;
-  const [failed, setFailed] = useState(false);
-
-  // One saver per opened Entry; lives as long as the editor.
-  const saver = useRef<Saver<TextDoc, EntryDetail> | null>(null);
-  saver.current ??= new Saver(
-    (doc) => api.setText(worldId, entry.id, doc),
-    (e) => onSavedRef.current(e),
-    setFailed,
-    (p) => {
-      running.set(entry.id, p);
-      void p.finally(() => running.get(entry.id) === p && running.delete(entry.id));
-    },
-  );
+  const key = saveKey(worldId, entry.id);
+  const [session] = useState<EditorSave>(() => {
+    const existing = editorSaves.get(key);
+    if (existing) return existing;
+    const save: EditorSave = {
+      saver: new Saver(
+        (doc) => api.setText(worldId, entry.id, doc),
+        (saved) => {
+          save.onSaved?.(saved);
+          onEntryChanged(saved);
+        },
+        (failed) => {
+          save.onFailed?.(failed);
+          if (save.saver.closed && !save.saver.unsaved && editorSaves.get(key) === save) editorSaves.delete(key);
+        },
+      ),
+    };
+    return save;
+  });
+  const { saver } = session;
+  const [failed, setFailed] = useState(saver.failed);
 
   // Built once per opened Entry: new objects on every render would make the editor reload its settings.
   const [options] = useState(() => ({
     extensions: editorExtensions({ world: worldRef, entryName: entry.name }),
-    content: entry.text ?? undefined,
+    content: saver.draft ?? entry.text ?? undefined,
     editorProps: {
       attributes: {
         class: 'entry-editor wb-prose text-prose',
@@ -76,17 +94,23 @@ export function EntryEditor({ worldId, entry, world, onSaved }: Props) {
   const frame = useRef<HTMLDivElement>(null);
   const editor = useEditor({
     ...options,
-    onUpdate: ({ editor: ed }) => saver.current?.changed(ed.getJSON() as TextDoc),
-    onBlur: () => void saver.current?.flush(),
+    onUpdate: ({ editor: ed }) => saver.changed(ed.getJSON() as TextDoc),
+    onBlur: () => void saver.flush(),
   });
 
-  // Registered while the editor is open; when the page goes (another Entry opened,
-  // writing mode, ...) it saves what is left once, without retrying after.
   useEffect(() => {
-    const s = saver.current!;
-    s.open();
-    return () => void s.close();
-  }, []);
+    editorSaves.set(key, session);
+    session.onSaved = (saved) => onSavedRef.current(saved);
+    session.onFailed = setFailed;
+    saver.open();
+    setFailed(saver.failed);
+    return () => {
+      session.onSaved = undefined;
+      session.onFailed = undefined;
+      void saver.close();
+      if (!saver.unsaved) editorSaves.delete(key);
+    };
+  }, [key, saver, session]);
 
   return (
     <EditorWorldContext.Provider value={world}>
@@ -126,7 +150,7 @@ export function EntryEditor({ worldId, entry, world, onSaved }: Props) {
       {failed && (
         <div className="editor-status text-ui" role="alert">
           <span>{t('editor.saveFailed')}</span>
-          <Button variant="ghost" size="sm" onClick={() => void saver.current?.flush()}>
+          <Button variant="ghost" size="sm" onClick={() => void saver.flush()}>
             {t('editor.retry')}
           </Button>
         </div>

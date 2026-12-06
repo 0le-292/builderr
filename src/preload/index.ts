@@ -22,8 +22,10 @@ const bridge: DesktopBridge = {
   onBeforeClose: (save) => {
     ipcRenderer.on(IPC.beforeClose, () => {
       void save()
-        .catch(() => undefined)
-        .finally(() => ipcRenderer.send(IPC.readyToClose));
+        .then(
+          (saved) => ipcRenderer.send(IPC.readyToClose, saved),
+          () => ipcRenderer.send(IPC.readyToClose, false),
+        );
     });
   },
 };

@@ -53,7 +53,7 @@ export function EntryPage(props: Props) {
   useEffect(() => {
     let alive = true;
     // A save of this Entry's text may still be running from a moment ago.
-    whenSaved(entryId)
+    whenSaved(worldId, entryId)
       .then(() => api.entry(worldId, entryId))
       .then(
       (e) => alive && (e.trashedAt ? onMissing() : setEntry(e)),
@@ -83,7 +83,7 @@ export function EntryPage(props: Props) {
     if (!ready || !panelOpen) return;
     let alive = true;
     setConnectionsError(null);
-    void whenSaved().then(() => alive ? api.connectionsOf(worldId, entryId) : undefined).then(
+    void whenSaved(worldId).then(() => alive ? api.connectionsOf(worldId, entryId) : undefined).then(
       (result) => { if (alive && result) setConnections(result); },
       (err) => { if (alive) setConnectionsError(errorText(codeOf(err))); },
     );
@@ -162,7 +162,8 @@ export function EntryPage(props: Props) {
             worldId={worldId}
             entry={entry}
             world={{ entryId: entry.id, entries, mentioned: entry.mentioned, types, openEntry: onOpenEntry, createEntry: onCreateEntry }}
-            onSaved={apply}
+            onSaved={setEntry}
+            onEntryChanged={onChanged}
           />
         </div>
         {panelOpen && (

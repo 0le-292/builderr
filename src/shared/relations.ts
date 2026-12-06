@@ -30,16 +30,18 @@ export function relationAppliesAtPresent(span: TimeSpan | null, present: WorldDa
   return !relationStartsAfterPresent(span, present) && !relationHasEnded(span, present);
 }
 
-/** Compare only the part that is known to be covered. An unknown boundary adds no extent. */
+/** An unknown start reaches back without limit when there is a known or open end. */
 export function relationSpansOverlap(a: TimeSpan | null, b: TimeSpan | null): boolean {
+  const hasExtent = (span: TimeSpan | null) => !span || span.start.kind === 'date'
+    || span.end?.kind === 'date' || span.end?.kind === 'open';
+  if (!hasExtent(a) || !hasExtent(b)) return false;
   if (!a || !b) return true;
   const aKnownStart = datedBoundaryValue(a.start);
   const bKnownStart = datedBoundaryValue(b.start);
   const aEnd = a.end?.kind === 'open' ? Infinity : datedBoundaryValue(a.end);
   const bEnd = b.end?.kind === 'open' ? Infinity : datedBoundaryValue(b.end);
-  const aStart = aKnownStart ?? aEnd;
-  const bStart = bKnownStart ?? bEnd;
-  if (aStart === undefined || bStart === undefined) return false;
+  const aStart = aKnownStart ?? -Infinity;
+  const bStart = bKnownStart ?? -Infinity;
   // Only actual boundaries can mark a handover. Equal start and end on both spans is a shared point.
   const samePoint = aKnownStart !== undefined && aKnownStart === aEnd && aKnownStart === bKnownStart && bKnownStart === bEnd;
   if (samePoint) return true;

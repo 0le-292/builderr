@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { saveAllEditors, Saver } from '../src/renderer/src/editor/saver';
+import { hasClosedSaveFailure, saveAllEditors, Saver } from '../src/renderer/src/editor/saver';
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -7,7 +7,7 @@ const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 function saverWith(ms: number) {
   const sent: string[] = [];
   const state = { failing: false, failed: false };
-  const saver = new Saver<string, string>(
+  const saver: Saver<string, string> = new Saver(
     async (doc) => {
       await wait(ms);
       if (state.failing) throw new Error('world_not_open');
@@ -16,12 +16,11 @@ function saverWith(ms: number) {
     },
     () => undefined,
     (failed) => (state.failed = failed),
-    () => undefined,
   );
   return { saver, sent, state };
 }
 
-describe('saving all open editors (before switching worlds)', () => {
+describe('saving all editors before closing or switching worlds', () => {
   it('waits for text that is still waiting to be sent and for saves still running', async () => {
     const typed = saverWith(30);
     const running = saverWith(60);
@@ -66,12 +65,49 @@ describe('saving all open editors (before switching worlds)', () => {
     editor.saver.close();
   });
 
-  it('forgets an editor once it is closed', async () => {
+  it('waits for a closed editor whose final save is still running', async () => {
+    let resolve!: () => void;
+    const promise = new Promise<void>((done) => { resolve = done; });
+    const sent: string[] = [];
+    const saver = new Saver<string, string>(
+      async (doc) => { await promise; sent.push(doc); return doc; },
+      () => undefined,
+      () => undefined,
+    );
+    saver.open();
+    saver.changed('last words');
+    const closing = saver.close();
+    const saving = saveAllEditors();
+
+    const pending = Symbol('pending');
+    expect(await Promise.race([saving, wait(0).then(() => pending)])).toBe(pending);
+    expect(sent).toEqual([]);
+
+    resolve();
+    expect(await saving).toBe(true);
+    await closing;
+    expect(sent).toEqual(['last words']);
+    expect(saver.unsaved).toBe(false);
+  });
+
+  it('keeps a failed save after close and retries it on the next save-all', async () => {
     const editor = saverWith(10);
     editor.saver.open();
     editor.state.failing = true;
-    editor.saver.changed('gone');
-    await editor.saver.close();
+    editor.saver.changed('last words');
+    const closing = editor.saver.close();
+
+    expect(await saveAllEditors()).toBe(false);
+    await closing;
+    expect(hasClosedSaveFailure()).toBe(true);
+    expect(editor.sent).toEqual([]);
+    expect(editor.saver.draft).toBe('last words');
+
+    editor.state.failing = false;
     expect(await saveAllEditors()).toBe(true);
+    expect(editor.sent).toEqual(['last words']);
+    expect(hasClosedSaveFailure()).toBe(false);
+    expect(await saveAllEditors()).toBe(true);
+    expect(editor.sent).toEqual(['last words']);
   });
 });

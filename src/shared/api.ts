@@ -694,7 +694,7 @@ export const LIMITS = {
   labelMaxLength: 60,
   unitMaxLength: 12,
   textValueMaxLength: 2000,
-  /** Field values beyond this lose precision in JavaScript. */
+  /** Field values beyond this lose precision in JavaScript, so they are refused instead of changed silently. */
   numberAbsMax: 1e15,
   fieldsMax: 100,
   /** Size of an Entry's text as stored (editor JSON). Roughly 300,000 words. */

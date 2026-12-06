@@ -20,8 +20,8 @@ export interface DesktopBridge {
   showFolder(path: string): Promise<string>;
   /** Opens a Web Link in the author's normal browser. Only http, https and mailto. */
   openWebLink(url: string): Promise<void>;
-  /** Runs `save` when the window is about to close; the window closes once it is done. */
-  onBeforeClose(save: () => Promise<unknown>): void;
+  /** Runs `save` when the window is about to close; the window closes when it returns true. */
+  onBeforeClose(save: () => Promise<boolean>): void;
   /** Calls `listener` with the details of every right-click. Returns a function that stops it. */
   onContextInfo(listener: (info: ContextInfo) => void): () => void;
   /** Cut, Copy, Paste or Select all in the focused text, like the keys do. */

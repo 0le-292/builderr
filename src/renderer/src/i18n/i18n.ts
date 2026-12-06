@@ -81,10 +81,15 @@ export function formatNumber(n: number): string {
  * so saving it unchanged keeps every decimal place (#52).
  */
 export function formatNumberExact(n: number): string {
-  // The fewest decimal places that still give back exactly this number.
-  let places = 0;
-  while (places < 100 && Number(n.toFixed(places)) !== n) places++;
-  return new Intl.NumberFormat(t('app.numberLocale'), { maximumFractionDigits: places }).format(n);
+  const sign = n < 0 ? '-' : '';
+  const [mantissa, exponent = '0'] = String(Math.abs(n)).split('e') as [string, string?];
+  const [whole, fraction = ''] = mantissa.split('.') as [string, string?];
+  const digits = whole + fraction;
+  const point = whole.length + Number(exponent);
+  const integer = point <= 0 ? '0' : digits.slice(0, point).padEnd(point, '0');
+  const decimals = point < 0 ? '0'.repeat(-point) + digits : digits.slice(point);
+  const grouped = integer.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+  return sign + grouped + (decimals ? `,${decimals}` : '');
 }
 
 /** Label of a Relation Type from one side: an own label, or the one it came with from the language file. */

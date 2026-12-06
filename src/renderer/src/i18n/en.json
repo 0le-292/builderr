@@ -1,4 +1,11 @@
 {
+  "closeWindow": {
+    "notSaved": "Your latest changes are not saved",
+    "saveFailed": "Saving failed. If you close now, the changes since the last save are lost.",
+    "noAnswer": "The window is not responding. If you close now, unsaved changes may be lost.",
+    "closeAnyway": "Close anyway",
+    "keepOpen": "Keep open"
+  },
   "app": {
     "name": "Worldbuilding",
     "windowTitleWorld": "{world} – Worldbuilding",
@@ -389,6 +396,7 @@
     "more": "More for {name}",
     "rename": "Rename",
     "changeUnit": "Change unit",
+    "restoredSuffix": " (restored{number})",
     "showOnAll": "Show on all {types}",
     "delete": "Delete field",
     "editOptions": "Edit options",
@@ -516,8 +524,8 @@
     "deletedEntry": "Deleted entry",
     "trashedEntry": "{name} is in the trash",
     "openEntry": "Open {name}",
-    "saveFailed": "Your latest changes are not saved yet. They stay here and are saved again in a few seconds",
-    "retry": "Save now",
+    "saveFailed": "Couldn't save your latest changes.",
+    "retry": "Try again",
     "blocks": {
       "paragraph": "Text",
       "heading": "Heading",

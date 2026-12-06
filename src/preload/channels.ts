@@ -4,7 +4,7 @@ export const IPC = {
   openWebLink: 'wb:open-web-link',
   /** Main → window: the window is about to close, save what is left. */
   beforeClose: 'wb:before-close',
-  /** Window → main: everything is saved, close now. */
+  /** Window → main: whether everything is saved and the window may close. */
   readyToClose: 'wb:ready-to-close',
   /** Main → window: details of a right-click (spelling, what Cut/Copy/Paste can do). */
   contextInfo: 'wb:context-info',
