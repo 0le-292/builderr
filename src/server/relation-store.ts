@@ -19,6 +19,7 @@ import {
   type NewReferenceInput,
   type NewRelationTypeInput,
   type Parentage,
+  type ReferenceConnections,
   type ReferenceFieldConflict,
   type RelationConnection,
   type RelationEnd,
@@ -31,9 +32,11 @@ import {
   type WorldRelationTypes,
 } from '../shared/api';
 import { builtinName, connectionLabel } from '../shared/builtin-names';
-import { relationEndpoints, relationSide } from '../shared/relations';
+import { datedBoundaryValue, relationAppliesAtPresent, relationEndpoints, relationSide, relationSpansOverlap, relationStartsAfterPresent } from '../shared/relations';
+import type { TimeSpan } from '../shared/time-span';
 import { checkLabel, relationOtherTypes, sameName } from '../shared/validation';
 import en from '../renderer/src/i18n/en.json';
+import { TIME_SPAN_COLUMNS, optionalTimeSpanFromRow, timeSpanValues, type TimeSpanRow } from './db/time-span-columns';
 import { transaction } from './db/transaction';
 import type { WorldDb } from './db/world-db';
 import { now, WorldError } from './world-store';
@@ -60,7 +63,7 @@ interface TypeRow {
   has_parentage: number;
 }
 
-interface RelationRow {
+interface RelationRow extends TimeSpanRow {
   id: string;
   type_id: string;
   source_id: string;
@@ -85,7 +88,8 @@ interface ReferenceBinding {
   direction: RelationEnd;
 }
 
-const RELATION_COLUMNS = 'id, type_id, source_id, target_id, certainty, role, parentage, created_at, created_by, updated_at, updated_by';
+const RELATION_COLUMNS = ['id', 'type_id', 'source_id', 'target_id', 'certainty', 'role', 'parentage',
+  'created_at', 'created_by', 'updated_at', 'updated_by', ...TIME_SPAN_COLUMNS];
 
 /** A Relation Type as the rules need it. */
 interface TypeRules {
@@ -131,13 +135,13 @@ export class RelationStore {
     const result: EntryConnections = { references: {}, groups: [], mentionedIn: [], updatedAt: current.updated_at, updatedBy: current.updated_by };
     if (current.trashed_at !== null) return result;
 
-    const references = new Map<string, RelationConnection[][]>();
+    const references = new Map<string, string[]>();
+    const valuesByField = new Map<string, RelationConnection[]>();
     for (const field of this.referenceFields(entryId)) {
       const key = `${field.relation_type_id}:${field.direction}`;
       const fields = references.get(key) ?? [];
-      const values: RelationConnection[] = [];
-      result.references[field.id] = values;
-      fields.push(values);
+      valuesByField.set(field.id, []);
+      fields.push(field.id);
       references.set(key, fields);
     }
     const groups = this.groupRows();
@@ -163,7 +167,7 @@ export class RelationStore {
       const end = isSource || !type.directed ? 'source' : 'target';
       const fields = references.get(`${type.id}:${end}`);
       if (fields) {
-        for (const values of fields) values.push(connection);
+        for (const field of fields) valuesByField.get(field)!.push(connection);
         if (type.key === 'sibling-of') siblingIds.delete(entry.id);
         continue;
       }
@@ -184,7 +188,12 @@ export class RelationStore {
 
     const order = new Intl.Collator(en.app.locale);
     const byName = (a: ConnectionEntry, b: ConnectionEntry) => order.compare(a.name, b.name) || a.id.localeCompare(b.id);
-    for (const values of Object.values(result.references)) values.sort((a, b) => byName(a.entry, b.entry));
+    const { present_year: presentYear } = this.db.prepare('SELECT present_year FROM world WHERE singleton = 1').get() as { present_year: number };
+    const byEntryAndStart = (a: Connection, b: Connection) => byName(a.entry, b.entry)
+      || (a.kind === 'relation' && b.kind === 'relation' ? byStart(a, b) : 0);
+    for (const [fieldId, values] of valuesByField) {
+      result.references[fieldId] = referenceConnections(values.sort(byEntryAndStart), presentYear);
+    }
     for (const group of groups) {
       const sections = sectionsByGroup.get(group.id);
       if (!sections) continue;
@@ -193,7 +202,7 @@ export class RelationStore {
         label: group.name ?? builtinName('relation-group', group.key) ?? '',
         sections: [...sections]
           .sort(([a], [b]) => order.compare(a, b))
-          .map(([label, connections]) => ({ label, connections: connections.sort((a, b) => byName(a.entry, b.entry)) })),
+          .map(([label, connections]) => ({ label, connections: connections.sort(byEntryAndStart) })),
       });
     }
     result.mentionedIn = (this.db.prepare(
@@ -207,16 +216,16 @@ export class RelationStore {
   private siblingsOf(entryId: string, typeId: string): Array<ConnectionEntry & { half: boolean }> {
     const rows = this.db.prepare(
       `WITH parents AS (
-         SELECT r.source_id FROM relation r JOIN entry p ON p.id = r.source_id
+         SELECT DISTINCT r.source_id FROM relation r JOIN entry p ON p.id = r.source_id
          WHERE r.type_id = $typeId AND r.target_id = $entryId AND p.trashed_at IS NULL
        ), shared AS (
-         SELECT r.target_id, count(*) AS common_parents FROM parents p
+         SELECT r.target_id, count(DISTINCT r.source_id) AS common_parents FROM parents p
          JOIN relation r ON r.source_id = p.source_id
          WHERE r.type_id = $typeId AND r.target_id <> $entryId GROUP BY r.target_id
        )
        SELECT e.id, e.name, common_parents < (SELECT count(*) FROM parents)
          OR common_parents < (
-           SELECT count(*) FROM relation r JOIN entry p ON p.id = r.source_id
+           SELECT count(DISTINCT r.source_id) FROM relation r JOIN entry p ON p.id = r.source_id
            WHERE r.type_id = $typeId AND r.target_id = e.id AND p.trashed_at IS NULL
          ) AS half
        FROM shared JOIN entry e ON e.id = shared.target_id
@@ -231,10 +240,10 @@ export class RelationStore {
     return this.insert(input, { id: randomUUID(), createdAt: t, createdBy: this.author });
   }
 
-  addReference(entryId: string, fieldId: string, { otherEntryId, replace }: NewReferenceInput): RelationInfo {
+  addReference(entryId: string, fieldId: string, { otherEntryId, timeSpan, replace }: NewReferenceInput): RelationInfo {
     const field = this.referenceFields(entryId).find((candidate) => candidate.id === fieldId);
     if (!field) throw new WorldError('field_not_found');
-    return this.create({ typeId: field.relation_type_id, ...relationEndpoints(entryId, otherEntryId, field.direction), replace });
+    return this.create({ typeId: field.relation_type_id, ...relationEndpoints(entryId, otherEntryId, field.direction), timeSpan, replace });
   }
 
   private referenceFields(entryId: string): ReferenceBinding[] {
@@ -244,21 +253,26 @@ export class RelationStore {
     ).all(entryId) as unknown as ReferenceBinding[];
   }
 
-  /** Changes Certainty, Role or Parentage. Type and Entries never change. */
+  /** Changes the details or Time Span. Type and Entries never change. */
   update(id: string, patch: UpdateRelationInput): RelationInfo {
-    const current = this.activeRelation(id);
-    const type = this.typeRow(current.typeId);
-    const certainty = patch.certainty ?? current.certainty;
-    const role = patch.role !== undefined ? this.checkRole(patch.role) : current.role;
-    const parentage = patch.parentage !== undefined ? this.checkParentage(type, patch.parentage) : current.parentage;
-    if (certainty === current.certainty && role === current.role && parentage === current.parentage) return current;
-    transaction(this.db, () => {
+    return transaction(this.db, () => {
+      const current = this.activeRelation(id);
+      const type = this.typeRow(current.typeId);
+      const certainty = patch.certainty ?? current.certainty;
+      const role = patch.role !== undefined ? this.checkRole(patch.role) : current.role;
+      const parentage = patch.parentage !== undefined ? this.checkParentage(type, patch.parentage) : current.parentage;
+      const timeSpan = patch.timeSpan === undefined ? current.timeSpan : patch.timeSpan;
+      const values = timeSpanValues(timeSpan);
+      const spanChanged = !timeSpanValues(current.timeSpan).every((value, i) => value === values[i]);
+      if (!spanChanged && certainty === current.certainty && role === current.role && parentage === current.parentage) return current;
+      if (spanChanged) this.checkOverlaps(type, current.sourceId, current.targetId, timeSpan, patch.replace, id);
       this.db
-        .prepare('UPDATE relation SET certainty = ?, role = ?, parentage = ?, updated_at = ?, updated_by = ? WHERE id = ?')
-        .run(certainty, role, parentage, now(), this.author, id);
+        .prepare(`UPDATE relation SET certainty = ?, role = ?, parentage = ?, updated_at = ?, updated_by = ?,
+          ${TIME_SPAN_COLUMNS.map((column) => `${column} = ?`).join(', ')} WHERE id = ?`)
+        .run(certainty, role, parentage, now(), this.author, ...values, id);
       this.touch([current.sourceId, current.targetId]);
+      return this.relation(id);
     });
-    return this.relation(id);
   }
 
   /** Deletes a Relation. Answers with it as it was, so the interface can offer Undo. */
@@ -280,6 +294,7 @@ export class RelationStore {
       targetId: old.targetId,
       certainty: old.certainty,
       role: old.role,
+      timeSpan: old.timeSpan,
       ...(old.parentage ? { parentage: old.parentage } : {}),
     };
     return this.insert(input, { id: old.id, createdAt: old.createdAt, createdBy: old.createdBy });
@@ -299,45 +314,56 @@ export class RelationStore {
 
   /** Checks every rule and stores the Relation. Shared by creating and Undo. */
   private insert(input: NewRelationInput, origin: { id: string; createdAt: string; createdBy: string }): RelationInfo {
-    const type = this.typeRow(input.typeId);
-    const rules = rulesOf(type);
-    const source = this.activeEntry(input.sourceId);
-    const target = this.activeEntry(input.targetId);
-    if (source.id === target.id) throw new WorldError('relation_self');
-    if (!rules.sourceTypes.includes(source.baseType) || !rules.targetTypes.includes(target.baseType))
-      throw new WorldError('relation_type_not_allowed');
-    // Two-way: the smaller id is the source, so A-B and B-A are the same Relation.
-    const [sourceId, targetId] = !rules.directed && target.id < source.id ? [target.id, source.id] : [source.id, target.id];
-    const certainty = input.certainty ?? 'confirmed';
-    const role = this.checkRole(input.role ?? '');
-    const parentage = this.checkParentage(type, input.parentage);
-
     return transaction(this.db, () => {
-      if (this.db.prepare('SELECT 1 FROM relation WHERE type_id = ? AND source_id = ? AND target_id = ?').get(type.id, sourceId, targetId))
-        throw new WorldError('relation_duplicate');
-      if (rules.singleTarget) {
-        // Entries in the Trash count: their Relation comes back with them.
-        const current = this.db
-          .prepare(`SELECT ${RELATION_COLUMNS} FROM relation WHERE type_id = ? AND source_id = ?`)
-          .get(type.id, sourceId) as unknown as RelationRow | undefined;
-        if (current && !input.replace) throw new WorldError('relation_single_target', { existing: this.ref(current) });
-        if (current) {
-          this.db.prepare('DELETE FROM relation WHERE id = ?').run(current.id);
-          this.touch([current.target_id]);
-        }
-      }
+      const type = this.typeRow(input.typeId);
+      const rules = rulesOf(type);
+      const source = this.activeEntry(input.sourceId);
+      const target = this.activeEntry(input.targetId);
+      if (source.id === target.id) throw new WorldError('relation_self');
+      if (!rules.sourceTypes.includes(source.baseType) || !rules.targetTypes.includes(target.baseType))
+        throw new WorldError('relation_type_not_allowed');
+      // Two-way: the smaller id is the source, so A-B and B-A are the same Relation.
+      const [sourceId, targetId] = !rules.directed && target.id < source.id ? [target.id, source.id] : [source.id, target.id];
+      const certainty = input.certainty ?? 'confirmed';
+      const role = this.checkRole(input.role ?? '');
+      const parentage = this.checkParentage(type, input.parentage);
+      const timeSpan = input.timeSpan ?? null;
+
+      this.checkOverlaps(type, sourceId, targetId, timeSpan, input.replace);
       if (rules.noCycles && this.reaches(type.id, targetId, sourceId)) throw new WorldError('relation_cycle');
       const t = now();
       this.db
-        .prepare(`INSERT INTO relation (${RELATION_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-        .run(origin.id, type.id, sourceId, targetId, certainty, role, parentage, origin.createdAt, origin.createdBy, t, this.author);
+        .prepare(`INSERT INTO relation (${RELATION_COLUMNS.join(', ')}) VALUES (${RELATION_COLUMNS.map(() => '?').join(', ')})`)
+        .run(origin.id, type.id, sourceId, targetId, certainty, role, parentage, origin.createdAt, origin.createdBy, t, this.author, ...timeSpanValues(timeSpan));
       this.touch([sourceId, targetId]);
       return this.relation(origin.id);
     });
   }
 
+  /** Checks the pair and single-target rules inside the same transaction as the write. */
+  private checkOverlaps(type: TypeRow, sourceId: string, targetId: string, timeSpan: TimeSpan | null, replace?: boolean, exceptId?: string): void {
+    // Relations in the Trash count because they come back on restore.
+    const rows = this.db.prepare('SELECT * FROM relation WHERE type_id = ? AND source_id = ? ORDER BY created_at, id')
+      .all(type.id, sourceId) as unknown as RelationRow[];
+    const conflicts = rows.filter((row) => row.id !== exceptId
+      && (type.single_target || row.target_id === targetId) && relationSpansOverlap(timeSpan, optionalTimeSpanFromRow(row)));
+    const samePair = conflicts.find((row) => row.target_id === targetId);
+    if (samePair) {
+      if (!timeSpan && samePair.start_kind === null) throw new WorldError('relation_duplicate');
+      throw new WorldError('relation_overlap', { existing: this.ref(samePair) });
+    }
+    if (conflicts.length === 0) return;
+    if (!replace) {
+      const refs = conflicts.map((row) => this.ref(row));
+      throw new WorldError('relation_single_target', { existing: refs[0], ...(refs.length > 1 ? { conflicts: refs } : {}) });
+    }
+    const remove = this.db.prepare('DELETE FROM relation WHERE id = ?');
+    for (const row of conflicts) remove.run(row.id);
+    this.touch(conflicts.map((row) => row.target_id));
+  }
+
   private relation(id: string): RelationInfo {
-    const row = this.db.prepare(`SELECT ${RELATION_COLUMNS} FROM relation WHERE id = ?`).get(id) as unknown as RelationRow | undefined;
+    const row = this.db.prepare('SELECT * FROM relation WHERE id = ?').get(id) as unknown as RelationRow | undefined;
     if (!row) throw new WorldError('relation_not_found');
     return relationInfo(row);
   }
@@ -593,20 +619,33 @@ export class RelationStore {
   private violations(typeId: string, rules: TypeRules): RelationRef[] {
     const rows = this.db
       .prepare(
-        `SELECT r.id, r.type_id, r.source_id, r.target_id, st.base_type AS source_base, tt.base_type AS target_base
+        `SELECT r.*, st.base_type AS source_base, tt.base_type AS target_base
          FROM relation r
          JOIN entry s ON s.id = r.source_id JOIN entry_type st ON st.id = s.type_id
          JOIN entry t ON t.id = r.target_id JOIN entry_type tt ON tt.id = t.type_id
          WHERE r.type_id = ? ORDER BY r.created_at, r.id`,
       )
-      .all(typeId) as unknown as Array<Pick<RelationRow, 'id' | 'type_id' | 'source_id' | 'target_id'> & { source_base: BaseType; target_base: BaseType }>;
-    const bySource = new Map<string, number>();
-    for (const r of rows) bySource.set(r.source_id, (bySource.get(r.source_id) ?? 0) + 1);
+      .all(typeId) as unknown as Array<RelationRow & { source_base: BaseType; target_base: BaseType }>;
+    const overlaps = new Set<string>();
+    if (rules.singleTarget) {
+      const bySource = new Map<string, Array<{ id: string; span: TimeSpan | null }>>();
+      for (const row of rows) {
+        const prior = bySource.get(row.source_id) ?? [];
+        const span = optionalTimeSpanFromRow(row);
+        for (const other of prior) {
+          if (!relationSpansOverlap(span, other.span)) continue;
+          overlaps.add(row.id);
+          overlaps.add(other.id);
+        }
+        prior.push({ id: row.id, span });
+        bySource.set(row.source_id, prior);
+      }
+    }
     const broken = rows.filter(
       (r) =>
         !rules.sourceTypes.includes(r.source_base) ||
         !rules.targetTypes.includes(r.target_base) ||
-        (rules.singleTarget && bySource.get(r.source_id)! > 1) ||
+        overlaps.has(r.id) ||
         // Part of a circle: its source can be reached again from its target.
         (rules.noCycles && this.reaches(typeId, r.target_id, r.source_id)),
     );
@@ -724,11 +763,35 @@ function relationInfo(r: RelationRow): RelationInfo {
     certainty: r.certainty as Certainty,
     role: r.role,
     parentage: r.parentage as Parentage | null,
+    timeSpan: optionalTimeSpanFromRow(r),
     createdAt: r.created_at,
     createdBy: r.created_by,
     updatedAt: r.updated_at,
     updatedBy: r.updated_by,
   };
+}
+
+function byStart(a: RelationConnection, b: RelationConnection): number {
+  const start = (value: RelationConnection) => datedBoundaryValue(value.relation.timeSpan?.start) ?? -Infinity;
+  return start(a) === start(b) ? 0 : start(a) - start(b);
+}
+
+function referenceConnections(values: RelationConnection[], presentYear: number): ReferenceConnections {
+  const result: ReferenceConnections = { current: [], earlier: [], upcoming: [] };
+  for (const value of values) {
+    const { timeSpan } = value.relation;
+    if (relationAppliesAtPresent(timeSpan, presentYear)) result.current.push(value);
+    else if (relationStartsAfterPresent(timeSpan, presentYear)) result.upcoming.push(value);
+    else result.earlier.push(value);
+  }
+  const lastKnown = (value: RelationConnection) => {
+    const span = value.relation.timeSpan;
+    return datedBoundaryValue(span?.end) ?? datedBoundaryValue(span?.start) ?? -Infinity;
+  };
+  result.earlier.sort((a, b) => lastKnown(a) === lastKnown(b) ? byStart(b, a) : lastKnown(b) - lastKnown(a));
+  result.upcoming.sort(byStart);
+  if (result.current.length === 0 && result.earlier.length > 0) result.current.push(result.earlier.shift()!);
+  return result;
 }
 
 /** Base Types in their fixed order, each once. Unknown names are dropped. */

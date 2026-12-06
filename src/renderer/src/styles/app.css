@@ -136,6 +136,8 @@ button.start-world-open:focus-visible { outline: 2px solid var(--focus-ring); ou
 .wb-ref-list .connection-row > .wb-btn { grid-column: 2; grid-row: 1; }
 .wb-ref-list .connection-details { grid-column: 1 / -1; }
 .wb-ref-list .connection-details:empty { display: none; }
+.wb-ref-list .is-reference-history .wb-entry-link { color: var(--ink-muted); }
+.wb-ref-list .is-reference-history .connection-details { display: none; }
 @media (hover: hover) {
   .field-reference-add, .wb-ref-list .wb-btn { opacity: 0; transition: opacity var(--duration-fast) var(--ease); }
   .field-row:hover :is(.field-reference-add, .wb-ref-list .wb-btn) { opacity: 1; }
@@ -323,6 +325,13 @@ button.start-world-open:focus-visible { outline: 2px solid var(--focus-ring); ou
 .connection-entry:hover { text-decoration: underline; }
 .connection-entry:focus-visible { outline: 2px solid var(--focus-ring); }
 .connection-details { display: flex; flex-wrap: wrap; gap: 0 var(--space-2); overflow-wrap: anywhere; min-width: 0; }
+.connection-details:empty { display: none; }
+.wb-rel-span { text-align: end; }
+.wb-rel-item.is-ended .wb-entry-link { color: var(--ink-muted); }
+.wb-rel-item.is-ended .connection-details > span { color: var(--ink-muted); }
+.wb-rel-item.is-ended .wb-certainty-line line { stroke: var(--ink-muted); }
+.wb-rel-item:has(.wb-rel-span) > .wb-btn { margin-inline-start: 0; }
+.relation-time-fields { min-inline-size: 0; margin: 0; padding: 0; border: 0; }
 .connection-row > .wb-btn { margin-left: auto; flex-shrink: 0; }
 .connection-row > .wb-btn::after { content: ''; position: absolute; inset: 0; }
 @media (hover: hover) {
@@ -367,6 +376,10 @@ button.start-world-open:focus-visible { outline: 2px solid var(--focus-ring); ou
 .network-mention .network-arrow { fill: var(--network-mention); }
 .is-active .network-line { stroke: var(--network-line-active); }
 .is-active .network-arrow { fill: var(--network-line-active); }
+.network-relation.is-outside-present .network-line { stroke: var(--line-strong); }
+.network-relation.is-outside-present .network-arrow { fill: var(--line-strong); }
+.network-relation.is-outside-present.is-active .network-line { stroke: var(--network-line); }
+.network-relation.is-outside-present.is-active .network-arrow { fill: var(--network-line); }
 .network-hit { fill: none; stroke: transparent; stroke-width: var(--space-3); pointer-events: stroke; cursor: default; }
 
 .network-entry { position: absolute; transform: translate(-50%, -50%); display: inline-flex; align-items: center; gap: var(--space-2); max-width: var(--width-network-entry); height: var(--size-control); padding: 0 var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--surface-raised); color: var(--ink-secondary); font-family: var(--font-sans); white-space: nowrap; cursor: pointer; box-sizing: border-box; transition: background-color var(--duration-fast) var(--ease), border-color var(--duration-fast) var(--ease), color var(--duration-fast) var(--ease); }

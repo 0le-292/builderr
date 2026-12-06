@@ -1,0 +1,184 @@
+import { mkdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import type { EntryConnections, RelationInfo } from '../src/shared/api';
+import { parseWorldDate } from '../src/shared/calendar';
+import type { DateBoundary, TimeSpan } from '../src/shared/time-span';
+import { testServer, worldServer, writeLegacyWorld } from './helpers';
+
+function at(text: string | number): DateBoundary {
+  const date = parseWorldDate(String(text));
+  if ('error' in date) throw new Error(date.error);
+  return { kind: 'date', date: date.value, precision: 'exact' };
+}
+
+const unknown = { kind: 'unknown' } as const;
+const open = { kind: 'open' } as const;
+const span = (start: number, end: number): TimeSpan => ({ start: at(start), end: at(end) });
+
+async function setup() {
+  const s = await worldServer();
+  const relations = `${s.base}/relations`;
+  const connect = (typeId: string, sourceId: string, targetId: string, timeSpan: TimeSpan | null, replace = false) =>
+    s.call('POST', relations, { typeId, sourceId, targetId, timeSpan, replace });
+  const update = (id: string, timeSpan: unknown, replace = false) => s.call('PATCH', `${relations}/${id}`, { timeSpan, replace });
+  const list = async (id: string): Promise<RelationInfo[]> => (await s.call('GET', `${s.base}/entries/${id}/relations`)).body;
+  const view = async (id: string): Promise<EntryConnections> => (await s.call('GET', `${s.base}/entries/${id}/connections`)).body;
+  return { ...s, relations, connect, update, list, view };
+}
+
+describe('Time Spans on Relations', () => {
+  it('sets, changes and clears a span, touches both Entries, and restores a deleted span', async () => {
+    const s = await setup();
+    const source = await s.create('Mara');
+    const target = await s.create('Navy', 'organization');
+    const relation = (await s.connect('member-of', source.id, target.id, null)).body;
+    await s.call('PUT', '/api/app/author', { name: 'Jonas' });
+    const timeSpan: TimeSpan = { start: { ...at('3.50170'), precision: 'between', date2: at(50174).date }, end: open };
+    expect(await s.update(relation.id, timeSpan)).toMatchObject({ status: 200, body: { timeSpan, updatedBy: 'Jonas' } });
+    for (const id of [source.id, target.id]) {
+      expect((await s.call('GET', `${s.base}/entries/${id}`)).body.updatedBy).toBe('Jonas');
+      expect(await s.list(id)).toMatchObject([{ id: relation.id, timeSpan }]);
+    }
+
+    expect((await s.update(relation.id, { start: at(50172) })).body.error.code).toBe('date_invalid');
+    expect((await s.update(relation.id, span(50172, 50171))).body.error.code).toBe('time_span_end_before_start');
+    const changed = { start: at(50172), end: unknown };
+    expect((await s.update(relation.id, changed)).body.timeSpan).toEqual(changed);
+    const deleted = (await s.call('DELETE', `${s.relations}/${relation.id}`)).body;
+    expect(deleted.timeSpan).toEqual(changed);
+    expect(await s.list(source.id)).toEqual([]);
+    expect(await s.call('POST', `${s.relations}/restore`, { relation: deleted })).toMatchObject({
+      status: 201, body: { id: relation.id, timeSpan: changed, createdAt: relation.createdAt, createdBy: 'Mara' },
+    });
+    expect((await s.update(relation.id, null)).body.timeSpan).toBeNull();
+    expect((await s.list(source.id))[0]?.timeSpan).toBeNull();
+  });
+
+  it('accepts recurring two-way Relations, orders them by start and rejects overlap in either direction', async () => {
+    const s = await setup();
+    const a = await s.create('Andara', 'state');
+    const b = await s.create('Velmar', 'state');
+    const later = await s.connect('allied-with', a.id, b.id, span(50170, 50180));
+    const earlier = await s.connect('allied-with', b.id, a.id, span(50150, 50160));
+    expect([later.status, earlier.status]).toEqual([201, 201]);
+    expect(earlier.body).toMatchObject({ sourceId: later.body.sourceId, targetId: later.body.targetId });
+    expect((await s.view(a.id)).groups[0]?.sections[0]?.connections).toMatchObject([
+      { relation: { id: earlier.body.id } }, { relation: { id: later.body.id } },
+    ]);
+    expect(await s.connect('allied-with', b.id, a.id, span(50160, 50165))).toMatchObject({
+      status: 409, body: { error: { code: 'relation_overlap', existing: { id: earlier.body.id } } },
+    });
+    expect((await s.update(later.body.id, span(50155, 50175))).body.error.code).toBe('relation_overlap');
+    expect((await s.update(later.body.id, null)).body.error.code).toBe('relation_overlap');
+    expect((await s.list(a.id)).find((relation) => relation.id === later.body.id)?.timeSpan).toEqual(span(50170, 50180));
+  });
+
+  it('uses reference values, compares only known dates and treats an open end as unlimited', async () => {
+    const s = await setup();
+    const source = await s.create('Mara');
+    const target = await s.create('Navy', 'organization');
+    const add = (timeSpan: TimeSpan | null) => s.connect('member-of', source.id, target.id, timeSpan);
+    expect((await add({ start: unknown, end: at(50155) })).status).toBe(201);
+    expect((await add({ start: at(50160), end: unknown })).status).toBe(201);
+    expect((await add({ start: unknown, end: unknown })).status).toBe(201);
+    expect((await add({ start: at(50170), end: open })).status).toBe(201);
+    expect((await add({ start: { ...at(50168), precision: 'circa' }, end: at(50169) })).status).toBe(201);
+    expect((await add(span(50154, 50156))).body.error.code).toBe('relation_overlap');
+    expect((await add(span(50159, 50161))).body.error.code).toBe('relation_overlap');
+    expect((await add(span(50220, 50221))).body.error.code).toBe('relation_overlap');
+    expect((await add(null)).body.error.code).toBe('relation_overlap');
+    const other = await s.create('Free Lanes', 'organization');
+    expect((await s.connect('member-of', source.id, other.id, null)).status).toBe(201);
+    expect((await s.connect('member-of', source.id, other.id, span(50101, 50102))).body.error.code).toBe('relation_overlap');
+    expect((await s.connect('member-of', source.id, other.id, null)).body.error.code).toBe('relation_duplicate');
+  });
+
+  it('checks one target at a time in settings and replaces only the overlapping targets', async () => {
+    const s = await setup();
+    const source = await s.create('Mara');
+    const [a, b, c, d] = await Promise.all(['Navy', 'Fleet', 'Academy', 'Guild'].map((name) => s.create(name, 'organization')));
+    const save = (target: string, timeSpan: TimeSpan) => s.connect('member-of', source.id, target, timeSpan);
+    const rule = (singleTarget: boolean) => s.call('PATCH', `${s.base}/relation-types/member-of`, { singleTarget });
+    const first = await save(a.id, span(50150, 50160));
+    const second = await save(b.id, span(50162, 50170));
+    const third = await save(c.id, span(50180, 50190));
+    const clashes = await save(d.id, span(50158, 50166));
+    const refused = await rule(true);
+    expect(refused.status).toBe(409);
+    expect(refused.body.error.code).toBe('relation_rule_violated');
+    expect(refused.body.error.conflicts.map(({ id }: RelationInfo) => id).sort()).toEqual([first.body.id, second.body.id, clashes.body.id].sort());
+    await s.call('DELETE', `${s.relations}/${clashes.body.id}`);
+    expect((await rule(true)).status).toBe(200);
+    expect((await save(d.id, span(50158, 50166))).body.error.code).toBe('relation_single_target');
+    const fourth = await save(d.id, span(50172, 50175));
+    expect(fourth.status).toBe(201);
+    const newSpan = span(50158, 50175);
+    expect(await s.update(fourth.body.id, newSpan)).toMatchObject({ status: 409, body: { error: { code: 'relation_single_target' } } });
+    const replaced = await s.update(fourth.body.id, newSpan, true);
+    expect(replaced.status).toBe(200);
+    expect((await s.list(source.id)).map(({ id }) => id).sort()).toEqual([third.body.id, fourth.body.id].sort());
+  });
+
+  it('projects the capital at the Present year and falls back to the last past capital in a gap', async () => {
+    const s = await setup();
+    const state = await s.create('Andara', 'state');
+    const [varn, vesper, haven] = await Promise.all(['Varn', 'Vesper', 'Haven'].map((name) => s.create(name, 'place')));
+    const capital = (otherEntryId: string, timeSpan: TimeSpan) => s.call('POST',
+      `${s.base}/entries/${state.id}/fields/state.capital/references`, { otherEntryId, timeSpan });
+    const first = { start: unknown, end: at(50150) };
+    const second = { start: at(50160), end: at('10.50214') };
+    const third = { start: at(50220), end: open };
+    expect((await capital(varn.id, first)).status).toBe(201);
+    expect((await capital(vesper.id, second)).status).toBe(201);
+    expect((await capital(haven.id, third)).status).toBe(201);
+    const capitals = async () => (await s.view(state.id)).references['state.capital'];
+    expect(await capitals()).toMatchObject({
+      current: [{ entry: { name: 'Vesper' }, relation: { timeSpan: second } }],
+      earlier: [{ entry: { name: 'Varn' }, relation: { timeSpan: first } }],
+      upcoming: [{ entry: { name: 'Haven' }, relation: { timeSpan: third } }],
+    });
+    await s.call('PATCH', s.base, { presentYear: 50218 });
+    expect((await capitals())?.current).toMatchObject([{ entry: { name: 'Vesper' } }]);
+    await s.call('PATCH', s.base, { presentYear: 50220 });
+    expect((await capitals())?.current).toMatchObject([{ entry: { name: 'Haven' } }]);
+    expect((await capitals())?.earlier).toMatchObject([{ entry: { name: 'Vesper' } }, { entry: { name: 'Varn' } }]);
+  });
+});
+
+it('opens an M2 World with every timeless Relation, its metadata, Reference Fields and rules intact', async () => {
+  const s = testServer();
+  const path = join(s.worldsDir, 'M2');
+  mkdirSync(path);
+  const original = '2026-12-01T10:00:00.000Z';
+  const edited = '2026-12-02T10:00:00.000Z';
+  writeLegacyWorld(join(path, 'world.sqlite'), 7, (db) => {
+    db.prepare(`INSERT INTO world VALUES (1, 'legacy', 'M2', 'GZ', 50214, 'Mara', ?, ?)`).run(original, edited);
+    const entry = db.prepare(`INSERT INTO entry (id, type_id, name, created_at, created_by, updated_at, updated_by)
+      VALUES (?, ?, ?, ?, 'Mara', ?, 'Jonas')`);
+    entry.run('state', 'state', 'Andara', original, edited);
+    entry.run('city', 'place', 'Varn', original, edited);
+    entry.run('mother', 'character', 'Mara', original, edited);
+    entry.run('child', 'character', 'Kira', original, edited);
+    const relation = db.prepare(`INSERT INTO relation (id, type_id, source_id, target_id, certainty, role, parentage, created_at, created_by, updated_at, updated_by)
+      VALUES (?, ?, ?, ?, 'rumor', ?, ?, ?, 'Mara', ?, 'Jonas')`);
+    relation.run('old-capital', 'has-capital', 'state', 'city', '', null, original, edited);
+    relation.run('old-parent', 'parent-of', 'mother', 'child', 'Guardian', 'adopted', original, edited);
+  });
+  await s.call('PUT', '/api/app/author', { name: 'Jonas' });
+  expect((await s.call('POST', '/api/worlds/open', { path })).status).toBe(200);
+  const base = '/api/worlds/legacy';
+  const metadata = { certainty: 'rumor', timeSpan: null, createdAt: original, createdBy: 'Mara', updatedAt: edited, updatedBy: 'Jonas' };
+  const capital = await s.call('GET', `${base}/entries/state/connections`);
+  expect(capital.body.references['state.capital']).toMatchObject({
+    current: [{ relation: { ...metadata, id: 'old-capital' }, entry: { id: 'city', name: 'Varn' } }], earlier: [],
+  });
+  expect((await s.call('GET', `${base}/entries/child/relations`)).body).toMatchObject([
+    { ...metadata, id: 'old-parent', role: 'Guardian', parentage: 'adopted' },
+  ]);
+  const types = (await s.call('GET', `${base}/relation-types`)).body.types;
+  expect(types).toEqual(expect.arrayContaining([
+    expect.objectContaining({ id: 'has-capital', singleTarget: true, relationCount: 1 }),
+    expect.objectContaining({ id: 'parent-of', noCycles: true, relationCount: 1 }),
+  ]));
+});

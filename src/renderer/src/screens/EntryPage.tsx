@@ -88,7 +88,7 @@ export function EntryPage(props: Props) {
       (err) => { if (alive) setConnectionsError(errorText(codeOf(err))); },
     );
     return () => { alive = false; };
-  }, [worldId, entryId, ready, panelOpen, connectionsRevision, referenceIds, retry]);
+  }, [worldId, entryId, ready, panelOpen, connectionsRevision, referenceIds, retry, props.worldTime.presentYear]);
 
   if (!entry) return <div className="entry-page" />;
 
@@ -111,7 +111,7 @@ export function EntryPage(props: Props) {
   const timeRules = entryTimeRules(type?.baseType);
   const favLabel = entry.favorite ? t('entry.favoriteRemove') : t('entry.favoriteAdd');
   const connectionContext = {
-    worldId, entryId, baseType: type?.baseType, types, entries, baseTypes, onOpenEntry,
+    worldId, worldTime: props.worldTime, entryId, baseType: type?.baseType, types, entries, baseTypes, onOpenEntry,
     onCreatedEntry: onChanged,
     onChanged: onConnectionsChanged,
     onRemoved: onConnectionRemoved,

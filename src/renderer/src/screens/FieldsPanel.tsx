@@ -3,7 +3,7 @@
 // and the "+" for a new one. A click on a value edits it in place.
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { ChoiceListInfo, EntryConnections, EntryDetail, EntryTypeInfo, EntryWithTypes, FieldDef, FieldValue, RelationConnection, WorldTypes } from '../../../shared/api';
+import type { ChoiceListInfo, EntryConnections, EntryDetail, EntryTypeInfo, EntryWithTypes, FieldDef, FieldValue, ReferenceConnections, RelationConnection, WorldTypes } from '../../../shared/api';
 import { readNumber, type NumberProblem } from '../../../shared/validation';
 import { api, codeOf, detailsOf } from '../api/client';
 import { errorText, fieldLabel, formatNumber, formatNumberExact, optionLabel, t, typeLabel } from '../i18n/i18n';
@@ -84,7 +84,7 @@ interface RowProps {
   entry: EntryDetail;
   field: FieldDef;
   list: ChoiceListInfo | undefined;
-  references: RelationConnection[] | undefined;
+  references: ReferenceConnections | undefined;
   connectionContext: ConnectionContext;
   onAllLabel: string;
   onEntry: (entry: EntryDetail) => void;
@@ -101,7 +101,7 @@ function FieldRow({ worldId, entry, field, list, references, connectionContext, 
   const extra = field.entryId !== null;
   const isReference = field.kind === 'reference';
   const value = entry.values[field.id];
-  const hasValue = isReference ? Boolean(references?.length) : value !== undefined;
+  const hasValue = isReference ? Boolean(references?.current.length || references?.upcoming.length) : value !== undefined;
   const label = fieldLabel(field);
   const addReferenceLabel = t('fieldValue.addReference', { name: label });
   const { baseType } = connectionContext;
@@ -155,7 +155,7 @@ function FieldRow({ worldId, entry, field, list, references, connectionContext, 
           ? <ReferenceValue
               label={label}
               addLabel={addReferenceLabel}
-              connections={references ?? []}
+              connections={references}
               context={connectionContext}
               onAdd={() => setAddingReference(true)}
             />
@@ -230,14 +230,14 @@ function FieldRow({ worldId, entry, field, list, references, connectionContext, 
 function ReferenceValue({ label, addLabel, connections, context, onAdd }: {
   label: string;
   addLabel: string;
-  connections: RelationConnection[];
+  connections: ReferenceConnections | undefined;
   context: ConnectionContext;
   onAdd: () => void;
 }) {
   const [editing, setEditing] = useState<RelationConnection | null>(null);
   const closeEdit = useCallback(() => setEditing(null), []);
 
-  if (connections.length === 0) {
+  if (!connections || (!connections.current.length && !connections.upcoming.length)) {
     return (
       <button type="button" className="field-value-button" aria-label={addLabel} title={addLabel} disabled={!context.baseType} onClick={onAdd}>
         <span className="wb-field-empty">{t('fieldValue.empty')}</span>
@@ -245,19 +245,24 @@ function ReferenceValue({ label, addLabel, connections, context, onAdd }: {
     );
   }
 
+  const row = (connection: RelationConnection, referenceCaption?: 'earlier' | 'upcoming') => (
+    <ConnectionRow
+      key={connection.relation.id}
+      connection={connection}
+      inField
+      referenceCaption={referenceCaption}
+      worldTime={context.worldTime}
+      baseType={context.baseTypes.get(connection.entry.id)}
+      onOpenEntry={context.onOpenEntry}
+      onEdit={() => setEditing(connection)}
+    />
+  );
   return (
     <>
       <ul className="connection-list wb-ref-list">
-        {connections.map((connection) => (
-          <ConnectionRow
-            key={connection.relation.id}
-            connection={connection}
-            inField
-            baseType={context.baseTypes.get(connection.entry.id)}
-            onOpenEntry={context.onOpenEntry}
-            onEdit={() => setEditing(connection)}
-          />
-        ))}
+        {connections.current.map((connection) => row(connection))}
+        {connections.earlier.map((connection) => row(connection, 'earlier'))}
+        {connections.upcoming.map((connection) => row(connection, 'upcoming'))}
       </ul>
       {editing && <EditConnectionDialog {...context} label={label} name={editing.entry.name} relation={editing.relation} onClose={closeEdit} />}
     </>

@@ -54,12 +54,12 @@ describe('Connections on the entry page', () => {
 
     const types: WorldTypes = (await s.call('GET', `${s.base}/types`)).body;
     const homeworld = types.fields.find((field) => field.key === 'homeworld')!.id;
-    expect((await s.view(kira.id)).references[homeworld]).toMatchObject([{ entry: { id: kethra.id, name: 'Kethra IV' } }]);
+    expect((await s.view(kira.id)).references[homeworld]!.current).toMatchObject([{ entry: { id: kethra.id, name: 'Kethra IV' } }]);
     const locatedIn = types.fields.find((field) => field.key === 'located-in')!.id;
-    expect((await s.view(kethra.id)).references[locatedIn]).toEqual([]);
+    expect((await s.view(kethra.id)).references[locatedIn]!.current).toEqual([]);
     const colonyView = await s.view(colony.id);
     expect(colonyView.groups).toEqual([]);
-    expect(colonyView.references[locatedIn]).toMatchObject([{ entry: { id: kethra.id } }]);
+    expect(colonyView.references[locatedIn]!.current).toMatchObject([{ entry: { id: kethra.id } }]);
 
     await s.call('POST', `${s.entryPath(kira.id)}/trash`);
     expect((await s.view(mara.id)).groups).toEqual([]);

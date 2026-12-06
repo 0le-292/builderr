@@ -170,7 +170,7 @@ describe('reference fields', () => {
     expect(types.types.find((type) => type.id === typeId)).toMatchObject({
       sourceTypes: ['character', 'life-form'], forwardName: null,
     });
-    expect((await s.view(kira.id)).references['character.homeworld']).toEqual([]);
+    expect((await s.view(kira.id)).references['character.homeworld']!.current).toEqual([]);
   });
 
   it('fills and clears Species through Relations, with no second value or search hit', async () => {
@@ -189,7 +189,7 @@ describe('reference fields', () => {
     await s.call('PATCH', `${s.base}/relations/${created.body.id}`, { certainty: 'rumor', role: 'Ancestor' });
     const kiraView = await s.view(kira.id);
     expect(kiraView.groups).toEqual([]);
-    expect(kiraView.references[field]).toMatchObject([
+    expect(kiraView.references[field]!.current).toMatchObject([
       { entry: { name: 'Human' }, relation: { id: created.body.id, certainty: 'rumor', role: 'Ancestor' } },
       { entry: { name: 'Hybrid' } },
     ]);
@@ -204,7 +204,7 @@ describe('reference fields', () => {
     expect(search.hits.map((hit) => hit.entry.id)).toEqual([human.id]);
 
     expect((await s.call('DELETE', `${s.base}/relations/${created.body.id}`)).status).toBe(200);
-    expect((await s.view(kira.id)).references[field]).toMatchObject([{ entry: { name: 'Hybrid' } }]);
+    expect((await s.view(kira.id)).references[field]!.current).toMatchObject([{ entry: { name: 'Hybrid' } }]);
     expect((await s.view(human.id)).groups).toEqual([]);
   });
 
@@ -229,7 +229,7 @@ describe('reference fields', () => {
     const shownOnAll = await s.call('POST', fieldsPath, { ...body, onAllOfType: true });
     const field = template(shownOnAll.body.types, 'state').find((f) => f.name === 'Flagship')!;
     expect(field).toMatchObject(body);
-    expect((await s.view(state.id)).references[field.id]).toMatchObject([{ relation: { id: connection.body.id } }]);
+    expect((await s.view(state.id)).references[field.id]!.current).toMatchObject([{ relation: { id: connection.body.id } }]);
     expect((await s.view(state.id)).groups).toEqual([]);
     expect((await s.call('DELETE', `${s.base}/fields/${field.id}`)).status).toBe(200);
     expect((await s.call('GET', s.entry(state.id))).body.extraFields).toEqual([]);
@@ -273,7 +273,7 @@ describe('reference fields', () => {
     expect(conflict.status).toBe(409);
     expect(conflict.body.error).toMatchObject({ code: 'relation_single_target', existing: { id: first.body.id } });
     expect((await s.fill(colony.id, field, vesper.id, true)).status).toBe(201);
-    expect((await s.view(colony.id)).references[field]).toMatchObject([{ entry: { id: vesper.id } }]);
+    expect((await s.view(colony.id)).references[field]!.current).toMatchObject([{ entry: { id: vesper.id } }]);
     expect((await s.view(andara.id)).groups).toEqual([]);
   });
 
@@ -290,7 +290,7 @@ describe('reference fields', () => {
     expect((await s.fill(target.id, field, source.id)).body).toMatchObject({ sourceId: source.id, targetId: target.id });
     const view = await s.view(target.id);
     expect(view.groups).toEqual([]);
-    expect(view.references[field]).toMatchObject([{ entry: { id: source.id } }]);
+    expect(view.references[field]!.current).toMatchObject([{ entry: { id: source.id } }]);
     expect((await s.view(source.id)).groups[0]!.sections[0]).toMatchObject({
       label: 'Allied with', connections: [{ entry: { id: target.id } }],
     });

@@ -40,7 +40,7 @@ export function EntryTimePanel({ worldId, worldTime, entry, rules, onSaved }: Pr
     setEditing(true);
   };
   const span = entry.timeSpan;
-  const startLabel = !span?.end && rules.pointLabel ? rules.pointLabel : rules.startLabel;
+  const startLabel = !span?.end && rules.allowsNoEnd ? 'when' : rules.startLabel;
   const age = span && rules.showAge ? formatAge(span, worldTime.presentYear) : undefined;
 
   return (
@@ -59,7 +59,7 @@ export function EntryTimePanel({ worldId, worldTime, entry, rules, onSaved }: Pr
             label={t(`timeSpan.${rules.endLabel}`)}
             boundary={span.end}
             eraSuffix={worldTime.eraSuffix}
-            openLabel={t(`timeSpan.${rules.openEndLabel}`)}
+            openLabel={t(rules.allowsNoEnd ? 'timeSpan.today' : 'timeSpan.openEnd')}
             onEdit={edit}
           />
         )}
@@ -111,7 +111,7 @@ interface DialogProps extends Omit<Props, 'worldTime'> {
 }
 
 function EntryTimeDialog({ worldId, entry, rules, eraSuffix, onSaved, onClose }: DialogProps) {
-  const allowNoEnd = rules.pointLabel !== null;
+  const allowNoEnd = rules.allowsNoEnd;
   const [draft, setDraft] = useState(() => timeSpanDraft(entry.timeSpan, allowNoEnd));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);

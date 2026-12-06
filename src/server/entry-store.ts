@@ -177,7 +177,7 @@ export class EntryStore {
         if (!current.timeSpan) return current;
         this.db.prepare('DELETE FROM entry_time_span WHERE entry_id = ?').run(id);
       } else {
-        const result = readTimeSpan(input, rules.pointLabel !== null);
+        const result = readTimeSpan(input, rules.allowsNoEnd);
         if ('error' in result) throw new WorldError(result.error);
         const values = timeSpanValues(result.value);
         if (current.timeSpan && timeSpanValues(current.timeSpan).every((value, i) => value === values[i])) return current;

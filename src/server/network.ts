@@ -3,7 +3,9 @@
 // Trash and everything that touches them are left out, like everywhere else.
 
 import type { Certainty, EntryNeighborhood, NetworkLine, NetworkEntry, Parentage } from '../shared/api';
+import { relationAppliesAtPresent } from '../shared/relations';
 import en from '../renderer/src/i18n/en.json';
+import { optionalTimeSpanFromRow, type TimeSpanRow } from './db/time-span-columns';
 import type { WorldDb } from './db/world-db';
 import { WorldError } from './world-store';
 
@@ -31,12 +33,13 @@ export function neighborhood(db: WorldDb, entryId: string, mentions: boolean): E
     .sort((a, b) => order.compare(a.name, b.name) || a.id.localeCompare(b.id));
 
   const relations = db.prepare(
-    `${members} SELECT r.id, r.type_id, r.source_id, r.target_id, r.certainty, r.role, r.parentage FROM relation r
+    `${members} SELECT r.* FROM relation r
      WHERE r.source_id IN (SELECT id FROM members) AND r.target_id IN (SELECT id FROM members)
      ORDER BY r.created_at, r.id`,
-  ).all({ id: entryId }) as unknown as Array<{
+  ).all({ id: entryId }) as unknown as Array<TimeSpanRow & {
     id: string; type_id: string; source_id: string; target_id: string; certainty: string; role: string; parentage: string | null;
   }>;
+  const { present_year: presentYear } = db.prepare('SELECT present_year FROM world WHERE singleton = 1').get() as { present_year: number };
   const lines: NetworkLine[] = relations.map((r) => ({
     kind: 'relation',
     id: r.id,
@@ -46,6 +49,7 @@ export function neighborhood(db: WorldDb, entryId: string, mentions: boolean): E
     certainty: r.certainty as Certainty,
     role: r.role,
     parentage: r.parentage as Parentage | null,
+    appliesAtPresent: relationAppliesAtPresent(optionalTimeSpanFromRow(r), presentYear),
   }));
 
   if (mentions) {
