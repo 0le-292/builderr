@@ -124,7 +124,8 @@
   },
   "sidebar": {
     "favorites": "Favorites",
-    "noEntries": "No {type} yet"
+    "noEntries": "No {type} yet",
+    "timeline": "Timeline"
   },
   "types": {
     "character": {
@@ -217,7 +218,8 @@
     "noFields": "No fields yet",
     "trashed": "{name} was moved to the trash",
     "undo": "Undo",
-    "dismiss": "Dismiss"
+    "dismiss": "Dismiss",
+    "timeline": "Show on timeline"
   },
   "errors": {
     "invalid_input": "Something in the form is not filled in correctly",
@@ -579,7 +581,8 @@
     "editLink": "Edit link",
     "removeLink": "Remove link",
     "back": "Back",
-    "forward": "Forward"
+    "forward": "Forward",
+    "showOnTimeline": "Show on timeline"
   },
   "relationGroups": {
     "family": "Family",
@@ -795,5 +798,40 @@
     "loadError": "The network could not be loaded.",
     "retry": "Retry",
     "legendMention": "mention"
+  },
+  "timeline": {
+    "title": "Timeline",
+    "present": "Present {date}",
+    "presentLine": "Present",
+    "highlighted": "Highlighted",
+    "clearHighlight": "Clear highlight",
+    "zoom": "Zoom",
+    "fitAll": "Fit all",
+    "zoomLevels": {
+      "millennia": "Millennia",
+      "centuries": "Centuries",
+      "decades": "Decades",
+      "years": "Years"
+    },
+    "legendKnown": "Known",
+    "legendUncertain": "Uncertain (circa, between, before, after)",
+    "legendOpen": "Until the present",
+    "legendUnknownEnd": "Unknown end",
+    "legendSingle": "Single date",
+    "hint": "Drag to move, Ctrl + wheel to zoom, Shift + wheel to scroll sideways",
+    "collapseAll": "Collapse all",
+    "expandAll": "Expand all",
+    "groups": {
+      "events": "Events",
+      "lifespans": "Lifespans",
+      "organizations-states": "Organizations & States"
+    },
+    "month": "{month}.{year}",
+    "millions": "{n} M",
+    "undated": "Undated",
+    "undatedHint": "Characters, events, organizations and states without a date. Give them one on their page.",
+    "empty": "Nothing on the timeline yet. Give a character, event, organization or state a date on its page.",
+    "loadError": "The timeline could not be loaded.",
+    "retry": "Retry"
   }
 }

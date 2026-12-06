@@ -8,6 +8,8 @@ export type Place =
   | { kind: 'entry'; id: string }
   /** The Network around an Entry (M2.4). */
   | { kind: 'network'; id: string }
+  /** The Timeline (M3.2), optionally with a highlighted Entry. */
+  | { kind: 'timeline'; highlight: string | null }
   | { kind: 'search'; query: string }
   | { kind: 'settings' };
 
@@ -81,5 +83,6 @@ export function samePlace(a: Place, b: Place): boolean {
   if (a.kind !== b.kind) return false;
   if (a.kind === 'entry' || a.kind === 'network') return a.id === (b as typeof a).id;
   if (a.kind === 'search') return a.query === (b as typeof a).query;
+  if (a.kind === 'timeline') return a.highlight === (b as typeof a).highlight;
   return true;
 }

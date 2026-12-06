@@ -198,6 +198,9 @@ Ein **Entry**, der zu einem **World Date** oder in einem **Time Span** passiert.
 **Timeline** (Zeitleiste):
 Ansicht aller **Events**, **Lifespans**, **Existences** und **Relations** mit **Time Span** auf einer Zeitachse, in einklappbaren Gruppen.
 
+**Highlight** (Hervorhebung):
+Ein **Entry** auf der **Timeline** in der Akzentfarbe, dazu die **Events**, an denen er laut „took part in“ teilnahm. Entsteht über „Show on timeline“, wird nicht gespeichert.
+
 **Family Tree** (Stammbaum):
 Ansicht der Abstammungs- und Partner-**Relations** zwischen Characters.
 

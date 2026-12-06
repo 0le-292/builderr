@@ -41,6 +41,7 @@ import { neighborhood } from './network';
 import { RelationStore } from './relation-store';
 import { searchWorld } from './search';
 import { TemplateStore } from './template-store';
+import { timeline } from './timeline';
 import { WorldError, WorldStore } from './world-store';
 
 export interface ServerOptions {
@@ -381,6 +382,10 @@ export function createApp(options: ServerOptions) {
   app.get('/api/worlds/:id/entries/:entryId/relations', (c) => c.json(relations(c).forEntry(c.req.param('entryId'))));
   app.get('/api/worlds/:id/entries/:entryId/connections', (c) =>
     c.json(relations(c).connections(c.req.param('entryId'))),
+  );
+  /** The Timeline (M3.2). `?highlight=<entryId>` adds what to mark for that Entry. */
+  app.get('/api/worlds/:id/timeline', (c) =>
+    c.json(timeline(worlds.db(c.req.param('id')), c.req.query('highlight') ?? null)),
   );
   /** The Network around an Entry (M2.4). `?mentions=1` adds Mentions in both directions. */
   app.get('/api/worlds/:id/entries/:entryId/network', (c) =>
