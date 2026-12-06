@@ -92,7 +92,7 @@ export function createApp(options: ServerOptions) {
         'relation_group_not_found',
       ].includes(err.code);
       // Conflicts the interface answers with a question ("Replace?", "Delete 40 connections?") or a list.
-      const conflict = ['world_folder_exists', 'relation_single_target', 'relation_type_in_use', 'relation_rule_violated'].includes(err.code);
+      const conflict = ['world_folder_exists', 'relation_single_target', 'relation_type_in_use', 'relation_rule_violated', 'field_name_conflict'].includes(err.code);
       return c.json<ApiErrorBody>({ error: { ...err.details, code: err.code } }, notFound ? 404 : conflict ? 409 : 400);
     }
     console.error(err);

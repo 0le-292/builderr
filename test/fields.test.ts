@@ -423,6 +423,96 @@ describe('templates in the settings', () => {
   });
 });
 
+describe('Extra Fields with the same name as a new Template Field (#52)', () => {
+  const extra = async (s: S, entryId: string, body: Record<string, unknown>) => {
+    const res = await s.call('POST', `${s.base}/entries/${entryId}/fields`, { ...body, onAllOfType: false });
+    const field = res.body.entry.extraFields.at(-1);
+    const list = res.body.types.lists.find((l: { id: string }) => l.id === field.listId);
+    const option = (name: string) => list.options.find((o: { name: string }) => o.name === name).id;
+    return { field, option };
+  };
+  const entry = async (s: S, id: string) => (await s.call('GET', `${s.base}/entries/${id}`)).body;
+  const optionNames = (types: WorldTypes, listId: string, ids: string[]) =>
+    ids.map((id) => types.lists.find((l) => l.id === listId)!.options.find((o) => o.id === id)!.name);
+
+  it.each([false, true])('takes over a choice field with matching option names (several at once: %s)', async (multiple) => {
+    const s = await worldServer();
+    const a = await s.create('Ilya');
+    const b = await s.create('Mara');
+    const rankA = await extra(s, a.id, { name: 'Rank', kind: 'choice', multiple, options: ['Captain', 'Admiral'] });
+    const rankB = await extra(s, b.id, { name: 'rank', kind: 'choice', multiple, options: ['admiral', 'Captain', 'Ensign'] });
+    await s.call('PUT', `${s.base}/entries/${a.id}/fields/${rankA.field.id}`, { value: [rankA.option('Captain')] });
+    const chosen = multiple ? [rankB.option('admiral'), rankB.option('Captain')] : [rankB.option('admiral')];
+    await s.call('PUT', `${s.base}/entries/${b.id}/fields/${rankB.field.id}`, { value: chosen });
+
+    const res = await s.call('POST', `${s.base}/entries/${a.id}/fields/${rankA.field.id}/promote`);
+    expect(res.status).toBe(200);
+    const tf = template(res.body.types, 'character').find((f: FieldDef) => f.name === 'Rank')!;
+    const mara = await entry(s, b.id);
+    expect(mara.extraFields).toEqual([]);
+    expect(optionNames(res.body.types, tf.listId!, mara.values[tf.id])).toEqual(multiple ? ['Admiral', 'Captain'] : ['Admiral']);
+    // B's own list is gone with its field.
+    expect(res.body.types.lists.some((l: { id: string }) => l.id === rankB.field.listId)).toBe(false);
+  });
+
+  it('takes over into a new choice Template Field added with "show on all"', async () => {
+    const s = await worldServer();
+    const a = await s.create('Ilya');
+    const b = await s.create('Mara');
+    const rankB = await extra(s, b.id, { name: 'Rank', kind: 'choice', options: ['Admiral'] });
+    await s.call('PUT', `${s.base}/entries/${b.id}/fields/${rankB.field.id}`, { value: [rankB.option('Admiral')] });
+    const res = await s.call('POST', `${s.base}/entries/${a.id}/fields`, { name: 'Rank', kind: 'choice', options: ['Captain', 'Admiral'], onAllOfType: true });
+    expect(res.status).toBe(201);
+    const tf = template(res.body.types, 'character').find((f: FieldDef) => f.name === 'Rank')!;
+    const mara = await entry(s, b.id);
+    expect(mara.extraFields).toEqual([]);
+    expect(optionNames(res.body.types, tf.listId!, mara.values[tf.id])).toEqual(['Admiral']);
+  });
+
+  it.each([
+    ['a chosen option the template does not have', { name: 'Rank', kind: 'choice', options: ['Ensign'] }],
+    ['a different kind', { name: 'Rank', kind: 'text' }],
+    ['a single choice against several at once', { name: 'Rank', kind: 'choice', multiple: true, options: ['Captain'] }],
+  ] as Array<[string, { name: string; kind: string; multiple?: boolean; options?: string[] }]>)('refuses and changes nothing for %s', async (_, other) => {
+    const s = await worldServer();
+    const a = await s.create('Ilya');
+    const b = await s.create('Mara');
+    const rankA = await extra(s, a.id, { name: 'Rank', kind: 'choice', options: ['Captain'] });
+    const rankB = await extra(s, b.id, other);
+    const value = other.kind === 'text' ? 'Commodore' : [rankB.option(other.options![0]!)];
+    await s.call('PUT', `${s.base}/entries/${b.id}/fields/${rankB.field.id}`, { value });
+    const before = { a: await entry(s, a.id), b: await entry(s, b.id), types: await typesOf(s) };
+
+    const res = await s.call('POST', `${s.base}/entries/${a.id}/fields/${rankA.field.id}/promote`);
+    expect(res.status).toBe(409);
+    expect(res.body.error).toEqual({ code: 'field_name_conflict', entries: ['Mara'] });
+    expect({ a: await entry(s, a.id), b: await entry(s, b.id), types: await typesOf(s) }).toEqual(before);
+  });
+
+  it('leaves a same-named Extra Field on an Entry in the Trash alone instead of refusing', async () => {
+    const s = await worldServer();
+    const a = await s.create('Ilya');
+    const b = await s.create('Mara');
+    const ageB = await extra(s, b.id, { name: 'Age', kind: 'text' });
+    await s.call('POST', `${s.base}/entries/${b.id}/trash`);
+    const res = await s.call('POST', `${s.base}/entries/${a.id}/fields`, { name: 'Age', kind: 'number', onAllOfType: true });
+    expect(res.status).toBe(201);
+    expect((await entry(s, b.id)).extraFields.map((f: FieldDef) => f.id)).toEqual([ageB.field.id]);
+  });
+
+  it('refuses a new Template Field when an Entry has an Extra Field of another kind with that name', async () => {
+    const s = await worldServer();
+    const a = await s.create('Ilya');
+    const b = await s.create('Mara');
+    await extra(s, b.id, { name: 'Age', kind: 'text' });
+    const res = await s.call('POST', `${s.base}/entries/${a.id}/fields`, { name: 'Age', kind: 'number', onAllOfType: true });
+    expect(res.body.error).toEqual({ code: 'field_name_conflict', entries: ['Mara'] });
+    const viaSettings = await s.call('POST', `${s.base}/types/character/fields`, { name: 'age', kind: 'number' });
+    expect(viaSettings.body.error.code).toBe('field_name_conflict');
+    expect(template(await typesOf(s), 'character').some((f) => f.name === 'Age')).toBe(false);
+  });
+});
+
 describe('own types', () => {
   it('builds on a Base Type, copies its template and sorts right after it', async () => {
     const s = await worldServer();

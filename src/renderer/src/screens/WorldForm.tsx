@@ -33,7 +33,7 @@ export const hasErrors = (e: WorldFormErrors) => Object.values(e).some(Boolean);
 /** Which form field a server error belongs to, so it shows next to that field. */
 export function fieldOf(code: ErrorCode): keyof WorldFormErrors | null {
   if (code === 'name_required' || code === 'name_too_long' || code === 'world_folder_exists') return 'name';
-  if (code === 'era_suffix_too_long') return 'eraSuffix';
+  if (code === 'era_suffix_too_long' || code === 'era_suffix_looks_like_time') return 'eraSuffix';
   if (code === 'present_year_invalid') return 'present';
   return null;
 }

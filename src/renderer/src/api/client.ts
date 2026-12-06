@@ -163,3 +163,8 @@ export const api = {
 export function codeOf(err: unknown): ErrorCode {
   return err instanceof ApiError ? err.code : 'internal';
 }
+
+/** What an error tells besides its code, e.g. the Entries in a field_name_conflict. */
+export function detailsOf(err: unknown): ApiErrorDetails {
+  return err instanceof ApiError ? err.details : {};
+}

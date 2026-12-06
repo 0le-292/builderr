@@ -5,7 +5,8 @@
     "loading": "Loading",
     "serverUnreachable": "The app could not start its data service. Close it and open it again",
     "locale": "en",
-    "numberLocale": "de-DE"
+    "numberLocale": "de-DE",
+    "listSeparator": ", "
   },
   "welcome": {
     "title": "Welcome to Worldbuilding",
@@ -226,6 +227,7 @@
     "name_required": "Enter a name",
     "name_too_long": "Use a shorter name",
     "era_suffix_too_long": "Use at most 12 characters",
+    "era_suffix_looks_like_time": "The era suffix can't look like a time, such as 14:30",
     "present_year_invalid": "Enter a whole year, e.g. 50214 or -1200",
     "parent_dir_missing": "This folder does not exist anymore. Choose another one",
     "world_folder_exists": "A folder with this name already exists here. Choose another name or location",
@@ -247,6 +249,7 @@
     "field_not_found": "This field does not exist anymore",
     "field_kind_unknown": "Choose a kind",
     "field_name_duplicate": "A field with this name already exists here",
+    "field_name_conflict": "Some entries already have a field with this name but a different kind or options: {entries}. Rename or remove those fields first",
     "field_reference_duplicate": "This entry already has a field for this relation type and direction",
     "field_value_invalid": "This value does not fit the field",
     "text_too_long": "Use at most 2000 characters",

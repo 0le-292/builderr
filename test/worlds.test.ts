@@ -61,6 +61,8 @@ describe('creating a world', () => {
     [{ name: '???' }, 'name_required'],
     [{ name: 'x'.repeat(121) }, 'name_too_long'],
     [{ eraSuffix: 'x'.repeat(13) }, 'era_suffix_too_long'],
+    [{ eraSuffix: '14:30' }, 'era_suffix_looks_like_time'],
+    [{ eraSuffix: ' 9:05 ' }, 'era_suffix_looks_like_time'],
     [{ presentYear: 1.5 }, 'present_year_invalid'],
     [{ presentYear: 300_000_000 }, 'present_year_invalid'],
     [{ parentDir: '/does/not/exist' }, 'parent_dir_missing'],
@@ -70,6 +72,12 @@ describe('creating a world', () => {
     const res = await s.call('POST', '/api/worlds', newWorld(s.worldsDir, extra));
     expect(res.status).toBe(400);
     expect(res.body.error.code).toBe(code);
+  });
+
+  it.each(['GZ', 'n. Chr.', 'AD 2', '14'])('accepts the era suffix %s', async (eraSuffix) => {
+    const s = testServer();
+    const res = await s.call('POST', '/api/worlds', newWorld(s.worldsDir, { eraSuffix }));
+    expect(res.status).toBe(201);
   });
 
   it('allows deep past and an empty era suffix', async () => {

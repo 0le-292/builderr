@@ -2,7 +2,7 @@
 // with the same keys.
 
 import en from './en.json';
-import type { ErrorCode } from '../../../shared/api';
+import type { ApiErrorDetails, ErrorCode } from '../../../shared/api';
 
 type Leaves<T, P extends string = ''> = {
   [K in keyof T & string]: T[K] extends string ? `${P}${K}` : Leaves<T[K], `${P}${K}.`>;
@@ -19,8 +19,8 @@ export function t(key: TextKey, params: Record<string, string | number> = {}): s
   return value.replace(/\{(\w+)\}/g, (_, name: string) => String(params[name] ?? `{${name}}`));
 }
 
-export function errorText(code: ErrorCode): string {
-  return t(`errors.${code}` as TextKey);
+export function errorText(code: ErrorCode, details: ApiErrorDetails = {}): string {
+  return t(`errors.${code}` as TextKey, { entries: details.entries?.join(t('app.listSeparator')) ?? '' });
 }
 
 /** A year as the author reads it: "50214 GZ", "-1200". */
@@ -74,6 +74,17 @@ export function optionLabel(option: { key: string | null; name: string | null })
  */
 export function formatNumber(n: number): string {
   return new Intl.NumberFormat(t('app.numberLocale'), { maximumFractionDigits: 6 }).format(n);
+}
+
+/**
+ * Same format as formatNumber, but without rounding: for a box that edits the number,
+ * so saving it unchanged keeps every decimal place (#52).
+ */
+export function formatNumberExact(n: number): string {
+  // The fewest decimal places that still give back exactly this number.
+  let places = 0;
+  while (places < 100 && Number(n.toFixed(places)) !== n) places++;
+  return new Intl.NumberFormat(t('app.numberLocale'), { maximumFractionDigits: places }).format(n);
 }
 
 /** Label of a Relation Type from one side: an own label, or the one it came with from the language file. */

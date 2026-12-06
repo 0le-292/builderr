@@ -29,7 +29,11 @@ export function checkAuthorName(name: string): ErrorCode | null {
 }
 
 export function checkEraSuffix(suffix: string): ErrorCode | null {
-  return suffix.trim().length > LIMITS.eraSuffixMaxLength ? 'era_suffix_too_long' : null;
+  const trimmed = suffix.trim();
+  if (trimmed.length > LIMITS.eraSuffixMaxLength) return 'era_suffix_too_long';
+  // A pasted "12.3.50214 14:30" would read as a time, not as a date with Era Suffix (#52).
+  if (/^\d{1,2}:\d{2}$/.test(trimmed)) return 'era_suffix_looks_like_time';
+  return null;
 }
 
 export function checkPresentYear(year: number): ErrorCode | null {

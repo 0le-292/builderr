@@ -542,6 +542,7 @@ export const ERROR_CODES = [
   'name_required',
   'name_too_long',
   'era_suffix_too_long',
+  'era_suffix_looks_like_time',
   'present_year_invalid',
   'parent_dir_missing',
   'world_folder_exists',
@@ -561,6 +562,7 @@ export const ERROR_CODES = [
   'field_not_found',
   'field_kind_unknown',
   'field_name_duplicate',
+  'field_name_conflict',
   'field_reference_duplicate',
   'field_value_invalid',
   'text_too_long',
@@ -612,6 +614,8 @@ export interface ApiErrorDetails {
   fieldConflicts?: ReferenceFieldConflict[];
   /** relation_type_in_use: how many Relations deleting the type would delete. */
   count?: number;
+  /** field_name_conflict: names of the Entries whose same-named Extra Field cannot join. */
+  entries?: string[];
 }
 
 export interface ReferenceFieldConflict {

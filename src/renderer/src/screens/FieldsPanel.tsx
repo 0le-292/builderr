@@ -5,8 +5,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ChoiceListInfo, EntryConnections, EntryDetail, EntryTypeInfo, EntryWithTypes, FieldDef, FieldValue, RelationConnection, WorldTypes } from '../../../shared/api';
 import { readNumber, type NumberProblem } from '../../../shared/validation';
-import { api, codeOf } from '../api/client';
-import { errorText, fieldLabel, formatNumber, optionLabel, t, typeLabel } from '../i18n/i18n';
+import { api, codeOf, detailsOf } from '../api/client';
+import { errorText, fieldLabel, formatNumber, formatNumberExact, optionLabel, t, typeLabel } from '../i18n/i18n';
 import { Button, ConfirmDialog, MenuItem, useMenu } from '../ui/components';
 import { AddConnectionDialog, ConnectionRow, EditConnectionDialog, type ConnectionContext } from './ConnectionsPanel';
 import { FieldForm } from './FieldForm';
@@ -113,7 +113,7 @@ function FieldRow({ worldId, entry, field, list, references, connectionContext, 
       setError(null);
       return true;
     } catch (err) {
-      setError(errorText(codeOf(err)));
+      setError(errorText(codeOf(err), detailsOf(err)));
       return false;
     }
   };
@@ -292,8 +292,8 @@ function TypedValue({ field, value, label, onSave, onTyping }: Omit<ValueProps, 
         type="button"
         className="field-value-button"
         aria-label={t('fieldValue.edit', { name: label })}
-        // A number starts in the same format it is shown in, so saving it unchanged reads it back unchanged.
-        onClick={() => setDraft(shown ?? '')}
+        // A number starts in the authors' format without rounding, so saving it unchanged keeps it exactly.
+        onClick={() => setDraft(value === undefined ? '' : isNumber ? formatNumberExact(value as number) : String(value))}
       >
         {shown === null ? (
           <span className="wb-field-empty">{t('fieldValue.empty')}</span>
@@ -319,7 +319,7 @@ function TypedValue({ field, value, label, onSave, onTyping }: Omit<ValueProps, 
 
   // While typing, show what the number will be read as, so "1.200" vs "1,200" cannot go wrong unnoticed.
   const read = isNumber && draft.trim() !== '' ? readNumber(draft) : null;
-  const preview = read && 'value' in read ? formatNumber(read.value) : null;
+  const preview = read && 'value' in read ? formatNumberExact(read.value) : null;
 
   return (
     <div className="field-edit">

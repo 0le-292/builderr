@@ -100,6 +100,14 @@ describe('Character age', () => {
       .toEqual({ years: 72, approximate: true, deceased: true });
   });
 
+  it('a death after the Present shows the current age; from the year of death on, the age at death', () => {
+    const span: TimeSpan = { start: exact('50161'), end: { ...exact('50233'), precision: 'circa' } };
+    // Still alive at the Present: only the birth decides "c.".
+    expect(ageOf(span, 50214)).toEqual({ years: 53, approximate: false, deceased: false });
+    expect(ageOf(span, 50233)).toEqual({ years: 72, approximate: true, deceased: true });
+    expect(ageOf(span, 50300)).toEqual({ years: 72, approximate: true, deceased: true });
+  });
+
   it('uses Between only when both dates are in the same year', () => {
     const start = { kind: 'date', date: worldDate('1.50161'), precision: 'between' } as const;
     const end = { kind: 'open' } as const;
