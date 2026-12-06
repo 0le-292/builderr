@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="en" data-theme="graphite">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Family tree of Ilya Corrin</title>
+<link rel="stylesheet" href="../../src/renderer/src/styles/tokens.css">
+<link rel="stylesheet" href="../../src/renderer/src/styles/components.css">
+<link rel="stylesheet" href="../../src/renderer/src/styles/app.css">
+<link rel="stylesheet" href="m4.css">
+<script src="../../design/system/components/lib/react.production.min.js"></script>
+<script src="../../design/system/components/lib/react-dom.production.min.js"></script>
+<script src="../../design/system/components/bundle.js"></script>
+<script src="m4.js"></script>
+<style>
+  :root {
+    --diagram-stroke: 1.5px;
+    --diagram-rumor-dashes: 5 4;
+    --diagram-disputed-dashes: 0.1 5;
+  }
+  .family-ring { display: grid; place-items: center; padding: 0; width: var(--space-5); height: var(--space-5); }
+  .family-pair-date { padding-inline: 0; }
+  .family-rumor-label { color: var(--certainty-rumor); }
+  .family-key-line { width: var(--space-5); border-top: var(--diagram-stroke) solid var(--certainty-confirmed); }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script>
+// Drawing geometry in CSS pixels and SVG units. Rows represent generations.
+// Leave space between partners for their dates and between rows for the connections.
+const familyDrawing = {
+  width: 1176, cardWidth: 164, cardHeight: 64, firstRow: 54, rowStep: 144,
+  branchAboveCard: 34, labelOffset: 12, pairDateOffset: 17, rumorLane: 26, rumorPort: 56, siblingDrop: 24
+};
+
+const generations = [
+  [
+    { id: 'mira', name: 'Mira Corrin', dates: '50106 GZ – today', x: 86 },
+    { id: 'harlan', name: 'Harlan Corrin', dates: '50098 GZ – today', x: 356 },
+    { id: 'vesna', name: 'Vesna Corrin', dates: 'c. 50102 – 50175 GZ', uncertain: true, x: 626 },
+    { id: 'tomas', name: 'Tomas Ombra', dates: '50105 – 50168 GZ', x: 816 },
+    { id: 'lise', name: 'Lise Ombra', dates: '50110 – 50181 GZ', x: 1086 }
+  ],
+  [
+    { id: 'jory', name: 'Jory Vance', dates: '50141 – 50190 GZ', x: 128 },
+    { id: 'aren', name: 'Aren Corrin', dates: '50128 – 50179 GZ', x: 422 },
+    { id: 'sel', name: 'Sel Ombra', dates: '50134 – 50197 GZ', x: 694 },
+    { id: 'orla', name: 'Orla Ombra', dates: 'Undated', x: 889 },
+    { id: 'dace', name: 'Dace Halvorn', dates: 'c. 50136 – 50192 GZ', uncertain: true, x: 1081 }
+  ],
+  [
+    { id: 'kael', name: 'Kael Corrin', dates: '50164 GZ – unknown', x: 352 },
+    { id: 'ilya', name: 'Ilya Corrin', dates: 'c. 50161 GZ – today', uncertain: true, x: 595 },
+    { id: 'neri', name: 'Neri Asko', dates: '50166 GZ – today', x: 867 },
+    { id: 'tesh', name: 'Tesh Varo', dates: '50168 GZ – today', x: 1073 }
+  ],
+  [
+    { id: 'tam', name: 'Tam Asko-Corrin', dates: '50199 GZ – today', x: 595 },
+    { id: 'rian', name: 'Rian Asko-Corrin', dates: '50196 GZ – today', x: 867 }
+  ],
+  [
+    { id: 'lia', name: 'Lia Asko-Corrin', dates: '50222 GZ – today', x: 595 },
+    { id: 'orin', name: 'Orin Asko-Corrin', dates: '50220 GZ – today', x: 867 }
+  ]
+];
+
+const couples = [
+  { members: ['mira', 'harlan'], dates: '50142 GZ – today', married: true },
+  { members: ['harlan', 'vesna'], dates: '50120 – 50139 GZ', married: true, ended: true },
+  { members: ['tomas', 'lise'], dates: '50126 – 50168 GZ', married: true, ended: true },
+  { members: ['aren', 'sel'], dates: '50158 – 50179 GZ', married: true, ended: true },
+  { members: ['ilya', 'neri'], dates: '50193 GZ – today' },
+  { members: ['lia', 'orin'], dates: '50245 GZ – today', married: true }
+];
+
+const parentage = [
+  { parents: ['harlan'], children: ['jory'] },
+  { parents: ['harlan', 'vesna'], children: ['aren'] },
+  { parents: ['tomas', 'lise'], children: ['sel', 'orla'], adopted: 'orla' },
+  { parents: ['aren', 'sel'], children: ['kael', 'ilya'] },
+  { parents: ['ilya', 'neri'], children: ['tam', 'rian'] },
+  { parents: ['tam'], children: ['lia'] },
+  { parents: ['rian'], children: ['orin'] }
+];
+
+const { width, cardWidth, cardHeight, firstRow, rowStep, branchAboveCard, labelOffset, pairDateOffset, rumorLane, rumorPort, siblingDrop } = familyDrawing;
+const people = generations.flatMap((row, generation) =>
+  row.map(person => ({ ...person, y: firstRow + generation * rowStep })));
+const personById = Object.fromEntries(people.map(person => [person.id, person]));
+const drawingHeight = firstRow + (generations.length - 1) * rowStep + cardHeight + labelOffset;
+const midpoint = (a, b) => (a + b) / 2;
+
+function PersonCard({ person, hovered, onHover }) {
+  const centered = person.id === 'ilya';
+  const [start, end] = person.dates.split(' – ');
+  return h('article', {
+    className: ['m4-card', centered && 'is-current', hovered && 'is-hovered'].filter(Boolean).join(' '),
+    'aria-current': centered || undefined,
+    onPointerEnter: () => onHover(person.id),
+    onPointerLeave: () => onHover(null),
+    style: { left: person.x, top: person.y }
+  },
+    h('span', { className: 'text-ui-strong' }, person.name),
+    h('span', { className: 'm4-date wb-date text-caption' },
+      person.uncertain ? h('span', { className: 'm4-date-uncertain' }, start) : start,
+      end && ' – ' + end));
+}
+
+function familyLines(hideUncertain) {
+  const lines = [];
+  const labels = [];
+  function line(d, entries, tone) {
+    lines.push({ d, entries, tone });
+  }
+  function label(text, x, y, tone = '') {
+    labels.push(h('span', {
+      key: x + '-' + y, className: 'm4-line-label text-caption ' + tone, style: { left: x, top: y }
+    }, text));
+  }
+
+  for (const { members, dates, married, ended } of couples) {
+    const [left, right] = members.map(id => personById[id]);
+    const x = midpoint(left.x, right.x);
+    const y = left.y + cardHeight / 2;
+    const tone = ended ? 'is-ended' : '';
+    line(`M${left.x + cardWidth / 2} ${y} H${right.x - cardWidth / 2}`, members, tone);
+    label(dates, x, y - pairDateOffset, 'family-pair-date wb-date ' + tone);
+    if (married) {
+      label(h(W.Icon, { name: 'ring', title: 'Married to' }), x, y, 'family-ring ' + tone);
+    }
+  }
+
+  for (const { parents, children, adopted } of parentage) {
+    const [first, second] = parents.map(id => personById[id]);
+    const next = children.map(id => personById[id]);
+    const x = second ? midpoint(first.x, second.x) : first.x;
+    const y = first.y + (second ? cardHeight / 2 : cardHeight);
+    const branchY = next[0].y - branchAboveCard;
+    for (const child of next) {
+      line(`M${x} ${y} V${branchY} H${child.x} V${child.y}`, [...parents, child.id]);
+      if (adopted === child.id) label('Adopted', child.x, branchY + labelOffset);
+    }
+    if (!second) {
+      const child = next[0];
+      const labelX = child.x === x ? x + cardWidth / 2 : midpoint(x, child.x);
+      label('Other parent unknown', labelX, branchY - labelOffset);
+    }
+  }
+
+  const { dace, ilya, neri, tesh } = personById;
+  if (!hideUncertain) {
+    const rumorY = ilya.y - rumorLane;
+    const rumorX = ilya.x + rumorPort;
+    line(`M${dace.x} ${dace.y + cardHeight} V${rumorY} H${rumorX} V${ilya.y}`, ['dace', 'ilya'], 'is-rumor');
+    label('Rumor', midpoint(dace.x, rumorX), rumorY, 'family-rumor-label');
+  }
+
+  const siblingY = neri.y + cardHeight + siblingDrop;
+  line(`M${neri.x} ${neri.y + cardHeight} V${siblingY} H${tesh.x} V${tesh.y + cardHeight}`, ['neri', 'tesh']);
+  label('Sibling', midpoint(neri.x, tesh.x), siblingY);
+  return { lines, labels };
+}
+
+function FamilyTree() {
+  const [hidden, setHidden] = React.useState(false);
+  const [hovered, setHovered] = React.useState(null);
+  const { lines, labels } = familyLines(hidden);
+  const visible = hidden ? people.filter(person => person.id !== 'dace') : people;
+
+  const sidebarCharacters = [...people.map(person => person.name), 'Alys Venn', 'Oren Tal', 'Tessaly Venn'].sort();
+
+  return h(Shell, { characters: sidebarCharacters },
+    h('main', { className: 'm4-view' },
+      h(ViewHeader, {
+        title: 'Family tree of Ilya Corrin', type: 'character',
+        controls: [
+          { label: 'Ancestors', value: 2,
+            less: 'Show one generation of ancestors less', more: 'Show one more generation of ancestors' },
+          { label: 'Descendants', value: 2,
+            less: 'Show one generation of descendants less', more: 'Show one more generation of descendants' }
+        ],
+        hidden, toggleUncertain: () => setHidden(!hidden)
+      },
+        h('li', null, h(W.Icon, { name: 'ring' }), 'married to'),
+        h('li', null, h('span', { className: 'family-key-line', 'aria-hidden': true }), 'partner of')),
+      h('div', { className: 'm4-drawing-scroll wb-scroll' },
+        h('div', {
+          className: 'm4-drawing',
+          style: { width, height: drawingHeight, '--diagram-card-width': cardWidth + 'px', '--diagram-card-height': cardHeight + 'px' }
+        },
+          h(DiagramLines, { width, height: drawingHeight, lines, hovered }),
+          visible.map(person => h(PersonCard, { key: person.id, person, hovered: hovered === person.id, onHover: setHovered })),
+          labels))));
+}
+
+renderDraft(h(FamilyTree));
+</script>
+</body>
+</html>

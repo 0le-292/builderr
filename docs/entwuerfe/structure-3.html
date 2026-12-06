@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en" data-theme="graphite">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Structure of Joint Border Authority</title>
+<link rel="stylesheet" href="../../src/renderer/src/styles/tokens.css">
+<link rel="stylesheet" href="../../src/renderer/src/styles/components.css">
+<link rel="stylesheet" href="../../src/renderer/src/styles/app.css">
+<link rel="stylesheet" href="m4.css">
+<script src="../../design/system/components/lib/react.production.min.js"></script>
+<script src="../../design/system/components/lib/react-dom.production.min.js"></script>
+<script src="../../design/system/components/bundle.js"></script>
+<script src="m4.js"></script>
+<script src="structure.js"></script>
+<style>
+  :root { --diagram-stroke: 1.5px; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script>
+const center = structureEntries.joint;
+const centerX = diagram.columns[1];
+const parentOffset = (diagram.columns[2] - centerX) / 2;
+const layout = layoutStructure([
+  [
+    { ...structureEntries.republic, x: centerX - parentOffset },
+    { ...structureEntries.varn, x: centerX + parentOffset }
+  ],
+  [{ ...center, x: centerX }]
+]);
+
+const { republic, varn, joint } = layout.byId;
+const parentsBottom = republic.y + diagram.cardHeight;
+const elbowY = (parentsBottom + joint.y) / 2;
+const lines = [republic, varn].map(parent => {
+  const direction = Math.sign(parent.x - joint.x);
+  const port = joint.x + direction * diagram.jointVarnPort;
+  return { entries: [parent.id, joint.id], d: `M${parent.x} ${parentsBottom} V${elbowY} H${port} V${joint.y}` };
+});
+
+renderDraft(h('main', { className: 'm4-view', 'aria-label': 'Structure of Joint Border Authority' },
+  h(StructureHeader, { center, above: 1 }),
+  h(StructureCanvas, { layout, lines, center: center.id })));
+</script>
+</body>
+</html>
