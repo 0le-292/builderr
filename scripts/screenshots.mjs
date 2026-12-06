@@ -1,4 +1,4 @@
-// Starts the built app (npm run build first), clicks through the M1.1 to M3.3 flows and
+// Starts the built app (npm run build first), clicks through the M1.1 to M3.4 flows (and Issue #53) and
 // saves screenshots to screenshots/. Runs in the cloud with a virtual display
 // (Xvfb), never on the author's PC. Usage: bash scripts/xvfb.sh npm run screenshots
 import { _electron as electron } from 'playwright-core';
@@ -1176,6 +1176,75 @@ try {
   await page.getByRole('menuitem', { name: 'Show in network' }).click();
   await page.getByRole('heading', { name: 'Network of Kethra IV' }).waitFor();
   await box('Kira').waitFor();
+  await openByName('Kira');
+
+  // Issue #53: Levels with "+" and "−"; unfolded Entries, switches and the arrangement survive
+  // a restart; Reset starts over. These helpers ask the current window, also after the restart.
+  const netBox = (name) => page.locator('.network-canvas .network-entry', { has: page.locator('.network-entry-name', { hasText: new RegExp(`^${name}$`) }) });
+  const netSettled = () => page.locator('.network-canvas[data-settled="true"]').waitFor();
+  const levelText = () => page.locator('.network-level').textContent();
+  const openKiraNetwork = async () => {
+    await page.locator('.wb-entry-head-actions').getByRole('button', { name: 'Network', exact: true }).click();
+    await page.getByRole('heading', { name: 'Network of Kira' }).waitFor();
+    await netSettled();
+  };
+  /** Where `a` stands from `b`, in the Network's own measure (independent of the zoom). */
+  const offset = async (a, b) => {
+    const zoom = Number((await page.locator('.network-stage').getAttribute('style')).match(/scale\(([\d.]+)\)/)[1]);
+    const p = await netBox(a).boundingBox();
+    const q = await netBox(b).boundingBox();
+    return { x: (p.x + p.width / 2 - q.x - q.width / 2) / zoom, y: (p.y + p.height / 2 - q.y - q.height / 2) / zoom };
+  };
+
+  await openKiraNetwork();
+  check((await levelText()) === 'Level 2', 'with the Rebellion unfolded the network shows Level 2');
+  await page.getByRole('button', { name: 'Show one level less' }).click();
+  await netBox('Tovan').waitFor({ state: 'detached' });
+  check((await levelText()) === 'Level 1', '"−" folds the outer level again');
+  check(await page.getByRole('button', { name: 'Show one level less' }).isDisabled(), '"−" stops at the start entry');
+  await page.getByRole('button', { name: 'Show one level more' }).click();
+  await netBox('Tovan').waitFor();
+  await netBox('Free Worlds').waitFor();
+  await netSettled();
+  check((await levelText()) === 'Level 2', '"+" unfolds every shown entry at once');
+  check(await netBox('Mara').getAttribute('aria-pressed') === 'true' && await netBox('Kethra IV').getAttribute('aria-pressed') === 'true', 'all neighbors are marked unfolded');
+  await page.getByRole('button', { name: 'Mentions', exact: true }).click();
+  await netBox('Neri').waitFor();
+  await netSettled();
+  const dragFrom = await netBox('Tovan').boundingBox();
+  await page.mouse.move(dragFrom.x + dragFrom.width / 2, dragFrom.y + dragFrom.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(dragFrom.x + dragFrom.width / 2 + 90, dragFrom.y + dragFrom.height / 2 - 50, { steps: 6 });
+  await page.mouse.up();
+  await netSettled();
+  const tovanBefore = await offset('Tovan', 'Kira');
+  const maraBefore = await offset('Mara', 'Kira');
+  await shot(page, '77-network-levels');
+
+  // Close the window right away (the last save happens while closing) and start again.
+  await closeWindow(app);
+  ({ app, page } = await launch());
+  await page.locator('.shell-world-title').waitFor();
+  await openByName('Kira');
+  await openKiraNetwork();
+  await netBox('Free Worlds').waitFor();
+  check((await levelText()) === 'Level 2', 'after a restart the network is unfolded as it was left');
+  check(await page.getByRole('button', { name: 'Mentions', exact: true }).getAttribute('aria-pressed') === 'true', 'the switches are kept too');
+  await netBox('Neri').waitFor();
+  const tovanAfter = await offset('Tovan', 'Kira');
+  const maraAfter = await offset('Mara', 'Kira');
+  // Up to 3 px: boxes are measured anew after a start, which may nudge an Entry by a pixel or so.
+  check(Math.abs(tovanAfter.x - tovanBefore.x) < 3 && Math.abs(tovanAfter.y - tovanBefore.y) < 3, `the dragged entry is where it was dropped (${JSON.stringify(tovanBefore)} / ${JSON.stringify(tovanAfter)})`);
+  check(Math.abs(maraAfter.x - maraBefore.x) < 3 && Math.abs(maraAfter.y - maraBefore.y) < 3, `the rest of the arrangement is kept as well (${JSON.stringify(maraBefore)} / ${JSON.stringify(maraAfter)})`);
+  await shot(page, '78-network-after-restart');
+
+  await page.getByRole('button', { name: 'Reset', exact: true }).click();
+  await netBox('Tovan').waitFor({ state: 'detached' });
+  await netSettled();
+  check((await levelText()) === 'Level 1', 'Reset folds everything back to the start entry');
+  check(await netBox('Rebellion').getAttribute('aria-pressed') === 'false', 'nothing but the start entry is unfolded after Reset');
+  await shot(page, '79-network-reset');
+  await page.getByRole('button', { name: 'Mentions', exact: true }).click();
   await openByName('Kira');
 
   // --- M3.1: fixed Time Spans on the entry page ---

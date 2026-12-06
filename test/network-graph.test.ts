@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Certainty, EntryNeighborhood, NetworkLine } from '../src/shared/api';
-import { visibleNetwork, type NetworkFilter } from '../src/renderer/src/network/graph';
+import { foldLevel, shownLevel, unfoldLevel, visibleNetwork, type NetworkFilter } from '../src/renderer/src/network/graph';
 
 const entry = (name: string) => ({ id: name, typeId: 'character', name });
 const rel = (id: string, typeId: string, sourceId: string, targetId: string, certainty: Certainty = 'confirmed', appliesAtPresent = true): NetworkLine =>
@@ -71,5 +71,34 @@ describe('What the Network shows', () => {
       entries: ['Kira', 'Mara', 'Saga'],
       lines: ['Saga>Kira', 'r1'],
     });
+  });
+});
+
+describe('Levels of the Network (Issue #53)', () => {
+  // Kira – Rebellion – Tovan – Free Worlds, one ring at a time.
+  const chain = (...names: string[]): EntryNeighborhood[] =>
+    names.map((name, i) => ({
+      entryId: name,
+      entries: [names[i - 1], name, names[i + 1]].filter((n): n is string => n !== undefined).map(entry),
+      lines: [i > 0 ? rel(`${names[i - 1]}-${name}`, 'member-of', names[i - 1]!, name) : null, i < names.length - 1 ? rel(`${name}-${names[i + 1]}`, 'member-of', name, names[i + 1]!) : null].filter((l): l is NetworkLine => l !== null),
+    }));
+  const names = ['Kira', 'Rebellion', 'Tovan', 'Free Worlds'];
+  const shown = (unfolded: string[]) => visibleNetwork('Kira', chain(...names).filter((p) => unfolded.includes(p.entryId)), all, groupOf);
+
+  it('"+" unfolds every shown Entry, so one more ring appears', () => {
+    let unfolded = ['Kira'];
+    expect(shownLevel('Kira', unfolded, shown(unfolded))).toBe(1);
+    unfolded = unfoldLevel(unfolded, shown(unfolded));
+    expect(unfolded).toEqual(['Kira', 'Rebellion']);
+    expect(shownLevel('Kira', unfolded, shown(unfolded))).toBe(2);
+    unfolded = unfoldLevel(unfolded, shown(unfolded));
+    expect(ids(shown(unfolded)).entries).toEqual(['Free Worlds', 'Kira', 'Rebellion', 'Tovan']);
+  });
+
+  it('"−" folds the ring farthest out, also one unfolded by hand, never the start Entry', () => {
+    const unfolded = ['Kira', 'Rebellion', 'Tovan'];
+    expect(foldLevel('Kira', unfolded, shown(unfolded))).toEqual(['Kira', 'Rebellion']);
+    expect(foldLevel('Kira', ['Kira', 'Rebellion'], shown(['Kira', 'Rebellion']))).toEqual(['Kira']);
+    expect(foldLevel('Kira', ['Kira'], shown(['Kira']))).toEqual(['Kira']);
   });
 });

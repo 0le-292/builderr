@@ -2,16 +2,9 @@
 // author unfolded; this joins them and applies the switches. Kept apart from React so it
 // can be tested quickly.
 
-import type { EntryNeighborhood, NetworkLine, NetworkEntry, NetworkRelationLine } from '../../../shared/api';
+import type { EntryNeighborhood, NetworkFilter, NetworkLine, NetworkEntry, NetworkRelationLine } from '../../../shared/api';
 
-export interface NetworkFilter {
-  /** "Hide uncertain": leave out rumor and disputed Relations. */
-  hideUncertain: boolean;
-  /** Show only Relations of this Relation Group. Null: all groups. */
-  groupId: string | null;
-  /** Show Mentions as thin lines. */
-  mentions: boolean;
-}
+export type { NetworkFilter };
 
 export interface VisibleNetwork {
   entries: NetworkEntry[];
@@ -75,4 +68,49 @@ export function visibleNetwork(
     entries: [...entries.values()].filter((e) => reached.has(e.id)),
     lines: shown.filter((l) => reached.has(l.sourceId) && reached.has(l.targetId)),
   };
+}
+
+/** Steps from the start Entry to every shown Entry, over the shown lines. */
+export function stepsFromRoot(rootId: string, network: VisibleNetwork): Map<string, number> {
+  const neighbors = new Map<string, string[]>();
+  for (const l of network.lines) {
+    neighbors.set(l.sourceId, [...(neighbors.get(l.sourceId) ?? []), l.targetId]);
+    neighbors.set(l.targetId, [...(neighbors.get(l.targetId) ?? []), l.sourceId]);
+  }
+  const steps = new Map<string, number>(network.entries.some((e) => e.id === rootId) ? [[rootId, 0]] : []);
+  const queue = [...steps.keys()];
+  while (queue.length > 0) {
+    const id = queue.shift()!;
+    for (const next of neighbors.get(id) ?? []) {
+      if (!steps.has(next)) {
+        steps.set(next, steps.get(id)! + 1);
+        queue.push(next);
+      }
+    }
+  }
+  return steps;
+}
+
+/**
+ * The Level the Network shows: 1 when only the start Entry is unfolded (its neighbors are
+ * shown), one more for every further ring that is unfolded. Unfolded Entries the filter hides
+ * do not count.
+ */
+export function shownLevel(rootId: string, unfolded: readonly string[], network: VisibleNetwork): number {
+  const steps = stepsFromRoot(rootId, network);
+  return 1 + Math.max(0, ...unfolded.map((id) => steps.get(id) ?? 0));
+}
+
+/** "+": unfolds every shown Entry that is not unfolded yet, so one more ring appears. */
+export function unfoldLevel(unfolded: readonly string[], network: VisibleNetwork): string[] {
+  const known = new Set(unfolded);
+  return [...unfolded, ...network.entries.map((e) => e.id).filter((id) => !known.has(id))];
+}
+
+/** "−": folds the unfolded Entries farthest from the start Entry. The start Entry stays unfolded. */
+export function foldLevel(rootId: string, unfolded: readonly string[], network: VisibleNetwork): string[] {
+  const steps = stepsFromRoot(rootId, network);
+  const farthest = Math.max(0, ...unfolded.map((id) => steps.get(id) ?? 0));
+  if (farthest === 0) return [...unfolded];
+  return unfolded.filter((id) => id === rootId || steps.get(id) !== farthest);
 }

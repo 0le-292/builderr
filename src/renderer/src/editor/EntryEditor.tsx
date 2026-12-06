@@ -14,6 +14,7 @@ import { editorExtensions, requestLinkCard } from './extensions';
 import { LinkCard, openWebLink } from './LinkCard';
 import { saveAllEditors, Saver } from './saver';
 import { EditorWorldContext, type EditorWorld } from './world';
+import { saveBeforeClose } from '../api/before-close';
 
 /** Saves still running, per Entry. Opening an Entry waits for them, so it never shows an older text. */
 const running = new Map<string, Promise<unknown>>();
@@ -22,8 +23,9 @@ export function whenSaved(entryId?: string): Promise<unknown> {
   return entryId === undefined ? Promise.all(running.values()) : running.get(entryId) ?? Promise.resolve();
 }
 
-// Before the window closes, every open editor saves what is left.
-window.wb?.onBeforeClose(() => saveAllEditors());
+// Before the window closes, every open editor saves what is left. All close tasks go through
+// one listener (before-close.ts), because the desktop part closes after the first answer.
+saveBeforeClose(() => saveAllEditors());
 
 interface Props {
   worldId: string;

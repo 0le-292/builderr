@@ -521,6 +521,34 @@ export interface Timeline {
   highlight: TimelineHighlight | null;
 }
 
+/** The switches of the Network. */
+export interface NetworkFilter {
+  /** "Hide uncertain": leave out rumor and disputed Relations. */
+  hideUncertain: boolean;
+  /** Show only Relations of this Relation Group. Null: all groups. */
+  groupId: string | null;
+  /** Show Mentions as thin lines. */
+  mentions: boolean;
+}
+
+/** Where an Entry stands in the Network. `fixed`: the author dragged it there, it stays. */
+export interface NetworkPosition {
+  x: number;
+  y: number;
+  fixed: boolean;
+}
+
+/**
+ * What the Network around one Entry looked like when it was last left: unfolded Entries,
+ * switches and arrangement (Issue #53). Kept per installation, so it survives a restart.
+ */
+export interface NetworkView {
+  unfolded: string[];
+  filter: NetworkFilter;
+  /** By Entry id. */
+  positions: Record<string, NetworkPosition>;
+}
+
 /** A Relation with the names of both Entries, for messages: "Kethra IV is already located in Andara". */
 export interface RelationRef {
   id: string;
