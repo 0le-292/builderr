@@ -3,7 +3,7 @@ import { formatNumber, formatNumberExact } from '../src/renderer/src/i18n/i18n';
 import { readNumber } from '../src/shared/validation';
 
 describe('number formatting', () => {
-  it.each([0.1234567, 1200000.5, -0.0000001, 123456789.12345679, 1e15, -42, 0])(
+  it.each([0.1234567, 1200000.5, -0.0000001, 123456789.12345679, 1e15, -42, 0, 1.23e-25])(
     'writes %d for editing so that reading it back gives the same number',
     (n) => {
       expect(readNumber(formatNumberExact(n))).toEqual({ value: n });

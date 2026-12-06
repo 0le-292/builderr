@@ -20,7 +20,7 @@ export function t(key: TextKey, params: Record<string, string | number> = {}): s
 }
 
 export function errorText(code: ErrorCode, details: ApiErrorDetails = {}): string {
-  return t(`errors.${code}` as TextKey, { entries: details.entries?.join(', ') ?? '' });
+  return t(`errors.${code}` as TextKey, { entries: details.entries?.join(t('app.listSeparator')) ?? '' });
 }
 
 /** A year as the author reads it: "50214 GZ", "-1200". */
@@ -83,7 +83,7 @@ export function formatNumber(n: number): string {
 export function formatNumberExact(n: number): string {
   // The fewest decimal places that still give back exactly this number.
   let places = 0;
-  while (places < 20 && Number(n.toFixed(places)) !== n) places++;
+  while (places < 100 && Number(n.toFixed(places)) !== n) places++;
   return new Intl.NumberFormat(t('app.numberLocale'), { maximumFractionDigits: places }).format(n);
 }
 

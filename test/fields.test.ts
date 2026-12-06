@@ -489,6 +489,17 @@ describe('Extra Fields with the same name as a new Template Field (#52)', () => 
     expect({ a: await entry(s, a.id), b: await entry(s, b.id), types: await typesOf(s) }).toEqual(before);
   });
 
+  it('leaves a same-named Extra Field on an Entry in the Trash alone instead of refusing', async () => {
+    const s = await worldServer();
+    const a = await s.create('Ilya');
+    const b = await s.create('Mara');
+    const ageB = await extra(s, b.id, { name: 'Age', kind: 'text' });
+    await s.call('POST', `${s.base}/entries/${b.id}/trash`);
+    const res = await s.call('POST', `${s.base}/entries/${a.id}/fields`, { name: 'Age', kind: 'number', onAllOfType: true });
+    expect(res.status).toBe(201);
+    expect((await entry(s, b.id)).extraFields.map((f: FieldDef) => f.id)).toEqual([ageB.field.id]);
+  });
+
   it('refuses a new Template Field when an Entry has an Extra Field of another kind with that name', async () => {
     const s = await worldServer();
     const a = await s.create('Ilya');

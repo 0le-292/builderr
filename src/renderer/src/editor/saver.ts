@@ -6,7 +6,9 @@ const SAVE_DELAY_MS = 800;
 const RETRY_MS = 5000;
 
 /** Every open editor's saver. */
-const open = new Set<Saver<unknown, unknown>>();
+const openSavers = new Set<Saver<unknown, unknown>>();
+/** Rounds of saving while the author keeps typing, before giving up on waiting. */
+const SAVE_ALL_ROUNDS = 5;
 
 /**
  * Saves the text of every open editor now and waits for it, including saves still running.
@@ -14,8 +16,12 @@ const open = new Set<Saver<unknown, unknown>>();
  * Before the window closes and before switching worlds (#52).
  */
 export async function saveAllEditors(): Promise<boolean> {
-  const savers = [...open];
-  await Promise.all(savers.map((s) => s.flush()));
+  const savers = [...openSavers];
+  // Text typed while waiting is sent too, so it does not count as a failure.
+  for (let round = 0; round < SAVE_ALL_ROUNDS; round++) {
+    await Promise.all(savers.map((s) => s.flush()));
+    if (savers.some((s) => s.failed) || savers.every((s) => !s.unsaved)) break;
+  }
   return savers.every((s) => !s.unsaved);
 }
 
@@ -28,6 +34,8 @@ export class Saver<Doc, Saved> {
   private timer: ReturnType<typeof setTimeout> | undefined;
   private current: Promise<void> | null = null;
   private closed = false;
+  /** The last save failed; its text is kept for trying again. */
+  failed = false;
 
   constructor(
     private readonly send: (doc: Doc) => Promise<Saved>,
@@ -43,7 +51,7 @@ export class Saver<Doc, Saved> {
 
   /** The editor is shown: saveAllEditors includes it. */
   open(): void {
-    open.add(this as Saver<unknown, unknown>);
+    openSavers.add(this as Saver<unknown, unknown>);
   }
 
   changed(doc: Doc): void {
@@ -53,7 +61,7 @@ export class Saver<Doc, Saved> {
 
   /** Saves what is left once and stops retrying. For when the editor goes away. */
   close(): Promise<void> {
-    open.delete(this as Saver<unknown, unknown>);
+    openSavers.delete(this as Saver<unknown, unknown>);
     const done = this.flush();
     this.closed = true;
     return done;
@@ -68,12 +76,14 @@ export class Saver<Doc, Saved> {
     this.pending = null;
     this.current = this.send(doc).then(
       (saved) => {
+        this.failed = false;
         this.onFailed(false);
         this.onSaved(saved);
       },
       () => {
         // Keep the newest text: a change typed meanwhile is newer than the failed one.
         this.pending ??= doc;
+        this.failed = true;
         this.onFailed(true);
         this.schedule(RETRY_MS);
       },

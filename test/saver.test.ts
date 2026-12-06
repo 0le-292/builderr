@@ -54,6 +54,18 @@ describe('saving all open editors (before switching worlds)', () => {
     editor.saver.close();
   });
 
+  it('also waits for text typed while waiting, instead of reporting a failure', async () => {
+    const editor = saverWith(20);
+    editor.saver.open();
+    editor.saver.changed('first');
+    const all = saveAllEditors();
+    await wait(5);
+    editor.saver.changed('typed meanwhile');
+    expect(await all).toBe(true);
+    expect(editor.sent).toEqual(['first', 'typed meanwhile']);
+    editor.saver.close();
+  });
+
   it('forgets an editor once it is closed', async () => {
     const editor = saverWith(10);
     editor.saver.open();

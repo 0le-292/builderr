@@ -5,7 +5,8 @@
     "loading": "Loading",
     "serverUnreachable": "The app could not start its data service. Close it and open it again",
     "locale": "en",
-    "numberLocale": "de-DE"
+    "numberLocale": "de-DE",
+    "listSeparator": ", "
   },
   "welcome": {
     "title": "Welcome to Worldbuilding",

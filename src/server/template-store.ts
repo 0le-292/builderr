@@ -398,27 +398,29 @@ export class TemplateStore {
    * Moves values of matching Extra Fields on Entries of `typeId` into Template Field `fieldId`.
    * An Extra Field with the same name that cannot join (other kind, or a chosen option the
    * Template Field's list does not have) refuses the whole change: otherwise its Entry would
-   * end up with two Fields of the same name (#52).
+   * end up with two Fields of the same name (#52). Entries in the Trash do not refuse, because
+   * the author cannot change them there; their Extra Field stays as it is.
    */
   private mergeExtras(typeId: string, fieldId: string): void {
     const target = this.field(fieldId);
     const extras = this.db
       .prepare(
-        `SELECT ${FIELD_COLUMNS.split(', ').map((c) => `f.${c}`).join(', ')} FROM field f JOIN entry e ON e.id = f.entry_id WHERE e.type_id = ?`,
+        `SELECT ${FIELD_COLUMNS.split(', ').map((c) => `f.${c}`).join(', ')}, e.trashed_at IS NOT NULL AS trashed
+         FROM field f JOIN entry e ON e.id = f.entry_id WHERE e.type_id = ?`,
       )
-      .all(typeId) as unknown as FieldRow[];
+      .all(typeId) as unknown as Array<FieldRow & { trashed: number }>;
     const joining: Array<{ extra: FieldRow; options: Map<string, string> | null }> = [];
     const conflicts: string[] = [];
     for (const x of extras) {
-      const sameName = sameFieldName(x, target);
+      const named = sameFieldName(x, target);
       const sameShape =
         x.kind === target.kind &&
         x.multiple === target.multiple &&
         x.relation_type_id === target.relation_type_id &&
         x.direction === target.direction;
-      if (!sameName || !sameShape) {
+      if (!named || !sameShape) {
         if (sameFieldReference(x, target)) throw new WorldError('field_reference_duplicate');
-        if (sameName) conflicts.push(x.entry_id!);
+        if (named && !x.trashed) conflicts.push(x.entry_id!);
         continue;
       }
       if (x.list_id === target.list_id) {
@@ -427,7 +429,7 @@ export class TemplateStore {
       }
       const options = this.matchChosenOptions(x, target.list_id!);
       if (options) joining.push({ extra: x, options });
-      else conflicts.push(x.entry_id!);
+      else if (!x.trashed) conflicts.push(x.entry_id!);
     }
     if (conflicts.length > 0) throw new WorldError('field_name_conflict', { entries: this.entryNames(conflicts) });
 
