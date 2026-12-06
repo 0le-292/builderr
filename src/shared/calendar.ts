@@ -9,6 +9,7 @@ const GRANULARITIES = ['year', 'month', 'day', 'minute'] as const;
 export type DateGranularity = (typeof GRANULARITIES)[number];
 export type DateError = 'date_invalid' | 'date_out_of_range';
 export type DateResult = { value: WorldDate } | { error: DateError };
+type PresentDateResult = { value: WorldDate } | { error: 'present_date_invalid' | 'date_out_of_range' };
 
 export interface WorldDate {
   /** Seconds since 1 January of year zero. */
@@ -100,6 +101,20 @@ export function readWorldDate(input: unknown): DateResult {
   return value === truncateDate(value, granularity) ? { value: { value, granularity } } : { error: 'date_invalid' };
 }
 
+function presentDateResult(date: DateResult): PresentDateResult {
+  if ('error' in date) return { error: date.error === 'date_out_of_range' ? date.error : 'present_date_invalid' };
+  if (date.value.granularity === 'minute') return { error: 'present_date_invalid' };
+  return date;
+}
+
+export function parsePresentDate(text: string, eraSuffix = ''): PresentDateResult {
+  return presentDateResult(parseWorldDate(text, eraSuffix));
+}
+
+export function readPresentDate(input: unknown): PresentDateResult {
+  return presentDateResult(readWorldDate(input));
+}
+
 function truncateDate(value: number, granularity: DateGranularity): number {
   switch (granularity) {
     case 'year': return calendarStart(calendarYear(value));
@@ -117,6 +132,17 @@ export function compareAtCommonGranularity(a: WorldDate, b: WorldDate): number {
   const index = Math.min(GRANULARITIES.indexOf(a.granularity), GRANULARITIES.indexOf(b.granularity));
   const granularity = GRANULARITIES[index]!;
   return truncateDate(a.value, granularity) - truncateDate(b.value, granularity);
+}
+
+/** Full years, comparing anniversaries as closely as both dates allow. */
+export function completedYearsBetween(from: WorldDate, to: WorldDate): number {
+  const start = calendarParts(from.value);
+  const end = calendarParts(to.value);
+  const years = end.year - start.year;
+  if (from.granularity === 'year' || to.granularity === 'year') return years;
+  const compareDays = from.granularity !== 'month' && to.granularity !== 'month';
+  const beforeAnniversary = end.month < start.month || (end.month === start.month && compareDays && end.day < start.day);
+  return years - Number(beforeAnniversary);
 }
 
 export function formatWorldDate(date: WorldDate): string {

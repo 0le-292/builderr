@@ -3,6 +3,7 @@
 
 import en from './en.json';
 import type { ApiErrorDetails, ErrorCode } from '../../../shared/api';
+import { formatWorldDate, type WorldDate } from '../../../shared/calendar';
 
 type Leaves<T, P extends string = ''> = {
   [K in keyof T & string]: T[K] extends string ? `${P}${K}` : Leaves<T[K], `${P}${K}.`>;
@@ -23,9 +24,8 @@ export function errorText(code: ErrorCode, details: ApiErrorDetails = {}): strin
   return t(`errors.${code}` as TextKey, { entries: details.entries?.join(t('app.listSeparator')) ?? '' });
 }
 
-/** A year as the author reads it: "50214 GZ", "-1200". */
-export function formatYear(year: number, eraSuffix: string): string {
-  return formatDateWithEra(String(year), eraSuffix);
+export function formatWorldDateWithEra(date: WorldDate, eraSuffix: string): string {
+  return formatDateWithEra(formatWorldDate(date), eraSuffix);
 }
 
 /** Adds the world's Era Suffix to a date already formatted by its Calendar. */

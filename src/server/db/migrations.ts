@@ -2,6 +2,7 @@
 // has been released; add a new one. The position in the list is the version
 // stored in the file (PRAGMA user_version).
 
+import { calendarStart } from '../../shared/calendar';
 import type { WorldDb } from './world-db';
 
 export const MIGRATIONS: ReadonlyArray<(db: WorldDb) => void> = [
@@ -591,5 +592,17 @@ export const MIGRATIONS: ReadonlyArray<(db: WorldDb) => void> = [
         end_granularity2 TEXT
       ) STRICT;
     `);
+  },
+  // 9: Present becomes a World Date. Existing years keep year granularity.
+  (db) => {
+    const world = db.prepare('SELECT present_year FROM world WHERE singleton = 1').get() as { present_year: number } | undefined;
+    db.exec(`
+      ALTER TABLE world RENAME COLUMN present_year TO present_value;
+      ALTER TABLE world ADD COLUMN present_granularity TEXT NOT NULL DEFAULT 'year'
+        CHECK (present_granularity IN ('year', 'month', 'day'));
+    `);
+    if (world) {
+      db.prepare('UPDATE world SET present_value = ? WHERE singleton = 1').run(calendarStart(world.present_year));
+    }
   },
 ];

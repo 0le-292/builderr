@@ -6,10 +6,9 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { LIMITS, type EntryTypeInfo, type Timeline, type TimelineEntry, type TimelineGroupId, type TimelineRow, type WorldInfo } from '../../../shared/api';
-import { calendarStart } from '../../../shared/calendar';
 import { dateRange, type TimeBoundary, type TimeSpan } from '../../../shared/time-span';
 import { api, codeOf } from '../api/client';
-import { errorText, formatYear, t, typeLabel } from '../i18n/i18n';
+import { errorText, formatWorldDateWithEra, t, typeLabel } from '../i18n/i18n';
 import { formatTimeSpan } from '../i18n/time-span';
 import { timeSpanMarks, type MarkSizes, type TimelineMark } from '../timeline/marks';
 import {
@@ -127,7 +126,7 @@ export function TimelinePage({ world, types, highlight, memory, reloadKey, onOpe
     return () => {
       live = false;
     };
-  }, [world.id, world.presentYear, highlight, reloadKey, attempt]);
+  }, [world.id, world.present, highlight, reloadKey, attempt]);
 
   useLayoutEffect(() => {
     const page = pageRef.current;
@@ -147,8 +146,8 @@ export function TimelinePage({ world, types, highlight, memory, reloadKey, onOpe
     return () => observer.disconnect();
   }, [hasTrack]);
 
-  const present = calendarStart(data?.presentYear ?? world.presentYear);
-  const presentYear = data?.presentYear ?? world.presentYear;
+  const presentDate = data?.present ?? world.present;
+  const present = presentDate.value;
   const extent: Extent = useMemo(() => {
     const values = [present];
     for (const group of data?.groups ?? []) for (const row of group.rows) values.push(...spanValues(row.timeSpan));
@@ -158,8 +157,8 @@ export function TimelinePage({ world, types, highlight, memory, reloadKey, onOpe
 
   // On first opening: the Present in view at the Decades zoom, like the design.
   useEffect(() => {
-    if (!view && width > 0 && data) setView(presetView(ZOOM_PRESETS.decades, presentYear, width, limits));
-  }, [view, width, data, presentYear, limits, setView]);
+    if (!view && width > 0 && data) setView(presetView(ZOOM_PRESETS.decades, present, width, limits));
+  }, [view, width, data, present, limits, setView]);
 
   /** The highlighted Entry and the Events it took part in. */
   const highlighted = useMemo(() => {
@@ -263,7 +262,7 @@ export function TimelinePage({ world, types, highlight, memory, reloadKey, onOpe
     : undefined;
   const allClosed = !!data && data.groups.every((g) => closed.has(g.id));
   const ticks = view && metrics && width > 0 ? axisTicks(view, width, metrics.tickGap) : [];
-  // The Present as the scale places it (exact at 1 January). Left of the track, all is after it.
+  // Left of the track, the whole track is after the Present.
   const presentX = view ? xOf(view, present) : Infinity;
   const darkFrom = Math.max(0, presentX);
   const presentShown = presentX >= 0 && presentX <= width;
@@ -290,7 +289,7 @@ export function TimelinePage({ world, types, highlight, memory, reloadKey, onOpe
         <div className="timeline-title-row">
           <div className="timeline-title">
             <h1 className="text-title">{t('timeline.title')}</h1>
-            <span className="timeline-present text-caption">{t('timeline.present', { date: formatYear(presentYear, world.eraSuffix) })}</span>
+            <span className="timeline-present text-caption">{t('timeline.present', { date: formatWorldDateWithEra(presentDate, world.eraSuffix) })}</span>
           </div>
           <div className="timeline-tools">
             {highlightName !== undefined && (
@@ -314,7 +313,7 @@ export function TimelinePage({ world, types, highlight, memory, reloadKey, onOpe
                   size="sm"
                   aria-pressed={pressed(preset)}
                   disabled={!hasTrack}
-                  onClick={() => setView(presetView(ZOOM_PRESETS[preset], presentYear, width, limits))}
+                  onClick={() => setView(presetView(ZOOM_PRESETS[preset], present, width, limits))}
                 >
                   {t(`timeline.zoomLevels.${preset}`)}
                 </Button>

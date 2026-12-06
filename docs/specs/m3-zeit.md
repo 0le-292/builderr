@@ -100,8 +100,9 @@ Eine neue Seite **Timeline** zeigt alles auf einer Zeitachse: Events, Lifespans,
 - Ende: wie Anfang, zusätzlich `{ kind: 'open' }` (Oberfläche: „today“). Nur bei Events darf das Ende fehlen (Zeitpunkt).
 - `date2` nur bei `between`, muss nach `date` liegen, sonst `date_invalid`.
 - Für die Prüfung **Ende vor Anfang** werden die Bezugswerte zweier datierter Grenzen auf die gröbere Feinheit gekürzt. Ist das Ende danach vor dem Anfang, gilt `time_span_end_before_start`. `3.50214` bis `50214` ist erlaubt. `12.3.50214` bis `2.50214` ergibt den Fehler. Die Prüfung verwendet gekürzte Werte, die übrigen Vergleiche verwenden die gespeicherten Bezugswerte. Sie vergleicht jeweils nur die beiden Grenzen desselben Zeitraums.
-- „Beendet“ heißt: Ende ist `unknown` oder ein Datum, dessen Bezugswert vor dem Anfang des Present-Jahres liegt.
-- „Gilt bei der Present“ heißt: Anfang liegt nicht nach dem Present-Jahr (unknown zählt als davor) und die Verbindung ist nicht beendet.
+- **Present** (#56): ein **World Date** mit der Feinheit Jahr, Monat oder Tag. Eingabe und Anzeige folgen denselben Kalenderregeln wie bei Zeitangaben. Beim Öffnen einer alten Welt wird das bisherige Present-Jahr zum Weltdatum mit Jahresfeinheit.
+- „Beendet“ heißt: Ende ist `unknown` oder ein Datum, dessen Bezugswert vor dem gespeicherten Wert der Present liegt.
+- „Gilt bei der Present“ heißt: Der Anfang ist `unknown` oder sein Bezugswert liegt spätestens bei der Present. Das Ende ist `open` oder sein Bezugswert liegt frühestens bei der Present. Beide Vergleiche verwenden den gespeicherten Wert der Present.
 
 **Zeitangaben an Einträgen (M3.1, eine neue Struktur-Version)**
 
@@ -109,7 +110,7 @@ Eine neue Seite **Timeline** zeigt alles auf einer Zeitachse: Events, Lifespans,
 - Erlaubt nur für die **Base Types** Character, Organization, State und Event (eigene Typen zählen als ihr Base Type). Sonst `time_not_allowed`.
 - Bei Character, Organization und State ist ein Ende Pflicht, sobald es eine Zeitangabe gibt. Standard beim ersten Eingeben: `open` (lebt / besteht noch).
 - Eintrag lesen liefert die Zeitangabe mit. Setzen und Entfernen über den internen Server, mit „zuletzt geändert von“.
-- Alter: Present-Jahr minus Geburtsjahr (nur Jahre), bei Tod Todesjahr minus Geburtsjahr. Liegt das Todesjahr nach dem Present-Jahr, lebt die Figur in der Present noch: Dann gilt das aktuelle Alter, und nur die Geburt entscheidet über „c.“ (#52). Ungenau, wenn eine der beiden verwendeten Grenzen nicht exact ist. Kein Alter bei unbekannter Geburt oder „between“ mit verschiedenen Jahren (dann nichts anzeigen).
+- Alter: volle Jahre von der Geburt bis zur Present oder bis zum Tod. Haben beide Angaben einen Monat, zählt der Geburtsmonat. Sind beide auch tagesgenau, zählt der Geburtstag. Bei einer Jahresangabe zählt die Differenz der Jahre (#56). Tod und Present werden mit der gröberen ihrer Feinheiten verglichen. Liegt der Tod später, gilt das aktuelle Alter, und nur die Geburt entscheidet über „c.“ (#52). Ungenau, wenn eine der verwendeten Grenzen nicht exact ist. Bei unbekannter Geburt oder „between“ mit verschiedenen Jahren erscheint kein Alter.
 - Der Anzeigetext des Start-Felds `life-form.lifespan` wird in der Sprachdatei zu „Life expectancy in years“. Gespeichert wird nichts anders.
 - Eingabe-Bausteine (Datumsfeld mit Genauigkeitsliste, Anfang/Ende-Auswahl) werden so gebaut, dass M3.3 sie im Bearbeiten-Fenster der Verbindung wiederverwendet.
 
@@ -127,6 +128,7 @@ Eine neue Seite **Timeline** zeigt alles auf einer Zeitachse: Events, Lifespans,
 **Timeline (M3.2 und M3.4, keine Struktur-Version)**
 
 - Der interne Server liefert die Timeline in einer Antwort: Gruppen `events`, `lifespans`, `organizations-states`, `relations`, darin die Zeilen fertig sortiert (Regel aus Story 38), jede mit Eintrag bzw. Verbindung, Zeitangabe und Gewissheit (bei Verbindungen); dazu die Liste **Undated** und die Present. Papierkorb ausgeschlossen. Die Gruppe `relations` kommt mit M3.4.
+- Die Present-Linie, offene Enden und die Abgrenzung des zukünftigen Bereichs liegen am gespeicherten Present-Datum (#56).
 - Für das Hervorheben liefert der Server zu einem Eintrag: seine Verbindungen mit Zeitraum und die Events, bei denen er „took part in“ ist.
 - **Timeline-Maßstab** als eigener Baustein ohne Oberfläche: Datum → Position bei gegebenem Zoom (Bildpunkte pro Jahr), Achsenstriche mit Beschriftung je Zoom (Millionen, Jahrtausende, Jahrhunderte, Jahrzehnte, Jahre, Monate), Zoom-Grenzen (kleinster Zoom: so dass Fit all passt, mindestens ein Jahrtausend; größter: ein Monat ungefähr 60 Bildpunkte). Knöpfe wie im Entwurf: Millennia 0,6 / Centuries 3 / Decades 7 / Years 40 Bildpunkte pro Jahr, dazu Fit all.
 - Aussehen nach dem freigegebenen Entwurf `docs/entwuerfe/timeline.dc.html` (siehe `docs/entwuerfe/README.md`), aber ohne die Reiter oben (die gibt es im Programm nicht) und ohne Ziehen aus „Undated“. Farben nur aus den Design-Variablen `time-span`, `time-uncertain`, `time-present`, `accent`, `surface-sunken`.

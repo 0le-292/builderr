@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { formatTimeBoundary } from '../src/renderer/src/i18n/time-span';
-import { formatWorldDate, parseWorldDate } from '../src/shared/calendar';
+import { formatWorldDate, parsePresentDate, parseWorldDate } from '../src/shared/calendar';
 import { ageOf, dateRange, referenceValue, type DateBoundary, type TimeSpan } from '../src/shared/time-span';
 
 function worldDate(input: string) {
@@ -85,46 +85,77 @@ describe('date ranges and references', () => {
   });
 });
 
+describe('Present dates', () => {
+  it.each(['50214', '3.50214', '12.3.50214', '29.2.0', '2.-3000000'])('reads %s with the same Calendar and Era Suffix as Entry dates', (text) => {
+    expect(parsePresentDate(text)).toEqual({ value: worldDate(text) });
+    expect(parsePresentDate(`  ${text} GZ  `, 'GZ')).toEqual({ value: worldDate(text) });
+  });
+
+  it.each(['', '50.214', '13.50214', '31.2.50214', '12.3.50214 14:30', '12.3.50214 00:00'])('rejects %s', (text) => {
+    expect(parsePresentDate(text)).toEqual({ error: 'present_date_invalid' });
+  });
+
+  it('reports the Calendar range separately', () => {
+    expect(parsePresentDate('3.250000001')).toEqual({ error: 'date_out_of_range' });
+  });
+});
+
 describe('Character age', () => {
-  it('subtracts years, independent of month and day', () => {
-    expect(ageOf({ start: exact('31.12.50161'), end: { kind: 'open' } }, 50214))
+  it('subtracts years when either date is given only as a year', () => {
+    expect(ageOf({ start: exact('31.12.50161'), end: { kind: 'open' } }, worldDate('50214')))
       .toEqual({ years: 53, approximate: false, deceased: false });
-    expect(ageOf({ start: exact('31.12.-1'), end: exact('1.1.0') }, 1))
+    expect(ageOf({ start: exact('50161'), end: { kind: 'open' } }, worldDate('3.50214')))
+      .toEqual({ years: 53, approximate: false, deceased: false });
+    expect(ageOf({ start: exact('31.12.-1'), end: exact('0') }, worldDate('1')))
       .toEqual({ years: 1, approximate: false, deceased: true });
   });
 
+  it.each([
+    ['9.50161', '3.50214', 52],
+    ['9.50161', '9.50214', 53],
+    ['12.9.50161', '9.50214', 53],
+    ['12.9.50161 14:30', '11.9.50214', 52],
+    ['12.9.50161 14:30', '12.9.50214', 53],
+    ['31.12.-1', '1.1.0', 0],
+  ] as const)('counts completed years from %s to %s', (birth, present, years) => {
+    expect(ageOf({ start: exact(birth), end: { kind: 'open' } }, worldDate(present)))
+      .toEqual({ years, approximate: false, deceased: false });
+  });
+
   it('marks a known age approximate when either boundary is uncertain', () => {
-    expect(ageOf({ start: { ...exact('50161'), precision: 'circa' }, end: { kind: 'open' } }, 50214))
+    expect(ageOf({ start: { ...exact('50161'), precision: 'circa' }, end: { kind: 'open' } }, worldDate('50214')))
       .toEqual({ years: 53, approximate: true, deceased: false });
-    expect(ageOf({ start: exact('50161'), end: { ...exact('50233'), precision: 'before' } }, 50240))
+    expect(ageOf({ start: exact('50161'), end: { ...exact('50233'), precision: 'before' } }, worldDate('50240')))
       .toEqual({ years: 72, approximate: true, deceased: true });
   });
 
-  it('a death after the Present shows the current age; from the year of death on, the age at death', () => {
-    const span: TimeSpan = { start: exact('50161'), end: { ...exact('50233'), precision: 'circa' } };
+  it('shows the age at death only once the date of death is reached', () => {
+    const span: TimeSpan = { start: exact('15.9.50161'), end: { ...exact('12.3.50233'), precision: 'circa' } };
     // Still alive at the Present: only the birth decides "c.".
-    expect(ageOf(span, 50214)).toEqual({ years: 53, approximate: false, deceased: false });
-    expect(ageOf(span, 50233)).toEqual({ years: 72, approximate: true, deceased: true });
-    expect(ageOf(span, 50300)).toEqual({ years: 72, approximate: true, deceased: true });
+    expect(ageOf(span, worldDate('11.3.50233'))).toEqual({ years: 71, approximate: false, deceased: false });
+    expect(ageOf(span, worldDate('12.3.50233'))).toEqual({ years: 71, approximate: true, deceased: true });
+    expect(ageOf(span, worldDate('50300'))).toEqual({ years: 71, approximate: true, deceased: true });
+    expect(ageOf(span, worldDate('50233'))).toEqual({ years: 71, approximate: true, deceased: true });
   });
 
   it('uses Between only when both dates are in the same year', () => {
     const start = { kind: 'date', date: worldDate('1.50161'), precision: 'between' } as const;
     const end = { kind: 'open' } as const;
-    expect(ageOf({ start: { ...start, date2: worldDate('2.50161') }, end }, 50214))
+    expect(ageOf({ start: { ...start, date2: worldDate('2.50161') }, end }, worldDate('50214')))
       .toEqual({ years: 53, approximate: true, deceased: false });
-    expect(ageOf({ start: { ...start, date2: worldDate('2.50162') }, end }, 50214)).toBeNull();
-    expect(ageOf({ start: exact('50161'), end: { ...start, date: worldDate('50233'), date2: worldDate('50234') } }, 50240)).toBeNull();
+    expect(ageOf({ start: { ...start, date2: worldDate('2.50162') }, end }, worldDate('50214'))).toBeNull();
+    expect(ageOf({ start: exact('50161'), end: { ...start, date: worldDate('50233'), date2: worldDate('50234') } }, worldDate('50240'))).toBeNull();
   });
 
   it.each<TimeSpan>([
     { start: { kind: 'unknown' }, end: { kind: 'open' } },
     { start: exact('50300'), end: { kind: 'open' } },
+    { start: exact('13.3.50214'), end: { kind: 'open' } },
   ])('hides age for %j', (span) => {
-    expect(ageOf(span, 50214)).toBeNull();
+    expect(ageOf(span, worldDate('12.3.50214'))).toBeNull();
   });
 
   it('shows no age with an unknown death even when the birth date is exact', () => {
-    expect(ageOf({ start: exact('50161'), end: { kind: 'unknown' } }, 50214)).toBeNull();
+    expect(ageOf({ start: exact('50161'), end: { kind: 'unknown' } }, worldDate('50214'))).toBeNull();
   });
 });

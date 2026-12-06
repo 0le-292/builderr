@@ -29,13 +29,13 @@ export function CreateWorldDialog({ defaultParentDir, onCreated, onClose }: Prop
   };
 
   const submit = async () => {
-    const { errors: found, presentYear } = checkWorldForm(values);
+    const { errors: found, present } = checkWorldForm(values);
     setErrors(found);
     setFormError(null);
-    if (hasErrors(found) || presentYear === null) return;
+    if (hasErrors(found) || present === null) return;
     setBusy(true);
     try {
-      onCreated(await api.createWorld({ parentDir, name: values.name, eraSuffix: values.eraSuffix, presentYear }));
+      onCreated(await api.createWorld({ parentDir, name: values.name, eraSuffix: values.eraSuffix, present }));
     } catch (err) {
       const code = codeOf(err);
       const field = fieldOf(code);

@@ -7,6 +7,7 @@ import { createApp } from '../src/server/app';
 import { MIGRATIONS } from '../src/server/db/migrations';
 import { transaction } from '../src/server/db/transaction';
 import type { WorldDb } from '../src/server/db/world-db';
+import { calendarStart } from '../src/shared/calendar';
 
 const dirs: string[] = [];
 const servers: Array<{ worlds: { closeAll: () => void } }> = [];
@@ -72,7 +73,8 @@ export function testServer() {
 export async function worldServer(author = 'Mara') {
   const s = testServer();
   await s.call('PUT', '/api/app/author', { name: author });
-  const world = (await s.call('POST', '/api/worlds', { parentDir: s.worldsDir, name: 'Andara', eraSuffix: 'GZ', presentYear: 50214 })).body;
+  const present = { value: calendarStart(50214), granularity: 'year' };
+  const world = (await s.call('POST', '/api/worlds', { parentDir: s.worldsDir, name: 'Andara', eraSuffix: 'GZ', present })).body;
   const base = `/api/worlds/${world.id}`;
   const create = async (name: string, typeId = 'character') => (await s.call('POST', `${base}/entries`, { typeId, name })).body;
   return { ...s, world, base, create };

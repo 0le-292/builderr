@@ -71,36 +71,39 @@ try {
   // 3. Create world, with a mistake first
   await page.getByRole('button', { name: 'Create world' }).click();
   await page.getByLabel('Name').fill('Andara Reach');
-  await page.getByLabel('Present').fill('50.21');
+  await page.getByLabel('Present').fill('12.3.50214 14:30');
   await page.getByLabel('Era suffix').fill('GZ');
   await page.getByRole('dialog').getByRole('button', { name: 'Create world' }).click();
-  await page.getByText('Enter a whole year').waitFor();
+  const presentError = page.getByText('Enter a valid date as year, month.year or day.month.year.');
+  await presentError.waitFor();
   await shot(page, '03-create-world-error');
-  await page.getByLabel('Present').fill('50.214');
+  await page.getByLabel('Present').fill('3.50214');
+  await presentError.waitFor({ state: 'hidden' });
   await shot(page, '04-create-world');
   await page.getByRole('dialog').getByRole('button', { name: 'Create world' }).click();
 
   // 4. World open
   await page.locator('.shell-world-title', { hasText: 'Andara Reach' }).waitFor();
-  check((await page.locator('.shell-world-meta').textContent()) === 'Present 50214 GZ', 'present shown with era suffix');
+  check((await page.locator('.shell-world-meta').textContent()) === 'Present 3.50214 GZ', 'Present shows the month and era suffix');
   check((await page.title()) === 'Andara Reach – Worldbuilding', 'window title shows world');
   await shot(page, '05-world');
   await page.locator('.wb-world').click();
   await shot(page, '06-world-menu');
   await page.getByRole('menuitem', { name: 'Settings' }).click();
-  await page.getByLabel('Present').fill('50220');
+  check(await page.getByLabel('Present').inputValue() === '3.50214', 'settings show the saved Present with its month');
+  await page.getByLabel('Present').fill('12.3.50220');
   await shot(page, '07-world-settings');
   await page.getByRole('button', { name: 'Save changes' }).click();
   await page.locator('.settings-saved').waitFor();
   await page.getByRole('button', { name: 'Close settings' }).click();
-  await page.getByText('Present 50220 GZ').waitFor();
-  check(true, 'present changed in world settings');
+  await page.getByText('Present 12.3.50220 GZ').waitFor();
+  check(true, 'the Present changed to a day in world settings');
 
   // 5. Close the app with the world open, start again: world opens by itself
   await quit(app);
   ({ app, page } = await launch());
   await page.locator('.shell-world-title', { hasText: 'Andara Reach' }).waitFor();
-  check((await page.locator('.shell-world-meta').textContent()) === 'Present 50220 GZ', 'world reopened after restart with saved settings');
+  check((await page.locator('.shell-world-meta').textContent()) === 'Present 12.3.50220 GZ', 'world reopened after restart with saved settings');
 
   // --- M1.2: entries, types, aliases, favorites, trash, panels, writing mode ---
   const bar = page.locator('.shell-bar');
@@ -1184,12 +1187,12 @@ try {
   check(await boundaryChoice('Born').inputValue() === 'exact', 'the birth defaults to Exact');
   check(await boundaryChoice('Died').inputValue() === 'open', 'a new Lifespan ends at Today by default');
   await boundaryChoice('Born').selectOption('circa');
-  await born.getByLabel('Date', { exact: true }).fill('50167');
+  await born.getByLabel('Date', { exact: true }).fill('9.50167');
   await shot(page, '77-lifespan-editor');
   await saveTime();
-  const birthValue = timeRow('Born').getByRole('button', { name: 'c. 50167 GZ · age c. 53' });
+  const birthValue = timeRow('Born').getByRole('button', { name: 'c. 9.50167 GZ · age c. 52' });
   await birthValue.waitFor();
-  check(await birthValue.locator('.wb-date-uncertain').textContent() === 'c. 50167 GZ', 'the circa birth date is marked uncertain');
+  check(await birthValue.locator('.wb-date-uncertain').textContent() === 'c. 9.50167 GZ', 'the circa birth date is marked uncertain and the age counts completed years');
   await timeRow('Died').getByRole('button', { name: '—', exact: true }).waitFor();
   check(await timeRow('Died').locator('.wb-date-uncertain').count() === 0, 'an open Lifespan end has no uncertainty mark');
   await shot(page, '78-lifespan');
@@ -1205,7 +1208,7 @@ try {
   await boundaryChoice('Died').selectOption('unknown');
   await saveTime();
   await timeRow('Died').getByRole('button', { name: 'unknown', exact: true }).waitFor();
-  await timeRow('Born').getByRole('button', { name: 'c. 50167 GZ', exact: true }).waitFor();
+  await timeRow('Born').getByRole('button', { name: 'c. 9.50167 GZ', exact: true }).waitFor();
 
   await openByName('Siege of Halcyon Gate');
   await timeBlock.getByRole('button', { name: 'Undated' }).click();
@@ -1269,7 +1272,13 @@ try {
   });
   const siege = await dated('Siege of Halcyon Gate', 'event', { start: at(50184) });
   await dated('Treaty of Varn', 'event', { start: at(50190, 'circa') });
-  await dated('Raid on Varn Station', 'event', { start: at(50230) });
+  const jan1 = yearDate(50220).value;
+  await dated('Varn Armistice', 'event', {
+    start: { kind: 'date', precision: 'exact', date: { value: jan1 + 71 * 86400, granularity: 'day' } }, // 12 March, a leap year
+  });
+  await dated('Raid on Varn Station', 'event', {
+    start: { kind: 'date', precision: 'exact', date: { value: jan1 + 213 * 86400, granularity: 'month' } }, // 1 August
+  });
   await dated('Free Lanes Compact', 'organization', { start: at(50171), end: { kind: 'open' } });
   const tookPartIn = relTypes.types.find((ty) => ty.key === 'took-part-in').id;
   for (const event of [siege, laneWars]) {
@@ -1281,6 +1290,7 @@ try {
   const tickLabels = async () => (await page.locator('.timeline-tick-label').allTextContents()).filter(Boolean);
   await page.locator('.wb-sidebar-top').getByRole('button', { name: 'Timeline', exact: true }).click();
   await page.getByRole('heading', { name: 'Timeline', exact: true }).waitFor();
+  await page.getByText('Present 12.3.50220 GZ', { exact: true }).waitFor();
   await timelineRow('Ilya Corrin').waitFor();
   check((await page.locator('.timeline-group-toggle .text-label').allTextContents()).join('|') === 'Events|Lifespans|Organizations & States', 'the Timeline shows its three groups');
   const lifespanNames = await page.locator('.timeline-group').nth(1).locator('.timeline-row .wb-entry-link-name').allTextContents();
@@ -1291,8 +1301,10 @@ try {
   check(await timelineRow('Kael Corrin').locator('.tl-edge').count() === 1, 'an unknown end has a dashed edge');
   check(await timelineRow('Ilya Corrin').locator('.timeline-row-date').textContent() === 'c. 50161 GZ – today', 'the row shows its date as text');
   const presentLine = await page.locator('.timeline-present-line').boundingBox();
+  const armisticeTick = await timelineRow('Varn Armistice').locator('.tl-tick').boundingBox();
   const raidTick = await timelineRow('Raid on Varn Station').locator('.tl-tick').boundingBox();
-  check(presentLine && raidTick && raidTick.x > presentLine.x, 'an Event after the Present lies in the darkened area');
+  check(presentLine && armisticeTick && Math.abs(armisticeTick.x + armisticeTick.width / 2 - presentLine.x) < 0.1, 'the Present line matches an Event on that exact day');
+  check(presentLine && raidTick && raidTick.x + raidTick.width / 2 > presentLine.x, 'an Event later in the same year lies in the darkened area');
   check(await page.locator('.timeline-after-present').count() === 2, 'the area after the Present is darkened');
   check((await page.locator('.timeline-undated-card').allTextContents()).some((text) => text.trim().startsWith('Kethran Navy')), 'Undated lists Entries without a date');
   check(await zoomButton('Decades').getAttribute('aria-pressed') === 'true', 'the Timeline opens at Decades');

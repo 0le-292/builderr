@@ -36,20 +36,6 @@ export function checkEraSuffix(suffix: string): ErrorCode | null {
   return null;
 }
 
-export function checkPresentYear(year: number): ErrorCode | null {
-  if (!Number.isSafeInteger(year) || Math.abs(year) > LIMITS.yearAbsMax) return 'present_year_invalid';
-  return null;
-}
-
-/** Reads a year typed by a person: "50214", "50.214", "50 214", "-1200". Returns null if it is not a whole number. */
-export function parseYear(text: string): number | null {
-  const t = text.trim().replace(/^−/, '-');
-  // Thousands separators only in groups of three, so "1.5" is rejected instead of read as 15.
-  if (!/^-?(\d+|\d{1,3}([\s.,'_]\d{3})+)$/.test(t)) return null;
-  const n = Number(t.replace(/[\s.,'_]/g, ''));
-  return Number.isSafeInteger(n) ? n : null;
-}
-
 const WINDOWS_RESERVED = /^(con|prn|aux|nul|com[0-9]|lpt[0-9])$/i;
 
 /**

@@ -4,11 +4,19 @@ import { DatabaseSync } from 'node:sqlite';
 import { describe, expect, it } from 'vitest';
 import { createApp } from '../src/server/app';
 import { MIGRATIONS } from '../src/server/db/migrations';
-import { TOKEN, tempDir, testServer, track } from './helpers';
+import { calendarStart, formatWorldDate, SECONDS_PER_DAY } from '../src/shared/calendar';
+import { TOKEN, tempDir, testServer, track, writeLegacyWorld } from './helpers';
 
-// Undo migrations 8 through 4 to get a file as an older version saved it.
+// Undo migrations 9 through 4 to get a file as an older version saved it.
 // The field table keeps the two columns of step 7; step 7 copies only the older ones.
-const DROP_M17 = "DROP TABLE entry_time_span; DELETE FROM field WHERE kind = 'reference'; DROP TABLE relation; DROP TABLE relation_type; DROP TABLE relation_group;";
+const FIXTURE_YEAR = 50214;
+const FIXTURE_PRESENT = { value: calendarStart(FIXTURE_YEAR), granularity: 'year' };
+const RESTORE_PRESENT_YEAR = `
+  ALTER TABLE world DROP COLUMN present_granularity;
+  ALTER TABLE world RENAME COLUMN present_value TO present_year;
+  UPDATE world SET present_year = ${FIXTURE_YEAR};
+`;
+const DROP_M17 = `${RESTORE_PRESENT_YEAR} DROP TABLE entry_time_span; DELETE FROM field WHERE kind = 'reference'; DROP TABLE relation; DROP TABLE relation_type; DROP TABLE relation_group;`;
 const DROP_M16 = ['value_insert', 'value_update', 'value_delete', 'field_rename', 'option_rename']
   .map((t) => `DROP TRIGGER entry_search_${t};`)
   .concat(DROP_M17, 'DROP VIEW entry_fields_text; DROP TABLE builtin_name;')
@@ -23,16 +31,17 @@ const newWorld = (parentDir: string, extra: Record<string, unknown> = {}) => ({
   parentDir,
   name: 'Andara Reach',
   eraSuffix: 'GZ',
-  presentYear: 50214,
+  present: FIXTURE_PRESENT,
   ...extra,
 });
 
 describe('creating a world', () => {
   it('creates a folder with a world file and returns the world', async () => {
     const s = testServer();
-    const res = await s.call('POST', '/api/worlds', newWorld(s.worldsDir));
+    const present = { value: calendarStart(50214, 3), granularity: 'month' };
+    const res = await s.call('POST', '/api/worlds', newWorld(s.worldsDir, { present }));
     expect(res.status).toBe(201);
-    expect(res.body).toMatchObject({ name: 'Andara Reach', eraSuffix: 'GZ', presentYear: 50214 });
+    expect(res.body).toMatchObject({ name: 'Andara Reach', eraSuffix: 'GZ', present });
     expect(res.body.path).toBe(join(s.worldsDir, 'Andara Reach'));
     expect(existsSync(join(s.worldsDir, 'Andara Reach', 'world.sqlite'))).toBe(true);
   });
@@ -63,10 +72,12 @@ describe('creating a world', () => {
     [{ eraSuffix: 'x'.repeat(13) }, 'era_suffix_too_long'],
     [{ eraSuffix: '14:30' }, 'era_suffix_looks_like_time'],
     [{ eraSuffix: ' 9:05 ' }, 'era_suffix_looks_like_time'],
-    [{ presentYear: 1.5 }, 'present_year_invalid'],
-    [{ presentYear: 300_000_000 }, 'present_year_invalid'],
+    [{ present: { value: 1.5, granularity: 'year' } }, 'present_date_invalid'],
+    [{ present: { value: calendarStart(250_000_001), granularity: 'year' } }, 'date_out_of_range'],
+    [{ present: { value: calendarStart(50214), granularity: 'minute' } }, 'present_date_invalid'],
+    [{ present: { value: calendarStart(50214, 3) + SECONDS_PER_DAY, granularity: 'month' } }, 'present_date_invalid'],
     [{ parentDir: '/does/not/exist' }, 'parent_dir_missing'],
-    [{ presentYear: '50214' }, 'invalid_input'],
+    [{ present: '50214' }, 'present_date_invalid'],
   ])('rejects %o with %s', async (extra, code) => {
     const s = testServer();
     const res = await s.call('POST', '/api/worlds', newWorld(s.worldsDir, extra));
@@ -82,13 +93,30 @@ describe('creating a world', () => {
 
   it('allows deep past and an empty era suffix', async () => {
     const s = testServer();
-    const res = await s.call('POST', '/api/worlds', newWorld(s.worldsDir, { presentYear: -4_000_000, eraSuffix: '' }));
+    const present = { value: calendarStart(-4_000_000), granularity: 'year' };
+    const res = await s.call('POST', '/api/worlds', newWorld(s.worldsDir, { present, eraSuffix: '' }));
     expect(res.status).toBe(201);
-    expect(res.body).toMatchObject({ presentYear: -4_000_000, eraSuffix: '' });
+    expect(res.body).toMatchObject({ present, eraSuffix: '' });
   });
 });
 
 describe('opening a world', () => {
+  it.each([-250_000_000, 0, 250_000_000])('keeps the Present of a version 8 world at year %d', async (year) => {
+    const s = testServer();
+    const path = join(s.worldsDir, 'Old');
+    mkdirSync(path);
+    writeLegacyWorld(join(path, 'world.sqlite'), 8, (db) => {
+      db.prepare(`INSERT INTO world VALUES (1, 'old', 'Old', 'GZ', ?, 'Mara', '', '')`).run(year);
+    });
+
+    const opened = await s.call('POST', '/api/worlds/open', { path });
+    expect(opened.status).toBe(200);
+    expect(opened.body.present.granularity).toBe('year');
+    expect(formatWorldDate(opened.body.present)).toBe(String(year));
+    s.worlds.closeAll();
+    expect(await s.call('POST', '/api/worlds/open', { path })).toEqual(opened);
+  });
+
   it('opens a world again after the app was closed, with everything still there', async () => {
     const first = testServer();
     const created = await first.call('POST', '/api/worlds', newWorld(first.worldsDir));
@@ -198,14 +226,24 @@ describe('world settings', () => {
   it('changes name, era suffix and present, and keeps the folder', async () => {
     const s = testServer();
     const created = await s.call('POST', '/api/worlds', newWorld(s.worldsDir));
+    const present = { value: calendarStart(50300, 3) + 11 * SECONDS_PER_DAY, granularity: 'day' };
     const res = await s.call('PATCH', `/api/worlds/${created.body.id}`, {
       name: 'Andara',
       eraSuffix: 'AR',
-      presentYear: 50300,
+      present,
     });
-    expect(res.body).toMatchObject({ name: 'Andara', eraSuffix: 'AR', presentYear: 50300, path: created.body.path });
+    expect(res.body).toMatchObject({ name: 'Andara', eraSuffix: 'AR', present, path: created.body.path });
     const state = await s.call('GET', '/api/app');
     expect(state.body.recentWorlds[0].name).toBe('Andara');
+  });
+
+  it('rejects a Present with a time and keeps the previous date', async () => {
+    const s = testServer();
+    const created = await s.call('POST', '/api/worlds', newWorld(s.worldsDir));
+    const url = `/api/worlds/${created.body.id}`;
+    const res = await s.call('PATCH', url, { present: { value: 0, granularity: 'minute' } });
+    expect(res).toEqual({ status: 400, body: { error: { code: 'present_date_invalid' } } });
+    expect((await s.call('GET', url)).body).toEqual(created.body);
   });
 
   it('closing a world means the next start shows the start screen', async () => {
