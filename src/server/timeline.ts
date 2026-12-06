@@ -4,6 +4,7 @@
 
 import type { BaseType, Timeline, TimelineEntry, TimelineGroupId, TimelineHighlight, TimelineRow } from '../shared/api';
 import { TIMELINE_GROUPS } from '../shared/api';
+import type { WorldDate } from '../shared/calendar';
 import { referenceValue, type TimeSpan } from '../shared/time-span';
 import en from '../renderer/src/i18n/en.json';
 import { timeSpanFromRow, type TimeSpanRow } from './db/time-span-columns';
@@ -26,8 +27,7 @@ function sortValue(span: TimeSpan): number | null {
   return null;
 }
 
-export function timeline(db: WorldDb, highlightId: string | null): Timeline {
-  const world = db.prepare('SELECT present_year FROM world WHERE singleton = 1').get() as { present_year: number };
+export function timeline(db: WorldDb, present: WorldDate, highlightId: string | null): Timeline {
   const rows = db.prepare(
     `SELECT e.id, e.type_id, e.name, t.base_type, s.*
      FROM entry e
@@ -65,7 +65,7 @@ export function timeline(db: WorldDb, highlightId: string | null): Timeline {
       .map(({ entry, timeSpan }) => ({ entry, timeSpan })),
   }));
 
-  return { presentYear: world.present_year, groups, undated: undated.sort(byName), highlight: highlight(db, highlightId) };
+  return { present, groups, undated: undated.sort(byName), highlight: highlight(db, highlightId) };
 }
 
 function highlight(db: WorldDb, entryId: string | null): TimelineHighlight | null {

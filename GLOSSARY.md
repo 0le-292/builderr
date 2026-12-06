@@ -150,7 +150,7 @@ Die Zeitrechnung einer **World**: Monate, Tage und Stunden wie auf der Erde und 
 Die Bezeichnung hinter der Jahreszahl, z. B. „GZ“ in „50214 GZ“. Jahre stehen immer ohne Tausenderpunkt, sonst wären sie mit einem Datum verwechselbar.
 
 **Present** (Gegenwart):
-Das Jahr, in dem die Geschichte der **World** gerade steht, z. B. 50214 GZ. Welt-Einstellung neben dem **Era Suffix**. Offene Grenzen („today“) enden hier, und die **Timeline** zeigt an dieser Stelle eine Linie.
+Das **World Date**, an dem die Geschichte der **World** gerade steht, z. B. 3.50214 GZ. Welt-Einstellung neben dem **Era Suffix**, mit der Feinheit Jahr, Monat oder Tag. Offene Grenzen („today“) enden hier, und die **Timeline** zeigt an dieser Stelle eine Linie.
 _Avoid_: heute (als Datum des Rechners), Now
 
 **World Date** (Weltdatum):

@@ -1,5 +1,6 @@
 import { useCallback, useId, useRef, useState, type MouseEventHandler } from 'react';
 import type { EntryDetail, WorldTime } from '../../../shared/api';
+import type { WorldDate } from '../../../shared/calendar';
 import { ageOf, type EntryTimeRules, type TimeBoundary, type TimeSpan } from '../../../shared/time-span';
 import { api, codeOf } from '../api/client';
 import { whenSaved } from '../editor/EntryEditor';
@@ -16,8 +17,8 @@ interface Props {
   onSaved: (entry: EntryDetail) => void;
 }
 
-function formatAge(span: TimeSpan, presentYear: number): string | undefined {
-  const age = ageOf(span, presentYear);
+function formatAge(span: TimeSpan, present: WorldDate): string | undefined {
+  const age = ageOf(span, present);
   if (!age) return;
   const years = age.approximate ? t('timeSpan.approximateYears', { years: age.years }) : String(age.years);
   return t(age.deceased ? 'timeSpan.diedAged' : 'timeSpan.age', { years });
@@ -41,7 +42,7 @@ export function EntryTimePanel({ worldId, worldTime, entry, rules, onSaved }: Pr
   };
   const span = entry.timeSpan;
   const startLabel = !span?.end && rules.pointLabel ? rules.pointLabel : rules.startLabel;
-  const age = span && rules.showAge ? formatAge(span, worldTime.presentYear) : undefined;
+  const age = span && rules.showAge ? formatAge(span, worldTime.present) : undefined;
 
   return (
     <section ref={section} className="wb-fields text-ui" aria-labelledby={headingId}>

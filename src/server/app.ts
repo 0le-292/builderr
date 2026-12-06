@@ -384,9 +384,10 @@ export function createApp(options: ServerOptions) {
     c.json(relations(c).connections(c.req.param('entryId'))),
   );
   /** The Timeline (M3.2). `?highlight=<entryId>` adds what to mark for that Entry. */
-  app.get('/api/worlds/:id/timeline', (c) =>
-    c.json(timeline(worlds.db(c.req.param('id')), c.req.query('highlight') ?? null)),
-  );
+  app.get('/api/worlds/:id/timeline', (c) => {
+    const id = c.req.param('id');
+    return c.json(timeline(worlds.db(id), worlds.info(id).present, c.req.query('highlight') ?? null));
+  });
   /** The Network around an Entry (M2.4). `?mentions=1` adds Mentions in both directions. */
   app.get('/api/worlds/:id/entries/:entryId/network', (c) =>
     c.json(neighborhood(worlds.db(c.req.param('id')), c.req.param('entryId'), c.req.query('mentions') === '1')),
@@ -429,10 +430,9 @@ async function readJson(c: Context): Promise<Record<string, unknown> | null> {
 
 function asCreateInput(b: Record<string, unknown> | null): CreateWorldInput | null {
   if (!b) return null;
-  const { parentDir, name, eraSuffix, presentYear } = b;
-  if (typeof parentDir !== 'string' || typeof name !== 'string') return null;
-  if (typeof eraSuffix !== 'string' || typeof presentYear !== 'number') return null;
-  return { parentDir, name, eraSuffix, presentYear };
+  const { parentDir, name, eraSuffix, present } = b;
+  if (typeof parentDir !== 'string' || typeof name !== 'string' || typeof eraSuffix !== 'string' || typeof present !== 'string') return null;
+  return { parentDir, name, eraSuffix, present };
 }
 
 function asUpdateInput(b: Record<string, unknown> | null): UpdateWorldInput | null {
@@ -446,9 +446,9 @@ function asUpdateInput(b: Record<string, unknown> | null): UpdateWorldInput | nu
     if (typeof b.eraSuffix !== 'string') return null;
     patch.eraSuffix = b.eraSuffix;
   }
-  if (b.presentYear !== undefined) {
-    if (typeof b.presentYear !== 'number') return null;
-    patch.presentYear = b.presentYear;
+  if (b.present !== undefined) {
+    if (typeof b.present !== 'string') return null;
+    patch.present = b.present;
   }
   return patch;
 }

@@ -7,7 +7,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { EntryDetail, EntrySummary, EntryTypeInfo, LayoutPrefs, RelationInfo, WorldInfo, WorldTypes } from '../../../shared/api';
 import { entryTimeRules } from '../../../shared/time-span';
 import { api, codeOf } from '../api/client';
-import { errorText, formatRelative, formatYear, t, typeLabel } from '../i18n/i18n';
+import { errorText, formatRelative, formatWorldDateWithEra, t, typeLabel } from '../i18n/i18n';
 import { NavHistory, type Place } from '../navigation/history';
 import { Button, TypeIcon, useScrollingClass } from '../ui/components';
 import { isTextTarget, requestContextMenu, type MenuEntry } from '../ui/ContextMenu';
@@ -449,7 +449,10 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
               world={world}
               catalog={catalog}
               entries={entries}
-              onWorld={onWorld}
+              onWorld={(updated) => {
+                if (updated.present.value !== world.present.value) timelineMemory.current.view = null;
+                onWorld(updated);
+              }}
               onTypes={setCatalog}
               onClose={() => setSettingsOpen(false)}
             />
@@ -565,7 +568,7 @@ function WorldHome({ world, types, entries, onOpen, onNew }: HomeProps) {
   return (
     <div className="shell-page">
       <h1 className="shell-world-title text-entry-title">{world.name}</h1>
-      <p className="shell-world-meta text-ui">{t('shell.present', { date: formatYear(world.presentYear, world.eraSuffix) })}</p>
+      <p className="shell-world-meta text-ui">{t('shell.present', { date: formatWorldDateWithEra(world.present, world.eraSuffix) })}</p>
       {recent.length === 0 ? (
         <div className="shell-empty">
           <p className="text-ui-strong">{t('shell.emptyTitle')}</p>

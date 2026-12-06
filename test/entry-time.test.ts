@@ -130,7 +130,9 @@ it('opens an M2 world with its Entries, values, text and Relations intact and Un
   });
 
   await s.call('PUT', '/api/app/author', { name: 'Mara' });
-  expect(await s.call('POST', '/api/worlds/open', { path })).toMatchObject({ status: 200, body: { id: 'old', presentYear: 50214, eraSuffix: 'GZ' } });
+  expect(await s.call('POST', '/api/worlds/open', { path })).toMatchObject({
+    status: 200, body: { id: 'old', present: { value: 1584600796800, granularity: 'year' }, eraSuffix: 'GZ' },
+  });
   const base = '/api/worlds/old/entries';
   expect((await s.call('GET', `${base}/ilya`)).body).toMatchObject({
     name: 'Ilya', aliases: ['Ashen Pilot'], text, values: { 'character.title': 'Captain' }, timeSpan: null, updatedAt: time,

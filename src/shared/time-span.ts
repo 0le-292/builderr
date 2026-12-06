@@ -1,6 +1,6 @@
 // The Time Span shared by Entries and Relations.
 import type { BaseType } from './api';
-import { calendarYear, compareAtCommonGranularity, offsetCalendarDate, readWorldDate, type DateError, type WorldDate } from './calendar';
+import { compareAtCommonGranularity, completedYearsBetween, offsetCalendarDate, readWorldDate, type DateError, type WorldDate } from './calendar';
 
 export const DATE_PRECISIONS = ['exact', 'circa', 'between', 'before', 'after'] as const;
 export type DatePrecision = (typeof DATE_PRECISIONS)[number];
@@ -95,22 +95,20 @@ export function readTimeSpan(input: unknown, allowNoEnd: boolean): TimeSpanResul
   return { value: { start: start.value, end: end.value } };
 }
 
-function ageYear(boundary: DateBoundary): number | null {
-  const year = calendarYear(referenceValue(boundary));
-  if (boundary.precision === 'between' && calendarYear(boundary.date2.value) !== year) return null;
-  return year;
+function boundaryDates(boundary: DateBoundary): WorldDate[] {
+  return boundary.precision === 'between' ? [boundary.date, boundary.date2] : [boundary.date];
 }
 
-export function ageOf(span: TimeSpan, presentYear: number): { years: number; approximate: boolean; deceased: boolean } | null {
+export function ageOf(span: TimeSpan, present: WorldDate): { years: number; approximate: boolean; deceased: boolean } | null {
   const { start, end } = span;
   if (start.kind !== 'date' || !end || end.kind === 'unknown') return null;
-  const born = ageYear(start);
-  // A death after the Present has not happened yet at the Present (Story 19 and 22).
-  const deceased = end.kind === 'date' && calendarYear(referenceValue(end)) <= presentYear;
-  const until = deceased ? ageYear(end) : presentYear;
-  if (born === null || until === null || until < born) return null;
+  const deceased = end.kind === 'date' && compareAtCommonGranularity(end.date, present) <= 0;
+  const endDates = deceased ? boundaryDates(end) : [present];
+  const ages = boundaryDates(start).flatMap((birth) => endDates.map((date) => completedYearsBetween(birth, date)));
+  const [years, ...otherAges] = ages;
+  if (years === undefined || years < 0 || otherAges.some((age) => age !== years)) return null;
   return {
-    years: until - born,
+    years,
     approximate: start.precision !== 'exact' || (deceased && end.precision !== 'exact'),
     deceased,
   };
