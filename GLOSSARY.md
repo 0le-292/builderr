@@ -197,8 +197,12 @@ Ansicht der Abstammungs- und Partner-**Relations** zwischen Characters.
 Die Rangfolge aller **Places** über „located in“.
 
 **Network** (Netz):
-Ansicht eines **Entry** und seiner Nachbarn über **Relations** als Graph. Ein Klick auf einen Nachbarn holt dessen Nachbarn dazu (**Unfold**). Wird nicht gespeichert.
+Ansicht eines **Entry** und seiner Nachbarn über **Relations** als Graph. Ein Klick auf einen Nachbarn holt dessen Nachbarn dazu (**Unfold**), „+“ und „−“ eine ganze Ebene (**Level**). Aufgeklappte **Entries**, Schalter und Anordnung merkt sich die Installation pro Start-**Entry**, sie überstehen einen Neustart; „Reset“ klappt alles ein und ordnet neu an. Nicht Teil der **World**: Der andere Autor hat sein eigenes Netz.
 _Avoid_: Diplomacy Web, Mindmap
+
+**Level** (Ebene):
+Ein Ring im **Network**: alle **Entries** gleich viele Schritte vom Start-**Entry** entfernt. Level 1 zeigt die direkten Nachbarn. „+“ klappt jeden gezeigten **Entry** auf (ein Ring mehr), „−“ klappt die äußersten aufgeklappten **Entries** wieder ein. Im Code `shownLevel`, `unfoldLevel`, `foldLevel`.
+_Avoid_: Tiefe, Depth, Stufe
 
 **Neighborhood** (Nachbarschaft):
 Ein **Entry**, die **Entries**, die über **Relations** (auf Wunsch auch **Mentions**) direkt mit ihm verbunden sind, und alle **Relations** und **Mentions** zwischen diesen. Das liefert der Server für das **Network**.

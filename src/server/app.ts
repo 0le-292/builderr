@@ -38,6 +38,7 @@ import { checkAuthorName } from '../shared/validation';
 import { AppSettingsStore } from './app-settings';
 import { EntryStore } from './entry-store';
 import { neighborhood } from './network';
+import { asNetworkView, NetworkViewStore } from './network-views';
 import { RelationStore } from './relation-store';
 import { searchWorld } from './search';
 import { TemplateStore } from './template-store';
@@ -58,6 +59,7 @@ export interface ServerOptions {
 
 export function createApp(options: ServerOptions) {
   const settings = new AppSettingsStore(options.appDataDir);
+  const networkViews = new NetworkViewStore(resolve(options.appDataDir, 'network-views'));
   const worlds = new WorldStore();
   const app = new Hono();
 
@@ -378,6 +380,18 @@ export function createApp(options: ServerOptions) {
   app.get('/api/worlds/:id/entries/:entryId/network', (c) =>
     c.json(neighborhood(worlds.db(c.req.param('id')), c.req.param('entryId'), c.req.query('mentions') === '1')),
   );
+  /** How the author left the Network of an Entry (Issue #53), kept per installation. Null: never opened. */
+  app.get('/api/worlds/:id/entries/:entryId/network-view', (c) => {
+    worlds.db(c.req.param('id'));
+    return c.json(networkViews.get(c.req.param('id'), c.req.param('entryId')));
+  });
+  app.put('/api/worlds/:id/entries/:entryId/network-view', async (c) => {
+    worlds.db(c.req.param('id'));
+    const view = asNetworkView(await readJson(c));
+    if (!view) return fail(c, 'invalid_input');
+    networkViews.set(c.req.param('id'), c.req.param('entryId'), view);
+    return c.body(null, 204);
+  });
   app.post('/api/worlds/:id/relations', async (c) => {
     const input = asNewRelation(await readJson(c));
     if (!input) return fail(c, 'invalid_input');

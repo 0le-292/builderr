@@ -1,27 +1,61 @@
 // The Network (M2.4): an Entry and its neighbors as a graph. A click on an Entry unfolds it
-// (brings its neighbors in), a double-click opens it. Entries can be dragged; the view zooms
-// with the wheel and moves by dragging the empty space. The arrangement comes about by itself
-// (network/layout.ts) and is not stored. No Relations are made here.
+// (brings its neighbors in), a double-click opens it; "+" and "−" unfold or fold a whole Level.
+// Entries can be dragged; the view zooms with the wheel and moves by dragging the empty space.
+// The arrangement comes about by itself (network/layout.ts). Unfolded Entries, switches and
+// arrangement are kept per installation and come back after a restart (Issue #53); "Reset"
+// starts over. No Relations are made here.
 // The line style shows the Certainty only; the label appears when the mouse is over a line.
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
-import type { EntryNeighborhood, EntryTypeInfo, NetworkLine, WorldRelationTypes } from '../../../shared/api';
+import type { EntryNeighborhood, EntryTypeInfo, NetworkLine, NetworkView, WorldRelationTypes } from '../../../shared/api';
+import { saveBeforeClose } from '../api/before-close';
 import { api, codeOf } from '../api/client';
 import { errorText, relationGroupLabel, relationLabel, t, typeLabel } from '../i18n/i18n';
-import { lineKey, visibleNetwork, type NetworkFilter } from '../network/graph';
+import { foldLevel, lineKey, shownLevel, unfoldLevel, visibleNetwork, type NetworkFilter } from '../network/graph';
 import { NetworkLayout, type LayoutLine, type LayoutPoint } from '../network/layout';
 import { Button, MenuItem, TypeIcon, useMenu } from '../ui/components';
 
-/** What the Network around one Entry keeps while the World is open, so Back returns to it as it was. */
+/**
+ * What the Network around one Entry keeps while the World is open, so Back returns to it as it
+ * was. Unfolded Entries, switches and arrangement are also saved for the next start; the view
+ * (zoom, position) is not: the Network opens fitted.
+ */
 export interface NetworkMemory {
   unfolded: string[];
   filter: NetworkFilter;
   view: View | null;
   layout: NetworkLayout;
+  /** The saved state was asked for (once per World opening). */
+  restored: boolean;
+  /** False when the saved state could not be read: then nothing is saved over it. */
+  keep: boolean;
 }
 
 export function newNetworkMemory(rootId: string): NetworkMemory {
-  return { unfolded: [rootId], filter: { hideUncertain: false, groupId: null, mentions: false }, view: null, layout: new NetworkLayout() };
+  return {
+    unfolded: [rootId],
+    filter: { hideUncertain: false, groupId: null, mentions: false },
+    view: null,
+    layout: new NetworkLayout(),
+    restored: false,
+    keep: true,
+  };
+}
+
+/** Quiet time after the last change before the Network is saved. */
+const SAVE_DELAY_MS = 500;
+
+/** Saves waiting for their quiet time, by Network. The window does them before it closes. */
+const waitingSaves = new Map<NetworkMemory, () => Promise<void>>();
+saveBeforeClose(() => Promise.all([...waitingSaves.values()].map((save) => save())));
+
+/** Saves a Network as it is now: what is unfolded, the switches and every place. */
+function saveNetwork(worldId: string, rootId: string, memory: NetworkMemory): Promise<void> {
+  waitingSaves.delete(memory);
+  if (!memory.keep) return Promise.resolve();
+  const view: NetworkView = { unfolded: memory.unfolded, filter: memory.filter, positions: memory.layout.snapshot() };
+  // A failed save only loses the arrangement, never data of the World: no message for it.
+  return api.saveNetworkView(worldId, rootId, view).catch(() => undefined);
 }
 
 interface View {
@@ -74,7 +108,37 @@ type Gesture =
 /** One loaded neighborhood, for the Mentions setting and the data state it was asked with. */
 const partKey = (id: string, mentions: boolean, revision: number) => `${revision}|${mentions ? 'm' : '-'}|${id}`;
 
-export function NetworkPage({ worldId, rootId, types, memory, revision, onOpenEntry }: Props) {
+/** Asks for the saved state of this Network once, then shows it. */
+export function NetworkPage(props: Props) {
+  const { worldId, rootId, memory } = props;
+  const [restored, setRestored] = useState(memory.restored);
+
+  useEffect(() => {
+    if (memory.restored) return;
+    let alive = true;
+    api.networkView(worldId, rootId).then(
+      (saved) => {
+        if (saved) {
+          memory.unfolded = saved.unfolded.includes(rootId) ? saved.unfolded : [rootId, ...saved.unfolded];
+          memory.filter = saved.filter;
+          memory.layout.restore(saved.positions);
+        }
+      },
+      // Unreadable: start fresh, but do not save over what is there.
+      () => (memory.keep = false),
+    ).finally(() => {
+      memory.restored = true;
+      if (alive) setRestored(true);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [worldId, rootId, memory]);
+
+  return restored ? <LoadedNetwork {...props} /> : <div className="network-page" aria-busy="true" />;
+}
+
+function LoadedNetwork({ worldId, rootId, types, memory, revision, onOpenEntry }: Props) {
   const [catalog, setCatalog] = useState<WorldRelationTypes | null>(null);
   const [parts, setParts] = useState<Map<string, EntryNeighborhood>>(new Map());
   const [unfolded, setUnfolded] = useState(memory.unfolded);
@@ -86,6 +150,8 @@ export function NetworkPage({ worldId, rootId, types, memory, revision, onOpenEn
   const [, setFrame] = useState(0);
   const [hoverLine, setHoverLine] = useState<string | null>(null);
   const [hoverEntry, setHoverEntry] = useState<string | null>(null);
+  /** Counts "Reset"s, so the arrangement is made anew even when nothing else changed. */
+  const [arrangement, setArrangement] = useState(0);
   const canvasRef = useRef<HTMLDivElement>(null);
   const measured = useRef(false);
   const sizes = useRef(new Map<string, Size>());
@@ -111,6 +177,37 @@ export function NetworkPage({ worldId, rootId, types, memory, revision, onOpenEn
     memory.view = view;
   }, [memory, unfolded, filter, view]);
 
+  // --- Saving for the next start: shortly after the last change, and when the page is left ---
+  const saveTimer = useRef<number | null>(null);
+  const saveSoon = useCallback(() => {
+    if (saveTimer.current !== null) window.clearTimeout(saveTimer.current);
+    const save = () => {
+      if (saveTimer.current !== null) window.clearTimeout(saveTimer.current);
+      saveTimer.current = null;
+      return saveNetwork(worldId, rootId, memory);
+    };
+    waitingSaves.set(memory, save);
+    saveTimer.current = window.setTimeout(() => void save(), SAVE_DELAY_MS);
+  }, [worldId, rootId, memory]);
+  useEffect(
+    () => () => {
+      // Leaving the page (another page, Back, closing the World): save right away. A double-click
+      // may just have taken back its unfolding in `memory`, which is why the save reads from there.
+      const waiting = waitingSaves.get(memory);
+      if (waiting) void waiting();
+    },
+    [memory],
+  );
+  const firstChange = useRef(true);
+  useEffect(() => {
+    // Opening alone changes nothing worth saving.
+    if (firstChange.current) {
+      firstChange.current = false;
+      return;
+    }
+    saveSoon();
+  }, [unfolded, filter, saveSoon]);
+
   // Measures from the Design System, once.
   useLayoutEffect(() => {
     const canvas = canvasRef.current!;
@@ -122,6 +219,11 @@ export function NetworkPage({ worldId, rootId, types, memory, revision, onOpenEn
   useEffect(() => {
     api.relationTypes(worldId).then(setCatalog, (err) => alive.current && setError(errorText(codeOf(err))));
   }, [worldId, retry]);
+
+  // A saved group filter whose group was deleted meanwhile would hide everything without saying why.
+  useEffect(() => {
+    if (catalog && filter.groupId !== null && !catalog.groups.some((g) => g.id === filter.groupId)) setFilter({ ...filter, groupId: null });
+  }, [catalog, filter]);
 
   // The neighborhood of every unfolded Entry. Each is asked for once per Mentions setting and
   // data state; a change elsewhere (revision) asks again.
@@ -161,6 +263,8 @@ export function NetworkPage({ worldId, rootId, types, memory, revision, onOpenEn
   }, [rootId, unfolded, parts, filter, revision, groupOf]);
   const entryById = useMemo(() => new Map(visible.entries.map((e) => [e.id, e])), [visible]);
   const ready = catalog !== null && metrics !== null && parts.has(partKey(rootId, filter.mentions, revision));
+  /** Every unfolded part is there. Until then the arrangement waits, so parts arriving one by one do not shake it. */
+  const allLoaded = unfolded.every((id) => parts.has(partKey(id, filter.mentions, revision)));
 
   // Which unfolded Entry brought an Entry in first: new Entries appear next to it.
   const anchors = useMemo(() => {
@@ -199,8 +303,8 @@ export function NetworkPage({ worldId, rootId, types, memory, revision, onOpenEn
     run();
   }, [layout, metrics, visible, anchors, run]);
   useEffect(() => {
-    if (ready) syncLayout();
-  }, [ready, syncLayout]);
+    if (ready && allLoaded) syncLayout();
+  }, [ready, allLoaded, syncLayout, arrangement]);
 
   // Real box sizes, measured when an Entry's box first appears: arrows stop at the box, boxes
   // keep apart. The layout learns them right after that drawing (a cheap check per frame).
@@ -243,12 +347,21 @@ export function NetworkPage({ worldId, rootId, types, memory, revision, onOpenEn
     const canvas = canvasRef.current;
     if (!view && canvas) setView({ x: canvas.clientWidth / 2, y: canvas.clientHeight / 2, zoom: 1 });
   }, [view]);
+  // Fit once every unfolded part is there, the arrangement rests and every box has its real
+  // size. A saved arrangement rests from the start, so it would otherwise fit a part of it.
   useLayoutEffect(() => {
-    if (settled && !fitted.current) {
+    if (settled && allLoaded && !fitted.current && visible.entries.every((e) => sizes.current.has(e.id))) {
       fitted.current = true;
       fit();
     }
-  }, [settled, fit]);
+  });
+
+  // Every time the arrangement comes to rest (after unfolding, dragging, a Reset), keep it.
+  const wasSettled = useRef(settled);
+  useEffect(() => {
+    if (settled && !wasSettled.current) saveSoon();
+    wasSettled.current = settled;
+  }, [settled, saveSoon]);
 
   // --- Mouse: drag Entries, move and zoom the view ---
   const toWorld = (clientX: number, clientY: number): LayoutPoint => {
@@ -287,6 +400,7 @@ export function NetworkPage({ worldId, rootId, types, memory, revision, onOpenEn
     if (g?.kind === 'entry' && g.moved) {
       layout.drop(g.id);
       suppressClick.current = true;
+      saveSoon();
     }
   };
 
@@ -317,6 +431,18 @@ export function NetworkPage({ worldId, rootId, types, memory, revision, onOpenEn
     if (unfolded.includes(id)) return;
     lastUnfold.current = { id, at: Date.now() };
     setUnfolded([...unfolded, id]);
+  };
+
+  // --- Levels and Reset ---
+  const level = shownLevel(rootId, unfolded, visible);
+  const canUnfoldLevel = ready && visible.entries.some((e) => !unfolded.includes(e.id));
+  const canFoldLevel = ready && level > 1;
+  const reset = () => {
+    layout.reset();
+    fitted.current = false;
+    setUnfolded([rootId]);
+    setArrangement((n) => n + 1);
+    saveSoon();
   };
 
   /** A double-click starts with a click; that click's unfolding is taken back before the Entry opens. */
@@ -431,8 +557,22 @@ export function NetworkPage({ worldId, rootId, types, memory, revision, onOpenEn
           <Toggle on={filter.mentions} onChange={(on) => setFilter({ ...filter, mentions: on })}>
             {t('network.mentions')}
           </Toggle>
+          <div className="network-levels" role="group" aria-label={t('network.levels')}>
+            <Button variant="ghost" size="sm" icon="minus" iconOnly disabled={!canFoldLevel} onClick={() => setUnfolded(foldLevel(rootId, unfolded, visible))}>
+              {t('network.levelLess')}
+            </Button>
+            <span className="network-level text-ui" aria-live="polite">
+              {t('network.level', { count: level })}
+            </span>
+            <Button variant="ghost" size="sm" icon="plus" iconOnly disabled={!canUnfoldLevel} onClick={() => setUnfolded(unfoldLevel(unfolded, visible))}>
+              {t('network.levelMore')}
+            </Button>
+          </div>
           <Button variant="ghost" size="sm" onClick={fit}>
             {t('network.fit')}
+          </Button>
+          <Button variant="ghost" size="sm" title={t('network.resetHint')} disabled={!ready} onClick={reset}>
+            {t('network.reset')}
           </Button>
           <Legend mentions={filter.mentions} />
         </div>
