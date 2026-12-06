@@ -2,7 +2,7 @@
 
 Die ersten drei sind Kopien aus der Design-Fläche „Worldbuilding – Entwürfe“ (Issue #2, freigegeben am 02.12.2026). Sie liegen hier, damit auch Coding-Agenten ohne Zugriff auf die Design-Fläche (Codex) sie lesen können. **Ab M4 entstehen Entwürfe direkt hier** als HTML-Seite plus Bild, gebaut mit dem Design System unter `design/system/`. Wie das geht: [design/system/ENTWUERFE.md](../../design/system/ENTWUERFE.md).
 
-Zu jedem Entwurf gibt es ein Bild im Farbthema Graphite, 1440 px breit. Bei den älteren Bildern aus der Design-Fläche gilt der Stand vom 02.12.2026 mit den unten aufgeführten Änderungen. Die vier Entwürfe aus M4.1 zeigen Beispieldaten aus Kethra Reach und stehen zur Freigabe.
+Zu jedem Entwurf gibt es ein Bild im Farbthema Graphite, 1440 px breit. Bei den älteren Bildern aus der Design-Fläche gilt der Stand vom 02.12.2026 mit den unten aufgeführten Änderungen. Die Entwürfe aus M4.1 zeigen Beispieldaten aus Kethra Reach. Für Structure gibt es ein zusätzliches Bild mit hervorgehobenen Linien.
 
 | Bild | Quelltext | Für |
 |---|---|---|
@@ -12,6 +12,7 @@ Zu jedem Entwurf gibt es ein Bild im Farbthema Graphite, 1440 px breit. Bei den 
 | [ort.png](ort.png) | [ort.html](ort.html) | Place tree und Place overview auf Kethra IV (M4.1) |
 | [ort-2.png](ort-2.png) | [ort-2.html](ort-2.html) | Direkte und geerbte Kontrolle auf Port Vale (M4.1) |
 | [structure.png](structure.png) | [structure.html](structure.html) | Structure der Kethran Republic mit ausgewählter Kethran Navy (M4.1) |
+| [structure-2.png](structure-2.png) | [structure-2.html](structure-2.html) | Structure beim Überfahren der Joint Border Authority (M4.1) |
 
 Die `*.dc.html` stammen aus der Design-Fläche. Die M4.1-Seiten lassen sich direkt im Browser öffnen und verwenden die Bausteine aus `design/system/` und die Stile des Programms. Die Bilder zeigen jeweils einen Beispielzustand für die Freigabe.
 
@@ -44,7 +45,7 @@ Ersetzt durch [stammbaum.html](stammbaum.html). Bis zur Freigabe bleibt das [urs
 
 ## Neue Muster in M4.1
 
-- **Family tree und Structure.** Beide Seiten nutzen denselben Kopf mit getrennten Knöpfen für die Tiefe oben und unten. In den Zeichnungen bezeichnet jede Linienart weiterhin die Gewissheit. Worte und Ring kennzeichnen die Art der Verbindung. Ein Rahmen markiert den Start-Eintrag, eine hellere Fläche das ausgewählte Kästchen in Structure.
+- **Family tree und Structure.** Beide Seiten nutzen den Kopf des Netzes. Die Knöpfe für die Tiefe oben und unten stehen links, die Legende rechts in derselben Zeile. Die Linienart zeigt die Gewissheit. Worte und Ring kennzeichnen die Art der Verbindung. Beim Überfahren eines Kästchens färben sich seine Linien in der Akzentfarbe. Ein Rahmen markiert den Start-Eintrag, eine hellere Fläche das ausgewählte Kästchen in Structure.
 - **Place tree.** Eine eingerückte Ortszeile hat einen eigenen Pfeil zum Aufklappen. Der Name öffnet den Eintrag. Bestehende Seitenleistenzeilen liefern Farbe, Höhe und Auswahlzustand.
 - **Place overview und Structure-Seitenteil.** Vorhandene Verbindungszeilen zeigen bei Bedarf die Herkunft neben dem Namen, etwa „in Ashfall Region“ und „via Kethra IV“. Historische und geerbte Zeilen nutzen gedämpfte Farben. Die Ortsübersicht steht nach den Feldern in der rechten Spalte. In Structure steht das Seitenteil neben der Zeichnung, solange ein Kästchen ausgewählt ist.
 
@@ -52,7 +53,7 @@ Ersetzt durch [stammbaum.html](stammbaum.html). Bis zur Freigabe bleibt das [urs
 
 | Entwurf | Offene Frage | Abweichung und Grund |
 |---|---|---|
-| Family tree | Sind die beiden Linien zu Ilya auch ohne Vorwissen eindeutig als bestätigte und gerüchteweise Abstammung zu erkennen? | Die Paarzeiträume stehen über der jeweiligen Lücke und enthalten das Ära-Kürzel. So ist Platz für Ring und Abstammungslinien. Generationen und Elternzweige folgen den Beispieldaten. Die waagerechten Positionen und der Versatz der Gerüchtlinie sind für dieses Bild von Hand gesetzt. |
-| Kethra IV | Ist die Ortsübersicht unter den Feldern gut auffindbar, wenn viele Städte sichtbar sind? | Die Stadtgruppe zeigt zunächst zehn Einträge. Das größere Bild zeigt auch die Lebensformen und die Kontrolle weiter unten. Die Verschiebung der Station ist im Text und ihre Lage bei der Present im Ortsbaum sichtbar. |
-| Port Vale | Ist auf einen Blick verständlich, dass der Gerüchteintrag direkt gilt und die Republik über Kethra IV angezeigt wird? | Das zweite Bild endet nach der Ortsübersicht. Es zeigt auch die frühere Kontrolle durch das Varn Protectorate, weil derselbe Zeitraum auf Kethra IV steht und laut Spec ebenfalls geerbt wird. |
-| Structure | Sind die beiden Linien zur Joint Border Authority eindeutig zuzuordnen, wenn eine davon eine Zeile überspringt? | Die Folgereihen und die Spur zwischen Kethran Navy und Varn Protectorate sind von Hand gesetzt. So erreichen beide Linien dasselbe Kästchen ohne Kreuzung. Im Kasten steht der Existence-Zeitraum auf einer Zeile, während die Eintragsseite die Grenzen einzeln beschriftet. |
+| Family tree | Sind die Elternlinien zu Ilya in der neuen Zeichnung eindeutig? | Die Paarzeiträume stehen mittig über den Verbindungslinien. Die waagerechten Positionen und der eigene Anschluss der gestrichelten Gerüchtlinie sind für dieses Bild von Hand gesetzt. |
+| Kethra IV | Ortsbaum und Ortsübersicht freigegeben. | Das größere Bild zeigt auch die Lebensformen und die Kontrolle weiter unten. Die Verschiebung der Station ist im Text und ihre Lage bei der Present im Ortsbaum sichtbar. |
+| Port Vale | Ortsbaum und Ortsübersicht freigegeben. | Das Bild endet nach der Ortsübersicht. Es zeigt auch die frühere Kontrolle durch das Varn Protectorate, weil derselbe Zeitraum auf Kethra IV steht und laut Spec ebenfalls geerbt wird. |
+| Structure | Seitenteil freigegeben. Sind die beiden Linien zur Joint Border Authority gut zu verfolgen? | Die waagerechten Positionen und die Spur zwischen Kethran Navy und Varn Protectorate sind von Hand gesetzt. Das Zusatzbild zeigt beide Linien in der Akzentfarbe. Im Kasten steht der Existence-Zeitraum auf einer Zeile. |

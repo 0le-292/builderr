@@ -4,10 +4,11 @@ const h = React.createElement;
 const fragment = React.Fragment;
 
 const appIcons = {
-  // The app's Timeline and Network icons are newer than the draft bundle.
+  // Lucide icons used by the app that are newer than the draft bundle.
   timeline: '<path d="M10 6h8 M12 16h6 M3 3v16a2 2 0 0 0 2 2h16 M8 11h7" />',
   network: '<circle cx="18" cy="5" r="3" /><circle cx="6" cy="12" r="3" /><circle cx="18" cy="19" r="3" /><path d="m8.59 13.51 6.83 3.98 M15.41 6.51 8.59 10.49" />',
-  back: '<path d="m12 19-7-7 7-7 M19 12H5" />'
+  minus: '<path d="M5 12h14" />',
+  check: '<path d="m20 6-11 11-5-5" />'
 };
 
 function AppIcon({ name }) {
@@ -65,7 +66,7 @@ function DraftSidebar({ current, characters = [], placeTree, placeCount = 21 }) 
   );
 }
 
-function Shell({ children, current, characters, placeTree, placeCount, entryPage, showBack }) {
+function Shell({ children, current, characters, placeTree, placeCount, entryPage }) {
   return h('div', { className: 'shell' },
     h(DraftSidebar, { current, characters, placeTree, placeCount }),
     h('div', { className: 'shell-main' },
@@ -74,9 +75,7 @@ function Shell({ children, current, characters, placeTree, placeCount, entryPage
           h(W.Button, {
             variant: 'ghost', size: 'sm', icon: 'panel-left', iconOnly: true, className: 'is-on',
             'aria-label': 'Toggle sidebar', 'aria-pressed': true
-          }),
-          showBack && h(W.Button, { variant: 'ghost', size: 'sm', onClick: () => history.back() },
-            h('span', { className: 'm4-history-arrow' }, h(AppIcon, { name: 'back' }), 'Back'))),
+          })),
         h('div', { className: 'shell-bar-group' },
           entryPage && h(W.Button, { variant: 'ghost', size: 'sm', icon: 'feather' }, 'Writing mode'),
           h(W.Button, { size: 'sm', icon: 'plus' }, 'New entry'),
@@ -87,29 +86,45 @@ function Shell({ children, current, characters, placeTree, placeCount, entryPage
       children));
 }
 
-function DepthControl({ label, item, value }) {
-  return h('div', { className: 'm4-depth', role: 'group', 'aria-label': label },
-    h('span', { className: 'text-label wb-number' }, label, ' ', value),
-    h(W.Button, { size: 'sm', title: 'Show fewer ' + item }, '−'),
-    h(W.Button, { size: 'sm', title: 'Show more ' + item }, '+'));
+function DepthControl({ label, value }) {
+  const direction = label.toLowerCase();
+  return h('div', { className: 'network-levels', role: 'group', 'aria-label': label },
+    h(W.Button, {
+      size: 'sm', variant: 'ghost', className: 'wb-btn-icon', title: 'Show fewer levels ' + direction
+    }, h(AppIcon, { name: 'minus' })),
+    h('span', { className: 'network-level text-ui wb-number' }, label, ' ', value),
+    h(W.Button, {
+      size: 'sm', variant: 'ghost', icon: 'plus', iconOnly: true, 'aria-label': 'Show more levels ' + direction
+    }));
 }
 
-function ViewHeader({ title, center, above, below, family, hidden, toggleUncertain, children }) {
-  const unit = family ? 'generations' : 'levels';
-  return h('header', { className: 'm4-head' },
-    h('div', { className: 'm4-heading' },
-      h('h1', { className: 'text-title' }, title),
-      h('p', { className: 'm4-context text-label wb-number' }, `Centered on ${center}, ${above} ${above === 1 ? unit.slice(0, -1) : unit} up, ${below} down`)),
-    h('div', { className: 'm4-tools' },
-      h(DepthControl, { label: 'Up', item: unit + ' above', value: above }),
-      h(DepthControl, { label: 'Down', item: unit + ' below', value: below }),
-      h(W.Button, { size: 'sm', variant: 'ghost', className: hidden ? 'is-on' : undefined,
-        'aria-pressed': hidden, onClick: toggleUncertain }, 'Hide uncertain'),
-      h(W.Button, { size: 'sm', icon: 'search' }, 'Center on…')),
-    h('div', { className: 'm4-legend text-caption' },
-      ['Confirmed', 'Rumor', 'Disputed'].map(label =>
-        h(W.CertaintyMark, { key: label, certainty: label.toLowerCase(), label, showLabel: true })),
-      children));
+function ViewHeader({ title, type, above, below, hidden, toggleUncertain, children }) {
+  return h('header', { className: 'network-head' },
+    h('h1', { className: 'network-title text-title' },
+      h(W.TypeTag, { type, variant: 'icon' }), h('span', null, title)),
+    h('div', { className: 'network-tools m4-tools' },
+      h(DepthControl, { label: 'Up', value: above }),
+      h(DepthControl, { label: 'Down', value: below }),
+      h(W.Button, { size: 'sm', variant: 'ghost', className: hidden ? 'm4-toggle is-on' : 'm4-toggle',
+        'aria-pressed': hidden, onClick: toggleUncertain },
+        hidden && h(AppIcon, { name: 'check' }), 'Hide uncertain'),
+      h(W.Button, { size: 'sm', variant: 'ghost' }, 'Center on…'),
+      h('ul', { className: 'network-legend text-caption', 'aria-label': 'Legend' },
+        ['confirmed', 'rumor', 'disputed'].map(label =>
+          h('li', { key: label }, h(W.CertaintyMark, { certainty: label, label, showLabel: true }))),
+        children)));
+}
+
+function DiagramLines({ width, height, lines, hovered }) {
+  const paths = lines.map(({ d, entries, tone }) => ({
+    d, tone, highlighted: entries.includes(hovered)
+  }));
+  // Paint highlighted paths last where two relationships share one segment.
+  paths.sort((a, b) => Number(a.highlighted) - Number(b.highlighted));
+  return h('svg', { className: 'm4-lines', width, height, 'aria-hidden': true },
+    paths.map(({ d, tone, highlighted }) => h('path', {
+      key: d, d, className: ['m4-line', tone, highlighted && 'is-highlighted'].filter(Boolean).join(' ')
+    })));
 }
 
 function RelationRow({ row }) {

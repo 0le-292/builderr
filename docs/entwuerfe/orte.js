@@ -112,8 +112,8 @@ function PlacePage({ short = false }) {
   const fields = [
     { label: 'Kind', value: kind },
     { label: 'Climate', value: short ? 'Cool coastal' : 'Cold desert' },
-    { label: 'Gravity', value: '0.91 g', kind: 'number' },
-    { label: 'Population', value: short ? '82,000' : '1,900,000', kind: 'number' },
+    { label: 'Gravity', value: '0,91 g', kind: 'number' },
+    { label: 'Population', value: short ? '82.000' : '1.900.000', kind: 'number' },
     { label: 'Located in', kind: 'reference', refs: [parentRef] }
   ];
 
