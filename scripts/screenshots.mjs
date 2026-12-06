@@ -1707,7 +1707,7 @@ try {
     if (!response.ok) throw new Error(`${method} ${path}: ${response.status} ${await response.text()}`);
     return response.status === 204 ? undefined : response.json();
   }, [method, path, body]);
-  await seedKethraReach(fixtureApi, env.WB_WORLDS_DIR);
+  const kethra = await seedKethraReach(fixtureApi, env.WB_WORLDS_DIR);
   await quit(app);
   ({ app, page } = await launch());
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -1734,7 +1734,25 @@ try {
   check(await page.locator('.family-lines .is-confirmed .network-line').evaluateAll((lines) => lines.every((line) => getComputedStyle(line).strokeDasharray === 'none')),
     'confirmed parentage, siblings and pairs have solid lines');
   check(await page.locator('.family-stage .family-ring').count() === 5, 'all five marriages show a ring and the partnership has none');
-  check(await page.locator('.family-stage').getByText('adopted', { exact: true }).count() === 1, 'adopted is written on the line');
+  const adopted = page.locator('.family-stage').getByText('adopted', { exact: true });
+  check(await adopted.count() === 1, 'adopted is written once');
+  const sameChildBranch = await adopted.evaluate((label, orlaId) => {
+    const stage = label.closest('.family-stage');
+    const card = stage.querySelector(`.family-card[data-entry-id="${orlaId}"]`);
+    const labelBounds = label.getBoundingClientRect();
+    const stageBounds = stage.getBoundingClientRect();
+    const x = labelBounds.left + labelBounds.width / 2 - stageBounds.left;
+    const y = labelBounds.top + labelBounds.height / 2 - stageBounds.top;
+    return [...stage.querySelectorAll('.family-relation polyline')].some((line) => {
+      const points = [...line.points];
+      const childPort = points.at(-1);
+      const bend = points.at(-2);
+      return Math.abs(x - card.offsetLeft) <= 1
+        && Math.abs(childPort.x - x) <= 1 && childPort.y === card.offsetTop
+        && bend.x === childPort.x && y > bend.y && y < childPort.y;
+    });
+  }, kethra.ids.get('Orla Ombra'));
+  check(sameChildBranch, 'adopted is on Orla’s own vertical branch below the shared junction');
   check(await page.locator('.family-stage').getByText('sibling', { exact: true }).count() === 1, 'the explicit sibling has a label');
   check(await page.locator('.family-stage').getByText('biological', { exact: true }).count() === 0, 'biological has no label');
   check(await page.locator('.family-stage').getByText('Other parent unknown', { exact: true }).count() === 3, 'each single known parent has a label');
@@ -1793,6 +1811,15 @@ try {
   check(await familyBox('Orin Asko-Corrin').count() === 1 && await familyBox('Lia Asko-Corrin').count() === 1, 'the cousin marriage shows each person once');
   await shot(page, '99-family-tree-hide-uncertain');
 
+  await familyCanvas().focus();
+  await page.keyboard.press('Tab');
+  check(await page.evaluate(() => {
+    const card = document.activeElement;
+    if (!card?.matches('.family-card:focus-visible')) return false;
+    const { outlineStyle, outlineWidth, outlineOffset } = getComputedStyle(card);
+    return outlineStyle === 'solid' && outlineWidth === '2px' && outlineOffset === '2px';
+  }), 'keyboard focus gives a person card a 2 px outline with a 2 px offset');
+
   await page.setViewportSize({ width: 1120, height: 680 });
   const familyBounds = await familyCanvas().boundingBox();
   const scrollLeft = () => familyCanvas().evaluate((element) => element.scrollLeft);
@@ -1819,11 +1846,11 @@ try {
   await page.getByRole('menuitem', { name: 'Show family tree' }).click();
   await familyReady('Ilya Corrin');
   await page.getByRole('button', { name: 'Center on…' }).click();
-  const picker = page.getByRole('dialog', { name: 'Center on…' });
-  await picker.getByRole('textbox').fill('Kethra IV');
-  check(await picker.getByRole('option').count() === 0, 'Center on searches Characters only');
-  await picker.getByRole('textbox').fill('Alys Venn');
-  await picker.getByRole('textbox').press('Enter');
+  const picker = () => page.getByRole('dialog', { name: 'Center on…' });
+  await picker().getByRole('textbox').fill('Kethra IV');
+  check(await picker().getByRole('option').count() === 0, 'Center on searches Characters only');
+  await picker().getByRole('textbox').fill('Alys Venn');
+  await picker().getByRole('textbox').press('Enter');
   await familyReady('Alys Venn');
   check(await depth('Ancestors').textContent() === '2' && await uncertain().getAttribute('aria-pressed') === 'false',
     'another center has its own settings');
@@ -1836,6 +1863,57 @@ try {
   await openIlyaFamily();
   check(await depth('Ancestors').textContent() === '3' && await uncertain().getAttribute('aria-pressed') === 'true',
     'the ancestor depth and uncertain switch survive a restart');
+
+  // Review cases live only in this run, so the shared fixture and the baseline images stay comparable.
+  const day = (year, dayOfJanuary) => ({
+    ...at(year), date: { value: yearDate(year).value + (dayOfJanuary - 1) * 86400, granularity: 'day' },
+  });
+  const alys = kethra.ids.get('Alys Venn');
+  const relationsPath = `/api/worlds/${kethra.world.id}/relations`;
+  for (const [partner, certainty] of [['Oren Tal', 'rumor'], ['Tessaly Venn', 'disputed']]) {
+    const pair = { typeId: 'married-to', sourceId: alys, targetId: kethra.ids.get(partner), certainty };
+    await fixtureApi('POST', relationsPath, { ...pair, timeSpan: { start: day(50120, 18), end: day(50139, 24) } });
+    await fixtureApi('POST', relationsPath, { ...pair, timeSpan: { start: at(50240), end: { kind: 'open' } } });
+  }
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.getByRole('button', { name: 'Center on…' }).click();
+  await picker().getByRole('textbox').fill('Alys Venn');
+  await picker().getByRole('textbox').press('Enter');
+  await familyReady('Alys Venn');
+
+  const reviewStage = page.locator('.family-stage');
+  for (const certainty of ['rumor', 'disputed']) {
+    const years = reviewStage.getByText(`18.1.50120 – 24.1.50139 GZ · ${certainty}`, { exact: true });
+    const datesFit = await years.evaluate((label, certainty) => {
+      const stage = label.closest('.family-stage');
+      const line = stage.querySelector(`.family-relation.is-${certainty}.is-ended`);
+      const points = [...line.querySelector('polyline').points];
+      const horizontalEnd = points.findIndex((point, i) => i > 0 && point.y === points[i - 1].y && point.x !== points[i - 1].x);
+      const horizontalCenter = (points[horizontalEnd - 1].x + points[horizontalEnd].x) / 2;
+      const stageBox = stage.getBoundingClientRect();
+      const bounds = label.getBoundingClientRect();
+      const cards = [...stage.querySelectorAll('.family-card')].map((card) => card.getBoundingClientRect());
+      return bounds.left >= stageBox.left && bounds.right <= stageBox.right
+        && Math.abs((bounds.left + bounds.right) / 2 - stageBox.left - horizontalCenter) < 1
+        && cards.every((card) => bounds.right <= card.left || bounds.left >= card.right || bounds.bottom <= card.top || bounds.top >= card.bottom)
+        && getComputedStyle(label).fontVariantNumeric === 'tabular-nums';
+    }, certainty);
+    check(datesFit, `the full ${certainty} day range uses tabular numbers and fits centered above its own line`);
+
+    const muted = await reviewStage.evaluate((stage, certainty) => {
+      const ended = stage.querySelector(`.family-pair-label.is-${certainty}.is-ended`);
+      const ongoing = stage.querySelector(`.family-pair-label.is-${certainty}:not(.is-ended)`);
+      const color = (label) => getComputedStyle(label.querySelector('.family-pair-years')).color;
+      const ring = (label) => getComputedStyle(label.querySelector('.family-ring svg')).stroke;
+      const line = getComputedStyle(stage.querySelector(`.family-relation.is-${certainty}.is-ended .network-line`));
+      const muted = getComputedStyle(stage.querySelector('.family-lifespan')).color;
+      return color(ended) === muted && color(ongoing) !== muted && ring(ended) === muted && ring(ongoing) !== muted
+        && line.strokeDasharray !== 'none' && (line.strokeLinecap === 'round') === (certainty === 'disputed');
+    }, certainty);
+    check(muted, `an ended ${certainty} marriage dims its years, certainty label and ring while keeping the line pattern`);
+  }
+  await page.getByRole('heading', { name: 'Family tree of Alys Venn' }).hover();
+  await shot(page, '100-family-tree-pair-dates');
   await quit(app);
   console.log('all checks passed');
 } finally {

@@ -5,7 +5,7 @@ import { saveBeforeClose } from '../api/before-close';
 import { api, codeOf } from '../api/client';
 import { layoutTree, treeMeasures, type TreeStroke } from '../family-tree/layout';
 import { errorText, t } from '../i18n/i18n';
-import { formatTimeBoundary, formatTimeSpan } from '../i18n/time-span';
+import { formatTimeBoundary, formatTimeSpan, formatTimeSpanStart } from '../i18n/time-span';
 import { Button, CertaintyLine, Icon, Toggle, TypeIcon, useScrollingClass } from '../ui/components';
 
 interface Props {
@@ -32,7 +32,8 @@ export function FamilyTreePage({ world, root, revision, onOpenEntry, onChooseCen
   const drag = useRef<{ id: number; x: number; y: number; left: number; top: number; moved: boolean } | null>(null);
   const preventClick = useRef(false);
   const [measures] = useState(() => treeMeasures(getComputedStyle(document.documentElement)));
-  const drawing = useMemo(() => tree && layoutTree(tree, measures), [tree, measures]);
+  const [pairLabelWidths, setPairLabelWidths] = useState<ReadonlyMap<string, number>>(() => new Map());
+  const drawing = useMemo(() => tree && layoutTree(tree, measures, pairLabelWidths), [tree, measures, pairLabelWidths]);
   const previousCenter = useRef<{ x: number; y: number } | null>(null);
   const viewKey = `${world.id}/${root.id}`;
   const request = useRef(0);
@@ -72,6 +73,21 @@ export function FamilyTreePage({ world, root, revision, onOpenEntry, onChooseCen
       if (request.current === current) setLoading(false);
     });
   };
+
+  // Measure the actual captions, including localized dates and certainty, at their intrinsic width.
+  useLayoutEffect(() => {
+    if (!stage.current) return;
+    const captions = stage.current.querySelectorAll<HTMLElement>('.family-pair-years[data-pair-id]');
+    const measure = () => {
+      const widths = new Map([...captions].map((caption) => [caption.dataset.pairId!, Math.ceil(caption.getBoundingClientRect().width)]));
+      setPairLabelWidths((previous) => previous.size === widths.size
+        && [...widths].every(([id, width]) => previous.get(id) === width) ? previous : widths);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    for (const caption of captions) observer.observe(caption);
+    return () => observer.disconnect();
+  }, [tree, world.eraSuffix]);
 
   useLayoutEffect(() => {
     if (!drawing || !canvas.current || !stage.current) return;
@@ -254,7 +270,7 @@ function FamilyLineLabel({ line, era, active }: { line: TreeStroke; era: string;
     const time = relation.timeSpan && formatTimeSpan(relation.timeSpan, era);
     return (
       <div className={`family-pair-label ${state}${relation.ended ? ' is-ended' : ''}`} style={position}>
-        {(time || uncertain) && <span className="family-pair-years text-caption">{[time, uncertain].filter(Boolean).join(t('network.detailsSeparator'))}</span>}
+        {(time || uncertain) && <span className="family-pair-years text-caption wb-date" data-pair-id={relation.id}>{[time, uncertain].filter(Boolean).join(t('network.detailsSeparator'))}</span>}
         {ring && <span className="family-ring" role="img" aria-label={t('relationTypes.married-to.forward')}><Icon name="ring" /></span>}
       </div>
     );
@@ -271,14 +287,12 @@ function FamilyLineLabel({ line, era, active }: { line: TreeStroke; era: string;
 }
 
 function Lifespan({ span, era }: { span: TimeSpan; era: string }) {
-  const boundary = (value: TimeBoundary, suffix: string) => (
-    <span className={value.kind === 'date' && value.precision !== 'exact' ? 'family-date-uncertain' : undefined}>
-      {formatTimeBoundary(value, suffix)}
-    </span>
+  const boundary = (value: TimeBoundary, text: string) => (
+    <span className={value.kind === 'date' && value.precision !== 'exact' ? 'family-date-uncertain' : undefined}>{text}</span>
   );
-  if (!span.end) return boundary(span.start, era);
-  const start = boundary(span.start, span.end.kind === 'date' ? '' : era);
-  const end = boundary(span.end, era);
+  const start = boundary(span.start, formatTimeSpanStart(span, era));
+  if (!span.end) return start;
+  const end = boundary(span.end, formatTimeBoundary(span.end, era));
   return t('timeSpan.range').split(/(\{start\}|\{end\})/).map((part, i) => (
     <span key={i}>{part === '{start}' ? start : part === '{end}' ? end : part}</span>
   ));

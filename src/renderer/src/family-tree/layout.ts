@@ -41,12 +41,18 @@ const mean = (values: number[]) => values.reduce((sum, n) => sum + n, 0) / value
 const point = (x: number, y: number): Point => ({ x, y });
 const pairKey = (a: string, b: string) => a < b ? `${a}/${b}` : `${b}/${a}`;
 
-export function layoutTree(tree: FamilyTree, m: Measures): TreeDrawing {
+export function layoutTree(tree: FamilyTree, m: Measures, pairLabelWidths: ReadonlyMap<string, number> = new Map()): TreeDrawing {
   const cards = new Map<string, Point>();
   const byRow = new Map<number, string[]>();
   const births = new Map<string, number>();
   const incoming = new Map<string, FamilyTreeParent[]>();
-  const marriedOrPartners = new Set(tree.pairs.map(({ sourceId, targetId }) => pairKey(sourceId, targetId)));
+  const pairGaps = new Map<string, number>();
+  for (const { id, sourceId, targetId } of tree.pairs) {
+    const key = pairKey(sourceId, targetId);
+    // The first Relation between adjacent partners owns the gap. Later ones route above the cards.
+    const width = pairLabelWidths.get(id) ?? 0;
+    if (!pairGaps.has(key)) pairGaps.set(key, width > m.pairGap ? width + 2 * m.insetX : m.pairGap);
+  }
   const siblings = tree.lines.filter((line) => line.kind === 'sibling-of');
   const sameRow = [...tree.pairs, ...siblings];
   for (const { id, generation, lifespan } of tree.entries) {
@@ -94,7 +100,7 @@ export function layoutTree(tree: FamilyTree, m: Measures): TreeDrawing {
     const ordered = [...blocks.values()].map((block) => {
       const first = block[0]!;
       const last = block.at(-1)!;
-      const isPair = block.length === 2 && marriedOrPartners.has(pairKey(first, last));
+      const isPair = block.length === 2 && pairGaps.has(pairKey(first, last));
       const orientation = (id: string) => {
         const parentX = targets(id);
         return parentX.length ? mean(parentX) : Infinity;
@@ -102,7 +108,7 @@ export function layoutTree(tree: FamilyTree, m: Measures): TreeDrawing {
       const ancestryOrder = orientation(first) - orientation(last);
       const birthOrder = isPair ? (births.get(first) ?? Infinity) - (births.get(last) ?? Infinity) : 0;
       if ((ancestryOrder || birthOrder || names.get(first)! - names.get(last)!) > 0) block.reverse();
-      const offset = block.map((id, i) => i === 0 ? 0 : m.cardWidth + (marriedOrPartners.has(pairKey(id, block[i - 1]!)) ? m.pairGap : m.cardGap));
+      const offset = block.map((id, i) => i === 0 ? 0 : m.cardWidth + (pairGaps.get(pairKey(id, block[i - 1]!)) ?? m.cardGap));
       for (let i = 1; i < offset.length; i++) offset[i] = offset[i]! + offset[i - 1]!;
       const preferred = block.flatMap((id, i) => targets(id).map((x) => x - offset[i]!));
       return { block, offset, ideal: preferred.length ? mean(preferred) : Infinity, name: Math.min(...block.map((id) => names.get(id)!)) };
@@ -189,16 +195,23 @@ export function layoutTree(tree: FamilyTree, m: Measures): TreeDrawing {
   const rightEdge = Math.max(...positions.map(({ x }) => x)) + m.cardWidth / 2;
   const strokes: TreeStroke[] = [];
   const anchors = new Map<string, Point>();
-  let outsideTracks = 0;
+  let minX = leftEdge;
+  let maxX = rightEdge;
+  let outsideEdge = rightEdge;
   let minY = 0;
   let maxY = Math.max(...positions.map(({ y }) => y)) + m.cardHeight + m.insetY;
-  const outside = () => rightEdge + m.clearance + m.track * outsideTracks++;
+  const outside = (halfLabel = 0) => {
+    const x = Math.max(outsideEdge + m.track, rightEdge + m.clearance) + halfLabel;
+    outsideEdge = x + halfLabel;
+    return x;
+  };
 
   for (const { relation, sameGeneration, direct, key, track } of pairRoutes) {
     const { sourceId, targetId, id, certainty } = relation;
     const source = cards.get(sourceId)!;
     const target = cards.get(targetId)!;
     const midpoint = middle(source.x, target.x);
+    const halfLabel = (pairLabelWidths.get(id) ?? 0) / 2;
     let points: Point[];
     let label: Point;
     if (direct) {
@@ -216,12 +229,14 @@ export function layoutTree(tree: FamilyTree, m: Measures): TreeDrawing {
       minY = Math.min(minY, y - m.clearance);
       maxY = Math.max(maxY, y + m.clearance);
     } else {
-      const x = outside();
+      const x = outside(halfLabel);
       const fromY = source.y - m.clearance;
       const toY = target.y - m.clearance;
       points = [point(source.x, source.y), point(source.x, fromY), point(x, fromY), point(x, toY), point(target.x, toY), point(target.x, target.y)];
       label = point(x, middle(fromY, toY));
     }
+    minX = Math.min(minX, label.x - halfLabel);
+    maxX = Math.max(maxX, label.x + halfLabel);
     strokes.push({ id, members: [sourceId, targetId], certainty, points, label, relation });
   }
 
@@ -293,8 +308,12 @@ export function layoutTree(tree: FamilyTree, m: Measures): TreeDrawing {
     }
     children.forEach((relation, i) => {
       const x = ports[i]!;
+      const hasParentage = relation.parentage && relation.parentage !== 'biological';
       const horizontal = Math.abs(x - branchX) >= m.clearance * 2;
-      const label = horizontal ? point(middle(branchX, x), y - m.labelOffset) : point(x + m.labelOffset, middle(y, targetY));
+      // Parentage describes this child, so put it on the final vertical segment.
+      const label = hasParentage ? point(x, middle(y, targetY))
+        : horizontal ? point(middle(branchX, x), y - m.labelOffset)
+        : point(x + m.labelOffset, middle(y, targetY));
       strokes.push({
         id: relation.id, members: [...sourceIds, relation.targetId], certainty: relation.certainty,
         points: [...(children.length === 1 ? trunk : [point(branchX, y)]), point(x, y), point(x, targetY)],
@@ -303,12 +322,12 @@ export function layoutTree(tree: FamilyTree, m: Measures): TreeDrawing {
     });
   }
 
-  const dx = m.insetX - leftEdge;
+  const dx = m.insetX - minX;
   const dy = -minY;
   for (const card of cards.values()) { card.x += dx; card.y += dy; }
   const translate = (p: Point) => point(p.x + dx, p.y + dy);
   return {
-    width: rightEdge + (outsideTracks ? m.clearance + m.track * outsideTracks : 0) + dx + m.insetX,
+    width: Math.max(maxX, outsideEdge) + dx + m.insetX,
     height: maxY + dy,
     cards,
     strokes: strokes.map((line) => ({ ...line, points: line.points.map(translate), label: translate(line.label) })),
