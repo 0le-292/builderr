@@ -12,6 +12,8 @@ import type {
   NetworkView,
   EntrySummary,
   EntryWithTypes,
+  FamilyTree,
+  FamilyTreeView,
   ErrorCode,
   ExtraReferenceField,
   FieldValue,
@@ -78,6 +80,10 @@ export const api = {
   updateWorld: (id: string, patch: UpdateWorldInput) => call<WorldInfo>('PATCH', `/api/worlds/${id}`, patch),
   closeWorld: (id: string) => call<void>('POST', `/api/worlds/${id}/close`),
   setLayout: (layout: LayoutPrefs) => call<AppState>('PUT', '/api/app/layout', layout),
+
+  familyTree: (world: string, id: string) => call<FamilyTree>('GET', `/api/worlds/${world}/entries/${id}/family-tree`),
+  setFamilyTree: (world: string, id: string, view: FamilyTreeView) =>
+    call<FamilyTree>('PUT', `/api/worlds/${world}/entries/${id}/family-tree`, view),
 
   types: (world: string) => call<WorldTypes>('GET', `/api/worlds/${world}/types`),
   entries: (world: string) => call<EntrySummary[]>('GET', `/api/worlds/${world}/entries`),

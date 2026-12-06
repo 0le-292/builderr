@@ -1,10 +1,11 @@
-// Starts the built app (npm run build first), clicks through the M1.1 to M3.4 flows (and Issue #53) and
+// Starts the built app (npm run build first), clicks through the M1 to M4 flows and
 // saves screenshots to screenshots/. Runs in the cloud with a virtual display
 // (Xvfb), never on the author's PC. Usage: bash scripts/xvfb.sh npm run screenshots
 import { _electron as electron } from 'playwright-core';
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { loadKethraFixture } from './seed-kethra-reach.mjs';
 
 const outDir = join(process.cwd(), process.env.WB_SHOTS_DIR ?? 'screenshots');
 mkdirSync(outDir, { recursive: true });
@@ -1694,6 +1695,147 @@ try {
   ({ app, page } = await launch());
   await page.getByText('Folder not found').waitFor();
   await shot(page, '10-start-missing');
+
+  // M4 uses the same World as the standalone fixture script.
+  const { seedKethraReach } = await loadKethraFixture();
+  const fixtureApi = (method, path, body) => page.evaluate(async ([method, path, body]) => {
+    const response = await fetch(window.wb.serverUrl + path, {
+      method,
+      headers: { 'content-type': 'application/json' },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    if (!response.ok) throw new Error(`${method} ${path}: ${response.status} ${await response.text()}`);
+    return response.status === 204 ? undefined : response.json();
+  }, [method, path, body]);
+  await seedKethraReach(fixtureApi, env.WB_WORLDS_DIR);
+  await quit(app);
+  ({ app, page } = await launch());
+  await page.setViewportSize({ width: 1440, height: 900 });
+
+  const familyBox = (name) => page.locator('.family-card').filter({ has: page.getByText(name, { exact: true }) });
+  const familyCanvas = () => page.locator('.family-canvas');
+  const familyReady = (name) => page.locator('.family-canvas[aria-busy="false"]').getByText(name, { exact: true }).waitFor();
+  const depth = (name) => page.getByRole('group', { name, exact: true }).locator('.network-level').last();
+  const uncertain = () => page.getByRole('button', { name: 'Hide uncertain', exact: true });
+  const openIlyaFamily = async () => {
+    await page.locator('.wb-side-fav', { hasText: 'Ilya Corrin' }).click();
+    await page.getByRole('button', { name: 'Family tree', exact: true }).click();
+    await page.getByRole('heading', { name: 'Family tree of Ilya Corrin' }).waitFor();
+    await familyReady('Ilya Corrin');
+  };
+  await openIlyaFamily();
+  check(await depth('Ancestors').textContent() === '2' && await depth('Descendants').textContent() === '2', 'Family tree opens with two generations in each direction');
+  check(await familyBox('Ilya Corrin').evaluate((box) => box.classList.contains('is-root')), 'Ilya has the accent frame');
+  check(await familyBox('Ilya Corrin').locator('.family-date-uncertain').textContent() === 'c. 50161 GZ', 'the uncertain birth date is marked');
+  check(await familyBox('Orla Ombra').getByText('Undated').count() === 1, 'a missing Lifespan says Undated');
+  check(await page.locator('.family-lines .is-rumor .network-line').evaluate((line) => getComputedStyle(line).strokeDasharray !== 'none'),
+    'the rumor is dashed');
+  check(await page.locator('.family-line-label').filter({ hasText: /^rumor$/ }).count() === 1, 'the rumor is named');
+  check(await page.locator('.family-lines .is-confirmed .network-line').evaluateAll((lines) => lines.every((line) => getComputedStyle(line).strokeDasharray === 'none')),
+    'confirmed parentage, siblings and pairs have solid lines');
+  check(await page.locator('.family-stage .family-ring').count() === 5, 'all five marriages show a ring and the partnership has none');
+  check(await page.locator('.family-stage').getByText('adopted', { exact: true }).count() === 1, 'adopted is written on the line');
+  check(await page.locator('.family-stage').getByText('sibling', { exact: true }).count() === 1, 'the explicit sibling has a label');
+  check(await page.locator('.family-stage').getByText('biological', { exact: true }).count() === 0, 'biological has no label');
+  check(await page.locator('.family-stage').getByText('Other parent unknown', { exact: true }).count() === 3, 'each single known parent has a label');
+  const endedPair = page.locator('.family-pair-label', { hasText: '50120 – 50139 GZ' });
+  check(await endedPair.locator('.family-ring').count() === 1 && await endedPair.evaluate((pair) => {
+    const ongoing = document.querySelector('.family-pair-label:not(.is-ended)');
+    return getComputedStyle(pair).color !== getComputedStyle(ongoing).color;
+  }), 'Harlan’s ended marriage has a dimmer ring and years');
+  check(await page.locator('.family-lines .is-ended .network-line').first().evaluate((line) =>
+    getComputedStyle(line).stroke !== getComputedStyle(document.querySelector('.family-lines .is-confirmed:not(.is-ended) .network-line')).stroke),
+    'an ended marriage has a dimmer line');
+  check(await page.locator('.family-stage').evaluate((stage) => {
+    const clearance = parseFloat(getComputedStyle(stage).getPropertyValue('--space-6'));
+    const cards = [...stage.querySelectorAll('.family-card')].map((card) => ({
+      id: card.dataset.entryId,
+      left: card.offsetLeft - card.offsetWidth / 2,
+      right: card.offsetLeft + card.offsetWidth / 2,
+      top: card.offsetTop,
+      bottom: card.offsetTop + card.offsetHeight,
+    }));
+    return [...stage.querySelectorAll('.family-relation')].every((relation) => {
+      const members = new Set(relation.dataset.members.split(' '));
+      const points = [...relation.querySelector('polyline').points];
+      return points.slice(1).every((point, i) => {
+        const previous = points[i];
+        const left = Math.min(point.x, previous.x), right = Math.max(point.x, previous.x);
+        const top = Math.min(point.y, previous.y), bottom = Math.max(point.y, previous.y);
+        return cards.every((card) => members.has(card.id) || Math.hypot(
+          Math.max(card.left - right, left - card.right, 0),
+          Math.max(card.top - bottom, top - card.bottom, 0),
+        ) >= clearance - 0.5);
+      });
+    });
+  }), 'lines keep space-6 clear of unrelated cards');
+  check(await familyCanvas().evaluate((canvas) => {
+    const viewport = canvas.getBoundingClientRect();
+    return [...canvas.querySelectorAll('.family-card')].every((card) => {
+      const box = card.getBoundingClientRect();
+      return box.left >= viewport.left && box.right <= viewport.right;
+    });
+  }), 'all of Ilya’s family fits across the draft viewport');
+  const highlightedBefore = await page.locator('.family-lines .is-active').count();
+  await familyBox('Ilya Corrin').hover();
+  check(await page.locator('.family-lines .is-active').count() > highlightedBefore, 'hovering Ilya highlights her lines');
+  await page.getByRole('heading', { name: 'Family tree of Ilya Corrin' }).hover();
+  await shot(page, '97-family-tree');
+
+  await page.getByRole('button', { name: 'Show one more generation of ancestors' }).click();
+  await familyReady('Ilya Corrin');
+  check(await depth('Ancestors').textContent() === '3' && await depth('Descendants').textContent() === '2', 'ancestors can grow independently');
+  await shot(page, '98-family-tree-more-ancestors');
+  await uncertain().click();
+  await familyReady('Ilya Corrin');
+  check(await familyBox('Dace Halvorn').count() === 0 && await uncertain().getAttribute('aria-pressed') === 'true',
+    'Hide uncertain removes the rumored father and marks the switch');
+  check(await familyBox('Orin Asko-Corrin').count() === 1 && await familyBox('Lia Asko-Corrin').count() === 1, 'the cousin marriage shows each person once');
+  await shot(page, '99-family-tree-hide-uncertain');
+
+  await page.setViewportSize({ width: 1120, height: 680 });
+  const familyBounds = await familyCanvas().boundingBox();
+  const scrollLeft = () => familyCanvas().evaluate((element) => element.scrollLeft);
+  const x = familyBounds.x + familyBounds.width - 30;
+  const y = familyBounds.y + 12;
+  const beforePan = await scrollLeft();
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x - 180, y, { steps: 6 });
+  await page.mouse.up();
+  check(await scrollLeft() > beforePan, 'dragging pans an overflowing family tree');
+
+  await familyBox('Ilya Corrin').click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Show family tree' }).waitFor();
+  await page.keyboard.press('Escape');
+  await familyBox('Ilya Corrin').click();
+  await titleIs('Ilya Corrin');
+  await sideButton(3);
+  await familyReady('Ilya Corrin');
+  await sideButton(4);
+  await titleIs('Ilya Corrin');
+
+  await page.locator('.wb-side-fav', { hasText: 'Ilya Corrin' }).click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Show family tree' }).click();
+  await familyReady('Ilya Corrin');
+  await page.getByRole('button', { name: 'Center on…' }).click();
+  const picker = page.getByRole('dialog', { name: 'Center on…' });
+  await picker.getByRole('textbox').fill('Kethra IV');
+  check(await picker.getByRole('option').count() === 0, 'Center on searches Characters only');
+  await picker.getByRole('textbox').fill('Alys Venn');
+  await picker.getByRole('textbox').press('Enter');
+  await familyReady('Alys Venn');
+  check(await depth('Ancestors').textContent() === '2' && await uncertain().getAttribute('aria-pressed') === 'false',
+    'another center has its own settings');
+  await page.getByText('No family relations yet', { exact: true }).waitFor();
+  await sideButton(3);
+  await familyReady('Ilya Corrin');
+
+  await closeWindow(app);
+  ({ app, page } = await launch());
+  await openIlyaFamily();
+  check(await depth('Ancestors').textContent() === '3' && await uncertain().getAttribute('aria-pressed') === 'true',
+    'the ancestor depth and uncertain switch survive a restart');
   await quit(app);
   console.log('all checks passed');
 } finally {

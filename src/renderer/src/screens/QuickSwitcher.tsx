@@ -14,13 +14,14 @@ interface Props {
   entries: EntrySummary[];
   types: Map<string, EntryTypeInfo>;
   onOpen: (id: string) => void;
-  onSearchTexts: (query: string) => void;
+  label?: string;
+  onSearchTexts?: (query: string) => void;
   onClose: () => void;
 }
 
 type Row = { kind: 'entry'; entry: EntrySummary; alias: string | null } | { kind: 'texts' };
 
-export function QuickSwitcher({ entries, types, onOpen, onSearchTexts, onClose }: Props) {
+export function QuickSwitcher({ entries, types, label = t('search.switcherLabel'), onOpen, onSearchTexts, onClose }: Props) {
   const [query, setQuery] = useState('');
   const [active, setActive] = useState(0);
   const listRef = useRef<HTMLUListElement>(null);
@@ -34,8 +35,8 @@ export function QuickSwitcher({ entries, types, onOpen, onSearchTexts, onClose }
           .slice(0, SHOWN)
           .map((entry) => ({ entry, alias: null }));
     const found: Row[] = matches.map((m) => ({ kind: 'entry', entry: m.entry, alias: m.alias }));
-    return q ? [...found, { kind: 'texts' }] : found;
-  }, [entries, q]);
+    return q && onSearchTexts ? [...found, { kind: 'texts' }] : found;
+  }, [entries, onSearchTexts, q]);
 
   // Back to where the author was (e.g. the text) when the switcher closes. Read while
   // rendering: by the time effects run, the search field has already taken the focus.
@@ -54,7 +55,7 @@ export function QuickSwitcher({ entries, types, onOpen, onSearchTexts, onClose }
   const pick = (row: Row | undefined) => {
     if (!row) return;
     if (row.kind === 'entry') onOpen(row.entry.id);
-    else onSearchTexts(q);
+    else onSearchTexts?.(q);
   };
 
   const onKeyDown = (e: React.KeyboardEvent) => {
@@ -79,7 +80,7 @@ export function QuickSwitcher({ entries, types, onOpen, onSearchTexts, onClose }
   return (
     <div className="app-overlay">
       <div className="wb-scrim switcher-scrim" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-        <div className="wb-suggest switcher text-ui" role="dialog" aria-modal="true" aria-label={t('search.switcherLabel')}>
+        <div className="wb-suggest switcher text-ui" role="dialog" aria-modal="true" aria-label={label}>
           <div className="wb-input switcher-input text-ui">
             <span className="wb-input-icon">
               <Icon name="search" />
@@ -88,7 +89,7 @@ export function QuickSwitcher({ entries, types, onOpen, onSearchTexts, onClose }
               autoFocus
               value={query}
               placeholder={t('search.switcherPlaceholder')}
-              aria-label={t('search.switcherLabel')}
+              aria-label={label}
               aria-controls="switcher-list"
               aria-activedescendant={rows[active] ? `switcher-row-${active}` : undefined}
               onChange={(e) => setQuery(e.target.value)}
@@ -142,7 +143,7 @@ export function QuickSwitcher({ entries, types, onOpen, onSearchTexts, onClose }
               onMouseEnter={() => setActive(textsIndex)}
               onMouseDown={(e) => {
                 e.preventDefault();
-                if (e.button === 0) onSearchTexts(q);
+                if (e.button === 0) onSearchTexts?.(q);
               }}
             >
               <span className="wb-side-icon">
@@ -154,7 +155,7 @@ export function QuickSwitcher({ entries, types, onOpen, onSearchTexts, onClose }
 
           <div className="wb-suggest-hints text-caption">
             <Keys keys={[t('editor.keyUp'), t('editor.keyDown')]} label={t('editor.hintSelect')} />
-            <Keys keys={[t('editor.keyEnter')]} label={t('search.hintOpen')} />
+            <Keys keys={[t('editor.keyEnter')]} label={t(onSearchTexts ? 'search.hintOpen' : 'familyTree.centerHint')} />
             <Keys keys={[t('editor.keyEsc')]} label={t('editor.hintClose')} />
           </div>
         </div>
