@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="en" data-theme="graphite">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Structure – Kethran Republic</title>
+<link rel="stylesheet" href="../../src/renderer/src/styles/tokens.css">
+<link rel="stylesheet" href="../../src/renderer/src/styles/components.css">
+<link rel="stylesheet" href="../../src/renderer/src/styles/app.css">
+<link rel="stylesheet" href="m4.css">
+<script src="../../design/system/components/lib/react.production.min.js"></script>
+<script src="../../design/system/components/lib/react-dom.production.min.js"></script>
+<script src="../../design/system/components/bundle.js"></script>
+<script src="m4.js"></script>
+<style>
+  :root { --diagram-stroke: 1.5px; }
+  .structure-content { display: flex; flex: 1; min-height: 0; }
+  .structure-panel {
+    flex: 0 0 var(--width-panel);
+    box-sizing: border-box;
+    overflow: auto;
+    border-left: 1px solid var(--line);
+    background: var(--surface-sunken);
+    padding: var(--space-6);
+  }
+  .structure-panel-header { display: grid; justify-items: start; gap: var(--space-2); }
+  .structure-panel-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-2); }
+  .structure-panel-body { display: grid; gap: var(--space-6); margin-top: var(--space-6); }
+  .structure-panel .wb-rel-item { padding-inline: var(--space-1); }
+  .structure-panel .wb-rel-label { padding-inline: var(--space-1); }
+  .structure-lead { display: flex; align-items: center; gap: var(--space-1); }
+  .structure-lead .wb-type-icon { color: var(--type-character); }
+  .structure-lead-count { margin-inline-start: auto; color: var(--ink-muted); }
+  .structure-card-name { white-space: nowrap; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script>
+// Drawing geometry in CSS pixels and SVG units. The second parent of the joint
+// authority reaches it along a separate lane between the two middle-row cards.
+const diagram = {
+  width: 764, cardWidth: 204, cardHeight: 112, rowStep: 168, firstRow: 30,
+  columns: [124, 372, 620], jointX: 496, jointLaneX: 496, rootJointPort: 52, jointVarnPort: 48
+};
+
+const tiers = [
+  [{ id: 'andara', name: 'Andara Prime', type: 'state', dates: '49970 GZ – today', lead: 'Sera Venn', column: 1 }],
+  [{ id: 'republic', name: 'Kethran Republic', type: 'state', dates: '50179 GZ – today', lead: 'Mara Venn', column: 1 }],
+  [
+    { id: 'commonwealth', name: 'Ashfall Commonwealth', type: 'state', dates: '50185 GZ – today', lead: 'Neri Asko', column: 0 },
+    { id: 'navy', name: 'Kethran Navy', type: 'organization', categories: 'Government', dates: '50155 GZ – today', lead: 'Alys Venn', more: 2, column: 1 },
+    { id: 'varn', name: 'Varn Protectorate', type: 'state', dates: '50078 GZ – today', lead: 'Oren Tal', column: 2 }
+  ],
+  [
+    { id: 'harbor', name: 'Harbor Commission', type: 'organization', categories: 'Government', dates: '50187 – 50203 GZ', ended: true, column: 0 },
+    { id: 'joint', name: 'Joint Border Authority', type: 'organization', categories: 'Government, Producer', dates: '50190 GZ – today', lead: 'Tesh Varo', x: diagram.jointX }
+  ]
+];
+
+const entries = tiers.flatMap((row, depth) => row.map(entry => ({
+  ...entry, x: entry.x ?? diagram.columns[entry.column], y: diagram.firstRow + depth * diagram.rowStep
+})));
+const byId = Object.fromEntries(entries.map(entry => [entry.id, entry]));
+const height = diagram.firstRow + (tiers.length - 1) * diagram.rowStep + diagram.cardHeight + diagram.firstRow;
+const typeLabel = type => type === 'state' ? 'State' : 'Organization';
+
+const navyMembers = [
+  { label: 'Admiral', items: [
+    { name: 'Alys Venn', type: 'character', span: '50222 GZ – today' },
+    { name: 'Oren Tal', type: 'character', span: '50222 GZ – today' },
+    { name: 'Tessaly Venn', type: 'character', span: '50228 GZ – today' },
+    { name: 'Aren Corrin', type: 'character', span: '50162 – 50179 GZ', ended: true }
+  ] },
+  { label: 'Pilot', items: [
+    { name: 'Ilya Corrin', type: 'character', span: '50179 – 50184 GZ', ended: true }
+  ] }
+];
+const navyTerritory = [
+  { name: 'Halcyon Gate', type: 'place', span: '50189 GZ – today' },
+  { name: 'Varn Station', type: 'place', certainty: 'rumor', span: '50231 GZ – today' }
+];
+const navyProducts = [
+  { name: 'Picket cutter', type: 'vehicle', span: '50201 GZ – today' }
+];
+
+function StructureCard({ entry }) {
+  const { id, name, type, dates, categories, lead, more, ended, x, y } = entry;
+  const centered = id === 'republic';
+  const selected = id === 'navy';
+  return h('article', {
+    className: ['m4-card', centered && 'is-current', selected && 'is-selected', ended && 'is-ended'].filter(Boolean).join(' '),
+    'aria-current': centered || undefined, style: { left: x, top: y }
+  },
+    h(W.TypeTag, { type, label: typeLabel(type) }),
+    h('span', { className: 'structure-card-name text-ui-strong' }, name),
+    h('span', { className: 'm4-date wb-date text-caption' }, dates),
+    categories && h('span', { className: 'text-caption m4-muted' }, categories),
+    lead && h('span', { className: 'structure-lead text-label' },
+      h(W.TypeTag, { type: 'character', label: 'Character', variant: 'icon' }), lead,
+      more && h('span', { className: 'structure-lead-count wb-number text-caption', title: 'Two more leaders' }, '+' + more)));
+}
+
+function StructureDrawing() {
+  const { andara, republic, commonwealth, navy, varn, harbor, joint } = byId;
+  const { width, cardWidth, cardHeight, jointLaneX, rootJointPort, jointVarnPort } = diagram;
+  const bottom = entry => entry.y + cardHeight;
+  const middleY = entry => entry.y + cardHeight / 2;
+  const jointDeparture = republic.x + rootJointPort;
+  const jointArrival = joint.x + jointVarnPort;
+  const branchY = (bottom(republic) + navy.y) / 2;
+  const jointTurnY = (bottom(varn) + joint.y) / 2;
+  const varnLabelY = (bottom(republic) + varn.y) / 2;
+
+  const links = [
+    { d: `M${andara.x} ${bottom(andara)} V${republic.y}` },
+    { d: `M${republic.x} ${bottom(republic)} V${navy.y}` },
+    { d: `M${republic.x} ${branchY} H${commonwealth.x} V${commonwealth.y}` },
+    { d: `M${republic.x + cardWidth / 2} ${middleY(republic)} H${varn.x} V${varn.y}` },
+    { d: `M${commonwealth.x} ${bottom(commonwealth)} V${harbor.y}`, ended: true },
+    { d: `M${jointDeparture} ${bottom(republic)} V${branchY} H${jointLaneX} V${joint.y}` },
+    { d: `M${varn.x} ${bottom(varn)} V${jointTurnY} H${jointArrival} V${joint.y}` }
+  ];
+
+  return h('div', { className: 'm4-drawing-scroll wb-scroll' },
+    h('div', {
+      className: 'm4-drawing',
+      style: { width, height, '--diagram-card-width': cardWidth + 'px', '--diagram-card-height': cardHeight + 'px' }
+    },
+      h('svg', { className: 'm4-lines', width, height, 'aria-hidden': true },
+        links.map(({ d, ended }) => h('path', { key: d, d, className: 'm4-line' + (ended ? ' is-ended' : '') }))),
+      entries.map(entry => h(StructureCard, { key: entry.id, entry })),
+      h('span', { className: 'm4-line-label text-caption', style: { left: varn.x, top: varnLabelY } }, 'Vassal')));
+}
+
+function NavyPanel({ hidden }) {
+  const territory = hidden ? navyTerritory.filter(item => item.certainty !== 'rumor') : navyTerritory;
+
+  return h('aside', { className: 'structure-panel wb-scroll', 'aria-labelledby': 'structure-selection' },
+    h('header', { className: 'structure-panel-header' },
+      h(W.TypeTag, { type: 'organization', label: 'Organization' }),
+      h('h2', { id: 'structure-selection', className: 'text-title' }, 'Kethran Navy'),
+      h('div', { className: 'structure-panel-actions' },
+        h(W.Button, { size: 'sm' }, 'Open'),
+        h(W.Button, { size: 'sm' }, 'Show relations'))),
+    h('div', { className: 'structure-panel-body' },
+      h(RelationRows, { title: 'Members', groups: navyMembers }),
+      h(RelationRows, { title: 'Territory', groups: [{ items: territory }] }),
+      h(RelationRows, { title: 'Products', groups: [{ items: navyProducts }] })));
+}
+
+function Structure() {
+  const [hidden, setHidden] = React.useState(false);
+
+  return h(Shell, { showBack: true },
+    h('main', { className: 'm4-view' },
+      h(ViewHeader, { title: 'Structure', center: 'Kethran Republic', above: 1, below: 2,
+        hidden, toggleUncertain: () => setHidden(!hidden) }),
+      h('div', { className: 'structure-content' },
+        h(StructureDrawing), h(NavyPanel, { hidden }))));
+}
+
+renderDraft(h(Structure));
+</script>
+</body>
+</html>

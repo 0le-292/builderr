@@ -1,0 +1,92 @@
+/* Shared layout for the M4 drafts. Drawing dimensions live in their respective HTML pages. */
+.m4-sidebar { flex: 0 0 var(--width-sidebar); min-height: 0; }
+.m4-sidebar .sidebar-timeline { order: -1; margin-bottom: var(--space-2); }
+.m4-sidebar .wb-sidebar-foot { padding-bottom: var(--space-2); }
+.m4-history-arrow { display: inline-flex; align-items: center; gap: var(--space-2); }
+.m4-sidebar .wb-icon, .m4-history-arrow .wb-icon, .m4-entry-action .wb-icon { width: var(--size-icon); height: var(--size-icon); }
+
+.m4-view { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+.m4-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  flex: none;
+  gap: var(--space-4);
+  padding: var(--space-5) var(--space-6) var(--space-4);
+  border-bottom: 1px solid var(--line);
+}
+.m4-heading { display: grid; gap: var(--space-1); }
+.m4-context, .m4-muted { color: var(--ink-muted); }
+.m4-tools, .m4-depth, .m4-legend { display: flex; align-items: center; flex-wrap: wrap; }
+.m4-tools, .m4-legend { gap: var(--space-3) var(--space-4); }
+.m4-depth { gap: var(--space-1); }
+.m4-depth > span { margin-right: var(--space-1); color: var(--ink-secondary); }
+.m4-depth .wb-btn { width: var(--size-control-sm); }
+.m4-legend { flex: 1 0 100%; color: var(--ink-muted); }
+.m4-legend > span { display: inline-flex; gap: var(--space-2); align-items: center; }
+
+.m4-drawing-scroll { flex: 1; min-height: 0; overflow: auto; cursor: grab; }
+.m4-drawing-scroll:active { cursor: grabbing; }
+.m4-drawing { position: relative; margin-inline: auto; }
+.m4-lines { position: absolute; inset: 0; fill: none; pointer-events: none; }
+.m4-line { stroke: var(--certainty-confirmed); stroke-width: var(--diagram-stroke); }
+.m4-line.is-ended { stroke: var(--ink-faint); }
+.m4-line.is-rumor { stroke: var(--certainty-rumor); stroke-dasharray: var(--diagram-rumor-dashes); }
+.m4-line.is-disputed {
+  stroke: var(--certainty-disputed);
+  stroke-dasharray: var(--diagram-disputed-dashes);
+  stroke-linecap: round;
+}
+.m4-card {
+  position: absolute;
+  translate: -50% 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: var(--space-1);
+  box-sizing: border-box;
+  width: var(--diagram-card-width);
+  height: var(--diagram-card-height);
+  padding-inline: var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface-raised);
+  color: var(--ink);
+  text-align: left;
+}
+.m4-card.is-current { border-color: var(--accent); }
+.m4-card.is-selected { background: var(--surface-active); }
+.m4-card.is-ended { color: var(--ink-muted); }
+.m4-card.is-ended .wb-type-icon .wb-icon { color: var(--ink-muted); }
+.m4-card .m4-date { align-self: flex-start; }
+.m4-date { color: var(--ink-muted); white-space: nowrap; }
+.m4-date-uncertain {
+  padding-bottom: var(--space-1);
+  background-image: repeating-linear-gradient(135deg, transparent 0 var(--space-1), var(--time-uncertain) var(--space-1) var(--space-2));
+  background-size: 100% var(--space-1);
+  background-position: left bottom;
+  background-repeat: no-repeat;
+}
+.m4-line-label {
+  position: absolute;
+  translate: -50% -50%;
+  padding: 0 var(--space-1);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--ink-secondary);
+  white-space: nowrap;
+}
+.m4-line-label.is-ended { color: var(--ink-muted); }
+.m4-line-label.is-rumor { color: var(--certainty-rumor); }
+.m4-line-label.is-disputed { color: var(--certainty-disputed); }
+
+.m4-relations { display: grid; gap: var(--space-3); }
+.m4-relations .wb-rel-group + .wb-rel-group { margin: 0; }
+.m4-row-label { display: flex; align-items: center; flex-wrap: wrap; gap: 0 var(--space-2); min-width: 0; }
+.m4-row-note { color: var(--ink-muted); }
+.m4-row-span { margin-left: auto; white-space: nowrap; }
+.m4-row-certainty { flex: none; }
+.m4-relations .is-inherited .wb-entry-link { color: var(--ink-muted); }
+.m4-relations :is(.is-ended, .is-inherited) .wb-entry-link .wb-icon { color: var(--ink-muted); }
+.m4-relations .is-inherited .wb-certainty-confirmed line { stroke: var(--ink-muted); }
