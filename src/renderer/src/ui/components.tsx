@@ -58,6 +58,15 @@ type InputProps = Omit<InputHTMLAttributes<HTMLInputElement>, 'size'> & {
   size?: 'md' | 'sm';
 };
 
+/** An on/off switch as a small button with a check mark: "Hide uncertain". */
+export function Toggle({ on, onChange, children }: { on: boolean; onChange: (on: boolean) => void; children: string }) {
+  return (
+    <Button variant="ghost" size="sm" icon={on ? 'check' : undefined} className={on ? 'is-on' : undefined} aria-pressed={on} onClick={() => onChange(!on)}>
+      {children}
+    </Button>
+  );
+}
+
 export function Input({ label, hint, error, icon, size = 'md', className, id, ...rest }: InputProps) {
   const autoId = useId();
   const inputId = id ?? autoId;

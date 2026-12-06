@@ -1,8 +1,8 @@
-// The Timeline (M3.2): all dated Characters, Events, Organizations and States in their
-// groups, sorted, plus the Undated ones, in one answer. Entries in the Trash are left out.
-// Relations with a Time Span join as their own group in M3.4.
+// The Timeline (M3.2, M3.4): all dated Characters, Events, Organizations and States in their
+// groups, the Relations with a Time Span as a group of their own, sorted, plus the Undated
+// Entries, in one answer. Entries in the Trash and their Relations are left out.
 
-import type { BaseType, Timeline, TimelineEntry, TimelineGroupId, TimelineHighlight, TimelineRow } from '../shared/api';
+import type { BaseType, Certainty, Timeline, TimelineEntry, TimelineGroupId, TimelineHighlight, TimelineRelation, TimelineRow } from '../shared/api';
 import { TIMELINE_GROUPS } from '../shared/api';
 import type { WorldDate } from '../shared/calendar';
 import { referenceValue, type TimeSpan } from '../shared/time-span';
@@ -10,7 +10,7 @@ import en from '../renderer/src/i18n/en.json';
 import { timeSpanFromRow, type TimeSpanRow } from './db/time-span-columns';
 import type { WorldDb } from './db/world-db';
 
-const GROUP_OF: Partial<Record<BaseType, TimelineGroupId>> = {
+const GROUP_OF: Partial<Record<BaseType, Exclude<TimelineGroupId, 'relations'>>> = {
   event: 'events',
   character: 'lifespans',
   organization: 'organizations-states',
@@ -38,8 +38,19 @@ export function timeline(db: WorldDb, present: WorldDate, highlightId: string | 
 
   const order = new Intl.Collator(en.app.locale, { sensitivity: 'base', numeric: true });
   const byName = (a: TimelineEntry, b: TimelineEntry) => order.compare(a.name, b.name) || a.id.localeCompare(b.id);
+  // Relations that start together: by the names of both Entries, then by id.
+  const byRow = (a: TimelineRow, b: TimelineRow) => {
+    if (a.kind === 'entry' && b.kind === 'entry') return byName(a.entry, b.entry);
+    if (a.kind === 'relation' && b.kind === 'relation') {
+      return order.compare(a.relation.source.name, b.relation.source.name)
+        || order.compare(a.relation.target.name, b.relation.target.name)
+        || a.relation.id.localeCompare(b.relation.id);
+    }
+    return 0;
+  };
 
-  const grouped = new Map<TimelineGroupId, Array<TimelineRow & { sort: number | null }>>(TIMELINE_GROUPS.map((id) => [id, []]));
+  type Sorted = { row: TimelineRow; sort: number | null };
+  const grouped = new Map<TimelineGroupId, Sorted[]>(TIMELINE_GROUPS.map((id) => [id, []]));
   const undated: TimelineEntry[] = [];
   for (const row of rows) {
     const entry: TimelineEntry = { id: row.id, typeId: row.type_id, name: row.name };
@@ -48,8 +59,9 @@ export function timeline(db: WorldDb, present: WorldDate, highlightId: string | 
       continue;
     }
     const timeSpan = timeSpanFromRow(row);
-    grouped.get(GROUP_OF[row.base_type]!)!.push({ entry, timeSpan, sort: sortValue(timeSpan) });
+    grouped.get(GROUP_OF[row.base_type]!)!.push({ row: { kind: 'entry', entry, timeSpan }, sort: sortValue(timeSpan) });
   }
+  for (const row of datedRelations(db)) grouped.get('relations')!.push({ row, sort: sortValue(row.timeSpan) });
 
   const groups = TIMELINE_GROUPS.map((id) => ({
     id,
@@ -60,12 +72,51 @@ export function timeline(db: WorldDb, present: WorldDate, highlightId: string | 
           if (b.sort === null) return -1;
           return a.sort - b.sort;
         }
-        return byName(a.entry, b.entry);
+        return byRow(a.row, b.row);
       })
-      .map(({ entry, timeSpan }) => ({ entry, timeSpan })),
+      .map(({ row }) => row),
   }));
 
   return { present, groups, undated: undated.sort(byName), highlight: highlight(db, highlightId) };
+}
+
+type RelationRow = TimeSpanRow & {
+  id: string;
+  certainty: Certainty;
+  type_id: string;
+  type_key: string | null;
+  forward_name: string | null;
+  backward_name: string | null;
+  source_id: string;
+  source_type_id: string;
+  source_name: string;
+  target_id: string;
+  target_type_id: string;
+  target_name: string;
+};
+
+/** Relations with a Time Span between two Entries outside the Trash; timeless ones stay off the Timeline. */
+function datedRelations(db: WorldDb): Array<Extract<TimelineRow, { kind: 'relation' }>> {
+  const rows = db.prepare(
+    `SELECT r.*, rt.key AS type_key, rt.forward_name, rt.backward_name,
+            s.type_id AS source_type_id, s.name AS source_name,
+            t.type_id AS target_type_id, t.name AS target_name
+     FROM relation r
+     JOIN relation_type rt ON rt.id = r.type_id
+     JOIN entry s ON s.id = r.source_id
+     JOIN entry t ON t.id = r.target_id
+     WHERE r.start_kind IS NOT NULL AND s.trashed_at IS NULL AND t.trashed_at IS NULL`,
+  ).all() as unknown as RelationRow[];
+  return rows.map((row) => {
+    const relation: TimelineRelation = {
+      id: row.id,
+      type: { id: row.type_id, key: row.type_key, forwardName: row.forward_name, backwardName: row.backward_name },
+      source: { id: row.source_id, typeId: row.source_type_id, name: row.source_name },
+      target: { id: row.target_id, typeId: row.target_type_id, name: row.target_name },
+      certainty: row.certainty,
+    };
+    return { kind: 'relation', relation, timeSpan: timeSpanFromRow(row) };
+  });
 }
 
 function highlight(db: WorldDb, entryId: string | null): TimelineHighlight | null {
@@ -77,5 +128,13 @@ function highlight(db: WorldDb, entryId: string | null): TimelineHighlight | nul
      WHERE rt.key = 'took-part-in' AND r.source_id = ? AND e.trashed_at IS NULL
      ORDER BY r.created_at, r.id`,
   ).all(entryId) as Array<{ id: string }>;
-  return { entryId, eventIds: events.map((row) => row.id) };
+  const relations = db.prepare(
+    `SELECT r.id FROM relation r
+     JOIN entry s ON s.id = r.source_id
+     JOIN entry t ON t.id = r.target_id
+     WHERE r.start_kind IS NOT NULL AND (r.source_id = ? OR r.target_id = ?)
+       AND s.trashed_at IS NULL AND t.trashed_at IS NULL
+     ORDER BY r.created_at, r.id`,
+  ).all(entryId, entryId) as Array<{ id: string }>;
+  return { entryId, eventIds: events.map((row) => row.id), relationIds: relations.map((row) => row.id) };
 }

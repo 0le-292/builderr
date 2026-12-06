@@ -464,10 +464,10 @@ export interface EntryNeighborhood {
   lines: NetworkLine[];
 }
 
-// --- Timeline (M3.2) ------------------------------------------------------------------------
+// --- Timeline (M3.2, M3.4) -----------------------------------------------------------------
 
-/** The groups of the Timeline, in their order. Relations follow in M3.4. */
-export const TIMELINE_GROUPS = ['events', 'lifespans', 'organizations-states'] as const;
+/** The groups of the Timeline, in their order. */
+export const TIMELINE_GROUPS = ['events', 'lifespans', 'organizations-states', 'relations'] as const;
 export type TimelineGroupId = (typeof TIMELINE_GROUPS)[number];
 
 /** An Entry as the Timeline shows it. typeId says its Entry Type, for the icon. */
@@ -477,14 +477,25 @@ export interface TimelineEntry {
   name: string;
 }
 
-export interface TimelineRow {
-  entry: TimelineEntry;
-  timeSpan: TimeSpan;
+/**
+ * A Relation with a Time Span as the Timeline shows it: "Ilya Corrin, member of Kethran Navy".
+ * The type comes along so the interface can name it without asking again.
+ */
+export interface TimelineRelation {
+  id: string;
+  type: Pick<RelationTypeInfo, 'id' | 'key' | 'forwardName' | 'backwardName'>;
+  source: TimelineEntry;
+  target: TimelineEntry;
+  certainty: Certainty;
 }
+
+export type TimelineRow =
+  | { kind: 'entry'; entry: TimelineEntry; timeSpan: TimeSpan }
+  | { kind: 'relation'; relation: TimelineRelation; timeSpan: TimeSpan };
 
 /**
  * Rows sorted by start, earliest first. An unknown start sorts by the known end,
- * without any date the row goes last.
+ * without any date the row goes last. "relations" holds Relation rows only, the others Entry rows.
  */
 export interface TimelineGroup {
   id: TimelineGroupId;
@@ -496,9 +507,11 @@ export interface TimelineHighlight {
   entryId: string;
   /** Events the Entry "took part in". */
   eventIds: string[];
+  /** The Entry's Relations with a Time Span, on either side. */
+  relationIds: string[];
 }
 
-/** Everything the Timeline shows, in one answer. Entries in the Trash are left out. */
+/** Everything the Timeline shows, in one answer. Entries in the Trash and their Relations are left out. */
 export interface Timeline {
   present: WorldDate;
   groups: TimelineGroup[];

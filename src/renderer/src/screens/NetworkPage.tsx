@@ -10,7 +10,7 @@ import { api, codeOf } from '../api/client';
 import { errorText, relationGroupLabel, relationLabel, t, typeLabel } from '../i18n/i18n';
 import { lineKey, visibleNetwork, type NetworkFilter } from '../network/graph';
 import { NetworkLayout, type LayoutLine, type LayoutPoint } from '../network/layout';
-import { Button, MenuItem, TypeIcon, useMenu } from '../ui/components';
+import { Button, MenuItem, Toggle, TypeIcon, useMenu } from '../ui/components';
 
 /** What the Network around one Entry keeps while the World is open, so Back returns to it as it was. */
 export interface NetworkMemory {
@@ -532,14 +532,6 @@ export function NetworkPage({ worldId, rootId, types, memory, revision, onOpenEn
         )}
       </div>
     </div>
-  );
-}
-
-function Toggle({ on, onChange, children }: { on: boolean; onChange: (on: boolean) => void; children: string }) {
-  return (
-    <Button variant="ghost" size="sm" icon={on ? 'check' : undefined} className={on ? 'is-on' : undefined} aria-pressed={on} onClick={() => onChange(!on)}>
-      {children}
-    </Button>
   );
 }
 
