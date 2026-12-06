@@ -1,5 +1,5 @@
 import type { NewRelationInput, RelationEnd } from './api';
-import { calendarYear } from './calendar';
+import { compareAtCommonGranularity, type WorldDate } from './calendar';
 import { referenceValue, type TimeBoundary, type TimeSpan } from './time-span';
 
 export function relationSide(end: RelationEnd): 'forward' | 'backward' {
@@ -16,18 +16,18 @@ export function datedBoundaryValue(boundary: TimeBoundary | undefined): number |
   if (boundary?.kind === 'date') return referenceValue(boundary);
 }
 
-export function relationHasEnded(span: TimeSpan | null, presentYear: number): boolean {
+export function relationHasEnded(span: TimeSpan | null, present: WorldDate): boolean {
   const end = span?.end;
-  return end?.kind === 'unknown' || (end?.kind === 'date' && calendarYear(referenceValue(end)) < presentYear);
+  return end?.kind === 'unknown' || (end?.kind === 'date' && compareAtCommonGranularity(end.date, present) < 0);
 }
 
-export function relationStartsAfterPresent(span: TimeSpan | null, presentYear: number): boolean {
+export function relationStartsAfterPresent(span: TimeSpan | null, present: WorldDate): boolean {
   const start = span?.start;
-  return start?.kind === 'date' && calendarYear(referenceValue(start)) > presentYear;
+  return start?.kind === 'date' && compareAtCommonGranularity(start.date, present) > 0;
 }
 
-export function relationAppliesAtPresent(span: TimeSpan | null, presentYear: number): boolean {
-  return !relationStartsAfterPresent(span, presentYear) && !relationHasEnded(span, presentYear);
+export function relationAppliesAtPresent(span: TimeSpan | null, present: WorldDate): boolean {
+  return !relationStartsAfterPresent(span, present) && !relationHasEnded(span, present);
 }
 
 /** Compare only the part that is known to be covered. An unknown boundary adds no extent. */

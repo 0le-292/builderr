@@ -128,7 +128,7 @@ export function zoomAt(view: TimelineView, ppy: number, x: number, limits: ZoomL
 }
 
 /** A zoom button: that zoom, with the Present near the right edge. */
-export function presetView(ppy: number, presentYear: number, width: number, limits: ZoomLimits): TimelineView {
+export function presetView(ppy: number, present: number, width: number, limits: ZoomLimits): TimelineView {
   const next = clampZoom(ppy, limits);
-  return { ppy: next, left: presentYear - (width * PRESENT_AT) / next };
+  return { ppy: next, left: yearsOf(present) - (width * PRESENT_AT) / next };
 }

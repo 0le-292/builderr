@@ -19,7 +19,7 @@ import {
   type WorldTime,
 } from '../../../shared/api';
 import { fold } from '../../../shared/find-entries';
-import { relationEndpoints, relationHasEnded, relationSide } from '../../../shared/relations';
+import { relationEndpoints, relationHasEnded, relationSide, relationStartsAfterPresent } from '../../../shared/relations';
 import { isUncertainBoundary } from '../../../shared/time-span';
 import { relationOtherTypes } from '../../../shared/validation';
 import { api, ApiError, codeOf } from '../api/client';
@@ -127,24 +127,25 @@ export function ConnectionsPanel({ data, error, onRetry, context }: Props) {
   );
 }
 
-export function ConnectionRow({ connection, baseType, worldTime, inField = false, earlier = false, onOpenEntry, onEdit }: {
+export function ConnectionRow({ connection, baseType, worldTime, inField = false, secondary = false, onOpenEntry, onEdit }: {
   connection: Connection;
   baseType?: BaseType;
   worldTime: WorldTime;
   inField?: boolean;
-  earlier?: boolean;
+  secondary?: boolean;
   onOpenEntry: (id: string) => void;
   onEdit: (relation: RelationInfo) => void;
 }) {
   const certainty = connection.kind === 'relation' ? connection.relation.certainty : 'confirmed';
   const span = connection.kind === 'relation' ? connection.relation.timeSpan : null;
-  const ended = !inField && relationHasEnded(span, worldTime.presentYear);
+  const ended = !inField && relationHasEnded(span, worldTime.present);
   const period = span && formatTimeSpan(span, worldTime.eraSuffix);
   const uncertain = span && [span.start, span.end].some(isUncertainBoundary);
+  const earlier = secondary && !relationStartsAfterPresent(span, worldTime.present);
   const referencePeriod = earlier && span?.start.kind === 'unknown' && span.end?.kind === 'date'
     ? t('timeSpan.until', { end: formatTimeBoundary(span.end, worldTime.eraSuffix) }) : period;
   return (
-    <li className={`connection-row${inField ? '' : ' wb-rel-item'}${ended ? ' is-ended' : ''}${earlier ? ' is-reference-history' : ''}`}>
+    <li className={`connection-row${inField ? '' : ' wb-rel-item'}${ended ? ' is-ended' : ''}${secondary ? ' is-reference-history' : ''}`}>
       {!inField && (
         <svg className={`wb-certainty-line wb-certainty-${certainty}`} viewBox="0 0 20 8" aria-hidden="true">
           <line x1="1" y1="4" x2="19" y2="4" />
@@ -154,9 +155,9 @@ export function ConnectionRow({ connection, baseType, worldTime, inField = false
         type="button" className="connection-entry wb-entry-link" data-entry-id={connection.entry.id}
         onClick={() => onOpenEntry(connection.entry.id)}
       >
-        {earlier
+        {secondary
           ? <span className="text-caption">
-              {t('fieldValue.earlier')}{' '}
+              {earlier && <>{t('fieldValue.earlier')}{' '}</>}
               <span className="wb-entry-link-name">{connection.entry.name}</span>
               {referencePeriod && <> {t('fieldValue.referencePeriod', { period: referencePeriod })}</>}
             </span>

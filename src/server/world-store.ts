@@ -4,7 +4,8 @@ import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, rmSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import type { ApiErrorDetails, CreateWorldInput, ErrorCode, UpdateWorldInput, WorldInfo } from '../shared/api';
-import { checkEraSuffix, checkPresentYear, checkWorldName, worldFolderName } from '../shared/validation';
+import { parsePresentDate, type WorldDate } from '../shared/calendar';
+import { checkEraSuffix, checkWorldName, worldFolderName } from '../shared/validation';
 import { NotAWorldError, openWorldDb, WORLD_FILE_NAME, WorldNewerThanAppError, type WorldDb } from './db/world-db';
 
 /** An expected problem the interface can explain to the author. */
@@ -27,17 +28,13 @@ interface WorldRow {
   id: string;
   name: string;
   era_suffix: string;
-  present_year: number;
+  present_value: number;
+  present_granularity: WorldDate['granularity'];
 }
 
 // Timestamps of the computer (created_at, updated_at) are bookkeeping, not
 // World Dates, so JavaScript's clock is fine here (ADR 0003 is about World Dates).
 export const now = () => new Date().toISOString();
-
-export function readPresentYear(db: WorldDb): number {
-  const { present_year } = db.prepare('SELECT present_year FROM world WHERE singleton = 1').get() as Pick<WorldRow, 'present_year'>;
-  return present_year;
-}
 
 export class WorldStore {
   private readonly open = new Map<string, OpenWorld>();
@@ -51,8 +48,11 @@ export class WorldStore {
   create(input: CreateWorldInput, author: string): WorldInfo {
     const name = input.name.trim();
     const eraSuffix = input.eraSuffix.trim();
-    const problem = checkWorldName(name) ?? checkEraSuffix(eraSuffix) ?? checkPresentYear(input.presentYear);
+    const problem = checkWorldName(name) ?? checkEraSuffix(eraSuffix);
     if (problem) throw new WorldError(problem);
+    const date = parsePresentDate(input.present, eraSuffix);
+    if ('error' in date) throw new WorldError(date.error);
+    const present = date.value;
 
     const parent = resolve(input.parentDir);
     if (!existsSync(parent) || !statSync(parent).isDirectory()) throw new WorldError('parent_dir_missing');
@@ -65,9 +65,9 @@ export class WorldStore {
       const id = randomUUID();
       const t = now();
       db.prepare(
-        `INSERT INTO world (singleton, id, name, era_suffix, present_year, created_by, created_at, updated_at)
-         VALUES (1, ?, ?, ?, ?, ?, ?, ?)`,
-      ).run(id, name, eraSuffix, input.presentYear, author, t, t);
+        `INSERT INTO world (singleton, id, name, era_suffix, present_value, present_granularity, created_by, created_at, updated_at)
+         VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      ).run(id, name, eraSuffix, present.value, present.granularity, author, t, t);
       this.open.set(id, { db, path });
       return this.info(id);
     } catch (err) {
@@ -103,26 +103,32 @@ export class WorldStore {
   info(id: string): WorldInfo {
     const w = this.get(id);
     const row = w.db
-      .prepare('SELECT id, name, era_suffix, present_year FROM world WHERE singleton = 1')
+      .prepare('SELECT id, name, era_suffix, present_value, present_granularity FROM world WHERE singleton = 1')
       .get() as unknown as WorldRow;
-    return { id: row.id, name: row.name, eraSuffix: row.era_suffix, presentYear: row.present_year, path: w.path };
+    return {
+      id: row.id,
+      name: row.name,
+      eraSuffix: row.era_suffix,
+      present: { value: row.present_value, granularity: row.present_granularity },
+      path: w.path,
+    };
   }
 
   update(id: string, patch: UpdateWorldInput): WorldInfo {
     const w = this.get(id);
     const current = this.info(id);
-    const next = {
-      name: patch.name !== undefined ? patch.name.trim() : current.name,
-      eraSuffix: patch.eraSuffix !== undefined ? patch.eraSuffix.trim() : current.eraSuffix,
-      presentYear: patch.presentYear !== undefined ? patch.presentYear : current.presentYear,
-    };
-    const problem = checkWorldName(next.name) ?? checkEraSuffix(next.eraSuffix) ?? checkPresentYear(next.presentYear);
+    const name = patch.name !== undefined ? patch.name.trim() : current.name;
+    const eraSuffix = patch.eraSuffix !== undefined ? patch.eraSuffix.trim() : current.eraSuffix;
+    const problem = checkWorldName(name) ?? checkEraSuffix(eraSuffix);
     if (problem) throw new WorldError(problem);
+    const date = patch.present === undefined ? { value: current.present } : parsePresentDate(patch.present, eraSuffix);
+    if ('error' in date) throw new WorldError(date.error);
+    const present = date.value;
     // Renaming a World does not rename its folder: the other Author may have it
     // saved under that path, and the folder name does not matter to the app.
     w.db
-      .prepare('UPDATE world SET name = ?, era_suffix = ?, present_year = ?, updated_at = ? WHERE singleton = 1')
-      .run(next.name, next.eraSuffix, next.presentYear, now());
+      .prepare('UPDATE world SET name = ?, era_suffix = ?, present_value = ?, present_granularity = ?, updated_at = ? WHERE singleton = 1')
+      .run(name, eraSuffix, present.value, present.granularity, now());
     return this.info(id);
   }
 

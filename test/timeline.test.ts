@@ -48,8 +48,10 @@ describe('Timeline from the internal server', () => {
     await s.dated('Free Lanes Compact', 'organization', { start: date('50171'), end: { kind: 'open' } });
     await s.dated('Kethran Empire', 'state', { start: date('49800'), end: { kind: 'unknown' } });
 
+    const present = date('12.3.50214').date;
+    expect((await s.call('PATCH', s.base, { present: '12.3.50214' })).status).toBe(200);
     const t = await s.timeline();
-    expect(t.presentYear).toBe(50214);
+    expect(t.present).toEqual(present);
     expect(t.groups.map((g) => g.id)).toEqual(['events', 'lifespans', 'organizations-states']);
     expect(s.names(t)).toEqual({
       events: ['Lane Wars', 'Siege of Halcyon Gate'],

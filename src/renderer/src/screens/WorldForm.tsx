@@ -1,7 +1,8 @@
 // Fields shared by "Create world" and "World settings".
 
-import { checkEraSuffix, checkPresentYear, checkWorldName, parseYear } from '../../../shared/validation';
 import type { ErrorCode } from '../../../shared/api';
+import { parsePresentDate } from '../../../shared/calendar';
+import { checkEraSuffix, checkWorldName } from '../../../shared/validation';
 import { errorText, t } from '../i18n/i18n';
 import { Input } from '../ui/components';
 
@@ -18,14 +19,13 @@ export interface WorldFormErrors {
 }
 
 /** Checks the form like the server does, so most mistakes show before saving. */
-export function checkWorldForm(v: WorldFormValues): { errors: WorldFormErrors; presentYear: number | null } {
-  const presentYear = parseYear(v.present);
-  const errors: WorldFormErrors = {
+export function checkWorldForm(v: WorldFormValues): WorldFormErrors {
+  const date = parsePresentDate(v.present, v.eraSuffix.trim());
+  return {
     name: checkWorldName(v.name),
     eraSuffix: checkEraSuffix(v.eraSuffix),
-    present: presentYear === null ? 'present_year_invalid' : checkPresentYear(presentYear),
+    present: 'error' in date ? date.error : null,
   };
-  return { errors, presentYear };
 }
 
 export const hasErrors = (e: WorldFormErrors) => Object.values(e).some(Boolean);
@@ -34,7 +34,7 @@ export const hasErrors = (e: WorldFormErrors) => Object.values(e).some(Boolean);
 export function fieldOf(code: ErrorCode): keyof WorldFormErrors | null {
   if (code === 'name_required' || code === 'name_too_long' || code === 'world_folder_exists') return 'name';
   if (code === 'era_suffix_too_long' || code === 'era_suffix_looks_like_time') return 'eraSuffix';
-  if (code === 'present_year_invalid') return 'present';
+  if (code === 'present_date_invalid' || code === 'date_out_of_range') return 'present';
   return null;
 }
 
@@ -60,7 +60,6 @@ export function WorldFormFields({ values, errors, onChange }: Props) {
           className="form-grow"
           label={t('worldForm.presentLabel')}
           placeholder={t('worldForm.presentPlaceholder')}
-          inputMode="numeric"
           value={values.present}
           error={err(errors.present)}
           hint={t('worldForm.presentHint')}

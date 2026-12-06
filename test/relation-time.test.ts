@@ -1,8 +1,10 @@
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import type { EntryConnections, RelationInfo } from '../src/shared/api';
+import { schemaVersion } from '../src/server/db/world-db';
+import type { EntryConnections, EntryNeighborhood, RelationInfo } from '../src/shared/api';
 import { parseWorldDate } from '../src/shared/calendar';
+import { relationAppliesAtPresent, relationHasEnded, relationStartsAfterPresent } from '../src/shared/relations';
 import type { DateBoundary, TimeSpan } from '../src/shared/time-span';
 import { testServer, worldServer, writeLegacyWorld } from './helpers';
 
@@ -28,6 +30,20 @@ async function setup() {
 }
 
 describe('Time Spans on Relations', () => {
+  it.each([
+    { present: '50214', start: '6.50214', end: null, future: false, ended: false, applies: true },
+    { present: '3.50214', start: '6.50214', end: null, future: true, ended: false, applies: false },
+    { present: '3.50214', start: '50213', end: '2.50214', future: false, ended: true, applies: false },
+    { present: '3.50214', start: '50213', end: '50214', future: false, ended: false, applies: true },
+    { present: '50214', start: '50212', end: '50213', future: false, ended: true, applies: false },
+  ])('compares $start–$end with Present $present at the common granularity', ({ present, start, end, future, ended, applies }) => {
+    const timeSpan: TimeSpan = { start: at(start), end: end ? at(end) : open };
+    const date = at(present).date;
+    expect(relationStartsAfterPresent(timeSpan, date)).toBe(future);
+    expect(relationHasEnded(timeSpan, date)).toBe(ended);
+    expect(relationAppliesAtPresent(timeSpan, date)).toBe(applies);
+  });
+
   it('sets, changes and clears a span, touches both Entries, and restores a deleted span', async () => {
     const s = await setup();
     const source = await s.create('Mara');
@@ -177,16 +193,16 @@ describe('Time Spans on Relations', () => {
     });
     expect(await capitals()).toEqual({
       current: [target('Vesper', second)],
-      earlier: [target('Varn', first), target('Haven', third)],
+      others: [target('Varn', first), target('Haven', third)],
     });
-    await s.call('PATCH', s.base, { presentYear: 50218 });
+    expect((await s.call('PATCH', s.base, { present: '50218' })).status).toBe(200);
     expect(await capitals()).toEqual({
       current: [target('Vesper', second)],
-      earlier: [target('Varn', first), target('Haven', third)],
+      others: [target('Varn', first), target('Haven', third)],
     });
-    await s.call('PATCH', s.base, { presentYear: 50220 });
+    expect((await s.call('PATCH', s.base, { present: '50220' })).status).toBe(200);
     expect((await capitals())?.current).toMatchObject([{ entry: { name: 'Haven' } }]);
-    expect((await capitals())?.earlier).toMatchObject([{ entry: { name: 'Vesper' } }, { entry: { name: 'Varn' } }]);
+    expect((await capitals())?.others).toMatchObject([{ entry: { name: 'Vesper' } }, { entry: { name: 'Varn' } }]);
   });
 
   it('shows a future-only target in the secondary list', async () => {
@@ -196,12 +212,46 @@ describe('Time Spans on Relations', () => {
     expect((await s.connect('has-capital', state.id, capital.id, { start: at(50220), end: open })).status).toBe(201);
     expect((await s.view(state.id)).references['state.capital']).toMatchObject({
       current: [],
-      earlier: [{ entry: { name: 'Haven' } }],
+      others: [{ entry: { name: 'Haven' } }],
     });
+  });
+
+  it('selects the capital at the Present month', async () => {
+    const s = await setup();
+    const state = await s.create('Andara', 'state');
+    const varn = await s.create('Varn', 'place');
+    const vesper = await s.create('Vesper', 'place');
+    const haven = await s.create('Haven', 'place');
+    const capital = (target: string, timeSpan: TimeSpan) => s.connect('has-capital', state.id, target, timeSpan);
+    expect((await capital(varn.id, { start: unknown, end: at('2.50214') })).status).toBe(201);
+    expect((await capital(vesper.id, { start: at('2.50214'), end: at('6.50214') })).status).toBe(201);
+    expect((await capital(haven.id, { start: at('6.50214'), end: open })).status).toBe(201);
+    expect((await s.call('PATCH', s.base, { present: '3.50214' })).status).toBe(200);
+    expect((await s.view(state.id)).references['state.capital']).toMatchObject({
+      current: [{ entry: { name: 'Vesper' } }],
+      others: [{ entry: { name: 'Varn' } }, { entry: { name: 'Haven' } }],
+    });
+  });
+
+  it('updates Network lines when the Present moves to another month in the same year', async () => {
+    const s = await setup();
+    const source = await s.create('Mara');
+    const fleet = await s.create('Fleet', 'organization');
+    const member = await s.connect('member-of', source.id, fleet.id, { start: unknown, end: at('2.50214') });
+    expect(member.status).toBe(201);
+    const lines = async () => {
+      const { status, body } = await s.call('GET', `${s.base}/entries/${source.id}/network`);
+      expect(status).toBe(200);
+      return (body as EntryNeighborhood).lines;
+    };
+    expect((await s.call('PATCH', s.base, { present: '2.50214' })).status).toBe(200);
+    expect(await lines()).toMatchObject([{ id: member.body.id, appliesAtPresent: true }]);
+    expect((await s.call('PATCH', s.base, { present: '3.50214' })).status).toBe(200);
+    expect(await lines()).toMatchObject([{ id: member.body.id, appliesAtPresent: false }]);
   });
 });
 
-it('opens an M2 World with every timeless Relation, its metadata, Reference Fields and rules intact', async () => {
+it('migrates an M2 World through versions 9 and 10 with its Present and Relations intact', async () => {
   const s = testServer();
   const path = join(s.worldsDir, 'M2');
   mkdirSync(path);
@@ -221,12 +271,15 @@ it('opens an M2 World with every timeless Relation, its metadata, Reference Fiel
     relation.run('old-parent', 'parent-of', 'mother', 'child', 'Guardian', 'adopted', original, edited);
   });
   await s.call('PUT', '/api/app/author', { name: 'Jonas' });
-  expect((await s.call('POST', '/api/worlds/open', { path })).status).toBe(200);
+  expect(await s.call('POST', '/api/worlds/open', { path })).toMatchObject({
+    status: 200, body: { present: at(50214).date },
+  });
+  expect(schemaVersion(s.worlds.db('legacy'))).toBe(10);
   const base = '/api/worlds/legacy';
   const metadata = { certainty: 'rumor', timeSpan: null, createdAt: original, createdBy: 'Mara', updatedAt: edited, updatedBy: 'Jonas' };
   const capital = await s.call('GET', `${base}/entries/state/connections`);
   expect(capital.body.references['state.capital']).toMatchObject({
-    current: [{ relation: { ...metadata, id: 'old-capital' }, entry: { id: 'city', name: 'Varn' } }], earlier: [],
+    current: [{ relation: { ...metadata, id: 'old-capital' }, entry: { id: 'city', name: 'Varn' } }], others: [],
   });
   expect((await s.call('GET', `${base}/entries/child/relations`)).body).toMatchObject([
     { ...metadata, id: 'old-parent', role: 'Guardian', parentage: 'adopted' },

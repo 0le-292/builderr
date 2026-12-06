@@ -32,6 +32,7 @@ import {
   type WorldRelationTypes,
 } from '../shared/api';
 import { builtinName, connectionLabel } from '../shared/builtin-names';
+import type { WorldDate } from '../shared/calendar';
 import { datedBoundaryValue, relationAppliesAtPresent, relationEndpoints, relationSide, relationSpansOverlap, relationStartsAfterPresent } from '../shared/relations';
 import type { TimeSpan } from '../shared/time-span';
 import { checkLabel, relationOtherTypes, sameName } from '../shared/validation';
@@ -39,7 +40,7 @@ import en from '../renderer/src/i18n/en.json';
 import { TIME_SPAN_COLUMNS, optionalTimeSpanFromRow, timeSpanValues, type TimeSpanRow } from './db/time-span-columns';
 import { transaction } from './db/transaction';
 import type { WorldDb } from './db/world-db';
-import { now, readPresentYear, WorldError } from './world-store';
+import { now, WorldError } from './world-store';
 
 interface GroupRow {
   id: string;
@@ -127,7 +128,7 @@ export class RelationStore {
   }
 
   /** The entry page shows a Relation in a matching Reference Field or in Connections. */
-  connections(entryId: string): EntryConnections {
+  connections(entryId: string, present: WorldDate): EntryConnections {
     const current = this.db.prepare(`SELECT e.trashed_at, e.updated_at, e.updated_by, t.base_type
       FROM entry e JOIN entry_type t ON t.id = e.type_id WHERE e.id = ?`).get(entryId) as
       { trashed_at: string | null; updated_at: string; updated_by: string; base_type: BaseType } | undefined;
@@ -188,11 +189,10 @@ export class RelationStore {
 
     const order = new Intl.Collator(en.app.locale);
     const byName = (a: ConnectionEntry, b: ConnectionEntry) => order.compare(a.name, b.name) || a.id.localeCompare(b.id);
-    const presentYear = readPresentYear(this.db);
     const byEntryAndStart = (a: Connection, b: Connection) => byName(a.entry, b.entry)
       || (a.kind === 'relation' && b.kind === 'relation' ? byStart(a, b) : 0);
     for (const [fieldId, values] of valuesByField) {
-      result.references[fieldId] = referenceConnections(values.sort(byEntryAndStart), presentYear);
+      result.references[fieldId] = referenceConnections(values.sort(byEntryAndStart), present);
     }
     for (const group of groups) {
       const sections = sectionsByGroup.get(group.id);
@@ -776,14 +776,14 @@ function byStart(a: RelationConnection, b: RelationConnection): number {
   return start(a) === start(b) ? 0 : start(a) - start(b);
 }
 
-function referenceConnections(values: RelationConnection[], presentYear: number): ReferenceConnections {
+function referenceConnections(values: RelationConnection[], present: WorldDate): ReferenceConnections {
   const current: RelationConnection[] = [];
   const earlier: RelationConnection[] = [];
   const future: RelationConnection[] = [];
   for (const value of values) {
     const { timeSpan } = value.relation;
-    if (relationAppliesAtPresent(timeSpan, presentYear)) current.push(value);
-    else if (relationStartsAfterPresent(timeSpan, presentYear)) future.push(value);
+    if (relationAppliesAtPresent(timeSpan, present)) current.push(value);
+    else if (relationStartsAfterPresent(timeSpan, present)) future.push(value);
     else earlier.push(value);
   }
   const lastKnown = (value: RelationConnection) => {
@@ -792,7 +792,7 @@ function referenceConnections(values: RelationConnection[], presentYear: number)
   };
   earlier.sort((a, b) => lastKnown(a) === lastKnown(b) ? byStart(b, a) : lastKnown(b) - lastKnown(a));
   if (current.length === 0 && earlier.length > 0) current.push(earlier.shift()!);
-  return { current, earlier: [...earlier, ...future.sort(byStart)] };
+  return { current, others: [...earlier, ...future.sort(byStart)] };
 }
 
 /** Base Types in their fixed order, each once. Unknown names are dropped. */

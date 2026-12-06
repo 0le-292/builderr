@@ -88,7 +88,7 @@ export function EntryPage(props: Props) {
       (err) => { if (alive) setConnectionsError(errorText(codeOf(err))); },
     );
     return () => { alive = false; };
-  }, [worldId, entryId, ready, panelOpen, connectionsRevision, referenceIds, retry, props.worldTime.presentYear]);
+  }, [worldId, entryId, ready, panelOpen, connectionsRevision, referenceIds, retry, props.worldTime.present]);
 
   if (!entry) return <div className="entry-page" />;
 

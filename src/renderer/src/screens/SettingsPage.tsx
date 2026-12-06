@@ -14,6 +14,7 @@ import {
   type WorldInfo,
   type WorldTypes,
 } from '../../../shared/api';
+import { formatWorldDate } from '../../../shared/calendar';
 import { checkLabel } from '../../../shared/validation';
 import { api, codeOf } from '../api/client';
 import { errorText, fieldLabel, optionLabel, t, typeLabel, type TextKey } from '../i18n/i18n';
@@ -84,20 +85,20 @@ export function SettingsPage({ world, catalog, entries, onWorld, onTypes, onClos
 // --- General -------------------------------------------------------------------------------
 
 function GeneralSettings({ world, onSaved }: { world: WorldInfo; onSaved: (w: WorldInfo) => void }) {
-  const [values, setValues] = useState<WorldFormValues>({ name: world.name, eraSuffix: world.eraSuffix, present: String(world.presentYear) });
+  const [values, setValues] = useState<WorldFormValues>({ name: world.name, eraSuffix: world.eraSuffix, present: formatWorldDate(world.present) });
   const [errors, setErrors] = useState<WorldFormErrors>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState(false);
 
   const submit = async () => {
-    const { errors: found, presentYear } = checkWorldForm(values);
+    const found = checkWorldForm(values);
     setErrors(found);
     setFormError(null);
-    if (hasErrors(found) || presentYear === null) return;
+    if (hasErrors(found)) return;
     setBusy(true);
     try {
-      onSaved(await api.updateWorld(world.id, { name: values.name, eraSuffix: values.eraSuffix, presentYear }));
+      onSaved(await api.updateWorld(world.id, values));
       setSaved(true);
     } catch (err) {
       const code = codeOf(err);
@@ -122,6 +123,9 @@ function GeneralSettings({ world, onSaved }: { world: WorldInfo; onSaved: (w: Wo
         errors={errors}
         onChange={(v) => {
           setValues(v);
+          if (errors.present && (v.present !== values.present || v.eraSuffix !== values.eraSuffix)) {
+            setErrors({ ...errors, present: checkWorldForm(v).present });
+          }
           setSaved(false);
         }}
       />

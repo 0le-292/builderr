@@ -150,7 +150,7 @@ Die Zeitrechnung einer **World**: Monate, Tage und Stunden wie auf der Erde und 
 Die Bezeichnung hinter der Jahreszahl, z. B. „GZ“ in „50214 GZ“. Jahre stehen immer ohne Tausenderpunkt, sonst wären sie mit einem Datum verwechselbar.
 
 **Present** (Gegenwart):
-Das Jahr, in dem die Geschichte der **World** gerade steht, z. B. 50214 GZ. Welt-Einstellung neben dem **Era Suffix**. Offene Grenzen („today“) enden hier, und die **Timeline** zeigt an dieser Stelle eine Linie.
+Das **World Date**, an dem die Geschichte der **World** gerade steht, z. B. 3.50214 GZ. Welt-Einstellung neben dem **Era Suffix**, mit der Feinheit Jahr, Monat oder Tag. Offene Grenzen („today“) enden hier, und die **Timeline** zeigt an dieser Stelle eine Linie.
 _Avoid_: heute (als Datum des Rechners), Now
 
 **World Date** (Weltdatum):
@@ -179,9 +179,9 @@ _Avoid_: unbekannt
 Eine Grenze, die es gibt, deren Zeitpunkt aber niemand kennt.
 _Avoid_: offen, leer
 
-**Ended** (beendet) bezeichnet eine **Relation** mit unbekanntem Ende oder einem Ende, dessen **Reference Value** vor Beginn des **Present**-Jahres liegt. Im Code `relationHasEnded`.
+**Ended** (beendet) bezeichnet eine **Relation** mit unbekanntem Ende oder einem datierten Ende vor der **Present**. Der Vergleich verwendet die gröbere **Date Granularity** von Ende und **Present**. Im Code `relationHasEnded`.
 
-**Applies at Present** (gilt bei der Present) heißt, dass eine **Relation** zeitlos ist oder spätestens im **Present**-Jahr angefangen hat und noch läuft. Ein unbekannter Anfang zählt als früher. Im Code `relationAppliesAtPresent`.
+**Applies at Present** (gilt bei der Present) heißt, dass eine **Relation** zeitlos ist oder spätestens bei der **Present** angefangen hat und ihr Ende frühestens bei der **Present** liegt. Ein unbekannter Anfang zählt als früher, ein offenes Ende als später. Für jede datierte Grenze gilt die gröbere **Date Granularity** der Grenze und der **Present**. Im Code `relationAppliesAtPresent`.
 
 **Lifespan** (Lebensspanne):
 Der **Time Span** eines Characters von Geburt bis Tod („Born – Died“). Gehört fest zum **Base Type** Character und ist kein **Field**.

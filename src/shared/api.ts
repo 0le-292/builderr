@@ -1,6 +1,7 @@
 // Data exchanged between the interface and the internal server (ADR 0001).
 // Shared by both sides so they can never drift apart.
 
+import type { WorldDate } from './calendar';
 import type { ThemeId } from './design.generated';
 import type { TextDoc } from './text';
 import type { TimeSpan } from './time-span';
@@ -10,15 +11,15 @@ export interface WorldInfo {
   /** Stable id stored inside the world file. Survives moving the folder. */
   id: string;
   name: string;
-  /** Text after the year, e.g. "GZ" in "50214 GZ". May be empty. */
+  /** Text after a World Date, e.g. "GZ" in "50214 GZ". May be empty. */
   eraSuffix: string;
-  /** The year the story currently stands at. */
-  presentYear: number;
+  /** Where the story currently stands, given as a year, month or day. */
+  present: WorldDate;
   /** Absolute path of the world folder. */
   path: string;
 }
 
-export type WorldTime = Pick<WorldInfo, 'eraSuffix' | 'presentYear'>;
+export type WorldTime = Pick<WorldInfo, 'eraSuffix' | 'present'>;
 
 export interface RecentWorld {
   path: string;
@@ -51,13 +52,13 @@ export interface CreateWorldInput {
   parentDir: string;
   name: string;
   eraSuffix: string;
-  presentYear: number;
+  present: string;
 }
 
 export interface UpdateWorldInput {
   name?: string;
   eraSuffix?: string;
-  presentYear?: number;
+  present?: string;
 }
 
 // --- Entries (M1.2) ------------------------------------------------------------
@@ -418,7 +419,7 @@ export interface ReferenceConnections {
   /** Targets at the Present, or the latest past Relation when none applies. */
   current: RelationConnection[];
   /** All other targets shown below the main value. */
-  earlier: RelationConnection[];
+  others: RelationConnection[];
 }
 
 // --- Network (M2.4) ----------------------------------------------------------------------
@@ -499,7 +500,7 @@ export interface TimelineHighlight {
 
 /** Everything the Timeline shows, in one answer. Entries in the Trash are left out. */
 export interface Timeline {
-  presentYear: number;
+  present: WorldDate;
   groups: TimelineGroup[];
   /** Characters, Events, Organizations and States without a Time Span, by name. */
   undated: TimelineEntry[];
@@ -557,7 +558,7 @@ export const ERROR_CODES = [
   'name_too_long',
   'era_suffix_too_long',
   'era_suffix_looks_like_time',
-  'present_year_invalid',
+  'present_date_invalid',
   'parent_dir_missing',
   'world_folder_exists',
   'not_a_world',

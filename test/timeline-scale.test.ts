@@ -89,11 +89,13 @@ describe('Timeline scale', () => {
   it('jumps to the zoom buttons with the Present in view', () => {
     expect(ZOOM_PRESETS).toEqual({ millennia: 0.6, centuries: 3, decades: 7, years: 40 });
     const limits = { min: 0.1, max: 720 };
-    const view = presetView(ZOOM_PRESETS.decades, 50214, 1000, limits);
+    const present = at('12.3.50214');
+    const view = presetView(ZOOM_PRESETS.decades, present, 1000, limits);
     expect(view.ppy).toBe(7);
-    expect(xOf(view, at('50214'))).toBeCloseTo(850, 6);
+    expect(xOf(view, present)).toBeCloseTo(850, 6);
+    expect(xOf(view, at('50214'))).toBeLessThan(850);
     // Outside the limits the button zooms as far as allowed.
-    expect(presetView(ZOOM_PRESETS.millennia, 50214, 1000, { min: 1, max: 720 }).ppy).toBe(1);
+    expect(presetView(ZOOM_PRESETS.millennia, present, 1000, { min: 1, max: 720 }).ppy).toBe(1);
     expect(yearsOf(at('50214'))).toBe(50214);
   });
 });

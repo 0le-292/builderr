@@ -99,9 +99,8 @@ Eine neue Seite **Timeline** zeigt alles auf einer Zeitachse: Events, Lifespans,
 - Anfang: `{ kind: 'date', date, precision, date2? }` oder `{ kind: 'unknown' }`.
 - Ende: wie Anfang, zusätzlich `{ kind: 'open' }` (Oberfläche: „today“). Nur bei Events darf das Ende fehlen (Zeitpunkt).
 - `date2` nur bei `between`, muss nach `date` liegen, sonst `date_invalid`.
-- Für die Prüfung **Ende vor Anfang** werden die Bezugswerte zweier datierter Grenzen auf die gröbere Feinheit gekürzt. Ist das Ende danach vor dem Anfang, gilt `time_span_end_before_start`. `3.50214` bis `50214` ist erlaubt. `12.3.50214` bis `2.50214` ergibt den Fehler. Die Prüfung verwendet gekürzte Werte, die übrigen Vergleiche verwenden die gespeicherten Bezugswerte. Sie vergleicht jeweils nur die beiden Grenzen desselben Zeitraums.
-- „Beendet“ heißt: Ende ist `unknown` oder ein Datum, dessen Bezugswert vor dem Anfang des Present-Jahres liegt.
-- „Gilt bei der Present“ heißt: Anfang liegt nicht nach dem Present-Jahr (unknown zählt als davor) und die Verbindung ist nicht beendet.
+- Für die Prüfung **Ende vor Anfang** werden die Bezugswerte der beiden datierten Grenzen desselben Zeitraums auf die gröbere Feinheit gekürzt. Ist das Ende danach vor dem Anfang, gilt `time_span_end_before_start`. `3.50214` bis `50214` ist erlaubt. `12.3.50214` bis `2.50214` ergibt den Fehler.
+- **Present** (#56): ein **World Date** mit der Feinheit Jahr, Monat oder Tag. Eingabe und Anzeige folgen denselben Kalenderregeln wie bei Zeitangaben. Beim Öffnen einer alten Welt wird das bisherige Present-Jahr zum Weltdatum mit Jahresfeinheit.
 
 **Zeitangaben an Einträgen (M3.1, eine neue Struktur-Version)**
 
@@ -109,7 +108,7 @@ Eine neue Seite **Timeline** zeigt alles auf einer Zeitachse: Events, Lifespans,
 - Erlaubt nur für die **Base Types** Character, Organization, State und Event (eigene Typen zählen als ihr Base Type). Sonst `time_not_allowed`.
 - Bei Character, Organization und State ist ein Ende Pflicht, sobald es eine Zeitangabe gibt. Standard beim ersten Eingeben: `open` (lebt / besteht noch).
 - Eintrag lesen liefert die Zeitangabe mit. Setzen und Entfernen über den internen Server, mit „zuletzt geändert von“.
-- Alter: Present-Jahr minus Geburtsjahr (nur Jahre), bei Tod Todesjahr minus Geburtsjahr. Liegt das Todesjahr nach dem Present-Jahr, lebt die Figur in der Present noch: Dann gilt das aktuelle Alter, und nur die Geburt entscheidet über „c.“ (#52). Ungenau, wenn eine der beiden verwendeten Grenzen nicht exact ist. Kein Alter bei unbekannter Geburt oder „between“ mit verschiedenen Jahren (dann nichts anzeigen).
+- Alter: volle Jahre von der Geburt bis zur Present oder bis zum Tod. Haben beide Angaben einen Monat, zählt der Geburtsmonat. Sind beide auch tagesgenau, zählt der Geburtstag. Bei einer Jahresangabe zählt die Differenz der Jahre (#56). Ob die Figur bei der Present bereits tot ist, entscheidet der Vergleich von Tod und Present mit der gröberen Feinheit. Ein Tod mit `between` zählt dabei ab dem ersten Datum. Liegt der Tod später, gilt das aktuelle Alter, und nur die Geburt entscheidet über „c.“ (#52). Für die Berechnung des Alters werden bei `between` beide Daten verwendet. Bei Geburt und Tod mit `between` werden alle vier Kombinationen geprüft. Ergeben sie dasselbe Alter, erscheint es mit „c.“. Bei unterschiedlichen Ergebnissen oder unbekannter Geburt bleibt das Alter ausgeblendet. Andere ungenaue Grenzen der Altersberechnung führen ebenfalls zu „c.“.
 - Der Anzeigetext des Start-Felds `life-form.lifespan` wird in der Sprachdatei zu „Life expectancy in years“. Gespeichert wird nichts anders.
 - Eingabe-Bausteine (Datumsfeld mit Genauigkeitsliste, Anfang/Ende-Auswahl) werden so gebaut, dass M3.3 sie im Bearbeiten-Fenster der Verbindung wiederverwendet.
 
@@ -119,14 +118,26 @@ Eine neue Seite **Timeline** zeigt alles auf einer Zeitachse: Events, Lifespans,
 - Neue Regel „nicht überschneiden“ (ersetzt `relation_duplicate` für Verbindungen mit Zeitraum): Gleiche Art und gleiches Paar (beidseitig in fester Reihenfolge wie bisher) sind mehrfach erlaubt, wenn sich die Zeiträume nicht überschneiden. Eine zeitlose Verbindung überschneidet sich mit allem. Verglichen werden die Bezugswerte; eine unbekannte Grenze blockiert nie (nur bekannte Grenzen werden verglichen), ein offenes Ende reicht bis unendlich. Treffen Ende und Anfang zweier Zeiträume auf demselben Bezugswert zusammen, ist das ein erlaubter Wechsel. Haben beide Zeiträume denselben Anfang und dasselbe Ende an diesem einen Zeitpunkt, überschneiden sie sich weiterhin. Fehler: `relation_overlap` mit der betroffenen Verbindung.
 - „Nur ein Ziel“ wird „nur ein Ziel gleichzeitig“: Eine Quelle darf mehrere Verbindungen dieser Art haben, wenn sich ihre Zeiträume nach derselben Regel nicht überschneiden. Bei Überschneidung bleibt es beim bisherigen Fehler `relation_single_target` mit Rückfrage „Replace?“ (ersetzen löscht die alte Verbindung wie bisher). Die Prüfung beim Einschalten der Regel in den Einstellungen (`relation_rule_violated`) zählt ebenfalls nur gleichzeitige Verbindungen.
 - „Keine Kreise“ und abgeleitete Geschwister bleiben ohne Zeitbezug.
+- „Beendet“ ist eine Verbindung, deren Ende `unknown` ist oder vor der Present liegt. Für ein datiertes Ende gilt `compareAtCommonGranularity(ende, present) < 0`.
+- „Beginnt nach der Present“ gilt für einen datierten Anfang mit `compareAtCommonGranularity(anfang, present) > 0`. Jeder Vergleich verwendet die gröbere Feinheit der jeweiligen Grenze und der Present.
+- „Gilt bei der Present“ setzt voraus, dass der Anfang spätestens bei der Present liegt und das Ende frühestens bei ihr. `unknown` als Anfang zählt als davor und `open` als Ende als danach. PR #58 legt diese Regel fest. PR #57 setzt sie für Verbindungen mit Zeitraum (M3.3, #45) um.
+
+| Present | Ende der Verbindung | Ergebnis |
+|---|---|---|
+| `3.50214` | `2.50214` | beendet |
+| `3.50214` | `3.50214` | gilt noch |
+| `3.50214` | `50214` | gilt noch (nur Jahr: dasselbe Jahr) |
+| `50214` | `12.50213` | beendet |
+
 - Zeitraum setzen, ändern und entfernen über das Ändern einer Verbindung, mit „zuletzt geändert von“ bei beiden Einträgen und Undo wie bisher.
 - Verbindungen auf der Eintragsseite: Zeitraum klein hinter dem Namen, beendete blasser. Mehrere gleiche Verbindungen zum selben Eintrag stehen einzeln, nach Anfang sortiert.
-- **Reference Field**: zeigt die Ziele, die bei der Present gelten. Gilt keins, das zuletzt gültige. Darunter klein „earlier: …“ mit Zeitraum für die anderen. Ohne Zeiträume bleibt alles wie in M2.
+- Ein **Reference Field** zeigt die Ziele, die bei der Present gelten, oder das zuletzt gültige. Darunter stehen die übrigen Ziele klein mit Name und Zeitraum. Vergangene Ziele tragen den Zusatz „earlier:“. Ohne Zeiträume bleibt alles wie in M2.
 - **Network**: gleiche Art und gleiches Paar bleibt eine Linie. Sie wird blasser gezeichnet, wenn keine der Verbindungen bei der Present gilt.
 
 **Timeline (M3.2 und M3.4, keine Struktur-Version)**
 
 - Der interne Server liefert die Timeline in einer Antwort: Gruppen `events`, `lifespans`, `organizations-states`, `relations`, darin die Zeilen fertig sortiert (Regel aus Story 38), jede mit Eintrag bzw. Verbindung, Zeitangabe und Gewissheit (bei Verbindungen); dazu die Liste **Undated** und die Present. Papierkorb ausgeschlossen. Die Gruppe `relations` kommt mit M3.4.
+- Die Present-Linie, offene Enden und die Abgrenzung des zukünftigen Bereichs liegen am gespeicherten Present-Datum (#56).
 - Für das Hervorheben liefert der Server zu einem Eintrag: seine Verbindungen mit Zeitraum und die Events, bei denen er „took part in“ ist.
 - **Timeline-Maßstab** als eigener Baustein ohne Oberfläche: Datum → Position bei gegebenem Zoom (Bildpunkte pro Jahr), Achsenstriche mit Beschriftung je Zoom (Millionen, Jahrtausende, Jahrhunderte, Jahrzehnte, Jahre, Monate), Zoom-Grenzen (kleinster Zoom: so dass Fit all passt, mindestens ein Jahrtausend; größter: ein Monat ungefähr 60 Bildpunkte). Knöpfe wie im Entwurf: Millennia 0,6 / Centuries 3 / Decades 7 / Years 40 Bildpunkte pro Jahr, dazu Fit all.
 - Aussehen nach dem freigegebenen Entwurf `docs/entwuerfe/timeline.dc.html` (siehe `docs/entwuerfe/README.md`), aber ohne die Reiter oben (die gibt es im Programm nicht) und ohne Ziehen aus „Undated“. Farben nur aus den Design-Variablen `time-span`, `time-uncertain`, `time-present`, `accent`, `surface-sunken`.
