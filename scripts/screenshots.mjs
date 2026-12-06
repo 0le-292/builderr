@@ -106,6 +106,14 @@ try {
   await page.getByText('Present 12.3.50220 GZ').waitFor();
   check(true, 'the Present changed to a day in world settings');
 
+  // #62: an empty world's Timeline still has its axis and the Present line.
+  await page.locator('.wb-sidebar-top').getByRole('button', { name: 'Timeline', exact: true }).click();
+  await page.locator('.timeline-present-line').waitFor();
+  check(await page.locator('.timeline-axis-row').count() === 1 && (await page.locator('.timeline-tick-label').allTextContents()).filter(Boolean).length > 2,
+    'without dated rows the Timeline shows its axis');
+  check(await page.locator('.timeline-present-label').count() === 1 && await page.locator('.timeline-empty').count() === 1, 'and the Present line with the empty hint');
+  await shot(page, '94-timeline-empty');
+
   // 5. Close the app with the world open, start again: world opens by itself
   await quit(app);
   ({ app, page } = await launch());
@@ -1178,75 +1186,6 @@ try {
   await box('Kira').waitFor();
   await openByName('Kira');
 
-  // Issue #53: Levels with "+" and "−"; unfolded Entries, switches and the arrangement survive
-  // a restart; Reset starts over. These helpers ask the current window, also after the restart.
-  const netBox = (name) => page.locator('.network-canvas .network-entry', { has: page.locator('.network-entry-name', { hasText: new RegExp(`^${name}$`) }) });
-  const netSettled = () => page.locator('.network-canvas[data-settled="true"]').waitFor();
-  const levelText = () => page.locator('.network-level').textContent();
-  const openKiraNetwork = async () => {
-    await page.locator('.wb-entry-head-actions').getByRole('button', { name: 'Network', exact: true }).click();
-    await page.getByRole('heading', { name: 'Network of Kira' }).waitFor();
-    await netSettled();
-  };
-  /** Where `a` stands from `b`, in the Network's own measure (independent of the zoom). */
-  const offset = async (a, b) => {
-    const zoom = Number((await page.locator('.network-stage').getAttribute('style')).match(/scale\(([\d.]+)\)/)[1]);
-    const p = await netBox(a).boundingBox();
-    const q = await netBox(b).boundingBox();
-    return { x: (p.x + p.width / 2 - q.x - q.width / 2) / zoom, y: (p.y + p.height / 2 - q.y - q.height / 2) / zoom };
-  };
-
-  await openKiraNetwork();
-  check((await levelText()) === 'Level 2', 'with the Rebellion unfolded the network shows Level 2');
-  await page.getByRole('button', { name: 'Show one level less' }).click();
-  await netBox('Tovan').waitFor({ state: 'detached' });
-  check((await levelText()) === 'Level 1', '"−" folds the outer level again');
-  check(await page.getByRole('button', { name: 'Show one level less' }).isDisabled(), '"−" stops at the start entry');
-  await page.getByRole('button', { name: 'Show one level more' }).click();
-  await netBox('Tovan').waitFor();
-  await netBox('Free Worlds').waitFor();
-  await netSettled();
-  check((await levelText()) === 'Level 2', '"+" unfolds every shown entry at once');
-  check(await netBox('Mara').getAttribute('aria-pressed') === 'true' && await netBox('Kethra IV').getAttribute('aria-pressed') === 'true', 'all neighbors are marked unfolded');
-  await page.getByRole('button', { name: 'Mentions', exact: true }).click();
-  await netBox('Neri').waitFor();
-  await netSettled();
-  const dragFrom = await netBox('Tovan').boundingBox();
-  await page.mouse.move(dragFrom.x + dragFrom.width / 2, dragFrom.y + dragFrom.height / 2);
-  await page.mouse.down();
-  await page.mouse.move(dragFrom.x + dragFrom.width / 2 + 90, dragFrom.y + dragFrom.height / 2 - 50, { steps: 6 });
-  await page.mouse.up();
-  await netSettled();
-  const tovanBefore = await offset('Tovan', 'Kira');
-  const maraBefore = await offset('Mara', 'Kira');
-  await shot(page, '77-network-levels');
-
-  // Close the window right away (the last save happens while closing) and start again.
-  await closeWindow(app);
-  ({ app, page } = await launch());
-  await page.locator('.shell-world-title').waitFor();
-  await openByName('Kira');
-  await openKiraNetwork();
-  await netBox('Free Worlds').waitFor();
-  check((await levelText()) === 'Level 2', 'after a restart the network is unfolded as it was left');
-  check(await page.getByRole('button', { name: 'Mentions', exact: true }).getAttribute('aria-pressed') === 'true', 'the switches are kept too');
-  await netBox('Neri').waitFor();
-  const tovanAfter = await offset('Tovan', 'Kira');
-  const maraAfter = await offset('Mara', 'Kira');
-  // Up to 3 px: boxes are measured anew after a start, which may nudge an Entry by a pixel or so.
-  check(Math.abs(tovanAfter.x - tovanBefore.x) < 3 && Math.abs(tovanAfter.y - tovanBefore.y) < 3, `the dragged entry is where it was dropped (${JSON.stringify(tovanBefore)} / ${JSON.stringify(tovanAfter)})`);
-  check(Math.abs(maraAfter.x - maraBefore.x) < 3 && Math.abs(maraAfter.y - maraBefore.y) < 3, `the rest of the arrangement is kept as well (${JSON.stringify(maraBefore)} / ${JSON.stringify(maraAfter)})`);
-  await shot(page, '78-network-after-restart');
-
-  await page.getByRole('button', { name: 'Reset', exact: true }).click();
-  await netBox('Tovan').waitFor({ state: 'detached' });
-  await netSettled();
-  check((await levelText()) === 'Level 1', 'Reset folds everything back to the start entry');
-  check(await netBox('Rebellion').getAttribute('aria-pressed') === 'false', 'nothing but the start entry is unfolded after Reset');
-  await shot(page, '79-network-reset');
-  await page.getByRole('button', { name: 'Mentions', exact: true }).click();
-  await openByName('Kira');
-
   // --- M3.1: fixed Time Spans on the entry page ---
   const entryBar = page.locator('header.shell-bar');
   const timeBlock = page.getByRole('region', { name: /^(Lifespan|Existence|Date)$/ });
@@ -1442,6 +1381,14 @@ try {
   await chip.filter({ hasText: 'Kethran Navy' }).waitFor();
   const navyCard = page.locator('.timeline-undated-card', { hasText: 'Kethran Navy' });
   check((await navyCard.getAttribute('class')).includes('is-highlighted'), 'Show on timeline from the right-click menu marks an Undated Entry');
+  await page.waitForFunction(() => {
+    const card = document.querySelector('.timeline-undated-card.is-highlighted');
+    if (!card) return false;
+    const box = card.getBoundingClientRect();
+    return box.top >= 0 && box.bottom <= window.innerHeight;
+  });
+  check(true, 'Show on timeline scrolls down to the Undated card (#62)');
+  await shot(page, '95-timeline-undated');
   await navyCard.locator('.wb-entry-link').click();
   await titleIs('Kethran Navy');
 
@@ -1540,6 +1487,12 @@ try {
   // Done when (M3): a Lifespan, a war and a membership with a Time Span are on the Timeline.
   check(await timelineRow('Ilya Corrin').locator('.tl-arrow').count() === 1 && await timelineRow('The Lane Wars').locator('.tl-core').count() === 1
     && await navyRow.locator('.tl-core').count() === 1, 'a Lifespan, a war and a membership appear on the Timeline');
+  const havenRow = relationRow('Andara Prime, has capital Haven');
+  const havenCore = await havenRow.locator('.tl-core').boundingBox();
+  const havenArrow = await havenRow.locator('.tl-arrow').boundingBox();
+  const presentNow = await page.locator('.timeline-present-line').boundingBox();
+  check(havenCore && havenArrow && havenArrow.x > havenCore.x + havenCore.width / 2 && havenCore.x > presentNow.x,
+    'a span that begins after the Present has its arrow right behind its bar, not at the Present (#62)');
   await navyRow.scrollIntoViewIfNeeded();
   await shot(page, '91-timeline-relations');
 
@@ -1564,6 +1517,99 @@ try {
   check(await capitalRows.count() > 0 && !(await isHighlighted(capitalRows.first())), 'other Relations stay as they are');
   await navyRow.scrollIntoViewIfNeeded();
   await shot(page, '93-timeline-highlight-relations');
+
+  // #62: "Show on timeline" for a Location: it has no row of its own, its capital Relation comes into view.
+  await chip.getByRole('button', { name: 'Clear highlight' }).click();
+  await page.locator('.wb-side-entry', { hasText: 'Haven' }).click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Show on timeline' }).click();
+  await chip.filter({ hasText: 'Haven' }).waitFor();
+  check(await isHighlighted(havenRow) && await chip.locator('.timeline-highlight-none').count() === 0, 'a Location highlights its dated Relations');
+  await page.waitForFunction(() => {
+    const row = document.querySelector('.timeline-row.is-relation.is-highlighted');
+    const scroller = document.querySelector('.timeline-scroll');
+    if (!row || !scroller) return false;
+    const a = row.getBoundingClientRect();
+    const b = scroller.getBoundingClientRect();
+    return a.top >= b.top && a.bottom <= b.bottom;
+  });
+  check(true, 'Show on timeline scrolls to the Relation of a Location');
+  await shot(page, '96-timeline-place');
+  await openByName('Kethra IV');
+  await page.locator('.wb-entry-head-actions').getByRole('button', { name: 'Show on timeline' }).click();
+  await chip.filter({ hasText: 'Kethra IV' }).waitFor();
+  check(await chip.locator('.timeline-highlight-none').textContent() === 'Nothing dated yet', 'an Entry with nothing on the Timeline says so');
+  await chip.getByRole('button', { name: 'Clear highlight' }).click();
+
+  // Issue #53 last: it restarts the program, so the helpers bound to the first window end here.
+  await openByName('Kira');
+  // Issue #53: Levels with "+" and "−"; unfolded Entries, switches and the arrangement survive
+  // a restart; Reset starts over. These helpers ask the current window, also after the restart.
+  const netBox = (name) => page.locator('.network-canvas .network-entry', { has: page.locator('.network-entry-name', { hasText: new RegExp(`^${name}$`) }) });
+  const netSettled = () => page.locator('.network-canvas[data-settled="true"]').waitFor();
+  const levelText = () => page.locator('.network-level').textContent();
+  const openKiraNetwork = async () => {
+    await page.locator('.wb-entry-head-actions').getByRole('button', { name: 'Network', exact: true }).click();
+    await page.getByRole('heading', { name: 'Network of Kira' }).waitFor();
+    await netSettled();
+  };
+  /** Where `a` stands from `b`, in the Network's own measure (independent of the zoom). */
+  const offset = async (a, b) => {
+    const zoom = Number((await page.locator('.network-stage').getAttribute('style')).match(/scale\(([\d.]+)\)/)[1]);
+    const p = await netBox(a).boundingBox();
+    const q = await netBox(b).boundingBox();
+    return { x: (p.x + p.width / 2 - q.x - q.width / 2) / zoom, y: (p.y + p.height / 2 - q.y - q.height / 2) / zoom };
+  };
+
+  await openKiraNetwork();
+  check((await levelText()) === 'Level 2', 'with the Rebellion unfolded the network shows Level 2');
+  await page.getByRole('button', { name: 'Show one level less' }).click();
+  await netBox('Tovan').waitFor({ state: 'detached' });
+  check((await levelText()) === 'Level 1', '"−" folds the outer level again');
+  check(await page.getByRole('button', { name: 'Show one level less' }).isDisabled(), '"−" stops at the start entry');
+  await page.getByRole('button', { name: 'Show one level more' }).click();
+  await netBox('Tovan').waitFor();
+  await netBox('Free Worlds').waitFor();
+  await netSettled();
+  check((await levelText()) === 'Level 2', '"+" unfolds every shown entry at once');
+  check(await netBox('Mara').getAttribute('aria-pressed') === 'true' && await netBox('Kethra IV').getAttribute('aria-pressed') === 'true', 'all neighbors are marked unfolded');
+  await page.getByRole('button', { name: 'Mentions', exact: true }).click();
+  await netBox('Neri').waitFor();
+  await netSettled();
+  const dragFrom = await netBox('Tovan').boundingBox();
+  await page.mouse.move(dragFrom.x + dragFrom.width / 2, dragFrom.y + dragFrom.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(dragFrom.x + dragFrom.width / 2 + 90, dragFrom.y + dragFrom.height / 2 - 50, { steps: 6 });
+  await page.mouse.up();
+  await netSettled();
+  const tovanBefore = await offset('Tovan', 'Kira');
+  const maraBefore = await offset('Mara', 'Kira');
+  await shot(page, '77-network-levels');
+
+  // Close the window right away (the last save happens while closing) and start again.
+  await closeWindow(app);
+  ({ app, page } = await launch());
+  await page.locator('.shell-world-title').waitFor();
+  await openByName('Kira');
+  await openKiraNetwork();
+  await netBox('Free Worlds').waitFor();
+  check((await levelText()) === 'Level 2', 'after a restart the network is unfolded as it was left');
+  check(await page.getByRole('button', { name: 'Mentions', exact: true }).getAttribute('aria-pressed') === 'true', 'the switches are kept too');
+  await netBox('Neri').waitFor();
+  const tovanAfter = await offset('Tovan', 'Kira');
+  const maraAfter = await offset('Mara', 'Kira');
+  // Up to 3 px: boxes are measured anew after a start, which may nudge an Entry by a pixel or so.
+  check(Math.abs(tovanAfter.x - tovanBefore.x) < 3 && Math.abs(tovanAfter.y - tovanBefore.y) < 3, `the dragged entry is where it was dropped (${JSON.stringify(tovanBefore)} / ${JSON.stringify(tovanAfter)})`);
+  check(Math.abs(maraAfter.x - maraBefore.x) < 3 && Math.abs(maraAfter.y - maraBefore.y) < 3, `the rest of the arrangement is kept as well (${JSON.stringify(maraBefore)} / ${JSON.stringify(maraAfter)})`);
+  await shot(page, '78-network-after-restart');
+
+  await page.getByRole('button', { name: 'Reset', exact: true }).click();
+  await netBox('Tovan').waitFor({ state: 'detached' });
+  await netSettled();
+  check((await levelText()) === 'Level 1', 'Reset folds everything back to the start entry');
+  check(await netBox('Rebellion').getAttribute('aria-pressed') === 'false', 'nothing but the start entry is unfolded after Reset');
+  await shot(page, '79-network-reset');
+  await page.getByRole('button', { name: 'Mentions', exact: true }).click();
+  await openByName('Kira');
 
   // 6. Switch world: start screen with recent list
   await page.locator('.wb-world').click();

@@ -157,8 +157,9 @@ export function TimelinePage({ world, types, highlight, memory, reloadKey, onOpe
     setMetrics({ fade: px('--timeline-fade'), arrowGap: px('--timeline-arrow-gap'), minBar: px('--timeline-bar-min'), tickGap: px('--timeline-tick-gap') });
   }, []);
 
-  // The track width follows the window.
-  const hasTrack = !!data && data.groups.some((g) => g.rows.length > 0);
+  // The track width follows the window. Axis and Present line show even without dated rows (#62).
+  const hasTrack = !!data;
+  const hasRows = !!data && data.groups.some((g) => g.rows.length > 0);
   useLayoutEffect(() => {
     const track = trackRef.current;
     if (!track) return;
@@ -193,20 +194,34 @@ export function TimelinePage({ world, types, highlight, memory, reloadKey, onOpe
     return ids;
   }, [data]);
 
+  /**
+   * Where "Show on timeline" goes (#62): the Entry's own row, else its first shown Relation row,
+   * else its card under Undated. Nothing when the Entry has none of these.
+   */
+  const reveal = useMemo(() => {
+    const target = data?.highlight;
+    if (!data || !target) return null;
+    const row = findRow(data, target.entryId) ?? firstRelationRow(data, target.relationIds, hideUncertain);
+    if (row) return { id: rowId(row), row };
+    if (data.undated.some((u) => u.id === target.entryId)) return { id: target.entryId, row: null };
+    return null;
+  }, [data, hideUncertain]);
+
   // "Show on timeline": the highlighted Entry comes into view, sideways and up/down.
   useEffect(() => {
     const target = data?.highlight?.entryId ?? null;
     if (!target || !view || !metrics || revealed.current === target) return;
     revealed.current = target;
-    const row = findRow(data!, target);
+    const row = reveal?.row;
     if (row) {
       const marks = timeSpanMarks(row.timeSpan, present, view, metrics);
       const first = Math.min(...marks.map((m) => m.x));
       if (marks.length && (first < 0 || first > width)) setView((v) => ({ ...v, left: v.left + (first - width * REVEAL_AT) / v.ppy }));
       if (closed.size) setClosed(new Set([...closed].filter((id) => !data!.groups.some((g) => g.id === id && g.rows.includes(row)))));
     }
+    if (!reveal) return;
     requestAnimationFrame(() => {
-      const el = pageRef.current?.querySelector(`[data-timeline-id="${CSS.escape(target)}"]`);
+      const el = pageRef.current?.querySelector(`[data-timeline-id="${CSS.escape(reveal.id)}"]`);
       const scroller = scrollRef.current;
       if (!el) return;
       // A row scrolls within the track area only, so the header with the highlight stays in view.
@@ -218,7 +233,7 @@ export function TimelinePage({ world, types, highlight, memory, reloadKey, onOpe
         el.scrollIntoView({ block: 'nearest' });
       }
     });
-  }, [data, view, metrics, width, present]);
+  }, [data, reveal, view, metrics, width, present]);
   useEffect(() => {
     if (!highlight) revealed.current = null;
   }, [highlight]);
@@ -280,9 +295,7 @@ export function TimelinePage({ world, types, highlight, memory, reloadKey, onOpe
     );
   }
 
-  const highlightName = data?.highlight
-    ? (findEntryName(data, data.highlight.entryId) ?? data.undated.find((u) => u.id === data.highlight!.entryId)?.name)
-    : undefined;
+  const highlightName = data?.highlight?.name;
   const allClosed = !!data && data.groups.every((g) => closed.has(g.id));
   const ticks = view && metrics && width > 0 ? axisTicks(view, width, metrics.tickGap) : [];
   // Left of the track, the whole track is after the Present.
@@ -320,6 +333,7 @@ export function TimelinePage({ world, types, highlight, memory, reloadKey, onOpe
                 <span className="timeline-highlight-dot" aria-hidden="true" />
                 <span className="timeline-highlight-label">{t('timeline.highlighted')}</span>
                 <span>{highlightName}</span>
+                {!reveal && <span className="timeline-highlight-none text-caption">{t('timeline.nothingDated')}</span>}
                 <Button variant="ghost" size="sm" icon="x" iconOnly onClick={() => onHighlight(null)}>
                   {t('timeline.clearHighlight')}
                 </Button>
@@ -348,7 +362,7 @@ export function TimelinePage({ world, types, highlight, memory, reloadKey, onOpe
         <Legend />
       </header>
 
-      {data && !hasTrack && <p className="timeline-empty text-ui">{t('timeline.empty')}</p>}
+      {data && !hasRows && <p className="timeline-empty text-ui">{t('timeline.empty')}</p>}
 
       {data && hasTrack && (
         <div
@@ -491,9 +505,12 @@ function findRow(data: Timeline, id: string): TimelineRow | undefined {
   return undefined;
 }
 
-function findEntryName(data: Timeline, id: string): string | undefined {
-  const row = findRow(data, id);
-  return row?.kind === 'entry' ? row.entry.name : undefined;
+/** The first of these Relations that the Timeline shows, in the order of the groups. */
+function firstRelationRow(data: Timeline, ids: readonly string[], hideUncertain: boolean): TimelineRow | undefined {
+  if (ids.length === 0) return undefined;
+  const wanted = new Set(ids);
+  for (const group of data.groups) for (const row of shownRows(group, hideUncertain)) if (row.kind === 'relation' && wanted.has(row.relation.id)) return row;
+  return undefined;
 }
 
 /** "Ilya Corrin, member of Kethran Navy" as plain text, for the tooltip. */

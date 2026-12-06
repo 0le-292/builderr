@@ -30,8 +30,8 @@ interface Props {
   onOpenEntry: (id: string) => void;
   /** The "Network" button: shows this Entry's Network. */
   onNetwork: () => void;
-  /** "Show on timeline"; only for Entries that have a time of their own. */
-  onTimeline?: () => void;
+  /** "Show on timeline", for every Entry (#62). */
+  onTimeline: () => void;
   /** "Create entry" in the suggestion list: asks for the type, resolves to the new Entry or null. */
   onCreateEntry: (name: string) => Promise<EntrySummary | null>;
   onChanged: (entry: EntryDetail) => void;
@@ -126,11 +126,9 @@ export function EntryPage(props: Props) {
             <Button variant="ghost" size="sm" icon="network" onClick={onNetwork}>
               {t('entry.network')}
             </Button>
-            {onTimeline && (
-              <Button variant="ghost" size="sm" icon="timeline" onClick={onTimeline}>
-                {t('entry.timeline')}
-              </Button>
-            )}
+            <Button variant="ghost" size="sm" icon="timeline" onClick={onTimeline}>
+              {t('entry.timeline')}
+            </Button>
             <Button
               variant="ghost"
               size="sm"

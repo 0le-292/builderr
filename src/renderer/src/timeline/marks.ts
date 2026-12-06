@@ -1,6 +1,7 @@
 // What the Timeline draws for one Time Span (design "Timeline", legend): a full bar for what
 // is known, hatching for uncertain parts, a short stroke for a single date, an arrow up to the
-// Present for an open end and a dashed edge for an unknown one. Pixel positions in the track,
+// Present for an open end and a dashed edge for an unknown one. An open span that only begins
+// after the Present gets a short bar with the arrow right behind it ("runs on", #62). Pixel positions in the track,
 // no React (test/timeline-marks.test.ts).
 
 import { dateRange, type DateBoundary, type TimeSpan } from '../../../shared/time-span';
@@ -107,6 +108,10 @@ export function timeSpanMarks(span: TimeSpan, present: number, view: TimelineVie
       { kind: 'fuzz', x: coreStart + fade, width: fade },
       { kind: 'edge', x: coreStart + 2 * fade },
     ];
+  }
+  if (end.kind === 'open' && coreStart >= coreEnd) {
+    // Begins at or after the Present and lasts: no arrow back to the Present line, it runs on to the right.
+    return [...marks, { kind: 'core', x: coreStart, width: fade }, { kind: 'arrow', x: coreStart + fade + arrowGap }];
   }
   return [...marks, { kind: 'core', x: coreStart, width: Math.max(minBar, coreEnd - coreStart) }, ...arrow];
 }

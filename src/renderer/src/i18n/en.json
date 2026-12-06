@@ -819,6 +819,7 @@
     "present": "Present {date}",
     "presentLine": "Present",
     "highlighted": "Highlighted",
+    "nothingDated": "Nothing dated yet",
     "clearHighlight": "Clear highlight",
     "zoom": "Zoom",
     "fitAll": "Fit all",

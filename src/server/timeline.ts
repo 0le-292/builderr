@@ -123,7 +123,8 @@ function datedRelations(db: WorldDb): Array<Extract<TimelineRow, { kind: 'relati
 }
 
 function highlight(db: WorldDb, entryId: string | null): TimelineHighlight | null {
-  if (!entryId || !db.prepare('SELECT 1 FROM entry WHERE id = ? AND trashed_at IS NULL').get(entryId)) return null;
+  const entry = entryId ? db.prepare('SELECT name FROM entry WHERE id = ? AND trashed_at IS NULL').get(entryId) as { name: string } | undefined : undefined;
+  if (!entryId || !entry) return null;
   const events = db.prepare(
     `SELECT r.target_id AS id FROM relation r
      JOIN relation_type rt ON rt.id = r.type_id
@@ -138,5 +139,5 @@ function highlight(db: WorldDb, entryId: string | null): TimelineHighlight | nul
      WHERE (r.source_id = ? OR r.target_id = ?) AND ${ON_TIMELINE_RELATION}
      ORDER BY r.created_at, r.id`,
   ).all(entryId, entryId) as Array<{ id: string }>;
-  return { entryId, eventIds: events.map((row) => row.id), relationIds: relations.map((row) => row.id) };
+  return { entryId, name: entry.name, eventIds: events.map((row) => row.id), relationIds: relations.map((row) => row.id) };
 }
