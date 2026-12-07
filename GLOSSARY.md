@@ -313,7 +313,7 @@ _Avoid_: Upgrade, Patch
 Einstellung des Programms: Ist sie an, sucht es bei jedem Start einmal nach einem **App Update** und lädt es still herunter. Installiert wird erst beim nächsten Neustart.
 
 **Test Build** (Testversion):
-Ein Installer aus einem Pull Request, gedacht für eine Abnahme. Installiert sich als eigenes Programm „Worldbuilding Test“ neben der normalen Installation und sucht keine **App Updates**.
+Ein Installer aus einem Pull Request, gedacht für eine Abnahme. Installiert sich als eigenes Programm „Builderr Test“ neben der normalen Installation und sucht keine **App Updates**.
 
 ## Zusammenarbeit
 

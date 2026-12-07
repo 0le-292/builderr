@@ -1,6 +1,6 @@
 # Spec M5 Abschluss
 
-Spec für Meilenstein **M5 Abschluss**, den letzten Meilenstein des MVP. Ergebnis der Befragung vom 07.12.2026 (Claude-Sitzung „grill-with-docs“). Sie ersetzt Issue #75 und den alten M5-Abschnitt der Roadmap. Gebaut wird in den Teil-Issues M5.x auf dem Branch `m5`, der von `m4` abzweigt. Begriffe siehe `GLOSSARY.md` (App Update, Auto-Update, Test Build, Title Bar, Entry Image, Inline Image, Image File, Trash, Delete Forever, Handover, Revision), Grundsatzentscheidungen siehe `docs/adr/`. Ablauf mit Branches, Testversionen und Updates für den Nutzer: [docs/UPDATES-UND-BRANCHES.md](../UPDATES-UND-BRANCHES.md).
+Spec für Meilenstein **M5 Abschluss**, den letzten Meilenstein des MVP. Ergebnis der Befragung vom 07.12.2026 (Claude-Sitzung „grill-with-docs“). Sie ersetzt Issue #75 (Archiv) und den alten M5-Abschnitt der Roadmap. Seit dem Umzug am 07.12.2026 wird im öffentlichen Repo `0le-292/builderr` gearbeitet, das Programm heißt ab M5.0 **Builderr**. Gebaut wird in den Teil-Issues M5.x auf dem Branch `m5`, der von `m4` abzweigt. Begriffe siehe `GLOSSARY.md` (App Update, Auto-Update, Test Build, Title Bar, Entry Image, Inline Image, Image File, Trash, Delete Forever, Handover, Revision), Grundsatzentscheidungen siehe `docs/adr/`. Ablauf mit Branches, Testversionen und Updates für den Nutzer: [docs/UPDATES-UND-BRANCHES.md](../UPDATES-UND-BRANCHES.md).
 
 ## Problem Statement
 
@@ -13,7 +13,8 @@ Mit M4 kann das Programm alles, was die Autoren zum Schreiben ihrer Welt brauche
 
 ## Solution
 
-- **App Updates:** Das Programm findet neue Versionen selbst, lädt sie herunter und installiert sie beim Neustart. Mit **Auto-Update** sucht es bei jedem Start. Nach einem Update zeigt es, was neu ist. Die Installer liegen in einem eigenen, öffentlichen Repo `0le-292/worldbuilding-releases`, der Code bleibt privat.
+- **App Updates:** Das Programm findet neue Versionen selbst, lädt sie herunter und installiert sie beim Neustart. Mit **Auto-Update** sucht es bei jedem Start. Nach einem Update zeigt es, was neu ist. Die Installer liegen als Releases im öffentlichen Repo `0le-292/builderr`.
+- **Neuer Name:** Das Programm heißt ab M5.0 **Builderr** (Fenster, Startmenü, Installer).
 - **Papierkorb-Seite:** über das Welt-Menü, mit Restore, Delete forever und Empty trash.
 - **Bilder:** ein **Entry Image** oben in der rechten Spalte jedes Eintrags und **Inline Images** im Text. Die Bilddateien liegen im Welt-Ordner und wandern beim Handover per ZIP mit.
 - **Title Bar:** eine eigene Titelleiste in den Farben der Oberfläche, mit eigenen Fensterknöpfen. Welt-Menü, Back/Forward und die Suche wandern hinein.
@@ -52,7 +53,7 @@ Wie ab M4 (Roadmap „Arbeitsweise“), mit zwei Besonderheiten:
 18. Als Autor möchte ich während eines Downloads in den Einstellungen sehen, wie weit er ist.
 19. Als Autor möchte ich eine Testversion aus einem Pull Request neben meiner normalen Installation haben können, damit eine Abnahme meine normale Version nicht ersetzt.
 20. Als Autor möchte ich in einer Testversion „Test build – updates off“ statt der Update-Knöpfe sehen, damit sie mir keine ältere `main`-Version als Update anbietet.
-21. Als Autor möchte ich Installer immer an derselben Stelle finden (`worldbuilding-releases`), alle alten Versionen inklusive.
+21. Als Autor möchte ich Installer immer an derselben Stelle finden (Releases von `0le-292/builderr`), alle alten Versionen inklusive.
 
 **Einstellungen**
 
@@ -122,17 +123,17 @@ Wie ab M4 (Roadmap „Arbeitsweise“), mit zwei Besonderheiten:
 
 **Release-Weg (M5.0)**
 
-- Neues öffentliches Repo `0le-292/worldbuilding-releases`, nur mit Releases (Installer, `latest.yml`, Blockmap, Neuerungen), kein Code. Das Hauptrepo bleibt privat. Damit braucht das Programm keinen Zugangsschlüssel.
-- Ein Zugangsschlüssel (Fine-grained Token, nur „Contents: write“ auf `worldbuilding-releases`) liegt als Secret `RELEASES_TOKEN` im Hauptrepo. Der Nutzer legt ihn mit einem `/wizard`-Skript an (`scripts/wizard-releases.sh`).
+- Releases im Repo selbst (`0le-292/builderr`, öffentlich): Installer, `latest.yml`, Blockmap, Neuerungen. Veröffentlicht wird mit dem eingebauten `GITHUB_TOKEN` des Workflows. Kein zweites Repo, kein eigener Zugangsschlüssel, kein Wizard. Das Programm braucht zum Suchen keinen Schlüssel.
 - Versionsnummer `0.<Meilenstein>.<Laufnummer>`: Major und Minor stehen in `package.json` (in M5 `0.5.0`), die Laufnummer setzt der Build auf GitHub (`github.run_number`). Ab dem MVP-Ende `1.0.x`.
-- Nur Builds von `main` werden veröffentlicht, als eigenes Release `v<Version>` in `worldbuilding-releases`. Alte Releases bleiben.
-- **Test Build:** Builds aus Pull Requests nach `main` sind Test Builds (PRs in Meilenstein-Branches bauen keinen Installer, seit 07.12.2026 wegen des Actions-Speichers). Sie installieren sich als eigenes Programm **„Worldbuilding Test“** (eigene App-ID, eigener Startmenü-Eintrag, eigene Programm-Einstellungen) neben der normalen Installation und suchen keine Updates. Sie liegen unter Checks → Artifacts, 7 Tage lang.
+- Nur Builds von `main` werden veröffentlicht, als eigenes Release `v<Version>`. Alte Releases bleiben.
+- **Test Build:** Builds aus Pull Requests nach `main` sind Test Builds (PRs in Meilenstein-Branches bauen keinen Installer). Sie installieren sich als eigenes Programm **„Builderr Test“** (eigene App-ID, eigener Startmenü-Eintrag, eigene Programm-Einstellungen) neben der normalen Installation und suchen keine Updates. Sie liegen unter Checks → Artifacts, 7 Tage lang.
 - Neuerungen: Der Build sammelt die Titel der Pull Requests, die seit dem letzten veröffentlichten Release auf `main` gekommen sind (auch die, die vorher in einen Meilenstein-Branch gingen), und legt sie als Release-Notiz ab. Die Titel bleiben wie sie sind (deutsch).
-- Das alte Release „latest“ im privaten Repo und sein Workflow-Schritt fallen weg. README und Klick-Listen verweisen auf `worldbuilding-releases`.
+- Das bisherige Release „latest“ und sein Workflow-Schritt fallen weg (ein Tag „latest“ ohne Versionsnummer würde den Updater verwirren). README und Klick-Listen verweisen auf die Releases-Seite.
+- **Umbenennung in Builderr:** Produktname, App-ID (`com.ole292.builderr`), Installer-Name (`Builderr-Setup-<Version>.exe`), Fenstertitel und Name in der Sprachdatei. Der vorgeschlagene Ordner für neue Welten heißt „Builderr“ statt „Worldbuilding“. Vorhandene Welten bleiben, wo sie sind. Die Programm-Einstellungen (Autorname, zuletzt geöffnete Welten) beginnen neu, weil das Programm einen neuen Datenordner bekommt; das ist dem Nutzer bekannt. Glossar-Begriffe und Code-Namen (`World`, `Entry` …) bleiben.
 
 **Updates im Programm (M5.1)**
 
-- Updates über `electron-updater` aus `worldbuilding-releases`. Ob das unsignierte Programm Updates ohne Signatur-Prüfung annimmt, prüft das Issue zuerst und meldet es, falls nicht.
+- Updates über `electron-updater` aus den Releases von `0le-292/builderr`. Ob das unsignierte Programm Updates ohne Signatur-Prüfung annimmt, prüft das Issue zuerst und meldet es, falls nicht.
 - Auto-Update ist eine Programm-Einstellung in `settings.json` (`src/server/app-settings.ts`), Start: an. Gemerkt werden außerdem Zeitpunkt und Ergebnis der letzten Suche und die Version vor einem Update (für „Update successful“).
 - Die Update-Logik (Zustände: idle, checking, downloading mit Fortschritt, ready, failed; Regeln wie „eine Suche pro Start“, „Fehler bei Auto-Update still“) steckt in einem eigenen Baustein ohne Electron, mit schnellen Tests. Electron und `electron-updater` hängen nur als dünne Anbindung daran.
 - „Restart now“ und das Installieren beim Schließen nehmen **den normalen Schließen-Weg** (`win.on('close')` in `src/main/index.ts` mit `before-close.ts`): erst speichern, bei Fehlern „Close anyway / Keep open“. Erst danach wird installiert.
@@ -189,6 +190,7 @@ Getestet wird an wenigen, hohen Nahtstellen:
 
 ## Further Notes
 
-- In der Befragung von Claude festgelegt und dem Nutzer genannt: Test Builds installieren sich als eigenes Programm „Worldbuilding Test“ (damit eine Abnahme die normale Installation nicht ersetzt); Anzeige-Kopie 1600 px; Bilder per Server ausgeliefert; keine SVG.
+- In der Befragung von Claude festgelegt und dem Nutzer genannt: Test Builds installieren sich als eigenes Programm „Builderr Test“ (damit eine Abnahme die normale Installation nicht ersetzt); Anzeige-Kopie 1600 px; Bilder per Server ausgeliefert; keine SVG.
+- Umzug am 07.12.2026: Das Repo ist öffentlich, damit GitHub Actions nichts kosten (vorher war das Kontingent erschöpft). Das alte Repo `0le-292/worldbuilding` bleibt privat als Archiv. Commits nur mit neutralen Adressen (Prüfung in „Checks“, Codex-Identität in `scripts/codex-setup.sh`).
 - Eine World mit Bildern braucht eine höhere Struktur-Version. Ältere Programmversionen öffnen sie dann nicht mehr (Regel „Welt-Datei zu neu“). Mit Auto-Update ist das kein Problem, beim Handover sollten beide Autoren aber dieselbe Version haben (Settings → App → General).
 - Echte Inhalte schreiben die Autoren erst nach dem MVP.

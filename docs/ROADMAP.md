@@ -1,6 +1,6 @@
 # Roadmap
 
-Stand: 2026-12-07 (M1, M2 und M3 abgenommen, M4 Spezialansichten umgesetzt). Begriffe siehe [GLOSSARY.md](../GLOSSARY.md), Grundsatzentscheidungen siehe [docs/adr/](adr/).
+Stand: 2026-12-07 (M1, M2 und M3 abgenommen, M4 Spezialansichten umgesetzt). Seit 07.12.2026 im öffentlichen Repo `0le-292/builderr`; Issue-/PR-Nummern bis #97 in älteren Zeilen meinen das private Archiv `0le-292/worldbuilding`. Begriffe siehe [GLOSSARY.md](../GLOSSARY.md), Grundsatzentscheidungen siehe [docs/adr/](adr/).
 
 ## Aktueller Stand
 
@@ -66,8 +66,9 @@ Spec: Issue #67 und `docs/specs/m4-spezialansichten.md` (Befragung vom 06.12.202
 - **Fertig, wenn:** Stammbaum, Ortsbaum, Ortsübersicht und Structure der mitgelieferten Testwelt „Kethra Reach“ sind ohne Handarbeit vollständig.
 
 ### M5 Abschluss
-Spec: [docs/specs/m5-abschluss.md](specs/m5-abschluss.md) (Befragung vom 07.12.2026, ersetzt #75). Ablauf für den Nutzer: [Branches, Testversionen und Updates](UPDATES-UND-BRANCHES.md). Umsetzung auf dem Branch `m5` (zweigt von `m4` ab).
-- **App Updates:** Das Programm findet, lädt und installiert neue Versionen selbst (Auto-Update, an/aus), „Update successful“ mit Neuerungen nach dem Neustart. Installer in einem öffentlichen Repo `worldbuilding-releases`, Versionsnummer `0.5.<Laufnummer>`, Testversionen aus Pull Requests als eigenes Programm „Worldbuilding Test“. Wird zuerst gebaut und als **Zwischenstand** früh nach `main` gemergt.
+Spec: [docs/specs/m5-abschluss.md](specs/m5-abschluss.md) (Befragung vom 07.12.2026, ersetzt #75 im Archiv), Spec-Issue #3. Ablauf für den Nutzer: [Branches, Testversionen und Updates](UPDATES-UND-BRANCHES.md). Umsetzung auf dem Branch `m5` (zweigt von `m4` ab).
+- **App Updates:** Das Programm findet, lädt und installiert neue Versionen selbst (Auto-Update, an/aus), „Update successful“ mit Neuerungen nach dem Neustart. Installer als Releases in diesem Repo, Versionsnummer `0.5.<Laufnummer>`, Testversionen aus Pull Requests nach `main` als eigenes Programm „Builderr Test“. Wird zuerst gebaut und als **Zwischenstand** früh nach `main` gemergt.
+- **Neuer Name Builderr** für das Programm (ab M5.0).
 - **Einstellungen** in zwei Gruppen App und World.
 - **Papierkorb-Seite** über das Welt-Menü mit Restore, Delete forever und Empty trash.
 - **Bilder:** Entry Image oben in der rechten Spalte, Inline Images im Text (small/medium/full width, Bildunterschrift), Dateien im Welt-Ordner, bis 100 MB.
