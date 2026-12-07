@@ -2,10 +2,11 @@
 // saves screenshots to screenshots/. Runs in the cloud with a virtual display
 // (Xvfb), never on the author's PC. Usage: bash scripts/xvfb.sh npm run screenshots
 import { _electron as electron } from 'playwright-core';
+import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { loadKethraFixture } from './seed-kethra-reach.mjs';
+import { fileURLToPath } from 'node:url';
 
 const outDir = join(process.cwd(), process.env.WB_SHOTS_DIR ?? 'screenshots');
 mkdirSync(outDir, { recursive: true });
@@ -1697,8 +1698,31 @@ try {
   await page.getByText('Folder not found').waitFor();
   await shot(page, '10-start-missing');
 
-  // M4 uses the same World as the standalone fixture script.
-  const { seedKethraReach } = await loadKethraFixture();
+  // Extract the shipped acceptance World outside the default Worlds folder.
+  const archive = fileURLToPath(new URL('../docs/abnahme/kethra-reach.zip', import.meta.url));
+  const extracted = join(worldsDir, 'acceptance');
+  execFileSync('unzip', ['-q', archive, '-d', extracted]);
+  const worldFolder = join(extracted, 'Kethra Reach');
+
+  // Supply the folder selection in place of interacting with the native dialog under Xvfb.
+  await app.evaluate(({ dialog }, folder) => {
+    const showOpenDialog = dialog.showOpenDialog;
+    dialog.showOpenDialog = async () => {
+      dialog.showOpenDialog = showOpenDialog;
+      return { canceled: false, filePaths: [folder] };
+    };
+  }, worldFolder);
+  const opened = page.waitForResponse((response) => new URL(response.url()).pathname === '/api/worlds/open'
+    && response.request().method() === 'POST');
+  await page.getByRole('button', { name: 'Open world folder', exact: true }).click();
+  const response = await opened;
+  check(response.ok(), 'Open world folder accepts the extracted Kethra Reach folder');
+  const world = await response.json();
+  await page.locator('.shell-world-title', { hasText: 'Kethra Reach' }).waitFor();
+  await page.getByText('Present 50260 GZ', { exact: true }).waitFor();
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await shot(page, '108-kethra-reach-opened');
+
   const fixtureApi = (method, path, body) => page.evaluate(async ([method, path, body]) => {
     const response = await fetch(window.wb.serverUrl + path, {
       method,
@@ -1708,10 +1732,9 @@ try {
     if (!response.ok) throw new Error(`${method} ${path}: ${response.status} ${await response.text()}`);
     return response.status === 204 ? undefined : response.json();
   }, [method, path, body]);
-  const kethra = await seedKethraReach(fixtureApi, env.WB_WORLDS_DIR);
-  await quit(app);
-  ({ app, page } = await launch());
-  await page.setViewportSize({ width: 1440, height: 900 });
+  const fixtureBase = `/api/worlds/${world.id}`;
+  const worldEntries = await fixtureApi('GET', `${fixtureBase}/entries`);
+  const ids = new Map(worldEntries.map(({ name, id }) => [name, id]));
 
   const familyBox = (name) => page.locator('.family-card').filter({ has: page.getByText(name, { exact: true }) });
   const familyCanvas = () => page.locator('.family-canvas');
@@ -1752,7 +1775,7 @@ try {
         && Math.abs(childPort.x - x) <= 1 && childPort.y === card.offsetTop
         && bend.x === childPort.x && y > bend.y && y < childPort.y;
     });
-  }, kethra.ids.get('Orla Ombra'));
+  }, ids.get('Orla Ombra'));
   check(sameChildBranch, 'adopted is on Orla’s own vertical branch below the shared junction');
   check(await page.locator('.family-stage').getByText('sibling', { exact: true }).count() === 1, 'the explicit sibling has a label');
   check(await page.locator('.family-stage').getByText('biological', { exact: true }).count() === 0, 'biological has no label');
@@ -1869,10 +1892,10 @@ try {
   const day = (year, dayOfJanuary) => ({
     ...at(year), date: { value: yearDate(year).value + (dayOfJanuary - 1) * 86400, granularity: 'day' },
   });
-  const alys = kethra.ids.get('Alys Venn');
-  const relationsPath = `/api/worlds/${kethra.world.id}/relations`;
+  const alys = ids.get('Alys Venn');
+  const relationsPath = `${fixtureBase}/relations`;
   for (const [partner, certainty] of [['Oren Tal', 'rumor'], ['Tessaly Venn', 'disputed']]) {
-    const pair = { typeId: 'married-to', sourceId: alys, targetId: kethra.ids.get(partner), certainty };
+    const pair = { typeId: 'married-to', sourceId: alys, targetId: ids.get(partner), certainty };
     await fixtureApi('POST', relationsPath, { ...pair, timeSpan: { start: day(50120, 18), end: day(50139, 24) } });
     await fixtureApi('POST', relationsPath, { ...pair, timeSpan: { start: at(50240), end: { kind: 'open' } } });
   }
@@ -2007,8 +2030,8 @@ try {
   for (const [name, certainty] of uncertainControllers) {
     extraControls.push(await fixtureApi('POST', relationsPath, {
       typeId: 'controls',
-      sourceId: kethra.ids.get(name),
-      targetId: kethra.ids.get('Ashfall Region'),
+      sourceId: ids.get(name),
+      targetId: ids.get('Ashfall Region'),
       certainty,
       timeSpan: { start: at(50255), end: { kind: 'open' } },
     }));
@@ -2049,7 +2072,7 @@ try {
     const structure = () => page.locator('.structure-canvas');
     const structureCard = (name) => structure().getByRole('button', { name, exact: true });
     const structureHeading = (name) => page.getByRole('heading', { name: `Structure of ${name}`, exact: true });
-    const lineTo = (name) => structure().locator(`.family-relation[data-members~="${kethra.ids.get(name)}"]`);
+    const lineTo = (name) => structure().locator(`.family-relation[data-members~="${ids.get(name)}"]`);
     const navyPanel = () => page.getByRole('complementary', { name: 'Kethran Navy', exact: true });
     const plainHeader = () => page.locator('.structure .network-title, .network-page .network-title');
     await structureHeading('Kethran Republic').waitFor();
@@ -2162,7 +2185,7 @@ try {
     ({ app, page } = await launch());
     await openByName('Kethran Republic');
     await titleIs('Kethran Republic');
-    const republicRow = page.locator(`.wb-sidebar [data-entry-id="${kethra.ids.get('Kethran Republic')}"]`);
+    const republicRow = page.locator(`.wb-sidebar [data-entry-id="${ids.get('Kethran Republic')}"]`);
     await republicRow.click({ button: 'right' });
     await page.getByRole('menuitem', { name: 'Show structure', exact: true }).click();
     await structureCard('Kethran Republic').waitFor();
@@ -2179,7 +2202,7 @@ try {
     await page.setViewportSize({ width: 1440, height: 880 });
     await makeEntry('Orinth League', 'State');
     await makeEntry('Talren Principality', 'State');
-    const entries = await fixtureApi('GET', `/api/worlds/${kethra.world.id}/entries`);
+    const entries = await fixtureApi('GET', `${fixtureBase}/entries`);
     const parent = entries.find(({ name }) => name === 'Orinth League');
     const child = entries.find(({ name }) => name === 'Talren Principality');
     for (const year of [50100, 50110, 50120]) {
@@ -2219,11 +2242,10 @@ try {
   }
 
   // M4.3 custom Place types add entries after the screenshots of the shared fixture.
-  const fixtureBase = `/api/worlds/${kethra.world.id}`;
   const catalog = await fixtureApi('POST', `${fixtureBase}/types`, { name: 'Outpost', baseType: 'place' });
   const outpostType = catalog.types.find(({ name }) => name === 'Outpost');
   const outpost = await fixtureApi('POST', `${fixtureBase}/entries`, { typeId: outpostType.id, name: 'Ridge outpost' });
-  await fixtureApi('POST', relationsPath, { typeId: 'located-in', sourceId: outpost.id, targetId: kethra.ids.get('Port Vale') });
+  await fixtureApi('POST', relationsPath, { typeId: 'located-in', sourceId: outpost.id, targetId: ids.get('Port Vale') });
   await quit(app);
   ({ app, page } = await launch());
   await openByName('Ridge outpost');

@@ -109,4 +109,19 @@ WB_DEBUG=1 xvfb-run -a npm run screenshots   # dazu Fehler aus dem Fenster und d
 
 In der Codex-Cloud richtet `scripts/codex-setup.sh` die Umgebung ein (Regeln für Codex: [AGENTS.md](../AGENTS.md)).
 
+## Testwelt für die M4-Abnahme neu erzeugen
+
+Wenn sich die Struktur-Version der Welt-Datei ändert oder sich die Beispieldaten ändern, erzeuge die [Abnahme-ZIP](abnahme/kethra-reach.zip) aus dem aktuellen Stand des Repos neu. Das Skript legt die Welt über den internen Server an. Führe die Befehle in der Cloud im Hauptordner des Repos aus.
+
+```bash
+repo_dir="$PWD"
+seed_dir=$(mktemp -d)
+npm run seed:kethra-reach -- "$seed_dir" &&
+  (cd "$seed_dir" && zip -X -r kethra-reach.zip 'Kethra Reach') &&
+  unzip -t "$seed_dir/kethra-reach.zip" &&
+  mv "$seed_dir/kethra-reach.zip" "$repo_dir/docs/abnahme/kethra-reach.zip"
+```
+
+Anschließend `npm run build` und `bash scripts/xvfb.sh npm run screenshots` ausführen. Der Lauf entpackt die ZIP mit `unzip` in einen temporären Ordner und öffnet die Welt über **Open world folder**. Die Abnahmebilder liegen unter `docs/screenshots/m4.5/`.
+
 Das Windows-Installationsprogramm baut GitHub (`.github/workflows/windows-installer.yml`). Der neueste Stand von `main` liegt immer unter [Releases → latest](https://github.com/0le-292/worldbuilding/releases/tag/latest).

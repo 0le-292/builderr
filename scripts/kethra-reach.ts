@@ -15,7 +15,7 @@ function span(start: number, end: number | 'open' | 'unknown' = 'open', precisio
   return { start: date(start, precision), end: typeof end === 'number' ? date(end) : { kind: end } };
 }
 
-/** The M4 acceptance world. Both the CLI and the screenshots write it through the internal API. */
+/** Builds the M4 acceptance world through the internal API. */
 export async function seedKethraReach(request: Request, parentDir: string) {
   const world = await request('POST', '/api/worlds', { parentDir, name: 'Kethra Reach', eraSuffix: 'GZ', present: '50260' }) as WorldInfo;
   const base = `/api/worlds/${world.id}`;
