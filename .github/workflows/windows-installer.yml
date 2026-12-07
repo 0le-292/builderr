@@ -51,14 +51,13 @@ jobs:
 
       - name: Build release
         if: env.PUBLISH == 'true'
-        run: npm run build && npx electron-builder --win --publish never
+        run: npm run dist:win
       - name: Build Test Build
         if: env.PUBLISH != 'true'
         env:
-          BUILDERR_TEST_BUILD: 'true'
+          WB_TEST_BUILD: 'true'
         run: |
-          npm run build
-          npx electron-builder --win --publish never \
+          npm run dist:win -- \
             -c.appId=com.ole292.builderr.test \
             -c.productName="Builderr Test" \
             -c.extraMetadata.name=builderr-test \

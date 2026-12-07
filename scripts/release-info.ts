@@ -22,6 +22,15 @@ export const GIT_LOG_FORMAT = '%s%x1f%b%x1e';
 const MERGE_SUBJECT = /^Merge pull request #(\d+) from /;
 const SQUASH_SUBJECT = /\(#\d+\)$/;
 
+/** The pull request title a commit stands for, or null for a commit that is not a pull request. */
+function pullRequestTitle(subject: string, body: string): string | null {
+  // A GitHub merge commit carries the pull request's title as the first line of its body.
+  const merge = MERGE_SUBJECT.exec(subject);
+  if (merge) return body.split('\n').find((line) => line.trim() !== '')?.trim() ?? `Pull request #${merge[1]}`;
+  // A squash merge keeps the title as subject, with "(#12)" at the end.
+  return SQUASH_SUBJECT.test(subject) ? subject : null;
+}
+
 /**
  * Release note for main: the titles of all pull requests merged since the last release, oldest first,
  * also those that went into a milestone branch first (their merge commits come along with it).
@@ -31,15 +40,8 @@ export function releaseNotes(gitLog: string | null): string {
   if (gitLog === null) return '- First release as Builderr.\n';
   const titles: string[] = [];
   for (const record of gitLog.split('\x1e')) {
-    const [rawSubject = '', body = ''] = record.split('\x1f');
-    const subject = rawSubject.trim();
-    const merge = MERGE_SUBJECT.exec(subject);
-    // A GitHub merge commit carries the pull request's title as the first line of its body.
-    const title = merge
-      ? (body.split('\n').find((line) => line.trim() !== '')?.trim() ?? `Pull request #${merge[1]}`)
-      : SQUASH_SUBJECT.test(subject)
-        ? subject
-        : null;
+    const [subject = '', body = ''] = record.split('\x1f');
+    const title = pullRequestTitle(subject.trim(), body);
     if (title !== null && !titles.includes(title)) titles.push(title);
   }
   if (titles.length === 0) return '- No changes from pull requests.\n';

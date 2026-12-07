@@ -312,6 +312,9 @@ _Avoid_: Upgrade, Patch
 **Auto-Update** (automatische Updates):
 Einstellung des Programms: Ist sie an, sucht es bei jedem Start einmal nach einem **App Update** und lädt es still herunter. Installiert wird erst beim nächsten Neustart.
 
+**Release** (Release):
+Eine veröffentlichte Version des Programms auf der Releases-Seite des Repos, mit Versionsnummer `0.<Meilenstein>.<Laufnummer>` (z. B. `v0.5.17`), Installer und Release-Notiz (Titel der Pull Requests seit dem vorigen Release). Entsteht aus jedem Merge auf `main`. „Version“ meint hier immer die Programmversion, nie eine **Revision** eines Texts.
+
 **Test Build** (Testversion):
 Ein Installer aus einem Pull Request, gedacht für eine Abnahme. Installiert sich als eigenes Programm „Builderr Test“ neben der normalen Installation und sucht keine **App Updates**.
 
