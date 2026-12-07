@@ -1,8 +1,11 @@
-# Fast checks on every push: types and logic tests. Takes about a minute.
+# Fast checks: types and logic tests. Takes about a minute.
+# Runs for every pull request and for pushes to main and the milestone branches,
+# not twice for a branch that already has a pull request.
 name: Checks
 
 on:
   push:
+    branches: [main, 'm[0-9]']
   pull_request:
 
 jobs:
