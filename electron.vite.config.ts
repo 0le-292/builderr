@@ -4,6 +4,8 @@ import react from '@vitejs/plugin-react';
 
 export default defineConfig({
   main: {
+    // Test Build marker (M5.0): the workflow sets WB_TEST_BUILD=true for pull requests into main.
+    define: { __WB_TEST_BUILD__: JSON.stringify(process.env.WB_TEST_BUILD === 'true') },
     build: {
       externalizeDeps: true,
       rollupOptions: { input: { index: resolve('src/main/index.ts') } },

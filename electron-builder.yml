@@ -1,6 +1,8 @@
 # Builds the Windows installer. Runs on GitHub (see .github/workflows), not on the author's PC.
-appId: com.ole292.worldbuilding
-productName: Worldbuilding
+# Test Builds (pull requests into main) override appId and productName on the command line,
+# so they install next to the normal version as "Builderr Test" (M5.0).
+appId: com.ole292.builderr
+productName: Builderr
 directories:
   output: release
 files:
@@ -9,10 +11,16 @@ files:
 asar: true
 win:
   target: nsis
-  artifactName: Worldbuilding-Setup-${version}.${ext}
+  artifactName: Builderr-Setup-${version}.${ext}
 nsis:
   # One click, installs for the current user only, no admin rights needed.
   oneClick: true
   perMachine: false
   # Settings (author name, recent worlds) stay when uninstalling. Worlds are never touched.
   deleteAppDataOnUninstall: false
+# Where App Updates come from. With this, the build also writes latest.yml (next to the installer)
+# and app-update.yml (inside the app). Uploading is done by the workflow, never by electron-builder.
+publish:
+  provider: github
+  owner: 0le-292
+  repo: builderr

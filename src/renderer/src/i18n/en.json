@@ -7,8 +7,8 @@
     "keepOpen": "Keep open"
   },
   "app": {
-    "name": "Worldbuilding",
-    "windowTitleWorld": "{world} – Worldbuilding",
+    "name": "Builderr",
+    "windowTitleWorld": "{world} – Builderr",
     "loading": "Loading",
     "serverUnreachable": "The app could not start its data service. Close it and open it again",
     "locale": "en",
@@ -16,7 +16,7 @@
     "listSeparator": ", "
   },
   "welcome": {
-    "title": "Welcome to Worldbuilding",
+    "title": "Welcome to Builderr",
     "body": "Your name is saved with every change, so your co-author can see who wrote what.",
     "nameLabel": "Your name",
     "namePlaceholder": "e.g. Mara",

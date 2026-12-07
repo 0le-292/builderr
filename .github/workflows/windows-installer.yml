@@ -1,9 +1,9 @@
-# Builds the Windows installer.
-# - Pull request into main (the acceptance PRs m4 -> main, m5 -> main): installer as a
-#   download on the run page, kept 7 days. PRs into milestone branches build no installer:
-#   Windows minutes and artifact storage are limited in the free plan (07.12.2026).
-# - main: additionally replaces the release "latest", so the newest installer is always at
-#   https://github.com/0le-292/builderr/releases/tag/latest
+# Builds the Windows installer (M5.0, docs/specs/m5-abschluss.md, docs/UPDATES-UND-BRANCHES.md).
+# - Push to main: version 0.<milestone>.<run number>, published as release v<version> in this repo
+#   (installer, latest.yml, blockmap, release note). The app finds its App Updates there.
+# - Pull request into main (e.g. m5 -> main): Test Build "Builderr Test" with its own app ID,
+#   as a download on the run page (Artifacts), kept 7 days. It never looks for App Updates.
+#   PRs into milestone branches build no installer: Windows minutes and storage are limited.
 name: Windows installer
 
 on:
@@ -18,37 +18,72 @@ permissions:
 
 concurrency:
   group: windows-installer-${{ github.ref }}
-  cancel-in-progress: true
+  # Never stop a publishing run halfway; superseded pull request builds may stop.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  # Only a push to main is a real version. Everything else (pull requests, manual runs) is a Test Build.
+  PUBLISH: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
 
 jobs:
   build:
     runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v4
+        with:
+          # Whole history with tags: the release note lists the pull requests since the last release.
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: 24
           cache: npm
       - run: npm ci
       - run: npm test
-      - run: npm run dist:win
-      # main publishes a release instead (release files do not count as Actions storage).
-      - if: github.ref != 'refs/heads/main'
+      - name: Version number
+        run: |
+          version=$(node scripts/release-info.ts version "${{ github.run_number }}")
+          npm pkg set version="$version"
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          echo "Version $version"
+
+      - name: Build release
+        if: env.PUBLISH == 'true'
+        run: npm run dist:win
+      - name: Build Test Build
+        if: env.PUBLISH != 'true'
+        env:
+          WB_TEST_BUILD: 'true'
+        run: |
+          npm run dist:win -- \
+            -c.appId=com.ole292.builderr.test \
+            -c.productName="Builderr Test" \
+            -c.extraMetadata.name=builderr-test \
+            -c.extraMetadata.productName="Builderr Test" \
+            -c.win.artifactName='Builderr-Test-Setup-${version}.${ext}'
+
+      - name: Keep Test Build as download
+        if: env.PUBLISH != 'true'
         uses: actions/upload-artifact@v4
         with:
-          name: Worldbuilding-Setup
+          name: Builderr-Test-Setup
           path: release/*.exe
           if-no-files-found: error
           retention-days: 7
-      - name: Publish as release "latest"
-        if: github.ref == 'refs/heads/main'
-        shell: bash
+
+      - name: Publish release
+        if: env.PUBLISH == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release delete latest --yes --cleanup-tag || true
-          gh release create latest release/*.exe \
-            --prerelease \
+          node scripts/release-info.ts notes release-notes.md
+          cat release-notes.md
+          gh release create "v$VERSION" \
+            release/Builderr-Setup-"$VERSION".exe \
+            release/Builderr-Setup-"$VERSION".exe.blockmap \
+            release/latest.yml \
             --target "${{ github.sha }}" \
-            --title "Newest build from main" \
-            --notes "Built automatically from ${{ github.sha }}. Windows may warn that the app is from an unknown publisher: choose 'More info', then 'Run anyway'."
+            --title "Builderr $VERSION" \
+            --notes-file release-notes.md
