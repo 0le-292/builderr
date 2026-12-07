@@ -1,4 +1,4 @@
-# Worldbuilding
+# Builderr
 
 Ein Werkzeug, mit dem zwei Autoren eine Welt für ihre Geschichte festhalten und alles darin miteinander verbinden: Personen, Orte, Organisationen, Ereignisse und die Zeit, in der sie existieren.
 

@@ -1,4 +1,4 @@
-# Worldbuilding – Hinweise für Coding-Agenten
+# Builderr – Hinweise für Coding-Agenten
 
 Ein Desktop-Programm, in dem zwei Autoren ihre Welt (erste Welt: Space-Sci-Fi) als verbundene Einträge, Verbindungen und Zeit festhalten.
 

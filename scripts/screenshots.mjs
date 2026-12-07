@@ -12,7 +12,7 @@ const outDir = join(process.cwd(), process.env.WB_SHOTS_DIR ?? 'screenshots');
 mkdirSync(outDir, { recursive: true });
 const userData = mkdtempSync(join(tmpdir(), 'wb-shot-user-'));
 const worldsDir = mkdtempSync(join(tmpdir(), 'wb-shot-worlds-'));
-const env = { ...process.env, WB_USER_DATA: userData, WB_WORLDS_DIR: join(worldsDir, 'Worldbuilding') };
+const env = { ...process.env, WB_USER_DATA: userData, WB_WORLDS_DIR: join(worldsDir, 'Builderr') };
 delete env.ELECTRON_RENDERER_URL;
 
 const launch = async () => {
@@ -59,7 +59,7 @@ const check = (cond, msg) => {
 try {
   // 1. First start: name
   let { app, page } = await launch();
-  await page.getByText('Welcome to Worldbuilding').waitFor();
+  await page.getByText('Welcome to Builderr').waitFor();
   await shot(page, '01-welcome');
   await page.getByRole('button', { name: 'Continue' }).click();
   await page.getByText('Enter a name').waitFor();
@@ -94,7 +94,7 @@ try {
   // 4. World open
   await page.locator('.shell-world-title', { hasText: 'Andara Reach' }).waitFor();
   check((await page.locator('.shell-world-meta').textContent()) === 'Present 3.50214 GZ', 'Present shows the month and era suffix');
-  check((await page.title()) === 'Andara Reach – Worldbuilding', 'window title shows world');
+  check((await page.title()) === 'Andara Reach – Builderr', 'window title shows world');
   await shot(page, '05-world');
   await page.locator('.wb-world').click();
   await shot(page, '06-world-menu');
@@ -1693,7 +1693,7 @@ try {
 
   // 7. A world folder that disappeared
   await quit(app);
-  rmSync(join(worldsDir, 'Worldbuilding', 'Andara Reach'), { recursive: true });
+  rmSync(join(worldsDir, 'Builderr', 'Andara Reach'), { recursive: true });
   ({ app, page } = await launch());
   await page.getByText('Folder not found').waitFor();
   await shot(page, '10-start-missing');

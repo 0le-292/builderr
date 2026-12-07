@@ -164,7 +164,7 @@ export function createApp(options: ServerOptions) {
     const body = await readJson(c);
     const input = asCreateInput(body);
     if (!input) return fail(c, 'invalid_input');
-    // The suggested folder (Documents/Worldbuilding) is created on first use.
+    // The suggested folder (Documents/Builderr) is created on first use.
     if (resolve(input.parentDir) === resolve(options.defaultWorldsDir)) mkdirSync(options.defaultWorldsDir, { recursive: true });
     const world = worlds.create(input, author());
     settings.rememberOpened(world.path, world.name);
