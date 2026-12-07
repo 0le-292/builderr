@@ -13,7 +13,7 @@ function fakeSource() {
   return {
     check: vi.fn<UpdateSource['check']>().mockResolvedValue(null),
     download: vi.fn<UpdateSource['download']>().mockResolvedValue(undefined),
-    install: vi.fn<UpdateSource['install']>().mockReturnValue(true),
+    install: vi.fn<UpdateSource['install']>().mockResolvedValue(true),
   };
 }
 
@@ -65,6 +65,22 @@ describe('App Updates', () => {
     expect(updates.state().status).toEqual({ kind: 'ready', version: NEXT.version });
   });
 
+  it('does not ready an automatic download for installation after Auto-Update is switched off mid-download', async () => {
+    const { updates, source } = launch();
+    source.check.mockResolvedValue(NEXT);
+    let finishDownload!: () => void;
+    source.download.mockImplementation(() => new Promise<void>((resolve) => { finishDownload = resolve; }));
+    const startup = updates.start();
+    await Promise.resolve();
+    expect(updates.state().status.kind).toBe('downloading');
+    updates.setAutoUpdate(false);
+    finishDownload();
+    await startup;
+    expect(updates.state().status).toEqual({ kind: 'available', version: NEXT.version });
+    await updates.installOnClose(false);
+    expect(source.install).not.toHaveBeenCalled();
+  });
+
   it('keeps startup failures in the status and retries an interrupted download on next start', async () => {
     const first = launch();
     first.source.check.mockRejectedValueOnce(new Error('offline')).mockResolvedValue(NEXT);
@@ -93,12 +109,12 @@ describe('App Updates', () => {
 
   it.each([false, true])('records an install after closing and passes restart=%s', async (restart) => {
     const { updates, source } = launch();
-    updates.installOnClose(restart);
+    await updates.installOnClose(restart);
     expect(source.install).not.toHaveBeenCalled();
     source.check.mockResolvedValue(NEXT);
     await updates.start();
     expect(source.install).not.toHaveBeenCalled();
-    updates.installOnClose(restart);
+    await updates.installOnClose(restart);
     expect(source.install).toHaveBeenCalledExactlyOnceWith(restart);
     const after = launch(fakeSource(), NEXT.version);
     expect(after.updates.state().success).toEqual(NEXT);
@@ -111,7 +127,7 @@ describe('App Updates', () => {
     const { updates, source } = launch();
     source.check.mockResolvedValue(NEXT);
     await updates.start();
-    updates.installOnClose(true);
+    await updates.installOnClose(true);
     expect(launch().updates.state().success).toBeNull();
     expect(launch(fakeSource(), NEXT.version).updates.state().success).toBeNull();
   });
@@ -119,9 +135,9 @@ describe('App Updates', () => {
   it('reports an installer that failed to start and clears the pending installation', async () => {
     const { updates, source } = launch();
     source.check.mockResolvedValue(NEXT);
-    source.install.mockReturnValue(false);
+    source.install.mockResolvedValue(false);
     await updates.start();
-    expect(updates.installOnClose(true)).toBe(false);
+    await expect(updates.installOnClose(true)).resolves.toBe(false);
     expect(launch(fakeSource(), NEXT.version).updates.state().success).toBeNull();
   });
 
@@ -131,7 +147,7 @@ describe('App Updates', () => {
     const { updates } = launch(source, CURRENT, true);
     await updates.start();
     await updates.check();
-    updates.installOnClose(true);
+    await updates.installOnClose(true);
     expect(source.check).not.toHaveBeenCalled();
     expect(source.download).not.toHaveBeenCalled();
     expect(source.install).not.toHaveBeenCalled();

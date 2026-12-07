@@ -206,7 +206,7 @@ app.on('will-quit', (e) => {
   void s.stop().then(async () => {
     let failed = false;
     try {
-      failed = s.updates?.installOnClose(restartToUpdate) === false;
+      failed = await s.updates?.installOnClose(restartToUpdate) === false;
     } catch (error) {
       console.error('Could not start the Builderr installer', error);
       failed = true;

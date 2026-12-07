@@ -150,6 +150,10 @@ try {
   await page.getByRole('switch', { name: 'Auto-update', checked: false }).waitFor();
   updates.status = { kind: 'failed', at: Date.UTC(2026, 11, 7, 18, 30) };
   await page.getByText(/^Last check failed · .+/).waitFor();
+  updates.status = { kind: 'available', version: nextVersion };
+  await page.getByText('Update available · 0.5.17').waitFor();
+  updates.status = { kind: 'download-failed', version: nextVersion };
+  await page.getByText('Couldn’t download 0.5.17. Select Check for updates to try again.').waitFor();
   await page.getByRole('button', { name: 'Check for updates' }).click();
   await page.getByText('Checking for updates…').waitFor();
   updates.status = { kind: 'downloading', version: nextVersion, percent: 43 };

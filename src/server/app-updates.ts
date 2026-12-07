@@ -3,7 +3,7 @@ import type { AppUpdate, AppUpdateState, UpdatePreferences, UpdateStatus } from 
 export interface UpdateSource {
   check(): Promise<AppUpdate | null>;
   download(onProgress: (percent: number) => void): Promise<void>;
-  install(restart: boolean): boolean;
+  install(restart: boolean): Promise<boolean>;
 }
 
 interface UpdateSettings {
@@ -56,21 +56,21 @@ export class AppUpdates {
   start(): Promise<void> | undefined {
     if (this.started) return;
     this.started = true;
-    if (this.settings.getUpdatePreferences().autoUpdate) return this.check(true);
+    if (this.settings.getUpdatePreferences().autoUpdate) return this.check('startup');
   }
 
   setAutoUpdate(autoUpdate: boolean): void {
     if (this.source) this.save({ autoUpdate });
   }
 
-  async check(automatic = false): Promise<void> {
+  async check(trigger: 'manual' | 'startup' = 'manual'): Promise<void> {
     const source = this.source;
     if (!source || this.status.kind === 'downloading' || this.status.kind === 'ready') return;
     if (this.status.kind === 'checking') {
-      if (!automatic) this.downloadRequested = true;
+      if (trigger === 'manual') this.downloadRequested = true;
       return;
     }
-    this.downloadRequested = !automatic;
+    this.downloadRequested = trigger === 'manual';
     this.status = { kind: 'checking' };
     let update: AppUpdate | null;
     try {
@@ -91,7 +91,7 @@ export class AppUpdates {
       return;
     }
     const { version } = update;
-    if (!this.downloadRequested && !this.settings.getUpdatePreferences().autoUpdate) {
+    if (!this.downloadAllowed()) {
       this.status = { kind: 'available', version };
       return;
     }
@@ -101,6 +101,10 @@ export class AppUpdates {
         if (this.status.kind !== 'downloading' || !Number.isFinite(percent)) return;
         this.status = { kind: 'downloading', version, percent: Math.min(100, Math.max(0, Math.round(percent))) };
       });
+      if (!this.downloadAllowed()) {
+        this.status = { kind: 'available', version };
+        return;
+      }
       this.downloaded = update;
       this.status = { kind: 'ready', version };
     } catch {
@@ -108,17 +112,25 @@ export class AppUpdates {
     }
   }
 
+  private downloadAllowed(): boolean {
+    return this.downloadRequested || this.settings.getUpdatePreferences().autoUpdate;
+  }
+
   acknowledgeSuccess(): void {
     if (this.state().success) this.save({ pendingInstall: null });
   }
 
   /** Called after the normal close flow has saved and the world files have closed. */
-  installOnClose(restart: boolean): boolean | undefined {
+  async installOnClose(restart: boolean): Promise<boolean | undefined> {
     if (!this.downloaded || !this.source) return;
     this.save({ pendingInstall: { from: this.version, update: this.downloaded } });
-    if (this.source.install(restart)) return true;
-    this.save({ pendingInstall: null });
-    return false;
+    let started = false;
+    try {
+      started = await this.source.install(restart);
+      return started;
+    } finally {
+      if (!started) this.save({ pendingInstall: null });
+    }
   }
 
   private save(patch: Partial<UpdatePreferences>): void {
