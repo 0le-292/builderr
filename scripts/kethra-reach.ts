@@ -1,5 +1,6 @@
 import type { EntryDetail, FieldValue, NewRelationInput, WorldInfo } from '../src/shared/api';
 import { parseWorldDate } from '../src/shared/calendar';
+import type { TextNode } from '../src/shared/text';
 import type { TimeBoundary, TimeSpan } from '../src/shared/time-span';
 
 type Request = (method: string, path: string, body?: unknown) => Promise<unknown>;
@@ -87,8 +88,32 @@ export async function seedKethraReach(request: Request, parentDir: string) {
   }
   await relate('located-in', 'Halcyon Gate', 'Kethra System', { timeSpan: span(50189, 50232) });
   await relate('located-in', 'Halcyon Gate', 'Kethra IV', { timeSpan: span(50232) });
+  const text = (value: string): TextNode => ({ type: 'text', text: value });
+  const mention = (name: string): TextNode => ({ type: 'mention', attrs: { id: ids.get(name) } });
+  const paragraph = (...content: TextNode[]): TextNode => ({ type: 'paragraph', content });
+  for (const [name, alias, climate, population, content] of [
+    ['Kethra IV', 'Kethra Prime', 'Cold desert', 1900000, [
+      paragraph(text('Kethra IV is a cold desert world in the Kethra System. Most arrivals pass through '), mention('Port Vale'),
+        text(', where the cliff road links the docks to the settlements of Ashfall Region. '), mention('Ilya Corrin'), text(' grew up in the shipyards there.')),
+      { type: 'heading', attrs: { level: 2 }, content: [text('Ports and settlements')] },
+      paragraph(text('The settlements of Blackglass Reach trade through Port Vale. Halcyon Gate moved from Kethra System to orbit Kethra IV in 50232 GZ.')),
+    ]],
+    ['Port Vale', 'The Vale', 'Cool coastal', 82000, [
+      paragraph(text('Port Vale is the main port of Ashfall Region, on '), mention('Kethra IV'),
+        text('. Its dockworkers run the yards in the Harbor District.')),
+    ]],
+  ] as const) {
+    await request('PATCH', entryPath(name), { aliases: [alias] });
+    await request('PUT', `${entryPath(name)}/text`, { text: { type: 'doc', content } });
+    await field(name, 'place.climate', climate);
+    await field(name, 'place.gravity', 0.91);
+    await field(name, 'place.population', population);
+  }
+  await entry('Human', 'life-form');
   await entry('Ash glasswing', 'life-form');
+  await relate('comes-from', 'Human', 'Kethra IV');
   await relate('comes-from', 'Ash glasswing', 'Ashfall Region');
+  await relate('comes-from', 'Ilya Corrin', 'Kethra IV');
 
   for (const [name, type, time, categories] of [
     ['Andara Prime', 'state', span(49970)],

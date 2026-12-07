@@ -4,12 +4,16 @@ import { FAMILY_TREE_DEFAULT_VIEW } from '../src/shared/api';
 import { createApp } from '../src/server/app';
 import { parseWorldDate } from '../src/shared/calendar';
 import { layoutTree, treeMeasures } from '../src/renderer/src/family-tree/layout';
-import { seedKethraReach } from '../scripts/kethra-reach';
-import { TOKEN, testServer, track, worldServer } from './helpers';
+import { TOKEN, track, worldServer } from './helpers';
 
 type TestWorld = Awaited<ReturnType<typeof worldServer>>;
 const treeUrl = (base: string, id: string) => `${base}/entries/${id}/family-tree`;
 const names = (tree: FamilyTree) => tree.entries.map((entry) => entry.name);
+const date = (year: number) => {
+  const parsed = parseWorldDate(String(year));
+  if ('error' in parsed) throw new Error(`Invalid test year ${year}`);
+  return { kind: 'date', date: parsed.value, precision: 'exact' } as const;
+};
 
 async function relate(s: TestWorld, typeId: string, sourceId: string, targetId: string, extra?: Partial<NewRelationInput>) {
   const result = await s.call('POST', `${s.base}/relations`, { typeId, sourceId, targetId, ...extra });
@@ -48,20 +52,37 @@ describe('Family Tree (M4.2)', () => {
     expect((await s.call('GET', url)).body.view).toEqual({ ancestors: 0, descendants: 20, hideUncertain: false });
   });
 
-  it('finds the complete family around Ilya in the shared fixture and excludes collateral descendants', async () => {
-    const s = testServer();
-    await s.call('PUT', '/api/app/author', { name: 'Mara' });
-    const { world, ids } = await seedKethraReach(async (method, path, body) => {
-      const result = await s.call(method, path, body);
-      expect(result.status, `${method} ${path}`).toBeLessThan(300);
-      return result.body;
-    }, s.worldsDir);
-    const base = `/api/worlds/${world.id}`;
+  it('finds the complete family around Ilya and excludes collateral descendants', async () => {
+    const s = await worldServer();
+    const ids = new Map<string, string>();
+    for (const name of [
+      'Ilya Corrin', 'Aren Corrin', 'Sel Ombra', 'Dace Halvorn', 'Kael Corrin', 'Harlan Corrin',
+      'Vesna Corrin', 'Mira Corrin', 'Jory Vance', 'Tomas Ombra', 'Orla Ombra', 'Child of Orla',
+      'Neri Asko', 'Tesh Varo', 'Tam Asko-Corrin', 'Rian Asko-Corrin', 'Lia Asko-Corrin', 'Orin Asko-Corrin',
+    ]) ids.set(name, (await s.create(name)).id);
     const id = (name: string) => ids.get(name)!;
-    const url = treeUrl(base, id('Ilya Corrin'));
-    const extra = (await s.call('POST', `${base}/entries`, { typeId: 'character', name: 'Child of Orla' })).body;
-    await s.call('POST', `${base}/relations`, { typeId: 'parent-of', sourceId: id('Orla Ombra'), targetId: extra.id });
+    for (const [parent, children] of [
+      ['Harlan Corrin', ['Aren Corrin', 'Jory Vance']],
+      ['Vesna Corrin', ['Aren Corrin']],
+      ['Aren Corrin', ['Ilya Corrin', 'Kael Corrin']],
+      ['Sel Ombra', ['Ilya Corrin']],
+      ['Tomas Ombra', ['Sel Ombra']],
+      ['Orla Ombra', ['Child of Orla']],
+      ['Ilya Corrin', ['Tam Asko-Corrin', 'Rian Asko-Corrin']],
+      ['Tam Asko-Corrin', ['Lia Asko-Corrin']],
+      ['Rian Asko-Corrin', ['Orin Asko-Corrin']],
+    ] as const) {
+      for (const child of children) await relate(s, 'parent-of', id(parent), id(child));
+    }
+    await relate(s, 'parent-of', id('Tomas Ombra'), id('Orla Ombra'), { parentage: 'adopted' });
+    await relate(s, 'parent-of', id('Dace Halvorn'), id('Ilya Corrin'), { certainty: 'rumor' });
+    await relate(s, 'married-to', id('Harlan Corrin'), id('Vesna Corrin'), { timeSpan: { start: date(50120), end: date(50139) } });
+    await relate(s, 'married-to', id('Harlan Corrin'), id('Mira Corrin'), { timeSpan: { start: date(50142), end: { kind: 'open' } } });
+    await relate(s, 'married-to', id('Lia Asko-Corrin'), id('Orin Asko-Corrin'));
+    await relate(s, 'partner-of', id('Ilya Corrin'), id('Neri Asko'));
+    await relate(s, 'sibling-of', id('Neri Asko'), id('Tesh Varo'));
 
+    const url = treeUrl(s.base, id('Ilya Corrin'));
     const tree = (await s.call('GET', url)).body as FamilyTree;
     expect(names(tree)).toEqual(expect.arrayContaining(['Dace Halvorn', 'Kael Corrin', 'Jory Vance', 'Orla Ombra', 'Tesh Varo', 'Lia Asko-Corrin', 'Orin Asko-Corrin']));
     expect(names(tree)).not.toContain('Child of Orla');
@@ -95,11 +116,6 @@ describe('Family Tree (M4.2)', () => {
     const s = await worldServer();
     const root = await s.create('Root');
     const partner = await s.create('Partner');
-    const date = (year: number) => {
-      const parsed = parseWorldDate(String(year));
-      if ('error' in parsed) throw new Error(`Invalid test year ${year}`);
-      return { kind: 'date', date: parsed.value, precision: 'exact' } as const;
-    };
     for (let year = 50100; year < 50110; year += 2) {
       await relate(s, 'married-to', root.id, partner.id, { timeSpan: { start: date(year), end: date(year + 1) } });
     }

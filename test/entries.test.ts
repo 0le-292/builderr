@@ -153,12 +153,20 @@ describe('persistence', () => {
 });
 
 describe('layout', () => {
-  it('remembers which side panels are open', async () => {
+  it('remembers open panels and Place Tree branches across restarts', async () => {
     const s = testServer();
-    expect((await s.call('GET', '/api/app')).body.layout).toEqual({ sidebarOpen: true, panelOpen: true });
-    const res = await s.call('PUT', '/api/app/layout', { sidebarOpen: false, panelOpen: true });
-    expect(res.body.layout).toEqual({ sidebarOpen: false, panelOpen: true });
+    expect((await s.call('GET', '/api/app')).body.layout).toEqual({ sidebarOpen: true, panelOpen: true, expandedPlaceTree: [] });
+    const layout = { sidebarOpen: false, panelOpen: true, expandedPlaceTree: ['place', 'parent-id'] };
+    expect((await s.call('PUT', '/api/app/layout', layout)).body.layout).toEqual(layout);
+    // Older clients sending panel preferences keep the tree state.
+    const panelChange = { sidebarOpen: false, panelOpen: false };
+    const expected = { ...layout, ...panelChange };
+    expect((await s.call('PUT', '/api/app/layout', panelChange)).body.layout).toEqual(expected);
     expect((await s.call('PUT', '/api/app/layout', { sidebarOpen: 'no' })).status).toBe(400);
+    expect((await s.call('PUT', '/api/app/layout', { ...layout, expandedPlaceTree: [42] })).status).toBe(400);
+    const restarted = track(createApp({ appDataDir: s.appDataDir, defaultWorldsDir: s.worldsDir, token: TOKEN }));
+    const response = await restarted.app.request('/api/app', { headers: { authorization: `Bearer ${TOKEN}`, host: '127.0.0.1:1234' } });
+    expect(await response.json()).toMatchObject({ layout: expected });
   });
 });
 
