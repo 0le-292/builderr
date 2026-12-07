@@ -4,7 +4,8 @@
 // The mouse's side buttons go Back/Forward through the pages opened before (navigation/history.ts).
 
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import type { EntryDetail, EntrySummary, EntryTypeInfo, LayoutPrefs, RelationInfo, WorldInfo, WorldTypes } from '../../../shared/api';
+import type { EntryDetail, EntrySummary, EntryTypeInfo, LayoutPrefs, PlaceTreeEntry, RelationInfo, WorldInfo, WorldTypes } from '../../../shared/api';
+import { saveBeforeClose } from '../api/before-close';
 import { api, codeOf } from '../api/client';
 import { saveEntryText } from '../editor/EntryEditor';
 import { hasClosedSaveFailure, saveAllEditors, subscribeToClosedSaveFailures } from '../editor/saver';
@@ -42,6 +43,10 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [layout, setLayout] = useState(savedLayout);
+  const layoutRef = useRef(savedLayout);
+  const layoutWrite = useRef(Promise.resolve());
+  const [placeTree, setPlaceTree] = useState<PlaceTreeEntry[]>([]);
+  const [entryToReveal, setEntryToReveal] = useState<{ id: string } | null>(null);
   const [writing, setWriting] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -113,22 +118,61 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
   /** Only Characters, Events, Organizations and States have a time of their own (ADR 0007). */
   const selected = entries?.find((e) => e.id === selectedId) ?? null;
 
-  const changeLayout = (patch: Partial<LayoutPrefs>) => {
-    const next = { ...layout, ...patch };
+  const changeLayout = useCallback((patch: Partial<LayoutPrefs>) => {
+    const next = { ...layoutRef.current, ...patch };
+    layoutRef.current = next;
     setLayout(next);
-    void api.setLayout(next).catch(() => undefined);
+    // Keep rapid toggles in order, even while the preceding write is still in flight.
+    layoutWrite.current = layoutWrite.current.then(async () => { await api.setLayout(next); }).catch(() => undefined);
+  }, []);
+  useEffect(() => saveBeforeClose(() => layoutWrite.current), []);
+
+  const placeEntriesKey = useMemo(() => JSON.stringify(
+    (entries ?? []).filter((entry) => typeById.get(entry.typeId)?.baseType === 'place')
+      .map(({ id, name }) => [id, name]).sort(),
+  ), [entries, typeById]);
+
+  useEffect(() => {
+    if (settingsOpen) return;
+    let active = true;
+    void api.placeTree(world.id).then((tree) => {
+      if (active) setPlaceTree(tree);
+    }).catch(() => undefined);
+    return () => { active = false; };
+  }, [world.id, world.present, placeEntriesKey, connectionsRevision, settingsOpen]);
+
+  const placePath = useMemo(() => {
+    const byId = new Map(placeTree.map((entry) => [entry.id, entry]));
+    const place = entryToReveal && byId.get(entryToReveal.id);
+    if (!place) return '';
+    const path = ['place'];
+    for (let id = place.parentId; id; id = byId.get(id)?.parentId ?? null) path.push(id);
+    return path.join(' ');
+  }, [entryToReveal, placeTree]);
+  useEffect(() => {
+    if (!placePath) return;
+    const current = layoutRef.current.expandedPlaceTree;
+    const next = new Set([...current, ...placePath.split(' ')]);
+    if (next.size !== current.length) changeLayout({ expandedPlaceTree: [...next] });
+  }, [entryToReveal, placePath, changeLayout]);
+
+  const togglePlaceBranch = (id: string) => {
+    const next = new Set(layoutRef.current.expandedPlaceTree);
+    if (!next.delete(id)) next.add(id);
+    changeLayout({ expandedPlaceTree: [...next] });
   };
 
   const openEntry = useCallback(
     (id: string, typeId?: string) => {
       setSelectedId(id);
+      setEntryToReveal({ id });
       setSettingsOpen(false);
       setSearchOpen(false);
       setNetworkId(null);
       setFamilyTreeId(null);
       setTimeline(null);
       const ty = typeId ?? entries?.find((e) => e.id === id)?.typeId;
-      if (ty) setExpanded((s) => (s.has(ty) ? s : new Set(s).add(ty)));
+      if (ty && ty !== 'place') setExpanded((s) => (s.has(ty) ? s : new Set(s).add(ty)));
     },
     [entries],
   );
@@ -401,6 +445,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
   const switchWorld = async () => {
     setSwitchingWorld(true);
     try {
+      await layoutWrite.current;
       await onSwitchWorld();
     } finally {
       setSwitchingWorld(false);
@@ -418,6 +463,9 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
           // Only marked while its page is shown, not under the settings or the search page.
           selectedId={entryShown ? selectedId : null}
           expanded={expanded}
+          placeTree={placeTree}
+          expandedPlaceTree={layout.expandedPlaceTree}
+          onTogglePlaceBranch={togglePlaceBranch}
           menuOpen={menuOpen}
           onToggleMenu={setMenuOpen}
           onToggleSection={(id) =>

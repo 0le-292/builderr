@@ -225,6 +225,15 @@ Die Rangfolge aller **Places** über das „located in“, das bei der **Present
 Abschnitt auf der Seite eines **Place**, berechnet aus **Relations**: „Inside“ (alle **Places** darin, auch tiefer), „Life forms from here“ („comes from“, auch aus tieferen **Places**) und „Controlled by“ („controls“). Kontrolle wird von übergeordneten **Places** geerbt und mit „via …“ gezeigt; direkte Kontrolle steht darüber und blendet geerbte nie aus.
 _Avoid_: Planetenseite, Ortsseite
 
+**Inside** (Orte darin):
+Teil der **Place Overview**. Gruppiert alle enthaltenen Orte nach **Place Kind**. Orte ohne Ortsart stehen unter „Other“. Bei einem tiefer liegenden Ort nennt „in …“ seinen direkten übergeordneten Ort.
+
+**Life forms from here** (Lebensformen von hier):
+Teil der **Place Overview** für **Life Forms** mit „comes from“. „from …“ nennt den tiefer liegenden Herkunftsort. Auch beendete Herkunftsverbindungen bleiben sichtbar.
+
+**Controlled by** (kontrolliert von):
+Teil der **Place Overview** für „controls“-Verbindungen von **States** und **Organizations**, mit **Time Span** und **Certainty**. „via …“ nennt den übergeordneten Ort, von dem die Kontrolle geerbt wird.
+
 **Structure** (Aufbau):
 Ansicht um einen **State** oder eine **Organization**: das Organigramm über „part of“ und „vassal of“ nach oben und unten, mit Leitung bei der **Present** in jedem Kästchen und einem Seitenteil mit Members, Territory und Products. Bündnisse und Kriege gehören nicht dazu, die zeigt das **Network**.
 _Avoid_: Hierarchy, Org chart, Organigramm (im Code)

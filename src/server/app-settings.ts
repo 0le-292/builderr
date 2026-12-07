@@ -22,7 +22,7 @@ export interface AppSettings {
   layout: LayoutPrefs;
 }
 
-const DEFAULT_LAYOUT: LayoutPrefs = { sidebarOpen: true, panelOpen: true };
+const DEFAULT_LAYOUT: LayoutPrefs = { sidebarOpen: true, panelOpen: true, expandedPlaceTree: [] };
 const DEFAULTS: AppSettings = {
   authorName: null,
   theme: DEFAULT_THEME,
@@ -103,6 +103,7 @@ export class AppSettingsStore {
         layout: {
           sidebarOpen: typeof raw.layout?.sidebarOpen === 'boolean' ? raw.layout.sidebarOpen : DEFAULT_LAYOUT.sidebarOpen,
           panelOpen: typeof raw.layout?.panelOpen === 'boolean' ? raw.layout.panelOpen : DEFAULT_LAYOUT.panelOpen,
+          expandedPlaceTree: placeTreeExpansion(raw.layout?.expandedPlaceTree) ?? [],
         },
       };
     } catch {
@@ -110,6 +111,11 @@ export class AppSettingsStore {
       return structuredClone(DEFAULTS);
     }
   }
+}
+
+export function placeTreeExpansion(raw: unknown): string[] | null {
+  if (!Array.isArray(raw) || !raw.every((id) => typeof id === 'string' && id.length > 0)) return null;
+  return [...new Set<string>(raw)];
 }
 
 /** Windows paths are case-insensitive; compare them that way there. */

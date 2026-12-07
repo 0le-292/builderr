@@ -41,10 +41,12 @@ export interface AppState {
   layout: LayoutPrefs;
 }
 
-/** Which side panels of the entry page are open. Remembered per installation. */
+/** Which panels and Place Tree branches are open. Remembered per installation. */
 export interface LayoutPrefs {
   sidebarOpen: boolean;
   panelOpen: boolean;
+  /** The Places group ('place') and the IDs of expanded Places. */
+  expandedPlaceTree: string[];
 }
 
 export interface CreateWorldInput {
@@ -390,6 +392,31 @@ export interface RelationInfo {
 export interface ConnectionEntry {
   id: string;
   name: string;
+}
+
+/** The Place Tree is sent as a flat list of parent links, alphabetically by name. */
+export interface PlaceTreeEntry extends ConnectionEntry {
+  parentId: string | null;
+}
+
+export interface PlaceOverviewRelation {
+  id: string;
+  entry: ConnectionEntry;
+  baseType: BaseType;
+  /** The Place at the other end of the Relation, e.g. the source of inherited control. */
+  place: ConnectionEntry;
+  certainty: Certainty;
+  timeSpan: TimeSpan | null;
+  ended: boolean;
+}
+
+export interface PlaceOverviewData {
+  inside: Array<{
+    kind: ChoiceOption | null;
+    places: Array<{ entry: ConnectionEntry; parent: ConnectionEntry }>;
+  }>;
+  lifeForms: PlaceOverviewRelation[];
+  controlledBy: PlaceOverviewRelation[];
 }
 
 export interface RelationConnection {

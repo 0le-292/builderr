@@ -2,7 +2,7 @@
 // all Entries grouped by Entry Type (design "Entry page", Design System "Sidebar").
 
 import { useMemo, useRef } from 'react';
-import type { EntrySummary, EntryTypeInfo, WorldInfo } from '../../../shared/api';
+import type { EntrySummary, EntryTypeInfo, PlaceTreeEntry, WorldInfo } from '../../../shared/api';
 import { t, typeLabel } from '../i18n/i18n';
 import { Icon, Keys, TypeIcon, useDismiss, useScrollingClass } from '../ui/components';
 
@@ -13,6 +13,9 @@ interface Props {
   entries: EntrySummary[];
   selectedId: string | null;
   expanded: ReadonlySet<string>;
+  placeTree: PlaceTreeEntry[];
+  expandedPlaceTree: string[];
+  onTogglePlaceBranch: (id: string) => void;
   menuOpen: boolean;
   onToggleMenu: (open: boolean) => void;
   onToggleSection: (typeId: string) => void;
@@ -32,6 +35,16 @@ export function Sidebar(p: Props) {
   const collator = useMemo(() => new Intl.Collator(t('app.locale'), { sensitivity: 'base', numeric: true }), []);
   const sorted = useMemo(() => [...p.entries].sort((a, b) => collator.compare(a.name, b.name)), [p.entries, collator]);
   const favorites = sorted.filter((e) => e.favorite);
+  const expandedPlaces = useMemo(() => new Set(p.expandedPlaceTree), [p.expandedPlaceTree]);
+  const placeChildren = useMemo(() => {
+    const branches = new Map<string | null, PlaceTreeEntry[]>();
+    for (const place of p.placeTree) {
+      const siblings = branches.get(place.parentId) ?? [];
+      siblings.push(place);
+      branches.set(place.parentId, siblings);
+    }
+    return branches;
+  }, [p.placeTree]);
 
   return (
     <nav className="wb-sidebar text-ui" aria-label={p.world.name}>
@@ -93,20 +106,33 @@ export function Sidebar(p: Props) {
         )}
 
         {p.types.map((type) => {
-          const items = sorted.filter((e) => e.typeId === type.id);
-          const open = p.expanded.has(type.id);
+          const isPlaceTree = type.id === 'place';
+          const items = isPlaceTree ? [] : sorted.filter((e) => e.typeId === type.id);
+          const count = isPlaceTree ? p.placeTree.length : items.length;
+          const open = isPlaceTree ? expandedPlaces.has(type.id) : p.expanded.has(type.id);
           return (
-            <div className="wb-side-section" key={type.id}>
+            <div className="wb-side-section" key={type.id} data-entry-type={type.id}>
               <button
                 type="button"
-                className={`wb-side-row wb-side-head${items.length === 0 ? ' is-empty' : ''}`}
+                className={`wb-side-row wb-side-head${count === 0 ? ' is-empty' : ''}`}
                 aria-expanded={open}
-                onClick={() => p.onToggleSection(type.id)}
+                onClick={() => isPlaceTree ? p.onTogglePlaceBranch(type.id) : p.onToggleSection(type.id)}
               >
                 <TypeIcon type={type.baseType} />
                 <span className="wb-side-label">{typeLabel(type, 'many')}</span>
-                <span className="wb-side-count text-caption">{items.length}</span>
+                <span className="wb-side-count text-caption">{count}</span>
               </button>
+              {open && isPlaceTree && count > 0 && (
+                <PlaceBranches
+                  childrenByParent={placeChildren}
+                  parentId={null}
+                  depth={0}
+                  expanded={expandedPlaces}
+                  selectedId={p.selectedId}
+                  onToggle={p.onTogglePlaceBranch}
+                  onOpenEntry={p.onOpenEntry}
+                />
+              )}
               {open &&
                 items.map((e) => (
                   <button
@@ -120,7 +146,7 @@ export function Sidebar(p: Props) {
                     <span className="wb-side-label">{e.name}</span>
                   </button>
                 ))}
-              {open && items.length === 0 && (
+              {open && count === 0 && (
                 <div className="wb-side-row wb-side-entry side-empty text-caption">{t('sidebar.noEntries', { type: typeLabel(type, 'few') })}</div>
               )}
             </div>
@@ -138,6 +164,58 @@ export function Sidebar(p: Props) {
         <span className="shell-author text-caption">{t('start.writingAs', { name: p.authorName })}</span>
       </div>
     </nav>
+  );
+}
+
+interface PlaceBranchesProps {
+  childrenByParent: ReadonlyMap<string | null, PlaceTreeEntry[]>;
+  parentId: string | null;
+  depth: number;
+  expanded: ReadonlySet<string>;
+  selectedId: string | null;
+  onToggle: (id: string) => void;
+  onOpenEntry: (id: string) => void;
+}
+
+function PlaceBranches(props: PlaceBranchesProps) {
+  const { childrenByParent, parentId, depth, expanded, selectedId, onToggle, onOpenEntry } = props;
+  return (
+    <ul className="place-branches">
+      {childrenByParent.get(parentId)?.map((place) => {
+        const hasChildren = childrenByParent.has(place.id);
+        const open = expanded.has(place.id);
+        const selected = place.id === selectedId;
+        return (
+          <li key={place.id} className="place-branch">
+            <div style={{ paddingInlineStart: `calc(var(--space-2) + ${depth} * var(--space-3))` }}>
+              <div className={`place-branch-row${selected ? ' is-selected' : ''}`}>
+                {hasChildren && (
+                  <button
+                    type="button"
+                    className="wb-side-row place-branch-toggle"
+                    aria-label={t(open ? 'sidebar.collapsePlace' : 'sidebar.expandPlace', { name: place.name })}
+                    aria-expanded={open}
+                    onClick={() => onToggle(place.id)}
+                  >
+                    <Icon name={open ? 'chevron-down' : 'chevron-right'} />
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="wb-side-row wb-side-entry place-branch-entry"
+                  aria-current={selected ? 'page' : undefined}
+                  data-entry-id={place.id}
+                  onClick={() => onOpenEntry(place.id)}
+                >
+                  <span className="wb-side-label">{place.name}</span>
+                </button>
+              </div>
+            </div>
+            {hasChildren && open && <PlaceBranches {...props} parentId={place.id} depth={depth + 1} />}
+          </li>
+        );
+      })}
+    </ul>
   );
 }
 

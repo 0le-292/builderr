@@ -37,12 +37,13 @@ import {
 import { checkTextDoc } from '../shared/text';
 import { readTimeSpan, type TimeSpan } from '../shared/time-span';
 import { checkAuthorName } from '../shared/validation';
-import { AppSettingsStore } from './app-settings';
+import { AppSettingsStore, placeTreeExpansion } from './app-settings';
 import { EntryStore } from './entry-store';
 import { EntryViewStore } from './entry-views';
 import { asFamilyTreeView, familyTree } from './family-tree';
 import { neighborhood } from './network';
 import { asNetworkView, NetworkViewStore } from './network-views';
+import { placeOverview, placeTree } from './places';
 import { RelationStore } from './relation-store';
 import { searchWorld } from './search';
 import { TemplateStore } from './template-store';
@@ -137,7 +138,11 @@ export function createApp(options: ServerOptions) {
   app.put('/api/app/layout', async (c) => {
     const body = await readJson(c);
     if (typeof body?.sidebarOpen !== 'boolean' || typeof body?.panelOpen !== 'boolean') return fail(c, 'invalid_input');
-    settings.setLayout({ sidebarOpen: body.sidebarOpen, panelOpen: body.panelOpen });
+    const expandedPlaceTree = body.expandedPlaceTree === undefined
+      ? settings.get().layout.expandedPlaceTree
+      : placeTreeExpansion(body.expandedPlaceTree);
+    if (!expandedPlaceTree) return fail(c, 'invalid_input');
+    settings.setLayout({ sidebarOpen: body.sidebarOpen, panelOpen: body.panelOpen, expandedPlaceTree });
     return c.json(appState());
   });
 
@@ -204,6 +209,14 @@ export function createApp(options: ServerOptions) {
     c.json(templates(c).extraReferenceFields(c.req.param('typeId'))),
   );
   app.get('/api/worlds/:id/entries', (c) => c.json(entries(c).list()));
+  app.get('/api/worlds/:id/place-tree', (c) => {
+    const id = c.req.param('id');
+    return c.json(placeTree(worlds.db(id), worlds.info(id).present));
+  });
+  app.get('/api/worlds/:id/entries/:entryId/place-overview', (c) => {
+    const { id, entryId } = c.req.param();
+    return c.json(placeOverview(worlds.db(id), worlds.info(id).present, entryId));
+  });
   app.get('/api/worlds/:id/search', (c) => {
     const q = c.req.query('q') ?? '';
     if (q.length > LIMITS.nameMaxLength * 4) return fail(c, 'invalid_input');

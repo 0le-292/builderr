@@ -13,6 +13,7 @@ import { Button, Icon, Input, TypeTag, useDismiss } from '../ui/components';
 import { ConnectionsPanel } from './ConnectionsPanel';
 import { EntryTimePanel } from './EntryTimePanel';
 import { FieldsPanel, visibleEntryFields } from './FieldsPanel';
+import { PlaceOverview } from './PlaceOverview';
 
 interface Props {
   worldId: string;
@@ -189,6 +190,15 @@ export function EntryPage(props: Props) {
                 apply(r.entry);
               }}
             />
+            {type?.baseType === 'place' && (
+              <PlaceOverview
+                worldId={worldId}
+                entryId={entryId}
+                worldTime={props.worldTime}
+                revision={connectionsRevision}
+                onOpenEntry={onOpenEntry}
+              />
+            )}
             <ConnectionsPanel
               context={connectionContext}
               data={connections}

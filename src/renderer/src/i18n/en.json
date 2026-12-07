@@ -134,7 +134,35 @@
   "sidebar": {
     "favorites": "Favorites",
     "noEntries": "No {type} yet",
-    "timeline": "Timeline"
+    "timeline": "Timeline",
+    "expandPlace": "Expand {name}",
+    "collapsePlace": "Collapse {name}"
+  },
+  "placeOverview": {
+    "title": "Place overview",
+    "inside": "Inside",
+    "lifeForms": "Life forms from here",
+    "controlledBy": "Controlled by",
+    "other": "Other",
+    "in": "in {name}",
+    "from": "from {name}",
+    "via": "· via {name}",
+    "ended": "Ended",
+    "showMore": "Show {count} more",
+    "showLess": "Show fewer",
+    "kinds": {
+      "galaxy": "Galaxies",
+      "sector": "Sectors",
+      "system": "Systems",
+      "star": "Stars",
+      "planet": "Planets",
+      "moon": "Moons",
+      "station": "Stations",
+      "region": "Regions",
+      "city": "Cities",
+      "district": "Districts",
+      "building": "Buildings"
+    }
   },
   "types": {
     "character": {
