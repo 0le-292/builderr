@@ -154,7 +154,7 @@ export function StartScreenUpdates() {
   if (!state) return null;
   return (
     <footer className={state.status.kind === 'ready' ? 'start-updates is-ready text-caption' : 'start-updates text-caption'}>
-      <span>{t('updates.version', { version: state.version })}</span>
+      <span className="wb-number">{t('updates.version', { version: state.version })}</span>
       <UpdateControls state={state} startScreen />
     </footer>
   );
