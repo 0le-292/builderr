@@ -28,6 +28,12 @@ export const MENTION_NODE = 'mention';
  */
 export const MENTION_DELETED_NAME = 'deletedName';
 
+/** The last name stored in a Mention of an Entry deleted forever, or null. */
+export function deletedNameOf(node: Pick<TextNode, 'attrs'>): string | null {
+  const name = node.attrs?.[MENTION_DELETED_NAME];
+  return typeof name === 'string' && name ? name : null;
+}
+
 /** Nodes that start a new line in the plain text. */
 const BLOCKS = new Set(['paragraph', 'heading', 'blockquote', 'listItem', 'bulletList', 'orderedList', 'tableRow', 'horizontalRule']);
 const CELLS = new Set(['tableCell', 'tableHeader']);
@@ -99,8 +105,7 @@ export function plainText(doc: TextNode, nameOf: (id: string) => string | null):
     if (n.type === 'text') out.push(n.text ?? '');
     else if (n.type === MENTION_NODE) {
       const id = n.attrs?.id;
-      const deleted = n.attrs?.[MENTION_DELETED_NAME];
-      out.push((typeof id === 'string' ? nameOf(id) : null) ?? (typeof deleted === 'string' ? deleted : ''));
+      out.push((typeof id === 'string' ? nameOf(id) : null) ?? deletedNameOf(n) ?? '');
     } else if (n.type === 'hardBreak') out.push('\n');
     if (CELLS.has(n.type) && out.length > 0 && !out[out.length - 1]!.endsWith('\n')) out.push(' ');
     n.content?.forEach(visit);

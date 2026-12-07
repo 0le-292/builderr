@@ -14,7 +14,7 @@ import StarterKit from '@tiptap/starter-kit';
 import Suggestion, { findSuggestionMatch, type SuggestionOptions, type SuggestionProps } from '@tiptap/suggestion';
 import type { ComponentType, RefAttributes, RefObject } from 'react';
 import { findEntries, fold } from '../../../shared/find-entries';
-import { MENTION_DELETED_NAME, MENTION_NODE } from '../../../shared/text';
+import { deletedNameOf, MENTION_DELETED_NAME, MENTION_NODE } from '../../../shared/text';
 import { normalizeWebAddress } from '../../../shared/web-address';
 import { t, type TextKey } from '../i18n/i18n';
 import { MentionView } from './MentionView';
@@ -70,7 +70,7 @@ export function editorExtensions({ world, entryName }: Options) {
       },
     }).configure({
       // Plain text (copy, search) shows the current name, never the trigger character.
-      renderText: ({ node }) => nameFor(world.current, node.attrs.id) || deletedName(node.attrs[MENTION_DELETED_NAME]),
+      renderText: ({ node }) => nameFor(world.current, node.attrs.id) || (deletedNameOf(node) ?? ''),
       // Our list items are richer than the extension's default ({ id, label }); the command handles them.
       suggestions: [mentionTrigger(world, '[['), mentionTrigger(world, '@')] as unknown as MentionOptions['suggestions'],
     }),
@@ -111,10 +111,6 @@ const ProseHeading = Heading.extend({
     return [`h${level}`, mergeAttributes(HTMLAttributes, { class: level === 2 ? 'text-prose-h2' : 'text-prose-h3' }), 0];
   },
 });
-
-function deletedName(value: unknown): string {
-  return typeof value === 'string' ? value : '';
-}
 
 function nameFor(world: EditorWorld, id: unknown): string {
   if (typeof id !== 'string') return '';

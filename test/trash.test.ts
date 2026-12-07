@@ -86,7 +86,7 @@ describe('Delete Forever', () => {
     const s = await setup();
     const kira = await s.create('Kira');
     const res = await s.deleteForever(kira.id);
-    expect(res.status).toBe(409);
+    expect(res.status).toBe(400);
     expect(res.body.error.code).toBe('entry_not_in_trash');
     expect((await s.entry(kira.id)).name).toBe('Kira');
     expect((await s.deleteForever('nope')).status).toBe(404);
@@ -127,6 +127,8 @@ describe('Empty Trash', () => {
     await s.connect('parent-of', kira.id, aren.id);
     await s.trash(kira.id);
     await s.trash(aren.id);
+    await s.call('PUT', '/api/app/author', { name: 'Jonas' });
+    const before = await s.entry(keep.id);
 
     const res = await s.emptyTrash();
     expect(res.status).toBe(200);
@@ -139,6 +141,8 @@ describe('Empty Trash', () => {
       .filter((n: TextNode) => n.type === 'mention')
       .map((n: TextNode) => n.attrs?.deletedName);
     expect(names).toEqual(['Kira', 'Aren']);
+    expect(await s.entry(keep.id)).toMatchObject({ updatedBy: 'Mara', updatedAt: before.updatedAt });
+    expect(await s.names('Kira')).toEqual(['Lio']);
     expect((await s.emptyTrash()).body).toEqual({ deleted: 0 });
   });
 });

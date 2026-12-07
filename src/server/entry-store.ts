@@ -202,30 +202,13 @@ export class EntryStore {
     const remove = this.db.prepare('DELETE FROM entry WHERE id = ?');
     const gone = new Set(ids);
     for (const id of ids) {
-      this.keepNameInMentions(id, gone);
-      const lists = this.extraFields(id).flatMap((f) => (f.list_id ? [f.list_id] : []));
+      // Mentions in other texts keep the last name (Entries deleted along with it are skipped).
+      const name = this.nameOf(id) ?? '';
+      this.rewriteTextsMentioning(id, (doc) => withDeletedName(doc, id, name), gone);
+      const extraFieldListIds = this.extraFields(id).flatMap((f) => (f.list_id ? [f.list_id] : []));
       remove.run(id);
       // Choice lists belong to Fields, not Entries; an Extra Field's own list would be left behind.
-      for (const list of lists) this.templates.dropListIfUnused(list);
-    }
-  }
-
-  /**
-   * Writes the Entry's last name into every Mention of it in the texts of other Entries
-   * (`gone`: Entries deleted along with it, left alone). Not an edit of those Entries:
-   * "last edited by" stays and no Revision is kept.
-   */
-  private keepNameInMentions(id: string, gone: Set<string>): void {
-    const name = this.nameOf(id);
-    if (name === null) return;
-    const rows = this.db
-      .prepare('SELECT t.entry_id, t.doc FROM entry_text t JOIN mention m ON m.entry_id = t.entry_id WHERE m.target_id = ?')
-      .all(id) as unknown as Array<{ entry_id: string; doc: string }>;
-    const update = this.db.prepare('UPDATE entry_text SET doc = ?, plain = ? WHERE entry_id = ?');
-    for (const r of rows) {
-      if (gone.has(r.entry_id)) continue;
-      const doc = withDeletedName(JSON.parse(r.doc) as TextDoc, id, name);
-      update.run(JSON.stringify(doc), plainText(doc, (x) => this.nameOf(x)), r.entry_id);
+      for (const list of extraFieldListIds) this.templates.dropListIfUnused(list);
     }
   }
 
@@ -314,11 +297,24 @@ export class EntryStore {
 
   /** Rebuilds the search text of every Entry whose text mentions `target`. Not an edit of those Entries. */
   private refreshPlainTextsMentioning(target: string): void {
+    this.rewriteTextsMentioning(target, (doc) => doc);
+  }
+
+  /**
+   * Passes the text of every Entry that mentions `target` (except those in `skip`) through
+   * `change`, then stores it with a fresh search text. Not an edit of those Entries:
+   * "last edited by" stays and no Revision is kept.
+   */
+  private rewriteTextsMentioning(target: string, change: (doc: TextDoc) => TextDoc, skip: ReadonlySet<string> = new Set()): void {
     const rows = this.db
       .prepare('SELECT t.entry_id, t.doc FROM entry_text t JOIN mention m ON m.entry_id = t.entry_id WHERE m.target_id = ?')
       .all(target) as unknown as Array<{ entry_id: string; doc: string }>;
-    const update = this.db.prepare('UPDATE entry_text SET plain = ? WHERE entry_id = ?');
-    for (const r of rows) update.run(plainText(JSON.parse(r.doc) as TextDoc, (x) => this.nameOf(x)), r.entry_id);
+    const update = this.db.prepare('UPDATE entry_text SET doc = ?, plain = ? WHERE entry_id = ?');
+    for (const r of rows) {
+      if (skip.has(r.entry_id)) continue;
+      const doc = change(JSON.parse(r.doc) as TextDoc);
+      update.run(JSON.stringify(doc), plainText(doc, (x) => this.nameOf(x)), r.entry_id);
+    }
   }
 
   private keepRevision(id: string, json: string, t: string): void {
