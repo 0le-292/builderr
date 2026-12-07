@@ -1,5 +1,7 @@
 # Builds the Windows installer.
-# - Pull request: installer as a download on the run page (to check the build works).
+# - Pull request into main (the acceptance PRs m4 -> main, m5 -> main): installer as a
+#   download on the run page, kept 7 days. PRs into milestone branches build no installer:
+#   Windows minutes and artifact storage are limited in the free plan (07.12.2026).
 # - main: additionally replaces the release "latest", so the newest installer is always at
 #   https://github.com/0le-292/worldbuilding/releases/tag/latest
 name: Windows installer
@@ -8,6 +10,7 @@ on:
   push:
     branches: [main]
   pull_request:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -34,6 +37,7 @@ jobs:
           name: Worldbuilding-Setup
           path: release/*.exe
           if-no-files-found: error
+          retention-days: 7
       - name: Publish as release "latest"
         if: github.ref == 'refs/heads/main'
         shell: bash
