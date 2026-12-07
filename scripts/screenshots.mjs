@@ -1920,6 +1920,19 @@ try {
   const placeEntry = (name) => placeGroup().getByRole('button', { name, exact: true });
   const placeOverview = () => page.getByRole('region', { name: 'Place overview' });
   const overviewEntry = (name) => placeOverview().getByRole('button', { name, exact: true });
+  const overviewRow = (name) => placeOverview().locator('.place-overview-row').filter({
+    has: page.getByRole('button', { name, exact: true }),
+  });
+  const checkPlaceContextFocus = async (name, context) => {
+    await overviewEntry(name).focus();
+    await page.keyboard.press('Tab');
+    const hasFocusRing = await overviewRow(name).getByRole('button', { name: context, exact: true }).evaluate((button) => {
+      const style = getComputedStyle(button);
+      return button === document.activeElement && style.outlineStyle === 'solid'
+        && style.outlineWidth === '2px' && style.outlineOffset === '2px';
+    });
+    check(hasFocusRing, `${context} has the standard keyboard focus ring`);
+  };
   await openByName('Vale Dockworks');
   await placeEntry('Vale Dockworks').waitFor();
   for (const name of ['Andara Galaxy', 'Kethra System', 'Kethra IV', 'Ashfall Region', 'Port Vale', 'Harbor District']) {
@@ -1931,6 +1944,8 @@ try {
   await placeEntry('Kethra IV').click();
   await titleIs('Kethra IV');
   await overviewEntry('from Ashfall Region').waitFor();
+  const directConfirmedStroke = await overviewRow('Kethran Republic').locator('.wb-certainty-line line')
+    .evaluate((line) => getComputedStyle(line).stroke);
   const stationParent = await placeEntry('Halcyon Gate').evaluate((entry) =>
     entry.closest('.place-branches').closest('.place-branch').querySelector('.place-branch-entry').textContent.trim());
   check(stationParent === 'Kethra IV', 'Halcyon Gate appears under its current Place');
@@ -1948,6 +1963,8 @@ try {
   await overviewEntry('Show fewer').click();
   await overviewEntry('White Cairn').waitFor({ state: 'detached' });
   check(await overviewEntry('Vale Dockworks').count() === 1, 'Inside shows the building deep in the tree');
+  await checkPlaceContextFocus('Vale Dockworks', 'in Harbor District');
+  await checkPlaceContextFocus('Ash glasswing', 'from Ashfall Region');
   await overviewEntry('from Ashfall Region').click();
   await titleIs('Ashfall Region');
   await placeEntry('Port Vale').click();
@@ -1968,8 +1985,47 @@ try {
   ]), 'Port Vale shows direct control, inherited control via Kethra IV and ended control');
   check(await overviewEntry('Free Vale Front').locator('..').getByText('rumor', { exact: true }).count() === 1,
     'direct control shows its certainty');
+  const controlColors = (name) => overviewRow(name).evaluate((row) => [
+    getComputedStyle(row.querySelector('.wb-entry-link-name')).color,
+    getComputedStyle(row.querySelector('.wb-type-icon > .wb-icon')).color,
+    getComputedStyle(row.querySelector('.wb-certainty-line line')).stroke,
+    getComputedStyle(row.querySelector('.place-overview-context')).color,
+    getComputedStyle(row.querySelector('.wb-rel-span')).color,
+  ]);
+  const ongoingColors = await controlColors('Kethran Republic');
+  const endedColors = await controlColors('Varn Protectorate');
+  check(ongoingColors[2] !== directConfirmedStroke, 'ongoing inherited confirmed control has a muted line');
+  check(ongoingColors.every((color, i) => color !== endedColors[i]), 'ended inherited control is more muted than the ongoing row');
   await page.locator('.entry-title-button').hover();
   await shot(page, '103-port-vale-place-overview');
+  await checkPlaceContextFocus('Kethran Republic', '· via Kethra IV');
+
+  // Keep the draft screenshots on the shared fixture and exercise additional certainty on Port Vale.
+  const uncertainControllers = [['Kethran Navy', 'rumor'], ['Ashfall Commonwealth', 'disputed']];
+  for (const [name, certainty] of uncertainControllers) {
+    await fixtureApi('POST', relationsPath, {
+      typeId: 'controls',
+      sourceId: kethra.ids.get(name),
+      targetId: kethra.ids.get('Ashfall Region'),
+      certainty,
+      timeSpan: { start: at(50255), end: { kind: 'open' } },
+    });
+  }
+  await placeEntry('Kethra IV').click();
+  await titleIs('Kethra IV');
+  await placeEntry('Port Vale').click();
+  await titleIs('Port Vale');
+  for (const [name, certainty] of uncertainControllers) {
+    const correctColor = await overviewRow(name).getByText(certainty, { exact: true }).evaluate((word, certainty) => {
+      const row = word.closest('.place-overview-row');
+      const line = getComputedStyle(row.querySelector('.wb-certainty-line line'));
+      const swatch = new Option();
+      swatch.style.color = getComputedStyle(row).getPropertyValue(`--certainty-${certainty}`).trim();
+      return row.classList.contains('is-inherited') && !row.classList.contains('is-ended')
+        && getComputedStyle(word).color === swatch.style.color && line.stroke === swatch.style.color && line.strokeDasharray !== 'none';
+    }, certainty);
+    check(correctColor, `ongoing inherited ${certainty} keeps its certainty color and line pattern`);
+  }
 
   await placeEntry('Collapse Ashfall Region').click();
   await placeEntry('Port Vale').waitFor({ state: 'detached' });

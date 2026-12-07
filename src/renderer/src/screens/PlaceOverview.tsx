@@ -1,10 +1,9 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import type { BaseType, ChoiceOption, ConnectionEntry, PlaceOverviewData, PlaceOverviewRelation, WorldTime } from '../../../shared/api';
-import { isUncertainBoundary } from '../../../shared/time-span';
+import type { ChoiceOption, ConnectionEntry, PlaceOverviewData, PlaceOverviewRelation, WorldTime } from '../../../shared/api';
 import { api, codeOf } from '../api/client';
 import { errorText, t, type TextKey } from '../i18n/i18n';
-import { formatTimeSpan } from '../i18n/time-span';
-import { Button, CertaintyLine, TypeIcon } from '../ui/components';
+import { Button, CertaintyLine } from '../ui/components';
+import { RelationEntryLink, RelationTimeSpan } from '../ui/RelationDetails';
 
 const PAGE_SIZE = 10;
 
@@ -36,19 +35,17 @@ export function PlaceOverview({ worldId, entryId, worldTime, revision, onOpenEnt
   const relationRows = (relations: PlaceOverviewRelation[], context: 'from' | 'via') => relations.map((relation) => {
     const { id, place, entry, baseType, certainty, timeSpan, ended } = relation;
     const indirect = place.id !== entryId;
-    const period = timeSpan && formatTimeSpan(timeSpan, worldTime.eraSuffix);
-    const uncertain = timeSpan && [timeSpan.start, timeSpan.end].some(isUncertainBoundary);
     return (
       <li key={id} className={`wb-rel-item place-overview-row${ended ? ' is-ended' : ''}${indirect && context === 'via' ? ' is-inherited' : ''}`} title={ended ? t('placeOverview.ended') : undefined}>
         <CertaintyLine certainty={certainty} />
         <div className="place-overview-names">
-          <EntryLink entry={entry} baseType={baseType} onOpenEntry={onOpenEntry} />
+          <RelationEntryLink entry={entry} baseType={baseType} onOpenEntry={onOpenEntry} />
           {indirect && <PlaceContext entry={place} context={context} onOpenEntry={onOpenEntry} />}
           {certainty !== 'confirmed' && (
             <span className={`wb-certainty-text-${certainty} place-overview-certainty text-caption`}>{t(`certainty.${certainty}`)}</span>
           )}
         </div>
-        {period && <span className={`wb-rel-span text-caption${uncertain ? ' wb-date-uncertain' : ''}`}>{period}</span>}
+        <RelationTimeSpan span={timeSpan} era={worldTime.eraSuffix} />
       </li>
     );
   });
@@ -71,7 +68,7 @@ export function PlaceOverview({ worldId, entryId, worldTime, revision, onOpenEnt
               <OverviewList rows={places.map(({ entry, parent }) => (
                 <li className="wb-rel-item place-overview-row is-inside" key={entry.id}>
                   <div className="place-overview-names">
-                    <EntryLink entry={entry} baseType="place" onOpenEntry={onOpenEntry} />
+                    <RelationEntryLink entry={entry} baseType="place" onOpenEntry={onOpenEntry} />
                     {parent.id !== entryId && <PlaceContext entry={parent} context="in" onOpenEntry={onOpenEntry} />}
                   </div>
                 </li>
@@ -117,19 +114,6 @@ function OverviewList({ rows }: { rows: ReactNode[] }) {
         </li>
       )}
     </ul>
-  );
-}
-
-function EntryLink({ entry, baseType, onOpenEntry }: {
-  entry: ConnectionEntry;
-  baseType: BaseType;
-  onOpenEntry: Props['onOpenEntry'];
-}) {
-  return (
-    <button className="connection-entry wb-entry-link" type="button" data-entry-id={entry.id} onClick={() => onOpenEntry(entry.id)}>
-      <TypeIcon type={baseType} />
-      <span className="wb-entry-link-name">{entry.name}</span>
-    </button>
   );
 }
 

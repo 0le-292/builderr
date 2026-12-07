@@ -1,6 +1,7 @@
 import type { BaseType, Certainty, PlaceOverviewData, PlaceOverviewRelation, PlaceTreeEntry } from '../shared/api';
 import type { WorldDate } from '../shared/calendar';
-import { datedBoundaryValue, relationAppliesAtPresent, relationHasEnded } from '../shared/relations';
+import { compareCurrentSingleTarget, compareRelationStarts, relationAppliesAtPresent, relationHasEnded } from '../shared/relations';
+import type { TimeSpan } from '../shared/time-span';
 import en from '../renderer/src/i18n/en.json';
 import { optionalTimeSpanFromRow, type TimeSpanRow } from './db/time-span-columns';
 import type { WorldDb } from './db/world-db';
@@ -9,7 +10,7 @@ import { WorldError } from './world-store';
 
 const names = new Intl.Collator(en.app.locale, { sensitivity: 'base', numeric: true });
 
-type LocationRow = TimeSpanRow & { sourceId: string; targetId: string };
+type PlaceRelationRow = TimeSpanRow & { id: string; sourceId: string; targetId: string };
 
 export function placeTree(db: WorldDb, present: WorldDate): PlaceTreeEntry[] {
   const places = db.prepare(`
@@ -26,20 +27,18 @@ export function placeTree(db: WorldDb, present: WorldDate): PlaceTreeEntry[] {
     JOIN entry t ON t.id = r.target_id
     JOIN entry_type tt ON tt.id = t.type_id AND tt.base_type = 'place'
     WHERE rt.key = 'located-in'
-    ORDER BY r.created_at, r.id
-  `).all() as unknown as LocationRow[];
+  `).all() as unknown as PlaceRelationRow[];
 
-  const starts = new Map<string, number>();
+  const currentLocations = new Map<string, { id: string; timeSpan: TimeSpan | null }>();
   for (const row of locations) {
     const place = byId.get(row.sourceId);
     if (!place) continue;
-    const span = optionalTimeSpanFromRow(row);
-    if (!relationAppliesAtPresent(span, present)) continue;
-    const start = datedBoundaryValue(span?.start) ?? -Infinity;
-    // At a handover both spans can include the Present. The later start takes over.
-    const previous = starts.get(place.id);
-    if (previous !== undefined && start <= previous) continue;
-    starts.set(place.id, start);
+    const timeSpan = optionalTimeSpanFromRow(row);
+    if (!relationAppliesAtPresent(timeSpan, present)) continue;
+    const candidate = { id: row.id, timeSpan };
+    const previous = currentLocations.get(place.id);
+    if (previous && compareCurrentSingleTarget(candidate, previous) >= 0) continue;
+    currentLocations.set(place.id, candidate);
     place.parentId = byId.has(row.targetId) ? row.targetId : null;
   }
 
@@ -94,8 +93,7 @@ export function placeOverview(db: WorldDb, present: WorldDate, entryId: string):
     JOIN entry_type st ON st.id = s.type_id
     WHERE (rt.key = 'comes-from' AND st.base_type = 'life-form')
        OR (rt.key = 'controls' AND st.base_type IN ('organization', 'state'))
-  `).all() as unknown as Array<LocationRow & {
-    id: string;
+  `).all() as unknown as Array<PlaceRelationRow & {
     name: string;
     baseType: BaseType;
     kind: 'comes-from' | 'controls';
@@ -125,7 +123,7 @@ export function placeOverview(db: WorldDb, present: WorldDate, entryId: string):
 
   const byNameAndTime = (a: PlaceOverviewRelation, b: PlaceOverviewRelation) =>
     Number(a.ended) - Number(b.ended) || names.compare(a.entry.name, b.entry.name)
-    || (datedBoundaryValue(a.timeSpan?.start) ?? -Infinity) - (datedBoundaryValue(b.timeSpan?.start) ?? -Infinity)
+    || compareRelationStarts(a.timeSpan, b.timeSpan)
     || a.id.localeCompare(b.id);
   lifeForms.sort((a, b) => Number(a.place.id !== entryId) - Number(b.place.id !== entryId) || byNameAndTime(a, b));
   const controlledBy = [...ancestors].flatMap((id) => controls.get(id)?.sort(byNameAndTime) ?? []);

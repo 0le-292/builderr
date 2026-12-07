@@ -33,7 +33,7 @@ import {
 } from '../shared/api';
 import { builtinName, connectionLabel } from '../shared/builtin-names';
 import type { WorldDate } from '../shared/calendar';
-import { datedBoundaryValue, relationAppliesAtPresent, relationEndpoints, relationSide, relationSpansOverlap, relationStartsAfterPresent } from '../shared/relations';
+import { compareCurrentSingleTarget, compareRelationStarts, datedBoundaryValue, relationAppliesAtPresent, relationEndpoints, relationSide, relationSpansOverlap, relationStartsAfterPresent } from '../shared/relations';
 import type { TimeSpan } from '../shared/time-span';
 import { checkLabel, relationOtherTypes, sameName } from '../shared/validation';
 import en from '../renderer/src/i18n/en.json';
@@ -775,8 +775,7 @@ function relationInfo(r: RelationRow): RelationInfo {
 }
 
 function byStart(a: RelationConnection, b: RelationConnection): number {
-  const start = (value: RelationConnection) => datedBoundaryValue(value.relation.timeSpan?.start) ?? -Infinity;
-  return start(a) === start(b) ? 0 : start(a) - start(b);
+  return compareRelationStarts(a.relation.timeSpan, b.relation.timeSpan);
 }
 
 function referenceConnections(values: RelationConnection[], present: WorldDate, singleTarget: boolean): ReferenceConnections {
@@ -790,8 +789,7 @@ function referenceConnections(values: RelationConnection[], present: WorldDate, 
     else earlier.push(value);
   }
   if (singleTarget && current.length > 1) {
-    // At a handover both boundaries include the Present. The later start takes over.
-    current.sort((a, b) => byStart(b, a));
+    current.sort((a, b) => compareCurrentSingleTarget(a.relation, b.relation));
     earlier.push(...current.splice(1));
   }
   const lastKnown = (value: RelationConnection) => {

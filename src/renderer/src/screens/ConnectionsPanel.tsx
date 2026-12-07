@@ -20,13 +20,13 @@ import {
 } from '../../../shared/api';
 import { fold } from '../../../shared/find-entries';
 import { relationEndpoints, relationHasEnded, relationSide, relationStartsAfterPresent } from '../../../shared/relations';
-import { isUncertainBoundary } from '../../../shared/time-span';
 import { relationOtherTypes } from '../../../shared/validation';
 import { api, ApiError, codeOf } from '../api/client';
 import { EntrySuggestionList, suggestEntries, type EntryChoice, type KeyHandler } from '../editor/SuggestionMenus';
 import { errorText, relationLabel, t } from '../i18n/i18n';
 import { formatTimeBoundary, formatTimeSpan } from '../i18n/time-span';
-import { Button, CertaintyLine, Checkbox, Dialog, Icon, Input, TypeIcon } from '../ui/components';
+import { Button, CertaintyLine, Checkbox, Dialog, Icon, Input } from '../ui/components';
+import { RelationEntryLink, RelationTimeSpan } from '../ui/RelationDetails';
 import { readTimeSpanDraft, timeSpanDraft, TimeSpanFields, type TimeSpanDraft } from '../ui/TimeSpanFields';
 import { NewEntryDialog } from './NewEntryDialog';
 
@@ -139,29 +139,27 @@ export function ConnectionRow({ connection, baseType, worldTime, inField = false
   const certainty = connection.kind === 'relation' ? connection.relation.certainty : 'confirmed';
   const span = connection.kind === 'relation' ? connection.relation.timeSpan : null;
   const ended = !inField && relationHasEnded(span, worldTime.present);
-  const period = span && formatTimeSpan(span, worldTime.eraSuffix);
-  const uncertain = span && [span.start, span.end].some(isUncertainBoundary);
   const earlier = secondary && !relationStartsAfterPresent(span, worldTime.present);
-  const referencePeriod = earlier && span?.start.kind === 'unknown' && span.end?.kind === 'date'
-    ? t('timeSpan.until', { end: formatTimeBoundary(span.end, worldTime.eraSuffix) }) : period;
+  const referencePeriod = secondary && span && (
+    earlier && span.start.kind === 'unknown' && span.end?.kind === 'date'
+      ? t('timeSpan.until', { end: formatTimeBoundary(span.end, worldTime.eraSuffix) })
+      : formatTimeSpan(span, worldTime.eraSuffix)
+  );
   return (
     <li className={`connection-row${inField ? '' : ' wb-rel-item'}${ended ? ' is-ended' : ''}${secondary ? ' is-reference-history' : ''}`}>
       {!inField && (
         <CertaintyLine certainty={certainty} />
       )}
-      <button
-        type="button" className="connection-entry wb-entry-link" data-entry-id={connection.entry.id}
-        onClick={() => onOpenEntry(connection.entry.id)}
-      >
-        {secondary
-          ? <span className="text-caption">
-              {earlier && <>{t('fieldValue.earlier')}{' '}</>}
-              <span className="wb-entry-link-name">{connection.entry.name}</span>
-              {referencePeriod && <> {t('fieldValue.referencePeriod', { period: referencePeriod })}</>}
-            </span>
-          : <>{baseType && <TypeIcon type={baseType} />}<span className="wb-entry-link-name">{connection.entry.name}</span></>}
-      </button>
-      {!inField && period && <span className={`wb-rel-span text-caption${uncertain ? ' wb-date-uncertain' : ''}`}>{period}</span>}
+      <RelationEntryLink entry={connection.entry} baseType={baseType} onOpenEntry={onOpenEntry}>
+        {secondary ? (
+          <span className="text-caption">
+            {earlier && <>{t('fieldValue.earlier')}{' '}</>}
+            <span className="wb-entry-link-name">{connection.entry.name}</span>
+            {referencePeriod && <> {t('fieldValue.referencePeriod', { period: referencePeriod })}</>}
+          </span>
+        ) : undefined}
+      </RelationEntryLink>
+      {!inField && <RelationTimeSpan span={span} era={worldTime.eraSuffix} />}
       <ConnectionDetails connection={connection} inField={inField} />
       {connection.kind === 'relation' && (
         <Button variant="ghost" size="sm" icon="pencil" iconOnly onClick={() => onEdit(connection.relation)}>

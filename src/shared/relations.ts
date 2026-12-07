@@ -1,4 +1,4 @@
-import type { NewRelationInput, RelationEnd } from './api';
+import type { NewRelationInput, RelationEnd, RelationInfo } from './api';
 import { compareAtCommonGranularity, type WorldDate } from './calendar';
 import { referenceValue, type TimeBoundary, type TimeSpan } from './time-span';
 
@@ -28,6 +28,26 @@ export function relationStartsAfterPresent(span: TimeSpan | null, present: World
 
 export function relationAppliesAtPresent(span: TimeSpan | null, present: WorldDate): boolean {
   return !relationStartsAfterPresent(span, present) && !relationHasEnded(span, present);
+}
+
+export function compareRelationStarts(a: TimeSpan | null, b: TimeSpan | null): number {
+  const first = datedBoundaryValue(a?.start) ?? -Infinity;
+  const second = datedBoundaryValue(b?.start) ?? -Infinity;
+  return first === second ? 0 : first - second;
+}
+
+/** Orders Relations that apply at the Present, with the current single target first. */
+export function compareCurrentSingleTarget(
+  a: Pick<RelationInfo, 'id' | 'timeSpan'>,
+  b: Pick<RelationInfo, 'id' | 'timeSpan'>,
+): number {
+  const byLatestStart = compareRelationStarts(b.timeSpan, a.timeSpan);
+  if (byLatestStart) return byLatestStart;
+
+  // Both spans can start at the handover when the old span also ends there.
+  const aEnd = datedBoundaryValue(a.timeSpan?.end) ?? Infinity;
+  const bEnd = datedBoundaryValue(b.timeSpan?.end) ?? Infinity;
+  return aEnd === bEnd ? a.id.localeCompare(b.id) : bEnd - aEnd;
 }
 
 /** An unknown start reaches back without limit when there is a known or open end. */
