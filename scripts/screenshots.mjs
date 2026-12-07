@@ -15,8 +15,8 @@ const worldsDir = mkdtempSync(join(tmpdir(), 'wb-shot-worlds-'));
 const env = { ...process.env, WB_USER_DATA: userData, WB_WORLDS_DIR: join(worldsDir, 'Builderr') };
 delete env.ELECTRON_RENDERER_URL;
 
-const launch = async () => {
-  const app = await electron.launch({ args: ['--no-sandbox', '.'], env });
+const launch = async ({ testUpdates = false } = {}) => {
+  const app = await electron.launch({ args: ['--no-sandbox', '.'], env: { ...env, WB_SCREENSHOT_UPDATES: String(testUpdates) } });
   const page = await app.firstWindow();
   if (process.env.WB_DEBUG) {
     page.on('crash', () => console.log('DEBUG renderer crashed'));
@@ -56,6 +56,11 @@ const check = (cond, msg) => {
   console.log('ok', msg);
 };
 
+const openSettings = async (page) => {
+  await page.locator('.wb-world').click();
+  await page.getByRole('menuitem', { name: 'Settings' }).click();
+};
+
 try {
   // 1. First start: name
   let { app, page } = await launch();
@@ -69,6 +74,41 @@ try {
   // 2. Start screen, empty
   await page.getByText('No worlds yet').waitFor();
   await shot(page, '02-start-empty');
+
+  // M5.1: simulate Release states without downloading or installing anything.
+  const updateRoute = '**/api/app/updates';
+  const currentVersion = '0.5.0';
+  const nextVersion = '0.5.17';
+  const updates = { version: currentVersion, availability: 'enabled', autoUpdate: true, status: { kind: 'idle' }, success: null };
+  await page.route(updateRoute, (route) => route.fulfill({ json: updates }));
+  await page.route('**/api/app/updates/check', (route) => {
+    updates.status = { kind: 'checking' };
+    return route.fulfill({ status: 204 });
+  });
+  await page.route('**/api/app/updates/auto', (route) => {
+    updates.autoUpdate = route.request().postDataJSON().enabled;
+    return route.fulfill({ status: 204 });
+  });
+  await page.route('**/api/app/updates/success', (route) => {
+    updates.success = null;
+    return route.fulfill({ status: 204 });
+  });
+  const startUpdates = page.locator('.start-updates');
+  const checkForUpdates = startUpdates.getByRole('button', { name: 'Check for updates' });
+  await checkForUpdates.waitFor();
+  check(await startUpdates.getByText('Version 0.5.0', { exact: true }).isVisible(), 'start screen shows the installed version');
+  await shot(page, 'm5.1-start-updates');
+  await checkForUpdates.click();
+  await startUpdates.getByText('Checking for updates…').waitFor();
+  updates.status = { kind: 'current' };
+  await startUpdates.getByText('You’re up to date').waitFor();
+  updates.status = { kind: 'ready', version: nextVersion };
+  await startUpdates.getByRole('button', { name: 'Restart to update' }).waitFor();
+  updates.status = { kind: 'idle' };
+  updates.availability = 'test-build';
+  await startUpdates.getByText('Test build – updates off').waitFor();
+  check(await startUpdates.getByRole('button').count() === 0, 'Test Build shows no update buttons');
+  updates.availability = 'enabled';
 
   // 3. Create world, with a mistake first
   await page.getByRole('button', { name: 'Create world' }).click();
@@ -99,6 +139,27 @@ try {
   await page.locator('.wb-world').click();
   await shot(page, '06-world-menu');
   await page.getByRole('menuitem', { name: 'Settings' }).click();
+  const appGroup = page.getByRole('group', { name: 'App', exact: true });
+  const worldGroup = page.getByRole('group', { name: 'World', exact: true });
+  await appGroup.getByRole('tab', { name: 'General' }).waitFor();
+  check(await worldGroup.getByRole('tab').count() === 5, 'Settings groups App and World show the requested tabs');
+  await page.getByText('Installed version 0.5.0', { exact: true }).waitFor();
+  const autoUpdate = page.getByRole('switch', { name: 'Auto-update' });
+  check(await autoUpdate.isChecked(), 'Auto-update is on by default');
+  await autoUpdate.click();
+  await page.getByRole('switch', { name: 'Auto-update', checked: false }).waitFor();
+  updates.status = { kind: 'failed', at: Date.UTC(2026, 11, 7, 18, 30) };
+  await page.getByText(/^Last check failed · .+/).waitFor();
+  updates.status = { kind: 'available', version: nextVersion };
+  await page.getByText('Update available · 0.5.17').waitFor();
+  updates.status = { kind: 'download-failed', version: nextVersion };
+  await page.getByText('Couldn’t download 0.5.17. Select Check for updates to try again.').waitFor();
+  await page.getByRole('button', { name: 'Check for updates' }).click();
+  await page.getByText('Checking for updates…').waitFor();
+  updates.status = { kind: 'downloading', version: nextVersion, percent: 43 };
+  await page.getByText('Downloading 0.5.17 · 43%').waitFor();
+  await shot(page, 'm5.1-app-general');
+  await worldGroup.getByRole('tab', { name: 'World', exact: true }).click();
   check(await page.getByLabel('Present').inputValue() === '3.50214', 'settings show the saved Present with its month');
   await page.getByLabel('Present').fill('12.3.50220');
   await shot(page, '07-world-settings');
@@ -107,6 +168,26 @@ try {
   await page.getByRole('button', { name: 'Close settings' }).click();
   await page.getByText('Present 12.3.50220 GZ').waitFor();
   check(true, 'the Present changed to a day in world settings');
+  updates.status = { kind: 'ready', version: nextVersion };
+  await page.getByRole('button', { name: 'Restart now' }).waitFor();
+  await page.locator('.wb-world').click();
+  await page.getByRole('menuitem', { name: 'Update ready · Restart now' }).waitFor();
+  await shot(page, 'm5.1-update-ready');
+  await page.getByRole('button', { name: 'Dismiss update notice' }).click();
+  await page.getByRole('button', { name: 'Restart now' }).waitFor({ state: 'hidden' });
+  await page.locator('.wb-world').click();
+  await page.getByRole('menuitem', { name: 'Update ready · Restart now' }).waitFor();
+  await page.keyboard.press('Escape');
+  updates.version = nextVersion;
+  updates.status = { kind: 'current' };
+  updates.success = { version: nextVersion, notes: '<ul><li>Programm-Updates in den Einstellungen</li><li>Einstellungen in App und World gruppiert</li></ul>' };
+  const successful = page.getByRole('dialog', { name: 'Update successful' });
+  await successful.getByText('Installed version 0.5.17').waitFor();
+  check(await successful.getByRole('listitem').count() === 2, 'Update successful shows the Release note');
+  await shot(page, 'm5.1-update-successful');
+  await successful.getByRole('button', { name: 'Done' }).click();
+  await successful.waitFor({ state: 'hidden' });
+  await page.unrouteAll({ behavior: 'wait' });
 
   // #62: an empty world's Timeline still has its axis and the Present line.
   await page.locator('.wb-sidebar-top').getByRole('button', { name: 'Timeline', exact: true }).click();
@@ -193,7 +274,7 @@ try {
   await page.getByRole('button', { name: 'Exit writing mode' }).click();
 
   await quit(app);
-  ({ app, page } = await launch());
+  ({ app, page } = await launch({ testUpdates: true }));
   await page.locator('.shell-world-title', { hasText: 'Andara Reach' }).waitFor();
   check((await page.locator('.wb-sidebar').count()) === 0, 'closed sidebar remembered after restart');
   await page.locator('.shell-bar').getByRole('button', { name: 'Toggle sidebar' }).click();
@@ -295,7 +376,7 @@ try {
   await page.keyboard.press('Escape');
 
   // Settings: the Place template, delete a field (values stay), own type, place kinds
-  await page.locator('.wb-sidebar-foot').getByRole('button', { name: 'Settings' }).click();
+  await openSettings(page);
   await page.getByRole('tab', { name: 'Types and templates' }).click();
   await page.locator('.settings-type-rows .wb-side-row', { hasText: 'Place' }).first().click();
   await page.getByRole('button', { name: 'Move Discovered by up' }).click();
@@ -448,6 +529,15 @@ try {
   await shot(page, '37-writing-mode-text');
   await page.getByRole('button', { name: 'Exit writing mode' }).click();
 
+  // Prepare an update using the screenshot updater. The close IPC and saving still run in the real app.
+  await openSettings(page);
+  await page.getByText('You’re up to date').waitFor();
+  await page.getByRole('button', { name: 'Check for updates' }).click();
+  const updateToast = page.locator('.update-toast');
+  const restartNow = updateToast.getByRole('button', { name: 'Restart now' });
+  await restartNow.waitFor();
+  await page.getByRole('button', { name: 'Close settings' }).click();
+
   // A failure after navigation must keep both the World and the window open (#62).
   const saveTextPath = '**/api/worlds/*/entries/*/text';
   await page.route(saveTextPath, (route) => route.fulfill({ status: 500, json: { error: { code: 'internal' } } }));
@@ -463,22 +553,24 @@ try {
   await switchSave;
   await page.waitForFunction(() => document.querySelector('.shell')?.inert === false);
   check(await page.locator('.wb-world').count() === 1, 'a failed closed editor prevents switching worlds');
-  // The program then asks whether to close anyway (#65); here the answer is "Keep open".
-  const closeAnswer = await app.evaluate(({ BrowserWindow, dialog, ipcMain }) => new Promise((resolve) => {
-    const original = dialog.showMessageBox;
-    let saved;
-    ipcMain.once('wb:ready-to-close', (_event, value) => { saved = value; });
-    dialog.showMessageBox = async (_win, options) => {
-      dialog.showMessageBox = original;
-      setTimeout(() => resolve({ saved, buttons: options.buttons }), 0);
-      return { response: 1, checkboxChecked: false };
-    };
-    BrowserWindow.getAllWindows()[0].close();
-  }));
+  // The real Restart now button must ask the same question as the window close button.
+  await app.evaluate(({ dialog, ipcMain }) => {
+    globalThis.updateCloseAnswer = new Promise((resolve) => {
+      const original = dialog.showMessageBox;
+      let saved;
+      ipcMain.prependOnceListener('wb:ready-to-close', (_event, value) => { saved = value; });
+      dialog.showMessageBox = async (_win, options) => {
+        dialog.showMessageBox = original;
+        resolve({ saved, buttons: options.buttons });
+        return { response: 1, checkboxChecked: false };
+      };
+    });
+  });
+  await restartNow.click();
+  const closeAnswer = await app.evaluate(() => globalThis.updateCloseAnswer);
   check(closeAnswer.saved === false && closeAnswer.buttons.join('|') === 'Close anyway|Keep open',
-    'a failed save asks whether to close anyway');
-  await page.waitForTimeout(300);
-  check(!page.isClosed(), '"Keep open" keeps the window and the World open');
+    'Restart now asks whether to close anyway after a failed save');
+  check(!page.isClosed() && await restartNow.isVisible(), 'Keep open leaves the World and the ready update open');
 
   await page.unroute(saveTextPath);
   await saveNotice.getByRole('button', { name: 'Try again' }).click();
@@ -487,15 +579,33 @@ try {
   await ed().getByText('Words kept for retry.').waitFor();
   check(true, 'the general Try again saves the text of the closed editor');
 
-  // Typing and closing the app right away: the last words are still saved
+  // The fake installer reports a failure. The app must first save the last words and then explain how to retry.
+  await app.evaluate(({ dialog }) => {
+    globalThis.updateInstallFailure = new Promise((resolve) => {
+      const original = dialog.showMessageBox;
+      dialog.showMessageBox = async (options) => {
+        dialog.showMessageBox = original;
+        resolve(options);
+        return new Promise((dismiss) => {
+          globalThis.dismissInstallerError = () => dismiss({ response: 0, checkboxChecked: false });
+        });
+      };
+    });
+  });
   await ed().locator('p').last().click();
   await page.keyboard.press('End');
   await type(' Last words before closing.');
-  await closeWindow(app);
+  await restartNow.click();
+  const installFailure = await app.evaluate(() => globalThis.updateInstallFailure);
+  check(installFailure.type === 'error' && installFailure.detail.includes('Check for updates'),
+    'a failed installer shows how to retry');
+  const exited = new Promise((resolve) => app.process().once('exit', resolve));
+  await app.evaluate(() => { setImmediate(() => globalThis.dismissInstallerError()); });
+  await exited;
   ({ app, page } = await launch());
   await page.locator('.wb-side-fav', { hasText: 'Ilya Corrin' }).click();
   await ed().getByText('Last words before closing.').waitFor();
-  check((await mentionNames()) === 'Kethra Prime|Kethran Navy|Free Lanes Compact', 'text and mentions still there after restart');
+  check((await mentionNames()) === 'Kethra Prime|Kethran Navy|Free Lanes Compact', 'Restart now saves the latest text and keeps mentions intact');
 
   // Everything is still there after a restart
   await page.locator('.wb-side-fav', { hasText: 'Kethra Prime' }).click();
@@ -725,7 +835,7 @@ try {
     check(rel.sourceId === sela.id, `connection to ${target.name} stored`);
   }
 
-  await page.locator('.wb-sidebar-foot').getByRole('button', { name: 'Settings' }).click();
+  await openSettings(page);
   await page.getByRole('tab', { name: 'Relations' }).click();
   await page.locator('.settings-template-title', { hasText: 'Family' }).waitFor();
   const relRows = async () => (await page.locator('.settings-field-name').allTextContents()).join('|');
@@ -1074,7 +1184,7 @@ try {
   await fieldForm().getByLabel('Show on all states').check();
   await fieldForm().getByRole('button', { name: 'Add field' }).click();
   await row('Bases').waitFor();
-  await page.locator('.wb-sidebar-foot').getByRole('button', { name: 'Settings' }).click();
+  await openSettings(page);
   await page.getByRole('tab', { name: 'Types and templates' }).click();
   await page.locator('.settings-type-rows .wb-side-row', { hasText: 'State' }).first().click();
   await page.locator('.settings-field-name', { hasText: /^Bases$/ }).waitFor();
@@ -1507,8 +1617,8 @@ try {
   await shot(page, '90-capital-history');
 
   const setPresent = async (date) => {
-    await page.locator('.wb-world').click();
-    await page.getByRole('menuitem', { name: 'Settings' }).click();
+    await openSettings(page);
+    await page.getByRole('tab', { name: 'World', exact: true }).click();
     await page.getByLabel('Present').fill(date);
     await page.getByRole('button', { name: 'Save changes' }).click();
     await page.locator('.settings-saved').waitFor();

@@ -5,6 +5,7 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import type { LayoutPrefs } from '../shared/api';
+import type { UpdatePreferences } from '../shared/app-updates';
 import { DEFAULT_THEME, THEMES, type ThemeId } from '../shared/design.generated';
 
 export const RECENT_WORLDS_MAX = 10;
@@ -20,6 +21,7 @@ export interface AppSettings {
   recentWorlds: StoredRecentWorld[];
   lastWorldPath: string | null;
   layout: LayoutPrefs;
+  updates: UpdatePreferences;
 }
 
 const DEFAULT_LAYOUT: LayoutPrefs = { sidebarOpen: true, panelOpen: true, expandedPlaceTree: [] };
@@ -29,6 +31,7 @@ const DEFAULTS: AppSettings = {
   recentWorlds: [],
   lastWorldPath: null,
   layout: DEFAULT_LAYOUT,
+  updates: { autoUpdate: true, lastCheck: null, pendingInstall: null },
 };
 
 export class AppSettingsStore {
@@ -66,6 +69,14 @@ export class AppSettingsStore {
     this.update({ layout });
   }
 
+  getUpdatePreferences(): UpdatePreferences {
+    return structuredClone(this.settings.updates);
+  }
+
+  setUpdatePreferences(updates: UpdatePreferences): void {
+    this.update({ updates });
+  }
+
   forget(path: string): void {
     this.update({
       recentWorlds: this.settings.recentWorlds.filter((w) => !samePath(w.path, path)),
@@ -79,12 +90,13 @@ export class AppSettingsStore {
   }
 
   private update(patch: Partial<AppSettings>): void {
-    this.settings = { ...this.settings, ...patch };
+    const updated = { ...this.settings, ...patch };
     mkdirSync(dirname(this.file), { recursive: true });
     // Write to a temporary file first so a crash never leaves half a file behind.
     const tmp = `${this.file}.tmp`;
-    writeFileSync(tmp, JSON.stringify(this.settings, null, 2));
+    writeFileSync(tmp, JSON.stringify(updated, null, 2));
     renameSync(tmp, this.file);
+    this.settings = updated;
   }
 
   private load(): AppSettings {
@@ -105,12 +117,25 @@ export class AppSettingsStore {
           panelOpen: typeof raw.layout?.panelOpen === 'boolean' ? raw.layout.panelOpen : DEFAULT_LAYOUT.panelOpen,
           expandedPlaceTree: placeTreeExpansion(raw.layout?.expandedPlaceTree) ?? [],
         },
+        updates: storedUpdatePreferences(raw.updates),
       };
     } catch {
       // A damaged settings file must never stop the app from starting.
       return structuredClone(DEFAULTS);
     }
   }
+}
+
+function storedUpdatePreferences(raw: UpdatePreferences | undefined): UpdatePreferences {
+  const check = raw?.lastCheck;
+  const install = raw?.pendingInstall;
+  return {
+    autoUpdate: typeof raw?.autoUpdate === 'boolean' ? raw.autoUpdate : DEFAULTS.updates.autoUpdate,
+    lastCheck: check && Number.isFinite(check.at) && Math.abs(check.at) <= 8.64e15 &&
+      (check.result === 'current' || check.result === 'available' || check.result === 'failed') ? check : null,
+    pendingInstall: typeof install?.from === 'string' && typeof install.update?.version === 'string' &&
+      typeof install.update.notes === 'string' ? install : null,
+  };
 }
 
 export function placeTreeExpansion(raw: unknown): string[] | null {

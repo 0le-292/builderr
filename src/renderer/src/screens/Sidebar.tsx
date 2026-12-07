@@ -5,6 +5,7 @@ import { useMemo, useRef } from 'react';
 import type { EntrySummary, EntryTypeInfo, PlaceTreeEntry, WorldInfo } from '../../../shared/api';
 import { t, typeLabel } from '../i18n/i18n';
 import { Icon, Keys, TypeIcon, useDismiss, useScrollingClass } from '../ui/components';
+import { WorldMenuUpdate } from './AppUpdates';
 
 interface Props {
   world: WorldInfo;
@@ -155,12 +156,6 @@ export function Sidebar(p: Props) {
       </div>
 
       <div className="wb-sidebar-foot">
-        <button type="button" className="wb-side-row" onClick={p.onSettings}>
-          <span className="wb-side-icon">
-            <Icon name="settings" />
-          </span>
-          <span className="wb-side-label">{t('shell.settings')}</span>
-        </button>
         <span className="shell-author text-caption">{t('start.writingAs', { name: p.authorName })}</span>
       </div>
     </nav>
@@ -245,6 +240,7 @@ function WorldMenu({ world, open, onToggle, onClose, onSettings, onSwitchWorld }
       </button>
       {open && (
         <div className="menu" role="menu">
+          <WorldMenuUpdate onClose={onClose} />
           <button type="button" role="menuitem" className="menu-item text-ui" onClick={pick(onSettings)}>
             <Icon name="settings" />
             {t('worldMenu.settings')}
