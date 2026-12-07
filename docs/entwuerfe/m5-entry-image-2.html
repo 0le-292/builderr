@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en" data-theme="graphite">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Entry image in large view – Builderr draft</title>
+<link rel="stylesheet" href="../../src/renderer/src/styles/tokens.css">
+<link rel="stylesheet" href="../../src/renderer/src/styles/components.css">
+<link rel="stylesheet" href="../../src/renderer/src/styles/app.css">
+<link rel="stylesheet" href="m5.css">
+<script src="../../design/system/components/lib/react.production.min.js"></script>
+<script src="../../design/system/components/lib/react-dom.production.min.js"></script>
+<script src="../../design/system/components/bundle.js"></script>
+<script src="m5.js"></script>
+</head>
+<body>
+<div id="root"></div>
+<script>
+function Page() {
+  return h(WorldWindow, {
+    className: 'is-viewer', current: 'Kethra IV', entry: true,
+    overlay: h(ImageViewer, { asset: assets.planet, title: 'Kethra IV' })
+  },
+    h(PlanetEntry, { panel: h(Fragment, null, h(EntryImage, { asset: assets.planet }), h(PlanetFields)) }));
+}
+
+renderDraft(Page);
+</script>
+</body>
+</html>

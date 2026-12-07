@@ -40,6 +40,7 @@ import { checkTextDoc } from '../shared/text';
 import { readTimeSpan, type TimeSpan } from '../shared/time-span';
 import { checkAuthorName } from '../shared/validation';
 import { AppSettingsStore, placeTreeExpansion } from './app-settings';
+import type { AppUpdates } from './app-updates';
 import { EntryStore } from './entry-store';
 import { EntryViewStore } from './entry-views';
 import { asFamilyTreeView, familyTree } from './family-tree';
@@ -64,10 +65,12 @@ export interface ServerOptions {
   rendererDir?: string;
   /** Extra origin allowed to call the API (the Vite dev server during development). */
   devOrigin?: string;
+  appUpdates?: (settings: AppSettingsStore) => AppUpdates;
 }
 
 export function createApp(options: ServerOptions) {
   const settings = new AppSettingsStore(options.appDataDir);
+  const updates = options.appUpdates?.(settings);
   const networkViews = new NetworkViewStore(resolve(options.appDataDir, 'network-views'));
   const familyTreeViews = new EntryViewStore(resolve(options.appDataDir, 'family-tree-views'), asFamilyTreeView);
   const structureViews = new EntryViewStore(resolve(options.appDataDir, 'structure-views'), asStructureView);
@@ -130,6 +133,24 @@ export function createApp(options: ServerOptions) {
 
   app.get('/api/app', (c) => c.json(appState()));
 
+  if (updates) {
+    app.get('/api/app/updates', (c) => c.json(updates.state()));
+    app.post('/api/app/updates/check', (c) => {
+      void updates.check();
+      return c.body(null, 204);
+    });
+    app.put('/api/app/updates/auto', async (c) => {
+      const body = await readJson(c);
+      if (typeof body?.enabled !== 'boolean') return fail(c, 'invalid_input');
+      updates.setAutoUpdate(body.enabled);
+      return c.body(null, 204);
+    });
+    app.delete('/api/app/updates/success', (c) => {
+      updates.acknowledgeSuccess();
+      return c.body(null, 204);
+    });
+  }
+
   app.put('/api/app/author', async (c) => {
     const body = await readJson(c);
     const name = typeof body?.name === 'string' ? body.name : '';
@@ -164,7 +185,7 @@ export function createApp(options: ServerOptions) {
     const body = await readJson(c);
     const input = asCreateInput(body);
     if (!input) return fail(c, 'invalid_input');
-    // The suggested folder (Documents/Worldbuilding) is created on first use.
+    // The suggested folder (Documents/Builderr) is created on first use.
     if (resolve(input.parentDir) === resolve(options.defaultWorldsDir)) mkdirSync(options.defaultWorldsDir, { recursive: true });
     const world = worlds.create(input, author());
     settings.rememberOpened(world.path, world.name);
@@ -502,7 +523,7 @@ export function createApp(options: ServerOptions) {
     app.get('*', serveStatic({ root, path: 'index.html' }));
   }
 
-  return { app, worlds, settings };
+  return { app, worlds, settings, updates };
 }
 
 async function readJson(c: Context): Promise<Record<string, unknown> | null> {

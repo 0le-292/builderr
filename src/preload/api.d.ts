@@ -22,6 +22,8 @@ export interface DesktopBridge {
   openWebLink(url: string): Promise<void>;
   /** Runs `save` when the window is about to close; the window closes when it returns true. */
   onBeforeClose(save: () => Promise<boolean>): void;
+  /** Requests a normal window close and restarts after installing the downloaded App Update. */
+  restartToUpdate(): Promise<void>;
   /** Calls `listener` with the details of every right-click. Returns a function that stops it. */
   onContextInfo(listener: (info: ContextInfo) => void): () => void;
   /** Cut, Copy, Paste or Select all in the focused text, like the keys do. */

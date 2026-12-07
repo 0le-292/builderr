@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en" data-theme="graphite">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Portrait entry image – Builderr draft</title>
+<link rel="stylesheet" href="../../src/renderer/src/styles/tokens.css">
+<link rel="stylesheet" href="../../src/renderer/src/styles/components.css">
+<link rel="stylesheet" href="../../src/renderer/src/styles/app.css">
+<link rel="stylesheet" href="m5.css">
+<script src="../../design/system/components/lib/react.production.min.js"></script>
+<script src="../../design/system/components/lib/react-dom.production.min.js"></script>
+<script src="../../design/system/components/bundle.js"></script>
+<script src="m5.js"></script>
+</head>
+<body>
+<div id="root"></div>
+<script>
+function Page() {
+  return h(WorldWindow, { current: 'Ilya Corrin', entry: true },
+    h(DraftEntry, {
+      header: {
+        type: 'character', typeLabel: 'Character', name: 'Ilya Corrin',
+        aliases: ['The Ashen Pilot', 'Corrin–7'], meta: 'Last edited by Mara, 2 days ago'
+      },
+      panel: h(Fragment, null,
+        h(EntryImage, { asset: assets.ilya }),
+        h(W.FieldList, {
+          title: 'Fields', addLabel: 'Add field',
+          fields: [
+            { label: 'Species', kind: 'reference', refs: [{ type: 'life-form', name: 'Human' }] },
+            { label: 'Homeworld', kind: 'reference', refs: [{ type: 'place', name: 'Kethra IV' }] },
+            { label: 'Occupation', value: 'Pilot' },
+            { label: 'Rank', value: 'Captain' }
+          ]
+        }))
+    },
+      h('p', null, 'Ilya Corrin grew up in the dockyards of ', h(W.EntryLink, { type: 'place', name: 'Kethra IV' }),
+        ', where the cliff road links the docks to the settlements of Ashfall Region.'),
+      h('h2', { className: 'text-prose-h2' }, 'Service'),
+      h('p', null, 'Corrin flew picket runs along the Reach with the ', h(W.EntryLink, { type: 'organization', name: 'Kethran Navy' }),
+        '. She later took command of a courier for the ', h(W.EntryLink, { type: 'organization', name: 'Free Lanes Compact' }), '.')));
+}
+
+renderDraft(Page);
+</script>
+</body>
+</html>

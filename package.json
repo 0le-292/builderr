@@ -1,7 +1,7 @@
 {
-  "name": "worldbuilding",
-  "productName": "Worldbuilding",
-  "version": "0.1.0",
+  "name": "builderr",
+  "productName": "Builderr",
+  "version": "0.5.0",
   "description": "Desktop app for two authors to record a world as connected entries",
   "private": true,
   "type": "module",
@@ -23,6 +23,7 @@
   },
   "dependencies": {
     "@hono/node-server": "^2.1.11",
+    "electron-updater": "^6.8.11",
     "hono": "^4.13.23"
   },
   "devDependencies": {

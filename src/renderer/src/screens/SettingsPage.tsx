@@ -1,6 +1,4 @@
-// Settings of the open World, shown in place of the entry page: General (name,
-// Era Suffix, Present), Types and templates, Relations, Place Kinds, Organization Categories.
-// Everything here is data in the World file (ADR 0005).
+// Settings for this installation and the open World, shown in place of the entry page.
 
 import { useState } from 'react';
 import {
@@ -19,19 +17,23 @@ import { checkLabel } from '../../../shared/validation';
 import { api, codeOf } from '../api/client';
 import { errorText, fieldLabel, optionLabel, t, typeLabel, type TextKey } from '../i18n/i18n';
 import { Button, ConfirmDialog, Input, MenuItem, TypeIcon, useMenu } from '../ui/components';
+import { AppUpdateSettings } from './AppUpdates';
 import { FieldForm } from './FieldForm';
 import { InlineText } from './FieldsPanel';
 import { RelationSettings } from './RelationSettings';
 import { checkWorldForm, fieldOf, hasErrors, WorldFormFields, type WorldFormErrors, type WorldFormValues } from './WorldForm';
 
-export type SettingsTab = 'general' | 'types' | 'relations' | BuiltinList;
+type SettingsTab = 'general' | 'world' | 'types' | 'relations' | BuiltinList;
 
-const TABS: Array<[SettingsTab, TextKey]> = [
-  ['general', 'settings.tabGeneral'],
-  ['types', 'settings.tabTypes'],
-  ['relations', 'settings.tabRelations'],
-  ['place-kind', 'settings.tabPlaceKinds'],
-  ['organization-category', 'settings.tabCategories'],
+const TAB_GROUPS: Array<{ label: TextKey; tabs: Array<[SettingsTab, TextKey]> }> = [
+  { label: 'settings.appGroup', tabs: [['general', 'settings.tabGeneral']] },
+  { label: 'settings.worldGroup', tabs: [
+    ['world', 'settings.tabWorld'],
+    ['types', 'settings.tabTypes'],
+    ['relations', 'settings.tabRelations'],
+    ['place-kind', 'settings.tabPlaceKinds'],
+    ['organization-category', 'settings.tabCategories'],
+  ] },
 ];
 
 interface Props {
@@ -53,38 +55,41 @@ export function SettingsPage({ world, catalog, entries, onWorld, onTypes, onClos
           {t('settings.close')}
         </Button>
       </header>
-      <div className="settings-tabs" role="tablist">
-        {TABS.map(([id, label]) => (
-          <button
-            type="button"
-            key={id}
-            role="tab"
-            aria-selected={tab === id}
-            className="settings-tab text-ui-strong"
-            onClick={() => setTab(id)}
-          >
-            {t(label)}
-          </button>
-        ))}
-      </div>
-      <div className="settings-body" role="tabpanel">
-        {tab === 'general' && <GeneralSettings world={world} onSaved={onWorld} />}
-        {tab === 'types' && <TypeSettings worldId={world.id} catalog={catalog} entries={entries} onTypes={onTypes} onOpenList={setTab} />}
-        {tab === 'relations' && <RelationSettings worldId={world.id} />}
-        {(tab === 'place-kind' || tab === 'organization-category') && (
-          <div className="settings-narrow">
-            <p className="settings-intro text-ui">{t(tab === 'place-kind' ? 'settings.placeKindsIntro' : 'settings.categoriesIntro')}</p>
-            <OptionsEditor worldId={world.id} list={catalog.lists.find((l) => l.builtin === tab)} onTypes={onTypes} />
-          </div>
-        )}
+      <div className="settings-layout">
+        <div className="settings-tabs" role="tablist" aria-label={t('settings.title')} aria-orientation="vertical">
+          {TAB_GROUPS.map(({ label, tabs }) => (
+            <div key={label} role="group" aria-labelledby={label} className="settings-tab-group">
+              <span id={label} className="wb-section-title text-section">{t(label)}</span>
+              {tabs.map(([id, name]) => (
+                <button type="button" key={id} id={`settings-tab-${id}`} role="tab"
+                  aria-selected={tab === id} aria-controls="settings-panel" className="wb-side-row settings-tab text-ui"
+                  onClick={() => setTab(id)}>
+                  {t(name)}
+                </button>
+              ))}
+            </div>
+          ))}
+        </div>
+        <div className="settings-body" id="settings-panel" role="tabpanel" aria-labelledby={`settings-tab-${tab}`}>
+          {tab === 'general' && <AppUpdateSettings />}
+          {tab === 'world' && <WorldSettings world={world} onSaved={onWorld} />}
+          {tab === 'types' && <TypeSettings worldId={world.id} catalog={catalog} entries={entries} onTypes={onTypes} onOpenList={setTab} />}
+          {tab === 'relations' && <RelationSettings worldId={world.id} />}
+          {(tab === 'place-kind' || tab === 'organization-category') && (
+            <div className="settings-narrow">
+              <p className="settings-intro text-ui">{t(tab === 'place-kind' ? 'settings.placeKindsIntro' : 'settings.categoriesIntro')}</p>
+              <OptionsEditor worldId={world.id} list={catalog.lists.find((l) => l.builtin === tab)} onTypes={onTypes} />
+            </div>
+          )}
+        </div>
       </div>
     </div>
   );
 }
 
-// --- General -------------------------------------------------------------------------------
+// --- World ---------------------------------------------------------------------------------
 
-function GeneralSettings({ world, onSaved }: { world: WorldInfo; onSaved: (w: WorldInfo) => void }) {
+function WorldSettings({ world, onSaved }: { world: WorldInfo; onSaved: (w: WorldInfo) => void }) {
   const [values, setValues] = useState<WorldFormValues>({ name: world.name, eraSuffix: world.eraSuffix, present: formatWorldDate(world.present) });
   const [errors, setErrors] = useState<WorldFormErrors>({});
   const [formError, setFormError] = useState<string | null>(null);

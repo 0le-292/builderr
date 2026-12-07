@@ -19,6 +19,7 @@ const bridge: DesktopBridge = {
   },
   edit: (command) => ipcRenderer.invoke(IPC.edit, command),
   replaceMisspelling: (word) => ipcRenderer.invoke(IPC.replaceMisspelling, word),
+  restartToUpdate: () => ipcRenderer.invoke(IPC.restartToUpdate),
   onBeforeClose: (save) => {
     ipcRenderer.on(IPC.beforeClose, () => {
       void save()

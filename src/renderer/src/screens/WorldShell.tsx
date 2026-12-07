@@ -642,7 +642,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
       </main>
 
       {undoNotice && (
-        <div className="toast text-ui" role="status">
+        <div className="toast undo-toast text-ui" role="status">
           <span>
             {undoError ?? (undoNotice.kind === 'entry'
               ? t('entry.trashed', { name: undoNotice.entry.name })

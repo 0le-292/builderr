@@ -77,6 +77,8 @@
   --width-prose: 680px;
   --width-field-label: 160px;
   --width-dialog: 480px;
+  --height-update-notes: 40vh;
+  --divider-width: 1px;
   --width-popover: 320px;
   --network-line-width: 1.5px;
   --network-dot-width: 2.5px;

@@ -3,6 +3,7 @@ import type { AppState, WorldInfo } from '../../../shared/api';
 import { api, codeOf } from '../api/client';
 import { errorText, t } from '../i18n/i18n';
 import { Button, Icon, useScrollingClass } from '../ui/components';
+import { StartScreenUpdates } from './AppUpdates';
 import { AuthorDialog } from './AuthorScreens';
 import { CreateWorldDialog } from './CreateWorldDialog';
 
@@ -114,6 +115,7 @@ export function StartScreen({ state, initialError, onState, onOpened }: Props) {
           )}
         </section>
       </div>
+      <StartScreenUpdates />
 
       {creating && (
         <CreateWorldDialog defaultParentDir={state.defaultWorldsDir} onClose={() => setCreating(false)} onCreated={onOpened} />

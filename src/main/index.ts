@@ -10,10 +10,15 @@ import en from '../renderer/src/i18n/en.json';
 import { THEME_SURFACE, DEFAULT_THEME } from '../shared/design.generated';
 import { isWebAddress } from '../shared/web-address';
 import { startServer, type RunningServer } from '../server/index';
+import { AppUpdates } from '../server/app-updates';
 import { IPC } from '../preload/channels';
+import { IS_TEST_BUILD, TEST_BUILD_DATA_FOLDER } from './build-info';
+import { screenshotUpdateSource, windowsUpdateSource } from './update-source';
 
 // Lets the screenshot script run the app with its own, empty settings.
+// A Test Build keeps its settings apart from the normal installation (M5.0).
 if (process.env.WB_USER_DATA) app.setPath('userData', process.env.WB_USER_DATA);
+else if (IS_TEST_BUILD) app.setPath('userData', join(app.getPath('appData'), TEST_BUILD_DATA_FOLDER));
 
 if (!app.requestSingleInstanceLock()) app.quit();
 
@@ -22,13 +27,21 @@ const CLOSE_ANSWER_TIMEOUT_MS = 10_000;
 
 let server: RunningServer | null = null;
 let win: BrowserWindow | null = null;
+let restartToUpdate = false;
+
+function updateSource() {
+  if (IS_TEST_BUILD) return null;
+  if (app.isPackaged) return process.platform === 'win32' ? windowsUpdateSource() : null;
+  if (process.env.WB_USER_DATA && process.env.WB_SCREENSHOT_UPDATES === 'true') return screenshotUpdateSource();
+  return null;
+}
 
 async function start(): Promise<void> {
   Menu.setApplicationMenu(null);
 
   const token = randomBytes(32).toString('hex');
   const devUrl = process.env.ELECTRON_RENDERER_URL;
-  const defaultWorldsDir = process.env.WB_WORLDS_DIR ?? join(app.getPath('documents'), 'Worldbuilding');
+  const defaultWorldsDir = process.env.WB_WORLDS_DIR ?? join(app.getPath('documents'), 'Builderr');
 
   server = await startServer({
     appDataDir: app.getPath('userData'),
@@ -36,7 +49,14 @@ async function start(): Promise<void> {
     token,
     rendererDir: devUrl ? undefined : join(import.meta.dirname, '../renderer'),
     devOrigin: devUrl ? new URL(devUrl).origin : undefined,
+    appUpdates: (settings) => new AppUpdates(
+      app.getVersion(),
+      IS_TEST_BUILD,
+      updateSource(),
+      settings,
+    ),
   });
+  void server.updates?.start();
 
   // Every request to the internal server carries the secret. The interface code never sees it.
   session.defaultSession.webRequest.onBeforeSendHeaders({ urls: [`${server.url}/*`] }, (details, done) => {
@@ -102,9 +122,10 @@ async function start(): Promise<void> {
     dialogOpen = false;
     asked = false;
     if (response === 0) closeNow();
+    else restartToUpdate = false;
   };
   const finishClose = (event: IpcMainEvent, saved: boolean) => {
-    if (!asked || event.sender !== win?.webContents) return;
+    if (!asked || dialogOpen || event.sender !== win?.webContents) return;
     clearTimeout(answerTimer);
     if (saved === true) {
       asked = false;
@@ -126,6 +147,11 @@ async function start(): Promise<void> {
     win?.webContents.send(IPC.beforeClose);
     // A window that does not answer (hung) must not keep the program open for good.
     answerTimer = setTimeout(() => void askCloseAnyway(en.closeWindow.noAnswer), CLOSE_ANSWER_TIMEOUT_MS);
+  });
+  ipcMain.handle(IPC.restartToUpdate, (event) => {
+    if (event.sender !== win?.webContents || server?.updates?.state().status.kind !== 'ready') return;
+    restartToUpdate = true;
+    win.close();
   });
 
   // Right-click: Electron shows no menu itself. The window draws its own (ui/ContextMenu.tsx)
@@ -177,5 +203,22 @@ app.on('will-quit', (e) => {
   const s = server;
   server = null;
   // Electron ignores a second quit() during quitting; exit() ends the process directly.
-  void s.stop().finally(() => app.exit(0));
+  void s.stop().then(async () => {
+    let failed = false;
+    try {
+      failed = await s.updates?.installOnClose(restartToUpdate) === false;
+    } catch (error) {
+      console.error('Could not start the Builderr installer', error);
+      failed = true;
+    }
+    if (failed) {
+      await dialog.showMessageBox({
+        type: 'error',
+        message: en.updates.installFailed,
+        detail: en.updates.installRetry,
+      });
+    }
+  })
+    .catch((error) => console.error('Could not finish closing Builderr', error))
+    .finally(() => app.exit(0));
 });

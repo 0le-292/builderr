@@ -43,6 +43,7 @@ import type {
   WorldTypes,
 } from '../../../shared/api';
 import type { TimeSpan } from '../../../shared/time-span';
+import type { AppUpdateState } from '../../../shared/app-updates';
 
 export class ApiError extends Error {
   constructor(
@@ -78,6 +79,10 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
 
 export const api = {
   appState: () => call<AppState>('GET', '/api/app'),
+  appUpdates: () => call<AppUpdateState>('GET', '/api/app/updates'),
+  checkForUpdates: () => call<void>('POST', '/api/app/updates/check'),
+  setAutoUpdate: (enabled: boolean) => call<void>('PUT', '/api/app/updates/auto', { enabled }),
+  acknowledgeUpdate: () => call<void>('DELETE', '/api/app/updates/success'),
   setAuthorName: (name: string) => call<AppState>('PUT', '/api/app/author', { name }),
   forgetRecent: (path: string) => call<AppState>('DELETE', '/api/app/recent', { path }),
   createWorld: (input: CreateWorldInput) => call<WorldInfo>('POST', '/api/worlds', input),

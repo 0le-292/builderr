@@ -5,6 +5,7 @@ import { saveBeforeClose } from './api/before-close';
 import { saveAllEditors } from './editor/saver';
 import { errorText, t } from './i18n/i18n';
 import { WelcomeScreen } from './screens/AuthorScreens';
+import { AppUpdateProvider } from './screens/AppUpdates';
 import { StartScreen } from './screens/StartScreen';
 import { WorldShell } from './screens/WorldShell';
 
@@ -13,6 +14,10 @@ saveBeforeClose(saveAllEditors);
 type Phase = { kind: 'loading' } | { kind: 'failed' } | { kind: 'ready'; state: AppState };
 
 export function App() {
+  return <AppUpdateProvider><AppContent /></AppUpdateProvider>;
+}
+
+function AppContent() {
   const [phase, setPhase] = useState<Phase>({ kind: 'loading' });
   const [world, setWorld] = useState<WorldInfo | null>(null);
   const [startError, setStartError] = useState<string | null>(null);
