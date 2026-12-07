@@ -65,7 +65,7 @@ export function PlaceOverview({ worldId, entryId, worldTime, revision, onOpenEnt
           {data.inside.map(({ kind, places }) => (
             <div className="wb-rel-group" key={kind?.id ?? 'other'}>
               <h4 className="wb-rel-label text-label">{kindLabel(kind)}</h4>
-              <OverviewList rows={places.map(({ entry, parent }) => (
+              <InsideList rows={places.map(({ entry, parent }) => (
                 <li className="wb-rel-item place-overview-row is-inside" key={entry.id}>
                   <div className="place-overview-names">
                     <RelationEntryLink entry={entry} baseType="place" onOpenEntry={onOpenEntry} />
@@ -80,14 +80,13 @@ export function PlaceOverview({ worldId, entryId, worldTime, revision, onOpenEnt
       {!!data?.lifeForms.length && (
         <section>
           <h3 className="place-overview-heading text-section">{t('placeOverview.lifeForms')}</h3>
-          <OverviewList rows={relationRows(data.lifeForms, 'from')} />
+          <ul className="wb-rel-items">{relationRows(data.lifeForms, 'from')}</ul>
         </section>
       )}
       {!!data?.controlledBy.length && (
         <section>
           <h3 className="place-overview-heading text-section">{t('placeOverview.controlledBy')}</h3>
-          <OverviewList rows={relationRows(data.controlledBy.filter(({ place }) => place.id === entryId), 'via')} />
-          <OverviewList rows={relationRows(data.controlledBy.filter(({ place }) => place.id !== entryId), 'via')} />
+          <ul className="wb-rel-items">{relationRows(data.controlledBy, 'via')}</ul>
         </section>
       )}
     </section>
@@ -99,9 +98,8 @@ function kindLabel(kind: ChoiceOption | null) {
   return kind.name ?? t(`placeOverview.kinds.${kind.key}` as TextKey);
 }
 
-function OverviewList({ rows }: { rows: ReactNode[] }) {
+function InsideList({ rows }: { rows: ReactNode[] }) {
   const [expanded, setExpanded] = useState(false);
-  if (!rows.length) return null;
   const more = rows.length - PAGE_SIZE;
   return (
     <ul className="wb-rel-items">

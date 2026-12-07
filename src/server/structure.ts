@@ -47,13 +47,25 @@ export function structure(db: WorldDb, present: WorldDate, entryId: string, view
     }));
 
   const lines = new Map<string, StructureLine>();
-  const levels = walk(entryId, relations, 'targetId', 'sourceId', view.below, lines);
+  const below = walk(entryId, relations, 'targetId', 'sourceId', view.below, lines);
+  const levels = new Map(below);
   for (const [id, steps] of walk(entryId, relations, 'sourceId', 'targetId', view.above, lines)) {
     if (steps) levels.set(id, -steps);
   }
+
+  // Complete each descendant's parent lines without starting another walk.
+  const additionalParents = new Map<string, number>();
+  for (const line of relations) {
+    if (!below.get(line.sourceId)) continue;
+    if (!levels.has(line.targetId)) {
+      const level = levels.get(line.sourceId)! - 1;
+      additionalParents.set(line.targetId, Math.min(additionalParents.get(line.targetId) ?? Infinity, level));
+    }
+    lines.set(line.id, line);
+  }
+  for (const [parent, level] of additionalParents) levels.set(parent, level);
   assignLevels(levels, [...lines.values()], entryId);
-  // A second parent can be visible on a higher row even if it was reached on the other
-  // side of the center. A link within one row would require another level of traversal.
+  // Keep the remaining links between entries already placed on different rows.
   for (const line of relations) {
     const child = levels.get(line.sourceId);
     const parent = levels.get(line.targetId);

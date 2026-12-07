@@ -42,7 +42,7 @@ Entschieden in der Befragung, gilt ab M4:
 4. Als Autor möchte ich oben lesen, um wen der Stammbaum geht („Family tree of Ilya Corrin“, mit Typ-Symbol wie „Network of Kira“) und darunter eine Leiste wie im Netz sehen: `Ancestors − 2 +`, `Descendants − 2 +`, „Hide uncertain“ (✓ und Akzentfarbe, wenn an), „Center on…“, rechts in derselben Zeile die Legende.
 5. Als Autor möchte ich Vorfahren und Nachkommen getrennt mit „+“ und „−“ erweitern oder verkleinern, mit Reglern, deren Namen ohne Erklärung verständlich sind („Ancestors“, „Descendants“). Zum Start sind es 2 und 2.
 6. Als Autor möchte ich mit „Center on…“ eine andere Person suchen und den Stammbaum um sie neu aufbauen, ohne erst ihre Seite zu öffnen.
-7. Als Autor möchte ich Eltern über ihren Kindern sehen, verbunden durch Linien. Ein Kind hängt immer an seinen **tatsächlichen** Eltern, auch wenn nur ein Elternteil bekannt ist („other parent unknown“).
+7. Als Autor möchte ich Eltern über ihren Kindern sehen, verbunden durch Linien. Ein Kind hängt immer an seinen **tatsächlichen** Eltern, auch wenn nur ein Elternteil bekannt ist („other parent unknown“). Für Nachkommen in der gewählten Tiefe und Kinder gezeigter Vorfahren erscheinen alle nach „Hide uncertain“ sichtbaren Eltern eine Generation über dem Kind, ohne die Familie von zusätzlich aufgenommenen Eltern weiterzuverfolgen.
 8. Als Autor möchte ich die **Parentage** als Wort an der Linie zum Kind sehen („adopted“, „step“, „foster“). Bei „biological“ steht nichts.
 9. Als Autor möchte ich Ehen („married to“) mit Ring und Jahren am Paar sehen und Partnerschaften („partner of“) ohne Ring.
 10. Als Autor möchte ich alle Ehen und Partnerschaften einer Person sehen, die Partner links und rechts von ihr, auch nacheinander geschlossene (Harlan: Vesna 50120–50139, dann Mira ab 50142).
@@ -142,7 +142,7 @@ Entschieden in der Befragung, gilt ab M4:
 **Structure (M4.4)**
 
 - Gilt für Base Type State und Organization. Knopf „Structure“ auf der Eintragsseite, Rechtsklick „Show structure“, Seite im Verlauf.
-- Nach oben: Ziele von „part of“ und „vassal of“. Nach unten: Quellen von „part of“ und „vassal of“ auf den Eintrag. Tiefe oben 0–20 (Start 1), unten 0–20 (Start 2). Jeder Eintrag höchstens einmal; mehrere übergeordnete = mehrere Linien.
+- Nach oben: Ziele von „part of“ und „vassal of“. Nach unten: Quellen von „part of“ und „vassal of“ auf den Eintrag. Tiefe oben 0–20 (Start 1), unten 0–20 (Start 2). Jeder Eintrag höchstens einmal; mehrere übergeordnete = mehrere Linien. Für jeden innerhalb der gewählten Tiefe unterhalb des Starteintrags gezeigten Eintrag erscheinen auch alle nach „Hide uncertain“ sichtbaren übergeordneten Einträge mit eigener Linie darüber, ohne von zusätzlich aufgenommenen Einträgen aus weiterzusuchen.
 - Kästchen: Typ-Symbol, Name, Existence (wie auf der Eintragsseite), Werte des Felds Organization Category, Leiter: Characters mit „leads“ auf den Eintrag, die bei der Present gelten; mehrere: alphabetisch der erste plus „+N“.
 - Seitenteil für das ausgewählte Kästchen: Members (alle „leads“, „member of“, „works for“ von Characters, gruppiert nach Role; ohne Role nach Beziehungsart), Territory („controls“), Products („produces“), jeweils mit Zeitraum, Gewissheit, beendete blasser. Knöpfe „Open“ und „Show relations“.
 - „Show relations“ öffnet das Netz ab diesem Eintrag mit den Gruppen Diplomacy und Economy eingeschaltet und allen anderen aus. Das wird als Zustand dieses Netzes gespeichert, als hätte der Autor die Filter selbst gesetzt.

@@ -1,4 +1,4 @@
-import { useRef, useState, type MouseEvent, type PointerEvent, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, useState, type MouseEvent, type PointerEvent, type ReactNode, type RefObject } from 'react';
 import { CERTAINTIES } from '../../../shared/api';
 import { t } from '../i18n/i18n';
 import { Button, CertaintyLine } from './components';
@@ -31,6 +31,37 @@ export function DiagramLegend({ children }: { children?: ReactNode }) {
       {children}
     </ul>
   );
+}
+
+export function useDiagramCenter({
+  canvas, stage, center, cardHeight, includeStageTop = true, layoutKey,
+}: {
+  canvas: RefObject<HTMLDivElement | null>;
+  stage: RefObject<HTMLDivElement | null>;
+  center: { x: number; y: number } | undefined;
+  cardHeight: number;
+  includeStageTop?: boolean;
+  layoutKey?: string;
+}) {
+  const previousCenter = useRef<{ x: number; y: number } | null>(null);
+
+  useLayoutEffect(() => {
+    const scroll = canvas.current;
+    if (!center || !scroll || !stage.current) return;
+    const at = {
+      x: center.x + stage.current.offsetLeft,
+      y: center.y + (includeStageTop ? stage.current.offsetTop : 0),
+    };
+    const previous = previousCenter.current;
+    if (previous) {
+      scroll.scrollLeft += at.x - previous.x;
+      scroll.scrollTop += at.y - previous.y;
+    } else {
+      scroll.scrollLeft = at.x - scroll.clientWidth / 2;
+      if (at.y + cardHeight > scroll.clientHeight) scroll.scrollTop = at.y - scroll.clientHeight / 2;
+    }
+    previousCenter.current = at;
+  }, [canvas, stage, center, cardHeight, includeStageTop, layoutKey]);
 }
 
 export function useDiagramPan(threshold: number) {
