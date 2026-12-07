@@ -3,6 +3,7 @@ import type { StructureData, StructureEntry, StructureLine } from '../../../shar
 type Point = { x: number; y: number };
 type Measures = ReturnType<typeof structureMeasures>;
 type Card = Point & { level: number };
+export type StructureLabelSize = { width: number; height: number };
 
 export function structureMeasures(style: Pick<CSSStyleDeclaration, 'getPropertyValue'>) {
   const size = (name: string) => parseFloat(style.getPropertyValue(name));
@@ -11,13 +12,16 @@ export function structureMeasures(style: Pick<CSSStyleDeclaration, 'getPropertyV
     height: size('--height-structure-card'),
     columnGap: size('--space-6') * 2 + size('--space-3'),
     rowGap: size('--space-6') + size('--space-8'),
+    labelGap: size('--space-2'),
     clearance: size('--space-6') + size('--network-dot-width') / 2,
     margin: size('--space-8'),
     dragThreshold: size('--space-1'),
   };
 }
 
-export function layoutStructure({ entryId, entries, lines }: StructureData, size: Measures) {
+export function layoutStructure(
+  { entryId, entries, lines }: StructureData, size: Measures, labelSizes: ReadonlyMap<string, StructureLabelSize>,
+) {
   const rows = new Map<number, StructureEntry[]>();
   const related = new Map<string, Set<string>>();
   for (const entry of entries) {
@@ -45,10 +49,17 @@ export function layoutStructure({ entryId, entries, lines }: StructureData, size
   const min = Math.min(...[...cards.values()].map(({ x }) => x)) - size.width / 2;
   const max = Math.max(...[...cards.values()].map(({ x }) => x)) + size.width / 2;
   const routes = routeLines(lines, cards, size, min, max);
-  const left = Math.min(min, ...routes.map(({ lane }) => lane)) - size.margin;
-  const right = Math.max(max, ...routes.map(({ lane }) => lane)) + size.margin;
+  const { offsets, extraGap } = arrangeLabels(routes, labelSizes, size.labelGap);
+  for (const card of cards.values()) {
+    for (const [level, extra] of extraGap) if (level < card.level) card.y += extra;
+  }
+  const paths = routes.map((route) => drawLine(route, size, offsets, extraGap));
+  const left = Math.min(min, ...paths.map(({ lane, label, line }) =>
+    Math.min(lane, label.x - (labelSizes.get(line.id)?.width ?? 0) / 2))) - size.margin;
+  const right = Math.max(max, ...paths.map(({ lane, label, line }) =>
+    Math.max(lane, label.x + (labelSizes.get(line.id)?.width ?? 0) / 2))) + size.margin;
   for (const card of cards.values()) card.x -= left;
-  const strokes = routes.map(({ line, points, label }) => ({
+  const strokes = paths.map(({ line, points, label }) => ({
     ...line,
     points: points.map(({ x, y }) => `${x - left},${y}`).join(' '),
     label: { x: label.x - left, y: label.y },
@@ -58,7 +69,10 @@ export function layoutStructure({ entryId, entries, lines }: StructureData, size
     strokes,
     center: cards.get(entryId)!,
     width: right - left,
-    height: size.margin * 2 + (levels.at(-1)! - firstLevel) * (size.height + size.rowGap) + size.height,
+    height: size.margin + Math.max(
+      ...[...cards.values()].map(({ y }) => y + size.height),
+      ...paths.map(({ label, line }) => label.y + (labelSizes.get(line.id)?.height ?? 0) / 2),
+    ),
   };
 }
 
@@ -109,31 +123,75 @@ function routeLines(lines: StructureLine[], cards: ReadonlyMap<string, Card>, si
   }
 
   return pairs.map(({ line, upper, lower }) => {
-    const start = { x: portX.get(upper)!.get(line.id)!, y: upper.y + size.height };
-    const sameRow = upper.y === lower.y;
-    const end = { x: portX.get(lower)!.get(line.id)!, y: lower.y + (sameRow ? size.height : 0) };
-    const rail = start.y + size.rowGap / 2;
-    const lastRail = sameRow ? rail : end.y - size.rowGap / 2;
-    let lane = end.x;
-    const between = [...cards.values()].filter((card) => card.y > upper.y && card.y < lower.y);
-    if (between.length) lane = freeLane(end.x, between, size, min, max);
-    const points = [start, { x: start.x, y: rail }, { x: lane, y: rail },
-      { x: lane, y: lastRail }, { x: end.x, y: lastRail }, end];
+    const startX = portX.get(upper)!.get(line.id)!;
+    const endX = portX.get(lower)!.get(line.id)!;
+    const sameRow = upper.level === lower.level;
+    const between = [...cards.values()].filter((card) => card.level > upper.level && card.level < lower.level);
+    const lane = between.length ? freeLane(endX, between, size, min, max) : endX;
 
     // A vassal on the next row can leave from the side when that path clears the whole upper row.
-    const side = upper.x + Math.sign(end.x - upper.x) * size.width / 2;
-    const direction = Math.sign(end.x - upper.x);
+    const direction = Math.sign(endX - upper.x);
+    const side = upper.x + direction * size.width / 2;
     const half = size.width / 2 + size.clearance;
-    const unobstructed = [...cards.values()].every((card) => card === upper || card.y !== upper.y
-      || card.x + half < Math.min(side, end.x) || card.x - half > Math.max(side, end.x));
-    if (line.kind === 'vassal-of' && !sameRow && !between.length && unobstructed
-      && (end.x - side) * direction >= size.clearance) {
-      const y = upper.y + size.height / 2;
-      points.splice(0, points.length, { x: side, y }, { x: end.x, y }, end);
-    }
-    const label = sameRow ? { x: (start.x + end.x) / 2, y: rail } : { x: end.x, y: lastRail };
-    return { line, points, label, lane };
+    const fromSide = line.kind === 'vassal-of' && !sameRow && !between.length && (endX - side) * direction >= size.clearance
+      && [...cards.values()].every((card) => card === upper || card.level !== upper.level
+        || card.x + half < Math.min(side, endX) || card.x - half > Math.max(side, endX));
+    const labelX = sameRow ? (startX + endX) / 2 : endX;
+    const gapAfter = sameRow ? upper.level : lower.level - 1;
+    return { line, upper, lower, startX, endX, lane, sameRow, side: fromSide ? side : null, labelX, gapAfter };
   });
+}
+
+type Route = ReturnType<typeof routeLines>[number];
+
+// Keep each caption on its own line. Pack captions that overlap horizontally
+// onto separate rows, then make room for those rows between the cards.
+function arrangeLabels(routes: Route[], sizes: ReadonlyMap<string, StructureLabelSize>, gap: number) {
+  const labels = routes.flatMap(({ line, labelX, gapAfter }) => {
+    const size = sizes.get(line.id);
+    return size ? [{ id: line.id, gapAfter, left: labelX - size.width / 2, right: labelX + size.width / 2, height: size.height }] : [];
+  }).sort((a, b) => a.left - b.left);
+
+  const rowsByGap = new Map<number, { right: number; height: number; ids: string[] }[]>();
+  for (const { id, gapAfter, left, right, height } of labels) {
+    const rows = rowsByGap.get(gapAfter) ?? [];
+    const row = rows.find((candidate) => candidate.right + gap <= left);
+    if (row) {
+      row.right = right;
+      row.height = Math.max(row.height, height);
+      row.ids.push(id);
+    } else rows.push({ right, height, ids: [id] });
+    rowsByGap.set(gapAfter, rows);
+  }
+
+  const offsets = new Map<string, number>();
+  const extraGap = new Map<number, number>();
+  for (const [level, rows] of rowsByGap) {
+    let offset = 0;
+    let previousHeight = 0;
+    for (const { height, ids } of rows) {
+      if (previousHeight) offset += (previousHeight + height) / 2 + gap;
+      for (const id of ids) offsets.set(id, offset);
+      previousHeight = height;
+    }
+    if (offset > 0) extraGap.set(level, offset);
+  }
+  return { offsets, extraGap };
+}
+
+function drawLine(route: Route, size: Measures, offsets: ReadonlyMap<string, number>, extraGap: ReadonlyMap<number, number>) {
+  const { line, upper, lower, startX, endX, lane, sameRow, side, labelX, gapAfter } = route;
+  const offset = offsets.get(line.id) ?? 0;
+  const start = { x: startX, y: upper.y + size.height };
+  const end = { x: endX, y: lower.y + (sameRow ? size.height : 0) };
+  const rail = start.y + size.rowGap / 2 + (sameRow ? offset : 0);
+  const lastRail = sameRow ? rail : end.y - size.rowGap / 2 - (extraGap.get(gapAfter) ?? 0);
+  const sideY = upper.y + size.height / 2;
+  const points = side !== null
+    ? [{ x: side, y: sideY }, { x: endX, y: sideY }, end]
+    : [start, { x: startX, y: rail }, { x: lane, y: rail },
+      { x: lane, y: lastRail }, { x: endX, y: lastRail }, end];
+  return { line, points, lane, label: { x: labelX, y: lastRail + (sameRow ? 0 : offset) } };
 }
 
 // Intervening rows block vertical routes. Find the nearest corridor that clears

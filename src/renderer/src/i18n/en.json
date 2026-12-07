@@ -857,12 +857,12 @@
   },
   "structure": {
     "title": "Structure of {name}",
-    "parentBodies": "Parent bodies",
-    "subordinateBodies": "Subordinate bodies",
-    "lessParentBodies": "Show one fewer level of parent bodies",
-    "moreParentBodies": "Show one more level of parent bodies",
-    "lessSubordinateBodies": "Show one fewer level of subordinate bodies",
-    "moreSubordinateBodies": "Show one more level of subordinate bodies",
+    "above": "Above",
+    "below": "Below",
+    "lessAbove": "Show one fewer level above",
+    "moreAbove": "Show one more level above",
+    "lessBelow": "Show one fewer level below",
+    "moreBelow": "Show one more level below",
     "vassal": "Vassal",
     "members": "Members",
     "territory": "Territory",
@@ -872,8 +872,8 @@
     "additionalLeaders": "+{count}",
     "moreLeaders": "Additional leaders: {count}",
     "emptyDetails": "No members, territory or products to show",
-    "loadError": "The structure could not be loaded.",
-    "networkError": "The network filters could not be saved."
+    "loadError": "Could not load structure ({reason})",
+    "networkError": "Could not save network filters ({reason}). Choose Show relations to try again"
   },
   "familyTree": {
     "title": "Family tree of {name}",

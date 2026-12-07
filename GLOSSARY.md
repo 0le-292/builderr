@@ -235,14 +235,8 @@ Teil der **Place Overview** für **Life Forms** mit „comes from“. „from �
 Teil der **Place Overview** für „controls“-Verbindungen von **States** und **Organizations**, mit **Time Span** und **Certainty**. „via …“ nennt den übergeordneten Ort, von dem die Kontrolle geerbt wird.
 
 **Structure** (Aufbau):
-Ansicht um einen **State** oder eine **Organization** über „part of“ und „vassal of“. Jeder **Entry** erscheint einmal und kann mehrere übergeordnete Verbindungen haben. Jedes Kästchen zeigt die **Existence**, **Organization Categories** und die Leitung bei der **Present**. Die Installation merkt sich pro Start-**Entry** die Tiefe für **Parent bodies** und **Subordinate bodies** sowie den Schalter „Hide uncertain“.
+Ansicht um einen **State** oder eine **Organization** über „part of“ und „vassal of“. Jeder **Entry** erscheint einmal und kann mehrere übergeordnete Verbindungen haben. Jedes Kästchen zeigt die **Existence**, **Organization Categories** und die Leitung bei der **Present**. Die Installation merkt sich pro Start-**Entry** die Tiefe nach oben („Above“) und unten („Below“) sowie den Schalter „Hide uncertain“.
 _Avoid_: Hierarchy, Org chart, Organigramm (im Code)
-
-**Parent bodies** (Übergeordnete):
-Regler in **Structure** für die Tiefe entlang ausgehender „part of“- und „vassal of“-**Relations**. Er zeigt, zu welchen **States** oder **Organizations** der gewählte **Entry** gehört oder wem er als Vasall untersteht.
-
-**Subordinate bodies** (Untergeordnete):
-Regler in **Structure** für die Tiefe entlang eingehender „part of“- und „vassal of“-**Relations**. Er zeigt die untergeordneten **States** und **Organizations**, einschließlich der Vasallen.
 
 **Members** (Mitglieder):
 Abschnitt im Seitenteil der **Structure** für Characters mit „leads“, „member of“ oder „works for“. Die Verbindungen stehen mit **Time Span** und **Certainty** unter ihrer **Role** oder, falls sie keine haben, unter ihrer Beziehungsart. Frühere Mitglieder und Leiter bleiben sichtbar.
@@ -284,7 +278,7 @@ Die Seite, die Namen, **Aliases**, Feldwerte (Text- und Auswahlfelder) und den T
 _Avoid_: Filter, Volltextsuche (im Code)
 
 **History** (Verlauf):
-Die Folge der Seiten (**Entry**, Startseite der **World**, **Search** mit ihren Suchwörtern, Einstellungen, **Network**, **Timeline** und **Family Tree**), die nacheinander geöffnet wurden. **Back** und **Forward** gehen darin zurück und vor, über die Seitentasten der Maus oder das **Context Menu**. Gilt pro geöffneter **World** und beginnt beim Öffnen neu.
+Die Folge der Seiten (**Entry**, Startseite der **World**, **Search** mit ihren Suchwörtern, Einstellungen, **Network**, **Timeline**, **Family Tree** und **Structure**), die nacheinander geöffnet wurden. **Back** und **Forward** gehen darin zurück und vor, über die Seitentasten der Maus oder das **Context Menu**. Gilt pro geöffneter **World** und beginnt beim Öffnen neu.
 _Avoid_: Navigation Stack, Browserverlauf
 
 **Context Menu** (Rechtsklick-Menü):

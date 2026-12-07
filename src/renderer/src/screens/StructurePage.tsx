@@ -5,7 +5,7 @@ import { api } from '../api/client';
 import { useDiagramView } from '../api/diagram-view';
 import { optionLabel, t, typeLabel } from '../i18n/i18n';
 import { formatTimeSpan } from '../i18n/time-span';
-import { layoutStructure, structureMeasures } from '../structure/layout';
+import { layoutStructure, structureMeasures, type StructureLabelSize } from '../structure/layout';
 import { Button, Toggle, TypeIcon, TypeTag, useScrollingClass } from '../ui/components';
 import { DepthControl, DiagramLegend, useDiagramPan } from '../ui/DiagramControls';
 import { StructurePanel } from './StructurePanel';
@@ -35,7 +35,8 @@ export function StructurePage({ world, root, types, revision, onOpenEntry, onCho
   const stage = useRef<HTMLDivElement>(null);
   const canvas = useScrollingClass<HTMLDivElement>();
   const [size] = useState(() => structureMeasures(getComputedStyle(document.documentElement)));
-  const drawing = useMemo(() => data && layoutStructure(data, size), [data, size]);
+  const [labelSizes, setLabelSizes] = useState<ReadonlyMap<string, StructureLabelSize>>(() => new Map());
+  const drawing = useMemo(() => data && layoutStructure(data, size, labelSizes), [data, size, labelSizes]);
   const ended = useMemo(() => new Set(data?.entries.filter((entry) => entry.ended).map(({ id }) => id)), [data]);
   const { dragging, handlers } = useDiagramPan(size.dragThreshold);
   const selectedEntry = data?.entries.find(({ id }) => id === selected);
@@ -44,6 +45,25 @@ export function StructurePage({ world, root, types, revision, onOpenEntry, onCho
   useEffect(() => {
     if (selected && data && !selectedEntry) setSelected(null);
   }, [data, selected, selectedEntry]);
+
+  useLayoutEffect(() => {
+    if (!stage.current) return;
+    const labels = stage.current.querySelectorAll<HTMLElement>('.structure-line-label');
+    const measure = () => {
+      const current = new Map([...labels].map((label) => {
+        const { width, height } = label.getBoundingClientRect();
+        return [label.dataset.relationId!, { width: Math.ceil(width), height: Math.ceil(height) }];
+      }));
+      setLabelSizes((previous) => previous.size === current.size && [...current].every(([id, { width, height }]) => {
+        const known = previous.get(id);
+        return known?.width === width && known.height === height;
+      }) ? previous : current);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    for (const label of labels) observer.observe(label);
+    return () => observer.disconnect();
+  }, [data]);
 
   useLayoutEffect(() => {
     if (!drawing || !canvas.current || !stage.current) return;
@@ -71,9 +91,9 @@ export function StructurePage({ world, root, types, revision, onOpenEntry, onCho
       <header className="network-head">
         <h1 className="network-title text-title">{rootType && <TypeIcon type={rootType.baseType} />}{title}</h1>
         <div className="network-tools family-tools">
-          <DepthControl label={t('structure.parentBodies')} less={t('structure.lessParentBodies')} more={t('structure.moreParentBodies')}
+          <DepthControl label={t('structure.above')} less={t('structure.lessAbove')} more={t('structure.moreAbove')}
             depth={view.above} max={STRUCTURE_MAX_DEPTH} disabled={loading || !data} onChange={(above) => change({ above })} />
-          <DepthControl label={t('structure.subordinateBodies')} less={t('structure.lessSubordinateBodies')} more={t('structure.moreSubordinateBodies')}
+          <DepthControl label={t('structure.below')} less={t('structure.lessBelow')} more={t('structure.moreBelow')}
             depth={view.below} max={STRUCTURE_MAX_DEPTH} disabled={loading || !data} onChange={(below) => change({ below })} />
           <Toggle on={view.hideUncertain} disabled={loading || !data} onChange={(hideUncertain) => change({ hideUncertain })}>
             {t('network.hideUncertain')}
@@ -84,7 +104,7 @@ export function StructurePage({ world, root, types, revision, onOpenEntry, onCho
       </header>
       {error && (
         <div className="family-error text-ui" role="alert">
-          {t('structure.loadError')} {error}
+          {t('structure.loadError', { reason: error })}
           <Button variant="ghost" size="sm" onClick={retry}>{t('network.retry')}</Button>
         </div>
       )}
@@ -109,7 +129,7 @@ export function StructurePage({ world, root, types, revision, onOpenEntry, onCho
                   const active = [line.sourceId, line.targetId].some((id) => id === hovered || id === focused);
                   const dim = line.ended || ended.has(line.sourceId) || ended.has(line.targetId);
                   return (
-                    <g key={line.id} data-members={`${line.sourceId} ${line.targetId}`} data-relation-kind={line.kind}
+                    <g key={line.id} data-relation-id={line.id} data-members={`${line.sourceId} ${line.targetId}`} data-relation-kind={line.kind}
                       className={`family-relation network-relation is-${line.certainty}${dim ? ' is-ended' : ''}${active ? ' is-active' : ''}`}>
                       <polyline className="network-line" points={line.points} />
                     </g>
@@ -123,7 +143,7 @@ export function StructurePage({ world, root, types, revision, onOpenEntry, onCho
                 ].filter(Boolean);
                 if (!labels.length) return null;
                 const active = [sourceId, targetId].some((entryId) => entryId === hovered || entryId === focused);
-                return <span key={id} className={`family-line-label text-caption is-${certainty}${active ? ' is-active' : ''}`}
+                return <span key={id} data-relation-id={id} className={`family-line-label structure-line-label text-caption is-${certainty}${active ? ' is-active' : ''}`}
                   style={{ left: label.x, top: label.y }}>{labels.join(t('network.detailsSeparator'))}</span>;
               })}
               {data.entries.map((entry) => {

@@ -62,12 +62,29 @@ describe('Structure (M4.4)', () => {
     ]);
     expect(data.lines).toHaveLength(7);
 
+    const varnUrl = `${entryPath(s.base, varn.id)}/structure`;
+    const varnStructure = (await s.call('GET', varnUrl)).body as StructureData;
+    expect(varnStructure.view).toEqual(STRUCTURE_DEFAULT_VIEW);
+    expect(varnStructure.entries.filter(({ id }) => id === joint.id)).toHaveLength(1);
+    expect(varnStructure.lines.filter(({ sourceId }) => sourceId === joint.id).map(({ id }) => id).sort())
+      .toEqual([jointDirect, jointOther].sort());
+
+    const repRelation = `${s.base}/relations/${jointDirect}`;
+    expect((await s.call('PATCH', repRelation, { certainty: 'rumor' })).status).toBe(200);
+    const varnHidden = (await s.call('PUT', varnUrl, { ...STRUCTURE_DEFAULT_VIEW, hideUncertain: true })).body as StructureData;
+    expect(varnHidden.entries.map(({ id }) => id)).toEqual(expect.arrayContaining([joint.id, republic.id, varn.id]));
+    expect(varnHidden.lines.filter(({ sourceId }) => sourceId === joint.id).map(({ id }) => id)).toEqual([jointOther]);
+    expect((await s.call('PATCH', repRelation, { certainty: 'confirmed' })).status).toBe(200);
+
+    const jointStructure = (await s.call('GET', `${entryPath(s.base, joint.id)}/structure`)).body as StructureData;
+    expect(jointStructure.lines.map(({ id }) => id).sort()).toEqual([jointDirect, jointOther].sort());
+    expect(jointStructure.entries.filter(({ level }) => level === -1).map(({ id }) => id)).toEqual([republic.id, varn.id]);
+
     const hidden = (await s.call('PUT', url, { above: 2, below: 1, hideUncertain: true })).body as StructureData;
     expect(hidden.entries.map(({ name }) => name)).toEqual(['Andara Prime', 'Joint Border Authority', 'Kethran Republic', 'Old Union', 'Varn Protectorate']);
     expect(hidden.lines.some(({ id }) => id === jointOther)).toBe(false);
     expect(hidden.lines.every(({ certainty }) => certainty === 'confirmed')).toBe(true);
     expect((await s.call('PUT', url, { above: 21, below: 2, hideUncertain: false })).status).toBe(400);
-    expect((await s.call('GET', `${entryPath(s.base, varn.id)}/structure`)).body.view).toEqual(STRUCTURE_DEFAULT_VIEW);
     expect((await s.call('GET', `${entryPath(s.base, trash.id)}/structure`)).status).toBe(404);
 
     s.worlds.closeAll();

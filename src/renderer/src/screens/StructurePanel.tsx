@@ -80,7 +80,7 @@ export function StructurePanel({ world, entry, types, revision, hideUncertain, o
           <Button size="sm" disabled={opening} onClick={() => void openNetwork()}>{t('structure.showRelations')}</Button>
         </div>
       </header>
-      {networkError && <p className="structure-panel-error text-caption" role="alert">{t('structure.networkError')} {networkError}</p>}
+      {networkError && <p className="structure-panel-error text-caption" role="alert">{t('structure.networkError', { reason: networkError })}</p>}
       <div className="structure-panel-body" aria-busy={!details && !error}>
         {error && (
           <div className="structure-panel-error text-caption" role="alert">

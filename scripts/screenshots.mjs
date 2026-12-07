@@ -2123,11 +2123,20 @@ try {
     await page.getByRole('button', { name: 'Structure', exact: true }).click();
     await structureHeading('Joint Border Authority').waitFor();
     await structureCard('Varn Protectorate').waitFor();
-    check(await lineTo('Joint Border Authority').count() === 2, 'centering the joint authority shows its two immediate parents');
+    check(await lineTo('Joint Border Authority').count() === 2 && await structure().locator('.family-relation').count() === 2,
+      'centering the joint authority shows the two immediate parent lines from the draft');
+    await structureHeading('Joint Border Authority').hover();
+    await shot(page, '106-joint-border-authority-structure');
     await page.getByRole('button', { name: 'Center on…' }).click();
     await picker().getByRole('textbox').fill('Ilya Corrin');
     await picker().getByText('No entry has this name or alias', { exact: true }).waitFor();
     check(true, 'Center on limits results to States and Organizations');
+    await picker().getByRole('textbox').fill('Varn Protectorate');
+    await picker().getByRole('textbox').press('Enter');
+    await structureHeading('Varn Protectorate').waitFor();
+    await structureCard('Joint Border Authority').waitFor();
+    check(await lineTo('Joint Border Authority').count() === 2, 'the joint authority keeps both visible parents when centered on Varn');
+    await page.getByRole('button', { name: 'Center on…' }).click();
     await picker().getByRole('textbox').fill('Kethran Republic');
     await picker().getByRole('textbox').press('Enter');
     await structureHeading('Kethran Republic').waitFor();
@@ -2143,11 +2152,11 @@ try {
     await page.mouse.up();
     check(await structure().evaluate((canvas) => canvas.scrollLeft) !== beforePan, 'dragging pans Structure');
     await page.setViewportSize({ width: 1440, height: 880 });
-    await page.getByRole('button', { name: 'Show one fewer level of parent bodies' }).click();
+    await page.getByRole('button', { name: 'Show one fewer level above' }).click();
     await structureCard('Andara Prime').waitFor({ state: 'detached' });
-    await page.getByRole('button', { name: 'Show one fewer level of subordinate bodies' }).click();
+    await page.getByRole('button', { name: 'Show one fewer level below' }).click();
     await structureCard('Harbor Commission').waitFor({ state: 'detached' });
-    check(await depth('Parent bodies').innerText() === '0' && await depth('Subordinate bodies').innerText() === '1', 'parent and subordinate depths change independently');
+    check(await depth('Above').innerText() === '0' && await depth('Below').innerText() === '1', 'Above and Below change independently');
 
     await closeWindow(app);
     ({ app, page } = await launch());
@@ -2157,7 +2166,7 @@ try {
     await republicRow.click({ button: 'right' });
     await page.getByRole('menuitem', { name: 'Show structure', exact: true }).click();
     await structureCard('Kethran Republic').waitFor();
-    check(await depth('Parent bodies').innerText() === '0' && await depth('Subordinate bodies').innerText() === '1', 'Structure remembers each depth after restart');
+    check(await depth('Above').innerText() === '0' && await depth('Below').innerText() === '1', 'Structure remembers each depth after restart');
     await openByName('Kethran Navy');
     await titleIs('Kethran Navy');
     await page.getByRole('button', { name: 'Network', exact: true }).click();
@@ -2165,6 +2174,48 @@ try {
     await networkNode('Picket cutter').waitFor();
     check((await groupFilter().innerText()).includes('Diplomacy & Economy') && await networkNode('Halcyon Gate').count() === 0,
       'the chosen Network filter survives a restart and an ordinary Network launch');
+
+    // Keep the main screenshots on the shared fixture. Add a separate pair for repeated, disputed Relations.
+    await page.setViewportSize({ width: 1440, height: 880 });
+    await makeEntry('Orinth League', 'State');
+    await makeEntry('Talren Principality', 'State');
+    const entries = await fixtureApi('GET', `/api/worlds/${kethra.world.id}/entries`);
+    const parent = entries.find(({ name }) => name === 'Orinth League');
+    const child = entries.find(({ name }) => name === 'Talren Principality');
+    for (const year of [50100, 50110, 50120]) {
+      await fixtureApi('POST', relationsPath, {
+        typeId: 'vassal-of', sourceId: child.id, targetId: parent.id, certainty: 'disputed',
+        timeSpan: { start: at(year), end: at(year + 5) },
+      });
+    }
+    await page.getByRole('button', { name: 'Structure', exact: true }).click();
+    await structureHeading(child.name).waitFor();
+    const disputedLabels = structure().getByText('Vassal · disputed', { exact: true });
+    await disputedLabels.last().waitFor();
+    check(await disputedLabels.count() === 3, 'each disputed vassal relation has its own certainty label');
+    const captionsFit = await disputedLabels.evaluateAll((labels) => {
+      const stage = labels[0].closest('.family-stage');
+      const origin = stage.getBoundingClientRect();
+      const bounds = labels.map((label) => label.getBoundingClientRect());
+      const paths = new Map([...stage.querySelectorAll('.family-relation')].map((path) => [
+        path.dataset.relationId, [...path.querySelector('polyline').points],
+      ]));
+      const separate = (a, b) => a.right <= b.left || a.left >= b.right || a.bottom <= b.top || a.top >= b.bottom;
+      return bounds.every((box, i) => {
+        const x = (box.left + box.right) / 2 - origin.left;
+        const y = (box.top + box.bottom) / 2 - origin.top;
+        const points = paths.get(labels[i].dataset.relationId);
+        const attached = points?.slice(1).some((end, index) => {
+          const start = points[index];
+          return x >= Math.min(start.x, end.x) - 1 && x <= Math.max(start.x, end.x) + 1
+            && y >= Math.min(start.y, end.y) - 1 && y <= Math.max(start.y, end.y) + 1;
+        });
+        return attached && bounds.slice(i + 1).every((other) => separate(box, other));
+      });
+    });
+    check(captionsFit, 'the three disputed vassal labels are separated and each stays on its own line');
+    await structureHeading(child.name).hover();
+    await shot(page, '107-disputed-vassal-labels');
   }
 
   // M4.3 custom Place types add entries after the screenshots of the shared fixture.

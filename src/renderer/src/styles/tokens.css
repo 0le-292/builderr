@@ -89,6 +89,7 @@
   --width-timeline-names: 300px;
   --width-structure-card: 204px;
   --height-structure-card: 112px;
+  --max-width-structure-date: 50%;
   --height-timeline: 62vh;
   --timeline-axis: 32px;
   --timeline-group: 40px;

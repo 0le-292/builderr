@@ -52,6 +52,13 @@ export function structure(db: WorldDb, present: WorldDate, entryId: string, view
     if (steps) levels.set(id, -steps);
   }
   assignLevels(levels, [...lines.values()], entryId);
+  // A second parent can be visible on a higher row even if it was reached on the other
+  // side of the center. A link within one row would require another level of traversal.
+  for (const line of relations) {
+    const child = levels.get(line.sourceId);
+    const parent = levels.get(line.targetId);
+    if (child !== undefined && parent !== undefined && parent < child) lines.set(line.id, line);
+  }
 
   const ids = JSON.stringify([...levels.keys()]);
   const rows = db.prepare(`
