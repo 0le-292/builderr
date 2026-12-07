@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en" data-theme="graphite">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Inline image – Builderr draft</title>
+<link rel="stylesheet" href="../../src/renderer/src/styles/tokens.css">
+<link rel="stylesheet" href="../../src/renderer/src/styles/components.css">
+<link rel="stylesheet" href="../../src/renderer/src/styles/app.css">
+<link rel="stylesheet" href="m5.css">
+<script src="../../design/system/components/lib/react.production.min.js"></script>
+<script src="../../design/system/components/lib/react-dom.production.min.js"></script>
+<script src="../../design/system/components/bundle.js"></script>
+<script src="m5.js"></script>
+</head>
+<body>
+<div id="root"></div>
+<script>
+function SizeSelector() {
+  return h('div', { className: 'm5-inline-tools', role: 'group', 'aria-label': 'Image size' },
+    h('span', { className: 'm5-size-label m5-muted text-caption' }, 'Image size'),
+    ['Small', 'Medium', 'Full width'].map(label =>
+      h(W.Button, { key: label, variant: 'ghost', size: 'sm', 'aria-pressed': label === 'Medium' }, label)));
+}
+
+function InlineImage({ asset, size, caption, selected }) {
+  return h('div', { className: selected ? 'm5-inline-selected' : undefined },
+    selected && h(SizeSelector),
+    h('figure', { className: 'm5-inline-figure is-' + size },
+      h(Picture, { asset }),
+      caption && h('figcaption', { className: 'text-caption' },
+        selected ? h(W.Input, { size: 'sm', 'aria-label': 'Caption', defaultValue: caption }) : caption)));
+}
+
+function SlashMenu() {
+  return h('div', { className: 'm5-slash-block' },
+    h('p', { className: 'm5-slash-line text-prose' }, '/'),
+    h('div', { className: 'wb-suggest text-ui', role: 'listbox', 'aria-label': 'Insert block' },
+      h('ul', { className: 'wb-suggest-items' }, [
+        ['heading', 'Heading'], ['list', 'Bullet list'], ['quote', 'Quote'], ['table', 'Table'], ['image', 'Image']
+      ].map(([icon, label]) => {
+        const active = icon === 'image';
+        return h('li', { key: icon, role: 'option', 'aria-selected': active, className: 'wb-suggest-item' + (active ? ' is-active' : '') },
+          h('span', { className: 'wb-side-icon' }, h(DraftIcon, { name: icon })),
+          h('span', { className: 'wb-suggest-name' }, label));
+      })),
+      h('div', { className: 'wb-suggest-hints text-caption' },
+        h('span', { className: 'wb-hint' }, h(W.Keycap, null, '↑'), h(W.Keycap, null, '↓'), 'Select'),
+        h('span', { className: 'wb-hint' }, h(W.Keycap, null, 'Enter'), 'Insert'),
+        h('span', { className: 'wb-hint' }, h(W.Keycap, null, 'Esc'), 'Close'))));
+}
+
+function Page() {
+  return h(Fragment, null,
+    h(WorldWindow, { entry: true, current: 'Kethra IV' },
+      h(PlanetEntry, null,
+        h('p', null, 'Kethra IV is a cold desert world in the Kethra System. Vessels approach over the southern ice cap.'),
+        h(InlineImage, { asset: assets.planet, size: 'small' }),
+        h('p', null, h(W.EntryLink, { type: 'place', name: 'Halcyon Gate' }), ' relays traffic to the surface.'),
+        h(InlineImage, { asset: assets.station, size: 'medium', caption: 'Halcyon Gate on the outer approach to Kethra IV', selected: true }),
+        h('p', null, 'The coastal route ends at ', h(W.EntryLink, { type: 'place', name: 'Port Vale' }), '.'),
+        h(InlineImage, { asset: assets.port, size: 'full', caption: 'Port Vale cargo quays below the cliff road' }))),
+    h('section', { className: 'm5-states', 'aria-label': 'Insert an inline image' },
+      h(ReviewState, { className: 'm5-inset', label: 'Insert from the / menu' }, h(SlashMenu))));
+}
+
+renderDraft(Page);
+</script>
+</body>
+</html>

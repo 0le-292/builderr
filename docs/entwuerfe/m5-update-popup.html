@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en" data-theme="graphite">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Update successful – Builderr draft</title>
+<link rel="stylesheet" href="../../src/renderer/src/styles/tokens.css">
+<link rel="stylesheet" href="../../src/renderer/src/styles/components.css">
+<link rel="stylesheet" href="../../src/renderer/src/styles/app.css">
+<link rel="stylesheet" href="m5.css">
+<script src="../../design/system/components/lib/react.production.min.js"></script>
+<script src="../../design/system/components/lib/react-dom.production.min.js"></script>
+<script src="../../design/system/components/bundle.js"></script>
+<script src="m5.js"></script>
+</head>
+<body>
+<div id="root"></div>
+<script>
+function UpdateSuccessful() {
+  return h(W.Dialog, {
+    title: 'Update successful',
+    actions: h(W.Button, { variant: 'primary' }, 'Close')
+  },
+    h('p', { className: 'text-ui m5-muted wb-number' }, 'Builderr 0.5.13'),
+    h('h3', { className: 'wb-section-title text-section' }, 'What’s new'),
+    h('ul', { className: 'm5-release-list', lang: 'de' },
+      h('li', null, 'Titelleiste mit Suche und Fensterknöpfen'),
+      h('li', null, 'Einträge im Papierkorb wiederherstellen'),
+      h('li', null, 'Bilder an Einträgen und im Text')));
+}
+
+function Page() {
+  return h(WorldWindow, { entry: true, current: 'Kethra IV', overlay: h(UpdateSuccessful) }, h(PlanetEntry));
+}
+
+renderDraft(Page);
+</script>
+</body>
+</html>

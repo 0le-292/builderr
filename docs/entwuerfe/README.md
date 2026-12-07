@@ -14,8 +14,21 @@ Zu jedem Entwurf gibt es ein Bild im Farbthema Graphite, 1440 px breit. Bei den 
 | [structure.png](structure.png) | [structure.html](structure.html) | Structure der Kethran Republic mit ausgewählter Kethran Navy (M4.1) |
 | [structure-2.png](structure-2.png) | [structure-2.html](structure-2.html) | Structure mit „Above − 0 +“ beim Überfahren der Joint Border Authority (M4.1) |
 | [structure-3.png](structure-3.png) | [structure-3.html](structure-3.html) | Structure mit der Joint Border Authority als Organisation im Mittelpunkt (M4.1) |
+| [m5-title-bar.png](m5-title-bar.png) | [m5-title-bar.html](m5-title-bar.html) | Titelleiste mit offener Welt und auf dem Startbildschirm (M5.2) |
+| [m5-welt-menue.png](m5-welt-menue.png) | [m5-welt-menue.html](m5-welt-menue.html) | Welt-Menü mit Papierkorb-Zähler und Update-Hinweis (M5.2) |
+| [m5-papierkorb.png](m5-papierkorb.png) | [m5-papierkorb.html](m5-papierkorb.html) | Papierkorb mit Liste, Leseansicht, leerem Zustand und beiden Nachfragen (M5.2) |
+| [m5-entry-image.png](m5-entry-image.png) | [m5-entry-image.html](m5-entry-image.html) | Entry Image mit und ohne Bild, große Ansicht und Rückmeldungen (M5.2) |
+| [m5-inline-image.png](m5-inline-image.png) | [m5-inline-image.html](m5-inline-image.html) | Inline Images in drei Größen, Bildunterschrift, Größenauswahl und `/`-Menü (M5.2) |
+| [m5-update-popup.png](m5-update-popup.png) | [m5-update-popup.html](m5-update-popup.html) | Update-Erfolg nach dem Neustart in der zuletzt geöffneten Welt (M5.2) |
 
-Die `*.dc.html` stammen aus der Design-Fläche. Die M4.1-Seiten lassen sich direkt im Browser öffnen und verwenden die Bausteine aus `design/system/` und die Stile des Programms. Die Bilder zeigen jeweils einen Beispielzustand für die Freigabe.
+Die `*.dc.html` stammen aus der Design-Fläche. Die Seiten ab M4.1 lassen sich direkt im Browser öffnen und verwenden die Bausteine aus `design/system/` und die Stile des Programms. Die Bilder zeigen die Beispielzustände für die Freigabe.
+
+## Neue Muster in M5.2
+
+- **Titelleiste.** Die Zeile nutzt die Seitenfläche des Presets. Welt-Menü und Verlauf stehen links, die Suche in der Mitte, Seitenaktionen und Fensterknöpfe rechts. Freie Flächen sind zum Ziehen vorgesehen. Auf dem Startbildschirm sind Verlauf und Suche deaktiviert, bis eine Welt offen ist. „Settings“ wandert von der Seitenleiste ins Welt-Menü.
+- **Papierkorb.** Die Namen öffnen die Leseansicht. Datum und Autor stehen in eigenen Spalten, „Restore“ und „Delete forever“ rechts in der Zeile. Nur die Bestätigung im Dialog erhält die Gefahrfarbe. Die Leseprobe zeigt mit „Dockmaster Rell“ auch eine graue Erwähnung eines zuvor endgültig gelöschten Eintrags. Alle Beispieldaten zum Löschen sind fiktiv.
+- **Bilder.** Das Entry Image füllt die rechte Spalte in seinem Seitenverhältnis. Die Schaltflächen beim Überfahren liegen auf einer kleinen erhöhten Fläche. Die große Ansicht gehört zu beiden Bildarten und lässt sich mit `Esc` oder Klick schließen. Inline Images beginnen links auf einer eigenen Zeile und belegen ein Drittel, zwei Drittel oder die ganze Textbreite. Die Größenauswahl steht am ausgewählten Bild. Die drei Motive aus Kethra Reach wurden für die Entwürfe erzeugt.
+- **Updates.** Das Welt-Menü hält den Hinweis mit Version und „Restart now“ bereit. Der Erfolgsdialog zeigt die Versionsnummer und die deutschen Beispiel-PR-Titel als Liste, entsprechend den späteren Release-Notizen.
 
 ## timeline.dc.html
 

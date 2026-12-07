@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en" data-theme="graphite">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Entry image – Builderr draft</title>
+<link rel="stylesheet" href="../../src/renderer/src/styles/tokens.css">
+<link rel="stylesheet" href="../../src/renderer/src/styles/components.css">
+<link rel="stylesheet" href="../../src/renderer/src/styles/app.css">
+<link rel="stylesheet" href="m5.css">
+<script src="../../design/system/components/lib/react.production.min.js"></script>
+<script src="../../design/system/components/lib/react-dom.production.min.js"></script>
+<script src="../../design/system/components/bundle.js"></script>
+<script src="m5.js"></script>
+</head>
+<body>
+<div id="root"></div>
+<script>
+function EntryImage({ hover }) {
+  return h('figure', { className: 'm5-entry-image' },
+    h(Picture, { asset: assets.planet }),
+    hover && h('div', { className: 'm5-image-actions', role: 'group', 'aria-label': 'Image actions on hover' },
+      h(W.Button, { variant: 'ghost', size: 'sm' }, 'Replace'),
+      h(W.Button, { variant: 'ghost', size: 'sm' }, 'Remove')));
+}
+
+function ImageViewer() {
+  return h('div', { className: 'm5-overlay' },
+    h('div', { className: 'wb-scrim' },
+      h('div', { className: 'm5-viewer', role: 'dialog', 'aria-modal': true, 'aria-label': 'Kethra IV image' },
+        h('div', { className: 'm5-viewer-bar' },
+          h('span', { className: 'text-ui-strong' }, 'Kethra IV'),
+          h('div', { className: 'm5-viewer-hint' },
+            h(W.Keycap, null, 'Esc'), h(IconButton, { icon: 'x', label: 'Close image' }))),
+        h('img', assets.planet))));
+}
+
+function EmptyImageColumn() {
+  return h('div', { className: 'entry-panel' },
+    h(PlanetFields), h(PlanetRelations),
+    h('div', { className: 'wb-add-row' },
+      h(W.Button, { variant: 'ghost', size: 'sm', icon: 'plus' }, 'Add image')));
+}
+
+function Page() {
+  return h(Fragment, null,
+    h(WorldWindow, { current: 'Kethra IV', entry: true },
+      h(PlanetEntry, { panel: h(Fragment, null, h(EntryImage, { hover: true }), h(PlanetFields)) })),
+    h('section', { className: 'm5-states m5-image-pair', 'aria-label': 'Entry image states' },
+      h(ReviewState, { label: 'Without an image', className: 'm5-inset' },
+        h(EmptyImageColumn)),
+      h(ReviewState, { label: 'Large view' },
+        h('div', { className: 'm5-inset', inert: '' },
+          h('h2', { className: 'text-entry-title' }, 'Kethra IV'),
+          h('div', { className: 'm5-viewer-backdrop' },
+            h('p', { className: 'wb-prose text-prose' }, 'Kethra IV is a cold desert world in the Kethra System.'),
+            h(EntryImage))),
+        h(ImageViewer))),
+    h('section', { className: 'm5-states', 'aria-label': 'Entry image actions' },
+      h(ReviewState, { label: 'Entry context menu', className: 'm5-inset' },
+        h('div', { className: 'menu context-menu m5-demo-menu', role: 'menu', 'aria-label': 'Kethra IV' },
+          h(MenuItem, { icon: 'enter', label: 'Open' }),
+          h(MenuItem, { icon: 'network', label: 'Show in network' }),
+          h(MenuItem, { icon: 'image', label: 'Add image' }))),
+      h(ReviewState, { label: 'After removing an image', className: 'm5-inset' },
+        h('div', { className: 'toast text-ui', role: 'status' },
+          'Image removed', h(W.Button, { variant: 'ghost', size: 'sm' }, 'Undo'),
+          h(IconButton, { icon: 'x', label: 'Dismiss' }))),
+      h(ReviewState, { label: 'If a file is rejected', className: 'm5-inset' },
+        h(W.Button, { variant: 'ghost', size: 'sm', icon: 'plus' }, 'Add image'),
+        h('p', { className: 'm5-file-error text-ui', role: 'alert' },
+          'Choose a PNG, JPG, WebP or GIF up to 100 MB.'))));
+}
+
+renderDraft(Page);
+</script>
+</body>
+</html>
