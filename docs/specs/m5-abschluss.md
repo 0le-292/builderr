@@ -126,7 +126,7 @@ Wie ab M4 (Roadmap „Arbeitsweise“), mit zwei Besonderheiten:
 - Ein Zugangsschlüssel (Fine-grained Token, nur „Contents: write“ auf `worldbuilding-releases`) liegt als Secret `RELEASES_TOKEN` im Hauptrepo. Der Nutzer legt ihn mit einem `/wizard`-Skript an (`scripts/wizard-releases.sh`).
 - Versionsnummer `0.<Meilenstein>.<Laufnummer>`: Major und Minor stehen in `package.json` (in M5 `0.5.0`), die Laufnummer setzt der Build auf GitHub (`github.run_number`). Ab dem MVP-Ende `1.0.x`.
 - Nur Builds von `main` werden veröffentlicht, als eigenes Release `v<Version>` in `worldbuilding-releases`. Alte Releases bleiben.
-- **Test Build:** Builds aus Pull Requests sind Test Builds. Sie installieren sich als eigenes Programm **„Worldbuilding Test“** (eigene App-ID, eigener Startmenü-Eintrag, eigene Programm-Einstellungen) neben der normalen Installation und suchen keine Updates. Sie liegen wie bisher unter Checks → Artifacts.
+- **Test Build:** Builds aus Pull Requests nach `main` sind Test Builds (PRs in Meilenstein-Branches bauen keinen Installer, seit 07.12.2026 wegen des Actions-Speichers). Sie installieren sich als eigenes Programm **„Worldbuilding Test“** (eigene App-ID, eigener Startmenü-Eintrag, eigene Programm-Einstellungen) neben der normalen Installation und suchen keine Updates. Sie liegen unter Checks → Artifacts, 7 Tage lang.
 - Neuerungen: Der Build sammelt die Titel der Pull Requests, die seit dem letzten veröffentlichten Release auf `main` gekommen sind (auch die, die vorher in einen Meilenstein-Branch gingen), und legt sie als Release-Notiz ab. Die Titel bleiben wie sie sind (deutsch).
 - Das alte Release „latest“ im privaten Repo und sein Workflow-Schritt fallen weg. README und Klick-Listen verweisen auf `worldbuilding-releases`.
 

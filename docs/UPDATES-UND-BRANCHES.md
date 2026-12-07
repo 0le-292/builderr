@@ -20,8 +20,8 @@ Alte Branches wie `m1/…`, `m2/…`, `m3-…`, `design/…` oder `codex-…` si
 | | Normale Version | Testversion (Test Build) |
 |---|---|---|
 | Heißt im Startmenü | **Worldbuilding** | **Worldbuilding Test** |
-| Woher | [worldbuilding-releases](https://github.com/0le-292/worldbuilding-releases/releases), neuestes Release | Pull Request → **Checks** → **Windows installer** → **Artifacts** |
-| Entsteht aus | jedem Merge auf `main` | jedem Pull Request |
+| Woher | [worldbuilding-releases](https://github.com/0le-292/worldbuilding-releases/releases), neuestes Release | Pull Request **nach `main`** → **Checks** → **Windows installer** → **Artifacts** (7 Tage aufgehoben) |
+| Entsteht aus | jedem Merge auf `main` | jedem Pull Request nach `main` (PRs in `m4`/`m5` bauen keinen Installer, um Speicher und Windows-Minuten zu sparen) |
 | Sucht Updates | ja | nein („Test build – updates off“) |
 | Wofür | zum Arbeiten | für Abnahmen |
 
@@ -36,7 +36,7 @@ Beide lassen sich gleichzeitig installieren, ohne sich zu stören. Zwei Regeln:
 
 ### Phase 1: M4 abschließen
 
-1. **M4 testen** mit der [Klick-Liste](abnahme/m4.md) (liegt auf `m4`). Den Installer bekommst du, solange es noch keinen PR `m4` → `main` gibt, so: GitHub → **Actions** → **Windows installer** → **Run workflow** → Branch **`m4`** wählen → **Run workflow**. Nach etwa 10 Minuten den Lauf öffnen, unten unter **Artifacts** liegt `Worldbuilding-Setup`.
+1. **M4 testen** mit der [Klick-Liste](abnahme/m4.md) (liegt auf `m4`). Den Installer gibt es schon, du musst nichts bauen lassen: [Lauf von PR #84](https://github.com/0le-292/worldbuilding/actions/runs/47817211861) öffnen, unten unter **Artifacts** liegt `Worldbuilding-Setup` (Stand von `m4`). Falls er fehlt: GitHub → **Actions** → **Windows installer** → **Run workflow** → Branch **`m4`**, nach etwa 10 Minuten im Lauf unter **Artifacts**.
 2. Was dir auffällt, mit Schrittnummer an Claude geben. Daraus werden Korrektur-Issues, die PRs gehen nach `m4`.
 3. Codex-Review und Claude-Abschluss-Review über `m4`, Korrekturen ebenfalls nach `m4`.
 4. **PR `m4` → `main` mergen.** M4 ist fertig.
