@@ -48,7 +48,8 @@ describe('Family Tree (M4.2)', () => {
     expect((await s.call('GET', url)).body.view).toEqual({ ancestors: 0, descendants: 20, hideUncertain: false });
   });
 
-  it('finds the complete family around Ilya in the shared fixture and excludes collateral descendants', async () => {
+  // Seeding the full acceptance world writes each change to disk and takes longer on Windows CI.
+  it('finds the complete family around Ilya in the shared fixture and excludes collateral descendants', { timeout: 15_000 }, async () => {
     const s = testServer();
     await s.call('PUT', '/api/app/author', { name: 'Mara' });
     const { world, ids } = await seedKethraReach(async (method, path, body) => {

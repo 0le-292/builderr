@@ -11,7 +11,8 @@ const year = (value: number) => {
 };
 
 describe('Place Tree and Place Overview', () => {
-  it('uses the present location and shows Kethra Reach descendants, life forms and controllers', async () => {
+  // Seeding the full acceptance world writes each change to disk and takes longer on Windows CI.
+  it('uses the present location and shows Kethra Reach descendants, life forms and controllers', { timeout: 15_000 }, async () => {
     const s = testServer();
     await s.call('PUT', '/api/app/author', { name: 'Mara' });
     const { world, ids } = await seedKethraReach(async (method, path, body) => {
