@@ -37,6 +37,8 @@ type UndoNotice =
   | { kind: 'entry'; entry: EntryDetail }
   | { kind: 'relation'; relation: RelationInfo; name: string };
 
+type SpecialView = Extract<Place, { kind: 'family-tree' | 'structure' }>;
+
 const TOAST_MS = 8000;
 
 export function WorldShell({ world, authorName, layout: savedLayout, onWorld, onSwitchWorld }: Props) {
@@ -63,15 +65,14 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
   const [retryingSave, setRetryingSave] = useState(false);
   const [switchingWorld, setSwitchingWorld] = useState(false);
   const [connectionsRevision, setConnectionsRevision] = useState(0);
-  const [switcherOpen, setSwitcherOpen] = useState<'search' | 'family-tree' | 'structure' | null>(null);
+  const [switcherOpen, setSwitcherOpen] = useState<'search' | SpecialView['kind'] | null>(null);
   /** The search page is open while this is set. */
   const [searchOpen, setSearchOpen] = useState(false);
   /** The words of the search page, kept when an Entry is opened from it. */
   const [searchQuery, setSearchQuery] = useState('');
   /** The Network of this Entry is shown while this is set. */
   const [networkId, setNetworkId] = useState<string | null>(null);
-  const [familyTreeId, setFamilyTreeId] = useState<string | null>(null);
-  const [structureId, setStructureId] = useState<string | null>(null);
+  const [specialView, setSpecialView] = useState<SpecialView | null>(null);
   /** Unfolded nodes, filters and arrangement per Network, so Back returns to it as it was. Not stored. */
   const networkMemory = useRef(new Map<string, NetworkMemory>());
   /** The Timeline is shown while this is set, with the Entry to highlight (or null). */
@@ -172,8 +173,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
       setSettingsOpen(false);
       setSearchOpen(false);
       setNetworkId(null);
-      setFamilyTreeId(null);
-      setStructureId(null);
+      setSpecialView(null);
       setTimeline(null);
       const ty = typeId ?? entries?.find((e) => e.id === id)?.typeId;
       if (ty && ty !== 'place') setExpanded((s) => (s.has(ty) ? s : new Set(s).add(ty)));
@@ -199,8 +199,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
       setWriting(false);
     }
     if (networkId === id) setNetworkId(null);
-    if (familyTreeId === id) setFamilyTreeId(null);
-    if (structureId === id) setStructureId(null);
+    setSpecialView((current) => current?.id === id ? null : current);
     setConnectionsRevision((n) => n + 1);
     setUndoError(null);
     setUndoNotice({ kind: 'entry', entry: result });
@@ -217,28 +216,15 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
 
   const openNetwork = useCallback((id: string) => {
     setNetworkId(id);
-    setFamilyTreeId(null);
-    setStructureId(null);
+    setSpecialView(null);
     setTimeline(null);
     setSettingsOpen(false);
     setSearchOpen(false);
     setWriting(false);
   }, []);
 
-  const openFamilyTree = useCallback((id: string) => {
-    setFamilyTreeId(id);
-    setStructureId(null);
-    setNetworkId(null);
-    setTimeline(null);
-    setSettingsOpen(false);
-    setSearchOpen(false);
-    setSwitcherOpen(null);
-    setWriting(false);
-  }, []);
-
-  const openStructure = useCallback((id: string) => {
-    setStructureId(id);
-    setFamilyTreeId(null);
+  const openSpecialView = useCallback((view: SpecialView) => {
+    setSpecialView(view);
     setNetworkId(null);
     setTimeline(null);
     setSettingsOpen(false);
@@ -251,8 +237,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
   const openTimeline = useCallback((highlight: string | null) => {
     setTimeline({ highlight });
     setNetworkId(null);
-    setFamilyTreeId(null);
-    setStructureId(null);
+    setSpecialView(null);
     setSettingsOpen(false);
     setSearchOpen(false);
     setWriting(false);
@@ -308,10 +293,8 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
       ? { kind: 'search', query: searchQuery }
       : networkId
         ? { kind: 'network', id: networkId }
-        : familyTreeId
-        ? { kind: 'family-tree', id: familyTreeId }
-        : structureId
-        ? { kind: 'structure', id: structureId }
+        : specialView
+        ? specialView
         : timeline
         ? { kind: 'timeline', highlight: timeline.highlight }
         : selectedId
@@ -331,23 +314,24 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
   const show = useCallback(
     (p: Place) => {
       setMenuOpen(false);
+      if (p.kind === 'family-tree' || p.kind === 'structure') {
+        openSpecialView(p);
+        return;
+      }
       setSwitcherOpen(null);
       setSettingsOpen(p.kind === 'settings');
       setSearchOpen(p.kind === 'search');
       if (p.kind === 'search') setSearchQuery(p.query);
       if (p.kind === 'home') setSelectedId(null);
       if (p.kind !== 'network') setNetworkId(null);
-      if (p.kind !== 'family-tree') setFamilyTreeId(null);
-      if (p.kind !== 'structure') setStructureId(null);
+      setSpecialView(null);
       if (p.kind !== 'timeline') setTimeline(null);
       if (p.kind === 'entry') openEntry(p.id);
       else setWriting(false);
       if (p.kind === 'network') openNetwork(p.id);
-      if (p.kind === 'family-tree') openFamilyTree(p.id);
-      if (p.kind === 'structure') openStructure(p.id);
       if (p.kind === 'timeline') openTimeline(p.highlight);
     },
-    [openEntry, openNetwork, openFamilyTree, openStructure, openTimeline],
+    [openEntry, openNetwork, openSpecialView, openTimeline],
   );
 
   const nav = useMemo(
@@ -412,9 +396,9 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
       { label: t('contextMenu.open'), icon: 'enter', disabled: !entry, onSelect: () => openEntry(id) },
       { label: t('contextMenu.showInNetwork'), icon: 'network', disabled: !entry, onSelect: () => openNetwork(id) },
       ...(baseType === 'character'
-        ? [{ label: t('contextMenu.showFamilyTree'), onSelect: () => openFamilyTree(id) }]
+        ? [{ label: t('contextMenu.showFamilyTree'), onSelect: () => openSpecialView({ kind: 'family-tree', id }) }]
         : []),
-      ...(isStructureType(baseType) ? [{ label: t('contextMenu.showStructure'), onSelect: () => openStructure(id) }] : []),
+      ...(isStructureType(baseType) ? [{ label: t('contextMenu.showStructure'), onSelect: () => openSpecialView({ kind: 'structure', id }) }] : []),
       { label: t('contextMenu.showOnTimeline'), icon: 'timeline', disabled: !entry, onSelect: () => openTimeline(id) },
       entry?.favorite
         ? { label: t('contextMenu.favoriteRemove'), icon: 'star-filled', onSelect: () => void setFavorite(id, false) }
@@ -426,9 +410,8 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
 
   const panelOpen = layout.panelOpen && !writing;
   const networkEntry = networkId ? (entries?.find((e) => e.id === networkId) ?? null) : null;
-  const familyTreeEntry = entries?.find((e) => e.id === familyTreeId);
-  const structureEntry = entries?.find((e) => e.id === structureId);
-  const entryShown = selected && !settingsOpen && !searchOpen && !networkEntry && !familyTreeEntry && !structureEntry && !timeline;
+  const specialViewEntry = specialView ? entries?.find((e) => e.id === specialView.id) : undefined;
+  const entryShown = selected && !settingsOpen && !searchOpen && !networkEntry && !specialViewEntry && !timeline;
 
   const openSearch = (query: string) => {
     setSwitcherOpen(null);
@@ -436,8 +419,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
     setSearchOpen(true);
     setSettingsOpen(false);
     setNetworkId(null);
-    setFamilyTreeId(null);
-    setStructureId(null);
+    setSpecialView(null);
     setTimeline(null);
     setWriting(false);
   };
@@ -506,8 +488,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
           onSettings={() => {
             setSettingsOpen(true);
             setNetworkId(null);
-            setFamilyTreeId(null);
-            setStructureId(null);
+            setSpecialView(null);
             setTimeline(null);
           }}
           timelineOpen={!!timeline && !settingsOpen && !searchOpen}
@@ -598,20 +579,20 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
               revision={connectionsRevision}
               onOpenEntry={(id) => openEntry(id)}
             />
-          ) : familyTreeEntry ? (
+          ) : specialViewEntry && specialView?.kind === 'family-tree' ? (
             <FamilyTreePage
-              key={familyTreeEntry.id}
+              key={specialViewEntry.id}
               world={world}
-              root={familyTreeEntry}
+              root={specialViewEntry}
               revision={connectionsRevision}
               onOpenEntry={openEntry}
               onChooseCenter={() => setSwitcherOpen('family-tree')}
             />
-          ) : structureEntry ? (
+          ) : specialViewEntry && specialView?.kind === 'structure' ? (
             <StructurePage
-              key={structureEntry.id}
+              key={specialViewEntry.id}
               world={world}
-              root={structureEntry}
+              root={specialViewEntry}
               types={typeById}
               revision={connectionsRevision}
               onOpenEntry={openEntry}
@@ -645,8 +626,8 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
               onConnectionRemoved={connectionRemoved}
               onOpenEntry={(id) => openEntry(id)}
               onNetwork={() => openNetwork(selected.id)}
-              onFamilyTree={() => openFamilyTree(selected.id)}
-              onStructure={() => openStructure(selected.id)}
+              onFamilyTree={() => openSpecialView({ kind: 'family-tree', id: selected.id })}
+              onStructure={() => openSpecialView({ kind: 'structure', id: selected.id })}
               onTimeline={() => openTimeline(selected.id)}
               onCreateEntry={createFromEditor}
               onChanged={upsert}
@@ -687,8 +668,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
           label={switcherOpen === 'search' ? undefined : t('familyTree.centerOn')}
           onOpen={(id) => {
             setSwitcherOpen(null);
-            if (switcherOpen === 'family-tree') openFamilyTree(id);
-            else if (switcherOpen === 'structure') openStructure(id);
+            if (switcherOpen === 'family-tree' || switcherOpen === 'structure') openSpecialView({ kind: switcherOpen, id });
             else openEntry(id);
           }}
           onSearchTexts={switcherOpen === 'search' ? openSearch : undefined}

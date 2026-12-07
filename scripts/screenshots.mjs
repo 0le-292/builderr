@@ -55,6 +55,33 @@ const check = (cond, msg) => {
   if (!cond) throw new Error(`Check failed: ${msg}`);
   console.log('ok', msg);
 };
+const checkDiagramCaptions = async (stage, description) => {
+  const overlaps = await stage.evaluate((stage) => {
+    const origin = stage.getBoundingClientRect();
+    const segments = [...stage.querySelectorAll('.family-relation polyline')].flatMap((line) => {
+      const points = [...line.points];
+      const halfStroke = parseFloat(getComputedStyle(line).strokeWidth) / 2;
+      return points.slice(1).map(({ x, y }, i) => ({
+        left: origin.left + Math.min(x, points[i].x) - halfStroke,
+        right: origin.left + Math.max(x, points[i].x) + halfStroke,
+        top: origin.top + Math.min(y, points[i].y) - halfStroke,
+        bottom: origin.top + Math.max(y, points[i].y) + halfStroke,
+      }));
+    });
+    const cards = [...stage.querySelectorAll('.family-card')].map((card) => card.getBoundingClientRect());
+    const labels = [...stage.querySelectorAll('.family-line-label, .family-pair-years')];
+    const bounds = labels.map((label) => label.getBoundingClientRect());
+    const intersect = (a, b) => a.right > b.left && a.left < b.right && a.bottom > b.top && a.top < b.bottom;
+    return labels.flatMap((label, index) => {
+      const box = bounds[index];
+      const obstacle = segments.some((line) => intersect(box, line)) ? 'line'
+        : cards.some((card) => intersect(box, card)) ? 'card'
+        : bounds.slice(index + 1).some((other) => intersect(box, other)) ? 'caption' : '';
+      return obstacle ? [`${label.textContent} overlaps a ${obstacle}`] : [];
+    });
+  });
+  check(!overlaps.length, overlaps.length ? `${description} (${overlaps.join(', ')})` : description);
+};
 
 const openSettings = async (page) => {
   await page.locator('.wb-world').click();
@@ -1864,32 +1891,49 @@ try {
   check(await familyBox('Orla Ombra').getByText('Undated').count() === 1, 'a missing Lifespan says Undated');
   check(await page.locator('.family-lines .is-rumor .network-line').evaluate((line) => getComputedStyle(line).strokeDasharray !== 'none'),
     'the rumor is dashed');
-  check(await page.locator('.family-line-label').filter({ hasText: /^rumor$/ }).count() === 1, 'the rumor is named');
+  check(await page.locator('.family-line-label').filter({ hasText: /^Rumor$/ }).count() === 1, 'the line says Rumor');
+  check((await page.locator('.family-legend li').allTextContents()).slice(0, 3).join('|') === 'confirmed|rumor|disputed',
+    'the Family tree legend uses lowercase');
   check(await page.locator('.family-lines .is-confirmed .network-line').evaluateAll((lines) => lines.every((line) => getComputedStyle(line).strokeDasharray === 'none')),
     'confirmed parentage, siblings and pairs have solid lines');
   check(await page.locator('.family-stage .family-ring').count() === 5, 'all five marriages show a ring and the partnership has none');
-  const adopted = page.locator('.family-stage').getByText('adopted', { exact: true });
-  check(await adopted.count() === 1, 'adopted is written once');
+  const adopted = page.locator('.family-stage').getByText('Adopted', { exact: true });
+  check(await adopted.count() === 1, 'Adopted is written once');
   const sameChildBranch = await adopted.evaluate((label, orlaId) => {
     const stage = label.closest('.family-stage');
     const card = stage.querySelector(`.family-card[data-entry-id="${orlaId}"]`);
     const labelBounds = label.getBoundingClientRect();
     const stageBounds = stage.getBoundingClientRect();
-    const x = labelBounds.left + labelBounds.width / 2 - stageBounds.left;
+    const x = labelBounds.left - stageBounds.left;
     const y = labelBounds.top + labelBounds.height / 2 - stageBounds.top;
     return [...stage.querySelectorAll('.family-relation polyline')].some((line) => {
       const points = [...line.points];
       const childPort = points.at(-1);
       const bend = points.at(-2);
-      return Math.abs(x - card.offsetLeft) <= 1
-        && Math.abs(childPort.x - x) <= 1 && childPort.y === card.offsetTop
+      return x > childPort.x && x <= childPort.x + parseFloat(getComputedStyle(stage).getPropertyValue('--space-2'))
+        && childPort.y === card.offsetTop && childPort.x === card.offsetLeft
         && bend.x === childPort.x && y > bend.y && y < childPort.y;
     });
   }, ids.get('Orla Ombra'));
-  check(sameChildBranch, 'adopted is on Orla’s own vertical branch below the shared junction');
-  check(await page.locator('.family-stage').getByText('sibling', { exact: true }).count() === 1, 'the explicit sibling has a label');
+  check(sameChildBranch, 'Adopted is beside Orla’s own vertical branch below the shared junction');
+  check(await page.locator('.family-stage').getByText('Sibling', { exact: true }).count() === 1, 'the explicit sibling has a label');
   check(await page.locator('.family-stage').getByText('biological', { exact: true }).count() === 0, 'biological has no label');
   check(await page.locator('.family-stage').getByText('Other parent unknown', { exact: true }).count() === 3, 'each single known parent has a label');
+  const joryBranch = page.locator(`.family-relation[data-members~="${ids.get('Harlan Corrin')}"][data-members~="${ids.get('Jory Vance')}"]`);
+  check(await joryBranch.evaluate((branch) => {
+    const stage = branch.closest('.family-stage');
+    const caption = stage.querySelector(`[data-line-caption="${branch.dataset.relationId}"]`);
+    const line = branch.querySelector('polyline');
+    const points = [...line.points];
+    const end = points.at(-2);
+    const start = points.at(-3);
+    const origin = stage.getBoundingClientRect();
+    const box = caption.getBoundingClientRect();
+    const center = (box.left + box.right) / 2 - origin.left;
+    return start.y === end.y && center > Math.min(start.x, end.x) && center < Math.max(start.x, end.x)
+      && box.bottom < end.y + origin.top;
+  }), 'Harlan’s horizontal branch to Jory runs below its caption');
+  await checkDiagramCaptions(page.locator('.family-stage'), 'Ilya’s Family tree captions clear the lines and cards');
   const endedPair = page.locator('.family-pair-label', { hasText: '50120 – 50139 GZ' });
   check(await endedPair.locator('.family-ring').count() === 1 && await endedPair.evaluate((pair) => {
     const ongoing = document.querySelector('.family-pair-label:not(.is-ended)');
@@ -1937,12 +1981,14 @@ try {
   await page.getByRole('button', { name: 'Show one more generation of ancestors' }).click();
   await familyReady('Ilya Corrin');
   check(await depth('Ancestors').textContent() === '3' && await depth('Descendants').textContent() === '2', 'ancestors can grow independently');
+  await checkDiagramCaptions(page.locator('.family-stage'), 'the extended Family tree captions clear the lines and cards');
   await shot(page, '98-family-tree-more-ancestors');
   await uncertain().click();
   await familyReady('Ilya Corrin');
   check(await familyBox('Dace Halvorn').count() === 0 && await uncertain().getAttribute('aria-pressed') === 'true',
     'Hide uncertain removes the rumored father and marks the switch');
   check(await familyBox('Orin Asko-Corrin').count() === 1 && await familyBox('Lia Asko-Corrin').count() === 1, 'the cousin marriage shows each person once');
+  await checkDiagramCaptions(page.locator('.family-stage'), 'the confirmed Family tree captions clear the lines and cards');
   await shot(page, '99-family-tree-hide-uncertain');
 
   await familyCanvas().focus();
@@ -2016,8 +2062,8 @@ try {
   await familyReady('Alys Venn');
 
   const reviewStage = page.locator('.family-stage');
-  for (const certainty of ['rumor', 'disputed']) {
-    const years = reviewStage.getByText(`18.1.50120 – 24.1.50139 GZ · ${certainty}`, { exact: true });
+  for (const [certainty, word] of [['rumor', 'Rumor'], ['disputed', 'Disputed']]) {
+    const years = reviewStage.getByText(`18.1.50120 – 24.1.50139 GZ · ${word}`, { exact: true });
     const datesFit = await years.evaluate((label, certainty) => {
       const stage = label.closest('.family-stage');
       const line = stage.querySelector(`.family-relation.is-${certainty}.is-ended`);
@@ -2046,6 +2092,7 @@ try {
     }, certainty);
     check(muted, `an ended ${certainty} marriage dims its years, certainty label and ring while keeping the line pattern`);
   }
+  await checkDiagramCaptions(reviewStage, 'the Marriage captions clear the lines and cards');
   await page.getByRole('heading', { name: 'Family tree of Alys Venn' }).hover();
   await shot(page, '100-family-tree-pair-dates');
 
@@ -2191,6 +2238,8 @@ try {
       'the Joint Border Authority has one card and two parents');
     check(await structureCard('Harbor Commission').evaluate((box) => box.classList.contains('is-ended')), 'the dissolved Harbor Commission is muted');
     await structure().getByText('Vassal', { exact: true }).waitFor();
+    check((await page.locator('.family-legend li').allTextContents()).join('|') === 'confirmed|rumor|disputed',
+      'the Structure legend uses lowercase');
     await structureCard('Kethran Navy').click();
     await navyPanel().getByRole('button', { name: 'Picket cutter', exact: true }).waitFor();
     check(await structureCard('Kethran Navy').innerText().then((text) => text.includes('Alys Venn') && text.includes('+2') && !text.includes('Aren Corrin')),
@@ -2220,6 +2269,7 @@ try {
       });
     });
     check(clearance, 'every Structure line clears unrelated cards by space-6');
+    await checkDiagramCaptions(structure().locator('.family-stage'), 'the Republic’s Structure captions clear the lines and cards');
     await structureCard('Joint Border Authority').hover();
     check(await lineTo('Joint Border Authority').and(structure().locator('.is-active')).count() === 2,
       'hovering the joint authority highlights both of its lines');
@@ -2290,6 +2340,7 @@ try {
     await page.getByRole('button', { name: 'Show one fewer level below' }).click();
     await structureCard('Harbor Commission').waitFor({ state: 'detached' });
     check(await depth('Above').innerText() === '0' && await depth('Below').innerText() === '1', 'Above and Below change independently');
+    check(await lineTo('Joint Border Authority').count() === 2, 'the joint authority keeps both parents with Below set to 1');
 
     await closeWindow(app);
     ({ app, page } = await launch());
@@ -2323,32 +2374,85 @@ try {
     }
     await page.getByRole('button', { name: 'Structure', exact: true }).click();
     await structureHeading(child.name).waitFor();
-    const disputedLabels = structure().getByText('Vassal · disputed', { exact: true });
+    const disputedLabels = structure().getByText('Vassal · Disputed', { exact: true });
     await disputedLabels.last().waitFor();
     check(await disputedLabels.count() === 3, 'each disputed vassal relation has its own certainty label');
     const captionsFit = await disputedLabels.evaluateAll((labels) => {
       const stage = labels[0].closest('.family-stage');
       const origin = stage.getBoundingClientRect();
-      const bounds = labels.map((label) => label.getBoundingClientRect());
       const paths = new Map([...stage.querySelectorAll('.family-relation')].map((path) => [
         path.dataset.relationId, [...path.querySelector('polyline').points],
       ]));
-      const separate = (a, b) => a.right <= b.left || a.left >= b.right || a.bottom <= b.top || a.top >= b.bottom;
-      return bounds.every((box, i) => {
-        const x = (box.left + box.right) / 2 - origin.left;
+      const gap = parseFloat(getComputedStyle(stage).getPropertyValue('--space-1'));
+      return labels.every((label) => {
+        const box = label.getBoundingClientRect();
+        const x = box.left - origin.left - gap;
         const y = (box.top + box.bottom) / 2 - origin.top;
-        const points = paths.get(labels[i].dataset.relationId);
-        const attached = points?.slice(1).some((end, index) => {
+        const points = paths.get(label.dataset.relationId);
+        return points?.slice(1).some((end, index) => {
           const start = points[index];
-          return x >= Math.min(start.x, end.x) - 1 && x <= Math.max(start.x, end.x) + 1
+          return start.x === end.x && Math.abs(x - start.x) < 1
             && y >= Math.min(start.y, end.y) - 1 && y <= Math.max(start.y, end.y) + 1;
         });
-        return attached && bounds.slice(i + 1).every((other) => separate(box, other));
       });
     });
-    check(captionsFit, 'the three disputed vassal labels are separated and each stays on its own line');
+    check(captionsFit, 'each disputed vassal caption sits beside its own line');
+    await checkDiagramCaptions(structure().locator('.family-stage'), 'the three disputed vassal captions clear the lines and cards');
     await structureHeading(child.name).hover();
     await shot(page, '107-disputed-vassal-labels');
+
+    // Exercise Issue #18 with branches whose parents have no direct Relation to each other.
+    const addEntry = (name, typeId) => fixtureApi('POST', `${fixtureBase}/entries`, { name, typeId });
+    const addCenter = async (name, entryType) => {
+      await makeEntry(name, entryType);
+      const entries = await fixtureApi('GET', `${fixtureBase}/entries`);
+      return entries.find((entry) => entry.name === name);
+    };
+    const addRelation = (typeId, source, target) =>
+      fixtureApi('POST', relationsPath, { typeId, sourceId: source.id, targetId: target.id });
+    const markAsRumor = (relation) => fixtureApi('PATCH', `${relationsPath}/${relation.id}`, { certainty: 'rumor' });
+    const lineBetween = (canvas, source, target) =>
+      canvas.locator(`.family-relation[data-members~="${source.id}"][data-members~="${target.id}"]`);
+
+    const league = await addEntry('Merrow League', 'state');
+    const authority = await addEntry('Harbor Authority', 'organization');
+    const council = await addCenter('Lyran Council', 'State');
+    await addRelation('part-of', authority, council);
+    const leagueLine = await addRelation('part-of', authority, league);
+    await page.getByRole('button', { name: 'Structure', exact: true }).click();
+    await structureHeading(council.name).waitFor();
+    await structureCard(league.name).waitFor();
+    check(await structureCard(authority.name).count() === 1
+      && await lineBetween(structure(), authority, council).count() === 1
+      && await lineBetween(structure(), authority, league).count() === 1, 'one shared authority shows both parent lines');
+    await structureHeading(council.name).hover();
+    await shot(page, 'issue-18-structure');
+    await markAsRumor(leagueLine);
+    await uncertain().click();
+    await structureCard(league.name).waitFor({ state: 'detached' });
+    check(await lineBetween(structure(), authority, league).count() === 0 && await lineBetween(structure(), authority, council).count() === 1,
+      'Structure hides just the rumored parent line and its entry');
+
+    const soren = await addEntry('Soren Kell', 'character');
+    const tala = await addEntry('Tala Vael', 'character');
+    const nima = await addCenter('Nima Vael', 'Character');
+    await addRelation('parent-of', nima, tala);
+    const sorenLine = await addRelation('parent-of', soren, tala);
+    await page.getByRole('button', { name: 'Family tree', exact: true }).click();
+    await familyReady(nima.name);
+    const unknownParent = () => familyCanvas().getByText('Other parent unknown', { exact: true });
+    check(await familyBox(soren.name).count() === 1
+      && await lineBetween(familyCanvas(), nima, tala).count() === 1
+      && await lineBetween(familyCanvas(), soren, tala).count() === 1
+      && await unknownParent().count() === 0, 'both known parents have their own lines to the child');
+    await page.getByRole('heading', { name: `Family tree of ${nima.name}` }).hover();
+    await shot(page, 'issue-18-family-tree');
+    await markAsRumor(sorenLine);
+    await uncertain().click();
+    await familyReady(nima.name);
+    await unknownParent().waitFor();
+    check(await familyBox(soren.name).count() === 0 && await lineBetween(familyCanvas(), nima, tala).count() === 1,
+      'Family Tree hides the rumored parent and labels the remaining line');
   }
 
   // M4.3 custom Place types add entries after the screenshots of the shared fixture.
@@ -2356,6 +2460,13 @@ try {
   const outpostType = catalog.types.find(({ name }) => name === 'Outpost');
   const outpost = await fixtureApi('POST', `${fixtureBase}/entries`, { typeId: outpostType.id, name: 'Ridge outpost' });
   await fixtureApi('POST', relationsPath, { typeId: 'located-in', sourceId: outpost.id, targetId: ids.get('Port Vale') });
+  for (let i = 1; i <= 11; i++) {
+    const lifeForm = await fixtureApi('POST', `${fixtureBase}/entries`, { typeId: 'life-form', name: `Ridge species ${i}` });
+    const controller = await fixtureApi('POST', `${fixtureBase}/entries`, { typeId: 'state', name: `Ridge state ${i}` });
+    await fixtureApi('POST', relationsPath, { typeId: 'comes-from', sourceId: lifeForm.id, targetId: outpost.id });
+    await fixtureApi('POST', relationsPath, { typeId: 'controls', sourceId: controller.id, targetId: outpost.id });
+    await fixtureApi('POST', relationsPath, { typeId: 'controls', sourceId: controller.id, targetId: ids.get('Port Vale') });
+  }
   await quit(app);
   ({ app, page } = await launch());
   await openByName('Ridge outpost');
@@ -2363,6 +2474,31 @@ try {
   const outpostGroup = page.locator(`[data-entry-type="${outpostType.id}"]`);
   await outpostGroup.getByRole('button', { name: 'Ridge outpost', exact: true }).waitFor();
   check(await outpostGroup.locator('.place-branch').count() === 0, 'own Place types also appear in their own flat list');
+  const lifeForms = placeOverview().getByRole('heading', { name: 'Life forms from here' }).locator('..');
+  const controllers = placeOverview().getByRole('heading', { name: 'Controlled by' }).locator('..');
+  await lifeForms.getByRole('button', { name: 'Ridge species 11', exact: true }).waitFor();
+  check(await lifeForms.locator('.place-overview-row').count() === 11, 'Life forms from here shows all 11 entries');
+  check(await controllers.locator('.place-overview-row:not(.is-inherited)').count() === 11
+    && await controllers.locator('.place-overview-row.is-inherited').count() > 11,
+    'Controlled by shows all direct and inherited entries past 10');
+  check(await placeOverview().getByRole('button', { name: /Show \d+ more/ }).count() === 0,
+    'the full lists have no Show more button');
+
+  await makeEntry('Soren Vale', 'Character');
+  const fosterParent = (await fixtureApi('GET', `${fixtureBase}/entries`)).find(({ name }) => name === 'Soren Vale');
+  for (const [name, parentage, certainty] of [['Nila Vale', 'foster', 'confirmed'], ['Taran Vale', 'step', 'disputed']]) {
+    const child = await fixtureApi('POST', `${fixtureBase}/entries`, { typeId: 'character', name });
+    await fixtureApi('POST', relationsPath, {
+      typeId: 'parent-of', sourceId: fosterParent.id, targetId: child.id, parentage, certainty,
+    });
+  }
+  await page.getByRole('button', { name: 'Family tree', exact: true }).click();
+  await familyReady(fosterParent.name);
+  const parentageStage = page.locator('.family-stage');
+  await parentageStage.getByText('Foster · Other parent unknown', { exact: true }).waitFor();
+  await parentageStage.getByText('Step · Other parent unknown · Disputed', { exact: true }).waitFor();
+  await checkDiagramCaptions(parentageStage, 'Foster and disputed Step captions clear the lines and cards');
+
   await quit(app);
   console.log('all checks passed');
 } finally {

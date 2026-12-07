@@ -856,6 +856,17 @@
     "step": "step",
     "foster": "foster"
   },
+  "diagram": {
+    "certainty": {
+      "rumor": "Rumor",
+      "disputed": "Disputed"
+    },
+    "parentage": {
+      "adopted": "Adopted",
+      "step": "Step",
+      "foster": "Foster"
+    }
+  },
   "network": {
     "title": "Network of {name}",
     "canvas": "Network of {name}",
@@ -913,7 +924,7 @@
     "centerOn": "Center on…",
     "centerHint": "Center",
     "unknownParent": "Other parent unknown",
-    "sibling": "sibling",
+    "sibling": "Sibling",
     "empty": "No family relations yet",
     "loadError": "The family tree could not be loaded."
   },
