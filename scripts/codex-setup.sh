@@ -11,6 +11,11 @@
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
+
+# Commits von Codex immer unter einer neutralen Adresse, nie unter der des Kontos
+# (das Repo ist öffentlich, siehe AGENTS.md "Commits").
+git config user.name "Codex"
+git config user.email "codex@users.noreply.github.com"
 # Alles landet im Repo-Ordner (.tools/, von Git ignoriert): Der ist in Codex sicher
 # beschreibbar, Home und Systemordner sind es während einer Aufgabe nicht immer.
 TOOLS="$PWD/.tools"

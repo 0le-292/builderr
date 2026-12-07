@@ -1,8 +1,8 @@
 # Issue-Tracker: GitHub
 
-Aufgaben und Specs liegen als GitHub-Issues in `0le-292/worldbuilding`. Jedes Issue gehört zu einem Meilenstein (M0–M6, siehe [ROADMAP](../ROADMAP.md)).
+Aufgaben und Specs liegen als GitHub-Issues in `0le-292/builderr`. Jedes Issue gehört zu einem Meilenstein (M0–M6, siehe [ROADMAP](../ROADMAP.md)).
 
-**Wichtig:** In der Claude-Cloud-Sitzung ist GraphQL gesperrt. Deshalb funktionieren `gh issue …` und `gh pr …` hier nicht. Alles läuft über die REST-API mit `gh api`. Abkürzung unten: `R=repos/0le-292/worldbuilding`.
+**Wichtig:** In der Claude-Cloud-Sitzung ist GraphQL gesperrt. Deshalb funktionieren `gh issue …` und `gh pr …` hier nicht. Alles läuft über die REST-API mit `gh api`. Abkürzung unten: `R=repos/0le-292/builderr`.
 
 In der Codex-Umgebung gibt es gar keinen GitHub-Zugriff (siehe [AGENTS.md](../../AGENTS.md)). Dort steht der Issue-Text im Prompt.
 

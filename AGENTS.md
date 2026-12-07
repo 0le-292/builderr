@@ -40,3 +40,7 @@ Ein Issue mit **„Datenbank: ja“** darf eine neue Struktur-Version in `src/se
 ## Am Ende
 
 Fass auf Deutsch und ohne Fachbegriff-Ballast zusammen, was gebaut wurde, was du nicht prüfen konntest und welche Entscheidungen der Nutzer prüfen sollte. Wie in CLAUDE.md endet jede Aufgabe mit einer Empfehlung, was als Nächstes ansteht.
+
+## Commits
+
+Das Repo ist öffentlich. Commits immer als `Codex <codex@users.noreply.github.com>` (setzt `scripts/codex-setup.sh`). Vor dem ersten Commit `git config user.email` prüfen; steht dort etwas anderes, mit `git config user.name "Codex"` und `git config user.email "codex@users.noreply.github.com"` setzen. Keine E-Mail-Adressen, Namen echter Personen, Zugangsdaten oder Pfade mit Benutzernamen in Dateien, Commits oder PR-Texten. Die Prüfung „Checks“ lehnt Pull Requests mit anderen Commit-Adressen ab.

@@ -7,7 +7,7 @@ Ein Desktop-Programm, in dem zwei Autoren ihre Welt (erste Welt: Space-Sci-Fi) a
 1. [docs/ROADMAP.md](docs/ROADMAP.md): Stand, aktueller Meilenstein, Arbeitsweise
 2. [GLOSSARY.md](GLOSSARY.md): verbindliche Begriffe. Im Code genau diese englischen Begriffe benutzen (`Entry`, nicht `Entity`/`Article`).
 3. [docs/adr/](docs/adr/): Grundsatzentscheidungen. Nicht still davon abweichen.
-4. Offene Issues des aktuellen Meilensteins auf GitHub (`gh api repos/0le-292/worldbuilding/issues?milestone=<nr>`)
+4. Offene Issues des aktuellen Meilensteins auf GitHub (`gh api repos/0le-292/builderr/issues?milestone=<nr>`)
 
 `docs/archiv/` ist nur Ideensammlung und **nicht** verbindlich.
 
@@ -36,13 +36,13 @@ Ein Desktop-Programm, in dem zwei Autoren ihre Welt (erste Welt: Space-Sci-Fi) a
 ## GitHub aus der Cloud-Sitzung
 
 - `gh` nur mit der REST-API (`gh api ...`), GraphQL ist gesperrt. Tags lassen sich nicht pushen, dafür Branches nehmen.
-- Arbeit auf Branches, Zusammenführen per Pull Request (`gh api repos/0le-292/worldbuilding/pulls -f ...`). Der Nutzer merged.
+- Arbeit auf Branches, Zusammenführen per Pull Request (`gh api repos/0le-292/builderr/pulls -f ...`). Der Nutzer merged.
 
 ## Agent skills
 
 ### Issue tracker
 
-GitHub-Issues in `0le-292/worldbuilding`, mit Meilensteinen, nur über `gh api` (REST). See `docs/agents/issue-tracker.md`.
+GitHub-Issues in `0le-292/builderr`, mit Meilensteinen, nur über `gh api` (REST). See `docs/agents/issue-tracker.md`.
 
 ### Triage labels
 
