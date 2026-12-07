@@ -13,6 +13,20 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      # The repository is public: commits may only carry neutral addresses
+      # (GitHub noreply, Claude, Codex). The address itself is never printed.
+      - name: No personal e-mail addresses in commits
+        if: github.event_name == 'pull_request'
+        run: |
+          bad=$(git log --format='%H %ae %ce' "origin/${{ github.base_ref }}..${{ github.event.pull_request.head.sha }}" \
+            | awk '{ for (i = 2; i <= 3; i++) if ($i !~ /@users\.noreply\.github\.com$/ && $i != "noreply@github.com" && $i != "noreply@anthropic.com") { print $1; break } }')
+          if [ -n "$bad" ]; then
+            echo "Commits with a personal e-mail address (set git config user.email to a noreply address):"
+            echo "$bad"
+            exit 1
+          fi
       - uses: actions/setup-node@v4
         with:
           node-version: 24

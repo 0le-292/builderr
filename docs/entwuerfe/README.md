@@ -42,7 +42,7 @@ Die Eintragsseite (gebaut in M1/M2). Für M3 wichtig: In der Liste der Verbindun
 
 ## stammbaum.dc.html
 
-Ersetzt durch [stammbaum.html](stammbaum.html). Bis zur Freigabe bleibt das [ursprüngliche Bild aus M0](https://github.com/0le-292/worldbuilding/blob/b85294d74a5d977f96cc0e14ddcc347a81782909/docs/entwuerfe/stammbaum.png) die Referenz. Das [Probestück aus M4.0](stammbaum-probe.png) dokumentiert den Nachbau aus #68.
+Ersetzt durch [stammbaum.html](stammbaum.html). Bis zur Freigabe bleibt das [ursprüngliche Bild aus M0](https://github.com/0le-292/builderr/blob/8909d5453430d3304a0b3f10298735c3389638d8/docs/entwuerfe/stammbaum.png) die Referenz. Das [Probestück aus M4.0](stammbaum-probe.png) dokumentiert den Nachbau aus #68.
 
 ## Neue Muster in M4.1
 

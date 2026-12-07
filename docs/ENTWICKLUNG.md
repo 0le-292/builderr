@@ -124,4 +124,4 @@ npm run seed:kethra-reach -- "$seed_dir" &&
 
 Anschließend `npm run build` und `bash scripts/xvfb.sh npm run screenshots` ausführen. Der Lauf entpackt die ZIP mit `unzip` in einen temporären Ordner und öffnet die Welt über **Open world folder**. Die Abnahmebilder liegen unter `docs/screenshots/m4.5/`.
 
-Das Windows-Installationsprogramm baut GitHub (`.github/workflows/windows-installer.yml`). Der neueste Stand von `main` liegt immer unter [Releases → latest](https://github.com/0le-292/worldbuilding/releases/tag/latest).
+Das Windows-Installationsprogramm baut GitHub (`.github/workflows/windows-installer.yml`). Der neueste Stand von `main` liegt immer unter [Releases → latest](https://github.com/0le-292/builderr/releases/tag/latest).

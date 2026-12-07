@@ -28,11 +28,15 @@ bash scripts/xvfb.sh npm run screenshots
 
 **Bei Oberflächen-Issues mit Entwurf:** Öffne das Entwurfsbild (`docs/entwuerfe/*.png`) **vor** dem Bauen und schau es dir an. Am Ende öffnest du deine eigenen Screenshots und vergleichst sie mit dem Bild: Anordnung, Reihenfolge, welche Elemente da sind, Abstände, Schriftgrößen, Farbrollen (gedämpft, Akzent, Gewissheit). Abweichungen beheben. Was bewusst abweicht (README „Was nicht gilt“, Spec, Issue), listest du im Ergebnis unter **„Abweichungen vom Entwurf“** auf, mit Grund. Steht dort nichts, heißt das: Es sieht aus wie im Entwurf.
 
+## Commits
+
+Das Repo ist öffentlich. Commits immer als `Codex <codex@users.noreply.github.com>` (setzt `scripts/codex-setup.sh`). Vor dem ersten Commit `git config user.email` prüfen; steht dort etwas anderes, mit `git config user.name "Codex"` und `git config user.email "codex@users.noreply.github.com"` setzen. Keine E-Mail-Adressen, Namen echter Personen, Zugangsdaten oder Pfade mit Benutzernamen in Dateien, Commits oder PR-Texten. Die Prüfung „Checks“ lehnt Pull Requests mit anderen Commit-Adressen ab.
+
 ## Pull Requests
 
 - **Öffne den Pull Request selbst**, sobald ein Auftrag mit Änderungen am Repo abgeschlossen ist. Pushe die Commits auf einen separaten PR-Branch. Als Basis für den PR dient der vorgegebene Branch. Wenn der Nutzer einen anderen Ablauf vorgibt, gilt seine Vorgabe. Den Merge macht der Nutzer.
 - Beschreibe die Änderung auf Deutsch. Nenne das zugehörige Issue, falls vorhanden, und die tatsächlich ausgeführten Prüfungen mit ihrem Ergebnis. Führe bewusste Abweichungen vom freigegebenen Entwurf mit Grund auf.
-- Lege bei sichtbaren Änderungen die geprüften Screenshots im passenden Unterordner von `docs/screenshots/` ab und committe sie mit der Änderung. Bette sie in die PR-Beschreibung mit `https://github.com/0le-292/worldbuilding/raw/<Commit>/<Pfad>` ein. Verlinke unter jedem Bild die PNG-Datei in voller Größe über `https://github.com/0le-292/worldbuilding/blob/<Commit>/<Pfad>`. Prüfe, dass die Links auf die Dateien im veröffentlichten Commit zeigen.
+- Lege bei sichtbaren Änderungen die geprüften Screenshots im passenden Unterordner von `docs/screenshots/` ab und committe sie mit der Änderung. Bette sie in die PR-Beschreibung mit `https://github.com/0le-292/builderr/raw/<Commit>/<Pfad>` ein. Verlinke unter jedem Bild die PNG-Datei in voller Größe über `https://github.com/0le-292/builderr/blob/<Commit>/<Pfad>`. Prüfe, dass die Links auf die Dateien im veröffentlichten Commit zeigen.
 - Pushe Review-Korrekturen auf den bestehenden PR-Branch. Führe die betroffenen Prüfungen erneut aus, erneuere die betroffenen Screenshots und verweise in der PR-Beschreibung auf die aktualisierten Bilder. Fasse Korrekturen und Prüfergebnisse im bestehenden PR zusammen.
 
 ## Entwürfe
