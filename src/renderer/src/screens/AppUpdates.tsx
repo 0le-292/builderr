@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState, ty
 import type { AppUpdate, AppUpdateState, UpdateStatus } from '../../../shared/app-updates';
 import { api } from '../api/client';
 import { t } from '../i18n/i18n';
-import { Button, Dialog, MenuItem, useScrollingClass } from '../ui/components';
+import { Button, Dialog, useScrollingClass } from '../ui/components';
 
 const UpdateContext = createContext<AppUpdateState | null>(null);
 
@@ -84,7 +84,7 @@ function restart() {
 
 function RestartButton({ startScreen = false }: { startScreen?: boolean }) {
   return (
-    <Button size="sm" variant="ghost" onClick={restart}>
+    <Button size="sm" variant={startScreen ? 'secondary' : 'ghost'} onClick={restart}>
       {t(startScreen ? 'updates.restartToUpdate' : 'updates.restartNow')}
     </Button>
   );
@@ -153,7 +153,7 @@ export function StartScreenUpdates() {
   const state = useContext(UpdateContext);
   if (!state) return null;
   return (
-    <footer className="start-updates text-caption">
+    <footer className={state.status.kind === 'ready' ? 'start-updates is-ready text-caption' : 'start-updates text-caption'}>
       <span>{t('updates.version', { version: state.version })}</span>
       <UpdateControls state={state} startScreen />
     </footer>
@@ -163,9 +163,16 @@ export function StartScreenUpdates() {
 export function WorldMenuUpdate({ onClose }: { onClose: () => void }) {
   const ready = readyVersion(useContext(UpdateContext));
   return ready && (
-    <MenuItem icon="up" onSelect={() => { onClose(); restart(); }}>
-      {t('updates.menuReady', { action: t('updates.restartNow') })}
-    </MenuItem>
+    <>
+      <div className="menu-sep" />
+      <div className="world-menu-update">
+        <div className="world-menu-update-copy">
+          <span className="text-ui-strong">{t('updates.menuReady')}</span>
+          <span className="text-caption wb-number">{t('updates.version', { version: ready })}</span>
+        </div>
+        <Button size="sm" onClick={() => { onClose(); restart(); }}>{t('updates.restartNow')}</Button>
+      </div>
+    </>
   );
 }
 

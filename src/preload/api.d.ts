@@ -10,6 +10,7 @@ export interface ContextInfo {
 }
 
 export type EditCommand = 'cut' | 'copy' | 'paste' | 'selectAll';
+export type WindowAction = 'minimize' | 'toggle-maximized' | 'close';
 
 export interface DesktopBridge {
   /** Address of the internal server. Null when the interface runs in a plain browser. */
@@ -24,6 +25,10 @@ export interface DesktopBridge {
   onBeforeClose(save: () => Promise<boolean>): void;
   /** Requests a normal window close and restarts after installing the downloaded App Update. */
   restartToUpdate(): Promise<void>;
+  /** Operates on this window. Closing still waits for the save check. */
+  windowAction(action: WindowAction): Promise<void>;
+  isWindowMaximized(): Promise<boolean>;
+  onWindowMaximized(listener: (maximized: boolean) => void): () => void;
   /** Calls `listener` with the details of every right-click. Returns a function that stops it. */
   onContextInfo(listener: (info: ContextInfo) => void): () => void;
   /** Cut, Copy, Paste or Select all in the focused text, like the keys do. */

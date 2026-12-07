@@ -20,6 +20,13 @@ const bridge: DesktopBridge = {
   edit: (command) => ipcRenderer.invoke(IPC.edit, command),
   replaceMisspelling: (word) => ipcRenderer.invoke(IPC.replaceMisspelling, word),
   restartToUpdate: () => ipcRenderer.invoke(IPC.restartToUpdate),
+  windowAction: (action) => ipcRenderer.invoke(IPC.windowAction, action),
+  isWindowMaximized: () => ipcRenderer.invoke(IPC.windowMaximized),
+  onWindowMaximized: (listener) => {
+    const handler = (_e: unknown, maximized: boolean) => listener(maximized);
+    ipcRenderer.on(IPC.windowMaximized, handler);
+    return () => void ipcRenderer.removeListener(IPC.windowMaximized, handler);
+  },
   onBeforeClose: (save) => {
     ipcRenderer.on(IPC.beforeClose, () => {
       void save()

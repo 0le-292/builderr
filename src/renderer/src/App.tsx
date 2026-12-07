@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import type { AppState, WorldInfo } from '../../shared/api';
 import { api, codeOf } from './api/client';
 import { saveBeforeClose } from './api/before-close';
@@ -7,11 +7,16 @@ import { errorText, t } from './i18n/i18n';
 import { WelcomeScreen } from './screens/AuthorScreens';
 import { AppUpdateProvider } from './screens/AppUpdates';
 import { StartScreen } from './screens/StartScreen';
+import { TitleBar } from './screens/TitleBar';
 import { WorldShell } from './screens/WorldShell';
 
 saveBeforeClose(saveAllEditors);
 
 type Phase = { kind: 'loading' } | { kind: 'failed' } | { kind: 'ready'; state: AppState };
+
+function StartWindow({ children }: { children: ReactNode }) {
+  return <div className="start-window"><TitleBar />{children}</div>;
+}
 
 export function App() {
   return <AppUpdateProvider><AppContent /></AppUpdateProvider>;
@@ -45,18 +50,20 @@ function AppContent() {
     })();
   }, []);
 
-  if (phase.kind === 'loading') return <div className="center-screen" aria-label={t('app.loading')} />;
+  if (phase.kind === 'loading') return <StartWindow><div className="center-screen" aria-label={t('app.loading')} /></StartWindow>;
   if (phase.kind === 'failed')
     return (
-      <main className="center-screen">
-        <p className="start-error text-ui">{t('app.serverUnreachable')}</p>
-      </main>
+      <StartWindow>
+        <main className="center-screen">
+          <p className="start-error text-ui">{t('app.serverUnreachable')}</p>
+        </main>
+      </StartWindow>
     );
 
   const { state } = phase;
   const setState = (s: AppState) => setPhase({ kind: 'ready', state: s });
 
-  if (!state.authorName) return <WelcomeScreen onDone={setState} />;
+  if (!state.authorName) return <StartWindow><WelcomeScreen onDone={setState} /></StartWindow>;
 
   if (world)
     return (
@@ -80,14 +87,16 @@ function AppContent() {
     );
 
   return (
-    <StartScreen
-      state={state}
-      initialError={startError}
-      onState={setState}
-      onOpened={(w) => {
-        setStartError(null);
-        setWorld(w);
-      }}
-    />
+    <StartWindow>
+      <StartScreen
+        state={state}
+        initialError={startError}
+        onState={setState}
+        onOpened={(w) => {
+          setStartError(null);
+          setWorld(w);
+        }}
+      />
+    </StartWindow>
   );
 }

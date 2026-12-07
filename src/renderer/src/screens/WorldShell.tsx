@@ -1,9 +1,9 @@
-// The window while a World is open: sidebar, top bar, the open Entry (or the
+// The window while a World is open: sidebar, Title Bar, the open Entry (or the
 // World's home page, settings, search, Network, Family Tree, Structure or Timeline), Writing Mode and the dialogs.
 // Ctrl+K anywhere opens the Quick Switcher (in the editor only without selected text, see WebLink).
 // The mouse's side buttons go Back/Forward through the pages opened before (navigation/history.ts).
 
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { EntryDetail, EntrySummary, EntryTypeInfo, LayoutPrefs, PlaceTreeEntry, RelationInfo, WorldInfo, WorldTypes } from '../../../shared/api';
 import { isStructureType } from '../../../shared/api';
 import { saveBeforeClose } from '../api/before-close';
@@ -24,6 +24,8 @@ import { Sidebar } from './Sidebar';
 import { SettingsPage } from './SettingsPage';
 import { StructurePage } from './StructurePage';
 import { TimelinePage, newTimelineMemory } from './TimelinePage';
+import { TitleBar } from './TitleBar';
+import { WorldMenu } from './WorldMenu';
 
 interface Props {
   world: WorldInfo;
@@ -81,6 +83,8 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
   const timelineMemory = useRef(newTimelineMemory());
   const contentRef = useScrollingClass<HTMLDivElement>();
   const history = useRef(new NavHistory());
+  const [canBack, setCanBack] = useState(false);
+  const [canForward, setCanForward] = useState(false);
 
   useEffect(() => {
     document.title = t('app.windowTitleWorld', { world: world.name });
@@ -301,15 +305,18 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
         ? { kind: 'entry', id: selectedId }
         : { kind: 'home' };
   const placeKey = JSON.stringify(place);
-  useEffect(() => {
-    history.current.visit(JSON.parse(placeKey) as Place);
-  }, [placeKey]);
 
   /** An Entry page that cannot be shown any more: in the Trash or deleted. */
   const gone = useCallback(
     (p: Place) => (p.kind === 'entry' || p.kind === 'network' || p.kind === 'family-tree' || p.kind === 'structure') && !!entries && !entries.some((e) => e.id === p.id),
     [entries],
   );
+
+  useLayoutEffect(() => {
+    history.current.visit(JSON.parse(placeKey) as Place);
+    setCanBack(history.current.canGoBack(gone));
+    setCanForward(history.current.canGoForward(gone));
+  }, [placeKey, gone]);
 
   const show = useCallback(
     (p: Place) => {
@@ -353,7 +360,6 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
   navRef.current = nav;
 
   // Mouse side buttons: back (button 3) and forward (button 4), like in a browser.
-  // No keyboard shortcut and no arrows in the top bar: the author decided so (Issue #22).
   useEffect(() => {
     const side = (e: MouseEvent) => e.button === 3 || e.button === 4;
     const onDown = (e: MouseEvent) => {
@@ -462,7 +468,64 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
   };
 
   return (
-    <div className={`shell${writing ? ' is-writing' : ''}`} onContextMenu={onContextMenu} inert={switchingWorld}>
+    <div className={`shell world-shell${writing ? ' is-writing' : ''}`} onContextMenu={onContextMenu} inert={switchingWorld}>
+      {writing ? (
+        <TitleBar>
+          <Button variant="ghost" size="sm" icon="x" onClick={() => setWriting(false)}>
+            {t('shell.exitWritingMode')}
+          </Button>
+        </TitleBar>
+      ) : (
+        <TitleBar
+          leading={<>
+            <WorldMenu
+              world={world}
+              open={menuOpen}
+              onToggle={() => setMenuOpen(!menuOpen)}
+              onClose={() => setMenuOpen(false)}
+              onSettings={() => {
+                setSettingsOpen(true);
+                setNetworkId(null);
+                setSpecialView(null);
+                setTimeline(null);
+              }}
+              onSwitchWorld={() => void switchWorld()}
+            />
+            <Button variant="ghost" size="sm" iconOnly icon="panel-left"
+              className={layout.sidebarOpen ? 'is-on' : undefined}
+              aria-pressed={layout.sidebarOpen}
+              onClick={() => changeLayout({ sidebarOpen: !layout.sidebarOpen })}>
+              {t('shell.toggleSidebar')}
+            </Button>
+            <nav className="title-history" aria-label={t('titleBar.history')}>
+              <Button variant="ghost" size="sm" iconOnly icon="up" className="title-back"
+                disabled={!canBack} onClick={nav.back}>{t('contextMenu.back')}</Button>
+              <Button variant="ghost" size="sm" iconOnly icon="up" className="title-forward"
+                disabled={!canForward} onClick={nav.forward}>{t('contextMenu.forward')}</Button>
+            </nav>
+          </>}
+          onSearch={entries ? () => setSwitcherOpen('search') : undefined}
+        >
+          {entryShown && (
+            <Button variant="ghost" size="sm" icon="feather" className="title-writing"
+              title={t('shell.writingMode')} aria-label={t('shell.writingMode')} onClick={() => setWriting(true)}>
+              {t('shell.writingMode')}
+            </Button>
+          )}
+          <Button variant="secondary" size="sm" icon="plus" onClick={() => setNewEntryOpen(true)}>
+            {t('shell.newEntry')}
+          </Button>
+          {entryShown && (
+            <Button variant="ghost" size="sm" iconOnly icon="panel-right"
+              className={layout.panelOpen ? 'is-on' : undefined}
+              aria-pressed={layout.panelOpen}
+              onClick={() => changeLayout({ panelOpen: !layout.panelOpen })}>
+              {t('shell.togglePanel')}
+            </Button>
+          )}
+        </TitleBar>
+      )}
+
       {layout.sidebarOpen && !writing && entries && (
         <Sidebar
           world={world}
@@ -475,8 +538,6 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
           placeTree={placeTree}
           expandedPlaceTree={layout.expandedPlaceTree}
           onTogglePlaceBranch={togglePlaceBranch}
-          menuOpen={menuOpen}
-          onToggleMenu={setMenuOpen}
           onToggleSection={(id) =>
             setExpanded((s) => {
               const next = new Set(s);
@@ -485,69 +546,14 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
             })
           }
           onOpenEntry={(id) => openEntry(id)}
-          onSettings={() => {
-            setSettingsOpen(true);
-            setNetworkId(null);
-            setSpecialView(null);
-            setTimeline(null);
-          }}
           timelineOpen={!!timeline && !settingsOpen && !searchOpen}
           onTimeline={() => openTimeline(null)}
-          onSwitchWorld={() => void switchWorld()}
-          onSearch={() => setSwitcherOpen('search')}
         />
       )}
 
       <main className="shell-main">
-        {writing ? (
-          <div className="shell-bar shell-bar-writing">
-            <Button variant="ghost" size="sm" icon="x" onClick={() => setWriting(false)}>
-              {t('shell.exitWritingMode')}
-            </Button>
-          </div>
-        ) : (
-          <header className="shell-bar">
-            <div className="shell-bar-group">
-              <Button
-                variant="ghost"
-                size="sm"
-                iconOnly
-                icon="panel-left"
-                className={layout.sidebarOpen ? 'is-on' : undefined}
-                aria-pressed={layout.sidebarOpen}
-                onClick={() => changeLayout({ sidebarOpen: !layout.sidebarOpen })}
-              >
-                {t('shell.toggleSidebar')}
-              </Button>
-            </div>
-            <div className="shell-bar-group">
-              {entryShown && (
-                <Button variant="ghost" size="sm" icon="feather" onClick={() => setWriting(true)}>
-                  {t('shell.writingMode')}
-                </Button>
-              )}
-              <Button variant="secondary" size="sm" icon="plus" onClick={() => setNewEntryOpen(true)}>
-                {t('shell.newEntry')}
-              </Button>
-              {entryShown && (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  iconOnly
-                  icon="panel-right"
-                  className={layout.panelOpen ? 'is-on' : undefined}
-                  aria-pressed={layout.panelOpen}
-                  onClick={() => changeLayout({ panelOpen: !layout.panelOpen })}
-                >
-                  {t('shell.togglePanel')}
-                </Button>
-              )}
-            </div>
-          </header>
-        )}
-
         {closedSaveFailed && (
-          <div className="shell-bar editor-save-notice text-ui" role="alert">
+          <div className="editor-save-notice text-ui" role="alert">
             <span>{t('editor.saveFailed')}</span>
             <Button variant="ghost" size="sm" disabled={retryingSave} onClick={() => void retrySave()}>
               {t('editor.retry')}
