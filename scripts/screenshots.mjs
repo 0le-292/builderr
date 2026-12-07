@@ -2586,6 +2586,112 @@ try {
   await parentageStage.getByText('Step · Other parent unknown · Disputed', { exact: true }).waitFor();
   await checkDiagramCaptions(parentageStage, 'Foster and disputed Step captions clear the lines and cards');
 
+  // M5.4b: Trash uses the real server, including its rewrite of deleted Mentions.
+  const alternate = await fixtureApi('POST', `${fixtureBase}/entries`, { typeId: 'note', name: 'Act II: alternate ending' });
+  const rell = await fixtureApi('POST', `${fixtureBase}/entries`, { typeId: 'character', name: 'Dockmaster Rell' });
+  const depot = await fixtureApi('POST', `${fixtureBase}/entries`, { typeId: 'place', name: 'Greywater Depot' });
+  await fixtureApi('PUT', `${fixtureBase}/entries/${alternate.id}/text`, {
+    text: { type: 'doc', content: [{ type: 'paragraph', content: [
+      { type: 'text', text: 'Ilya reaches Port Vale after ' },
+      { type: 'mention', attrs: { id: rell.id } },
+      { type: 'text', text: ' has closed the harbor.' },
+    ] }] },
+  });
+  await fixtureApi('POST', `${fixtureBase}/entries/${rell.id}/trash`);
+  await fixtureApi('POST', `${fixtureBase}/entries/${depot.id}/trash`);
+  await quit(app);
+  ({ app, page } = await launch());
+  await page.setViewportSize({ width: 1440, height: 680 });
+  await openByName(alternate.name);
+  await page.getByRole('button', { name: 'More actions' }).click();
+  await page.getByRole('menuitem', { name: 'Move to trash' }).click();
+  const alternateNotice = page.getByRole('status').filter({ hasText: alternate.name });
+  await alternateNotice.getByRole('button', { name: 'Dismiss' }).click();
+  const trashMenu = (count) => page.getByRole('menuitem', { name: `Trash (${count})`, exact: true });
+  const trashHeading = page.getByRole('heading', { name: 'Trash', exact: true });
+  const trashRow = (name) => page.getByRole('row').filter({ has: page.getByRole('button', { name, exact: true }) });
+  const trashHistory = page.getByRole('navigation', { name: 'Page history' });
+  const trashBack = trashHistory.getByRole('button', { name: 'Back' });
+  const trashForward = trashHistory.getByRole('button', { name: 'Forward' });
+  await page.locator('.wb-world').click();
+  await trashMenu(3).waitFor();
+  await shot(page, 'm5.4b-world-menu');
+  await trashMenu(3).click();
+  await trashHeading.waitFor();
+  check((await page.locator('.trash-items tbody .wb-entry-link-name').allTextContents()).join('|') ===
+    [alternate.name, depot.name, rell.name].join('|'), 'Trash shows the newest deletion first');
+  check(await trashRow(alternate.name).getByRole('cell', { name: 'Mara', exact: true }).isVisible()
+    && !!await trashRow(alternate.name).locator('time').getAttribute('title')
+    && await trashRow(alternate.name).locator('.wb-type-icon').isVisible(), 'Trash shows the author, exact time tooltip and type icon');
+  check(await trashRow(alternate.name).locator('.trash-actions').evaluate((actions) => {
+    const [restore, remove] = actions.querySelectorAll('button');
+    return restore.getBoundingClientRect().top === remove.getBoundingClientRect().top;
+  }), 'Restore and Delete forever sit side by side');
+  await trashBack.click();
+  await page.locator('.shell-world-title').waitFor();
+  await trashForward.click();
+  await trashHeading.waitFor();
+  await trashHeading.hover();
+  await shot(page, 'm5.4b-trash');
+
+  const deleteForever = { name: 'Delete forever', exact: true };
+  await trashRow(rell.name).getByRole('button', { name: rell.name, exact: true }).click();
+  await page.getByText('In trash · Read only', { exact: true }).waitFor();
+  await trashBack.click();
+  await trashHeading.waitFor();
+  await trashRow(rell.name).getByRole('button', deleteForever).click();
+  const confirmDelete = page.getByRole('dialog', { name: 'Delete forever?' });
+  await confirmDelete.getByText('This cannot be undone.').waitFor();
+  await shot(page, 'm5.4b-delete-forever');
+  await page.keyboard.press('Escape');
+  await confirmDelete.waitFor({ state: 'detached' });
+  check(await trashRow(rell.name).isVisible(), 'Escape cancels permanent deletion');
+  await trashRow(rell.name).getByRole('button', deleteForever).click();
+  await confirmDelete.getByRole('button', deleteForever).click();
+  await trashRow(rell.name).waitFor({ state: 'detached' });
+  check(await trashForward.isDisabled(), 'history skips a read-only Entry after it is deleted forever');
+
+  await trashRow(alternate.name).getByRole('button', { name: alternate.name, exact: true }).click();
+  const readOnly = page.getByText('In trash · Read only', { exact: true });
+  const deletedMention = page.locator('.wb-prose .mention.is-deleted', { hasText: rell.name });
+  await deletedMention.waitFor();
+  check(await deletedMention.evaluate((span) => !span.matches('[role="link"], [data-entry-id]')
+    && !span.closest('[contenteditable="true"]')
+    && getComputedStyle(span).color !== getComputedStyle(span.closest('.wb-prose')).color),
+  'a permanently deleted Mention keeps its muted name without a link in the read-only text');
+  await readOnly.hover();
+  await shot(page, 'm5.4b-read-only');
+  await page.getByRole('button', deleteForever).click();
+  await confirmDelete.getByText(alternate.name, { exact: true }).waitFor();
+  await confirmDelete.getByRole('button', { name: 'Cancel' }).click();
+  await trashBack.click();
+  await trashHeading.waitFor();
+  await trashForward.click();
+  await readOnly.waitFor();
+  await trashBack.click();
+  await trashHeading.waitFor();
+
+  const emptyTrash = { name: 'Empty trash', exact: true };
+  await page.getByRole('button', emptyTrash).click();
+  const confirmEmpty = page.getByRole('dialog', { name: 'Empty trash?' });
+  await confirmEmpty.getByText('Permanently delete all 2 entries in the trash and their relations?').waitFor();
+  await shot(page, 'm5.4b-empty-confirmation');
+  await confirmEmpty.getByRole('button', { name: 'Cancel' }).click();
+  await trashRow(depot.name).getByRole('button', { name: 'Restore', exact: true }).click();
+  await trashRow(depot.name).waitFor({ state: 'detached' });
+  await openByName(depot.name);
+  await titleIs(depot.name);
+  await page.locator('.wb-world').click();
+  await trashMenu(1).click();
+  await page.getByRole('button', emptyTrash).click();
+  await confirmEmpty.getByText('Permanently delete the 1 entry in the trash and its relations?').waitFor();
+  await confirmEmpty.getByRole('button', emptyTrash).click();
+  await page.getByText('Trash is empty', { exact: true }).waitFor();
+  await shot(page, 'm5.4b-empty');
+  await page.locator('.wb-world').click();
+  await trashMenu(0).waitFor();
+  check((await fixtureApi('GET', `${fixtureBase}/trash`)).length === 0, 'Empty trash persists');
+
   await quit(app);
   console.log('all checks passed');
 } finally {

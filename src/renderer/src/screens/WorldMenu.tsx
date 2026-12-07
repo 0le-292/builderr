@@ -10,10 +10,12 @@ interface WorldMenuProps {
   onToggle: () => void;
   onClose: () => void;
   onSettings: () => void;
+  trashCount: number | undefined;
+  onTrash: () => void;
   onSwitchWorld: () => void;
 }
 
-export function WorldMenu({ world, open, onToggle, onClose, onSettings, onSwitchWorld }: WorldMenuProps) {
+export function WorldMenu({ world, open, onToggle, onClose, onSettings, trashCount, onTrash, onSwitchWorld }: WorldMenuProps) {
   const ref = useRef<HTMLDivElement>(null);
   useDismiss(ref, open, onClose);
 
@@ -34,6 +36,10 @@ export function WorldMenu({ world, open, onToggle, onClose, onSettings, onSwitch
             <button type="button" role="menuitem" className="menu-item text-ui" onClick={pick(onSettings)}>
               <Icon name="settings" />
               {t('worldMenu.settings')}
+            </button>
+            <button type="button" role="menuitem" className="menu-item text-ui" onClick={pick(onTrash)}>
+              <Icon name="trash" />
+              {trashCount === undefined ? t('trash.title') : t('trash.menu', { count: trashCount })}
             </button>
             {window.wb && (
               <button type="button" role="menuitem" className="menu-item text-ui" onClick={pick(() => window.wb?.showFolder(world.path))}>
