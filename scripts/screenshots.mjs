@@ -15,8 +15,8 @@ const worldsDir = mkdtempSync(join(tmpdir(), 'wb-shot-worlds-'));
 const env = { ...process.env, WB_USER_DATA: userData, WB_WORLDS_DIR: join(worldsDir, 'Builderr') };
 delete env.ELECTRON_RENDERER_URL;
 
-const launch = async () => {
-  const app = await electron.launch({ args: ['--no-sandbox', '.'], env });
+const launch = async ({ testUpdates = false } = {}) => {
+  const app = await electron.launch({ args: ['--no-sandbox', '.'], env: { ...env, WB_SCREENSHOT_UPDATES: String(testUpdates) } });
   const page = await app.firstWindow();
   if (process.env.WB_DEBUG) {
     page.on('crash', () => console.log('DEBUG renderer crashed'));
@@ -167,12 +167,12 @@ try {
   updates.status = { kind: 'ready', version: nextVersion };
   await page.getByRole('button', { name: 'Restart now' }).waitFor();
   await page.locator('.wb-world').click();
-  await page.getByRole('menuitem', { name: 'Update ready · Restart' }).waitFor();
+  await page.getByRole('menuitem', { name: 'Update ready · Restart now' }).waitFor();
   await shot(page, 'm5.1-update-ready');
   await page.getByRole('button', { name: 'Dismiss update notice' }).click();
   await page.getByRole('button', { name: 'Restart now' }).waitFor({ state: 'hidden' });
   await page.locator('.wb-world').click();
-  await page.getByRole('menuitem', { name: 'Update ready · Restart' }).waitFor();
+  await page.getByRole('menuitem', { name: 'Update ready · Restart now' }).waitFor();
   await page.keyboard.press('Escape');
   updates.version = nextVersion;
   updates.status = { kind: 'current' };
@@ -270,7 +270,7 @@ try {
   await page.getByRole('button', { name: 'Exit writing mode' }).click();
 
   await quit(app);
-  ({ app, page } = await launch());
+  ({ app, page } = await launch({ testUpdates: true }));
   await page.locator('.shell-world-title', { hasText: 'Andara Reach' }).waitFor();
   check((await page.locator('.wb-sidebar').count()) === 0, 'closed sidebar remembered after restart');
   await page.locator('.shell-bar').getByRole('button', { name: 'Toggle sidebar' }).click();
@@ -525,6 +525,15 @@ try {
   await shot(page, '37-writing-mode-text');
   await page.getByRole('button', { name: 'Exit writing mode' }).click();
 
+  // Prepare an update using the screenshot updater. The close IPC and saving still run in the real app.
+  await openSettings(page);
+  await page.getByText('You’re up to date').waitFor();
+  await page.getByRole('button', { name: 'Check for updates' }).click();
+  const updateToast = page.locator('.update-toast');
+  const restartNow = updateToast.getByRole('button', { name: 'Restart now' });
+  await restartNow.waitFor();
+  await page.getByRole('button', { name: 'Close settings' }).click();
+
   // A failure after navigation must keep both the World and the window open (#62).
   const saveTextPath = '**/api/worlds/*/entries/*/text';
   await page.route(saveTextPath, (route) => route.fulfill({ status: 500, json: { error: { code: 'internal' } } }));
@@ -540,22 +549,24 @@ try {
   await switchSave;
   await page.waitForFunction(() => document.querySelector('.shell')?.inert === false);
   check(await page.locator('.wb-world').count() === 1, 'a failed closed editor prevents switching worlds');
-  // The program then asks whether to close anyway (#65); here the answer is "Keep open".
-  const closeAnswer = await app.evaluate(({ BrowserWindow, dialog, ipcMain }) => new Promise((resolve) => {
-    const original = dialog.showMessageBox;
-    let saved;
-    ipcMain.once('wb:ready-to-close', (_event, value) => { saved = value; });
-    dialog.showMessageBox = async (_win, options) => {
-      dialog.showMessageBox = original;
-      setTimeout(() => resolve({ saved, buttons: options.buttons }), 0);
-      return { response: 1, checkboxChecked: false };
-    };
-    BrowserWindow.getAllWindows()[0].close();
-  }));
+  // The real Restart now button must ask the same question as the window close button.
+  await app.evaluate(({ dialog, ipcMain }) => {
+    globalThis.updateCloseAnswer = new Promise((resolve) => {
+      const original = dialog.showMessageBox;
+      let saved;
+      ipcMain.prependOnceListener('wb:ready-to-close', (_event, value) => { saved = value; });
+      dialog.showMessageBox = async (_win, options) => {
+        dialog.showMessageBox = original;
+        resolve({ saved, buttons: options.buttons });
+        return { response: 1, checkboxChecked: false };
+      };
+    });
+  });
+  await restartNow.click();
+  const closeAnswer = await app.evaluate(() => globalThis.updateCloseAnswer);
   check(closeAnswer.saved === false && closeAnswer.buttons.join('|') === 'Close anyway|Keep open',
-    'a failed save asks whether to close anyway');
-  await page.waitForTimeout(300);
-  check(!page.isClosed(), '"Keep open" keeps the window and the World open');
+    'Restart now asks whether to close anyway after a failed save');
+  check(!page.isClosed() && await restartNow.isVisible(), 'Keep open leaves the World and the ready update open');
 
   await page.unroute(saveTextPath);
   await saveNotice.getByRole('button', { name: 'Try again' }).click();
@@ -564,15 +575,33 @@ try {
   await ed().getByText('Words kept for retry.').waitFor();
   check(true, 'the general Try again saves the text of the closed editor');
 
-  // Typing and closing the app right away: the last words are still saved
+  // The fake installer reports a failure. The app must first save the last words and then explain how to retry.
+  await app.evaluate(({ dialog }) => {
+    globalThis.updateInstallFailure = new Promise((resolve) => {
+      const original = dialog.showMessageBox;
+      dialog.showMessageBox = async (options) => {
+        dialog.showMessageBox = original;
+        resolve(options);
+        return new Promise((dismiss) => {
+          globalThis.dismissInstallerError = () => dismiss({ response: 0, checkboxChecked: false });
+        });
+      };
+    });
+  });
   await ed().locator('p').last().click();
   await page.keyboard.press('End');
   await type(' Last words before closing.');
-  await closeWindow(app);
+  await restartNow.click();
+  const installFailure = await app.evaluate(() => globalThis.updateInstallFailure);
+  check(installFailure.type === 'error' && installFailure.detail.includes('Check for updates'),
+    'a failed installer shows how to retry');
+  const exited = new Promise((resolve) => app.process().once('exit', resolve));
+  await app.evaluate(() => { setImmediate(() => globalThis.dismissInstallerError()); });
+  await exited;
   ({ app, page } = await launch());
   await page.locator('.wb-side-fav', { hasText: 'Ilya Corrin' }).click();
   await ed().getByText('Last words before closing.').waitFor();
-  check((await mentionNames()) === 'Kethra Prime|Kethran Navy|Free Lanes Compact', 'text and mentions still there after restart');
+  check((await mentionNames()) === 'Kethra Prime|Kethran Navy|Free Lanes Compact', 'Restart now saves the latest text and keeps mentions intact');
 
   // Everything is still there after a restart
   await page.locator('.wb-side-fav', { hasText: 'Kethra Prime' }).click();

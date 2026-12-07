@@ -15,15 +15,20 @@ export class AppUpdates {
   private status: UpdateStatus = { kind: 'idle' };
   private downloaded: AppUpdate | null = null;
   private started = false;
+  private downloadRequested = false;
+  private readonly availability: AppUpdateState['availability'];
+  private readonly source: UpdateSource | null;
 
   constructor(
     private readonly version: string,
-    private readonly testBuild: boolean,
-    private readonly source: UpdateSource | null,
+    testBuild: boolean,
+    source: UpdateSource | null,
     private readonly settings: UpdateSettings,
     private readonly now = Date.now,
   ) {
-    if (!source || testBuild) return;
+    this.source = testBuild ? null : source;
+    this.availability = testBuild ? 'test-build' : this.source ? 'enabled' : 'unsupported';
+    if (!this.source) return;
     const { lastCheck, pendingInstall } = settings.getUpdatePreferences();
     if (pendingInstall && pendingInstall.update.version !== version) {
       try {
@@ -38,45 +43,39 @@ export class AppUpdates {
 
   state(): AppUpdateState {
     const { autoUpdate, pendingInstall } = this.settings.getUpdatePreferences();
-    const availability = this.testBuild ? 'test-build' : this.source ? 'enabled' : 'unsupported';
     const installed = pendingInstall?.update.version === this.version && pendingInstall.from !== this.version;
     return {
       version: this.version,
-      availability,
+      availability: this.availability,
       autoUpdate,
       status: this.status,
-      success: availability === 'enabled' && installed ? pendingInstall.update : null,
+      success: this.source && installed ? pendingInstall.update : null,
     };
   }
 
   start(): Promise<void> | undefined {
     if (this.started) return;
     this.started = true;
-    if (this.settings.getUpdatePreferences().autoUpdate) return this.check();
+    if (this.settings.getUpdatePreferences().autoUpdate) return this.check(true);
   }
 
   setAutoUpdate(autoUpdate: boolean): void {
-    if (this.source && !this.testBuild) this.save({ autoUpdate });
+    if (this.source) this.save({ autoUpdate });
   }
 
-  async check(): Promise<void> {
-    if (!this.source || this.testBuild || ['checking', 'downloading', 'ready'].includes(this.status.kind)) return;
+  async check(automatic = false): Promise<void> {
+    const source = this.source;
+    if (!source || this.status.kind === 'downloading' || this.status.kind === 'ready') return;
+    if (this.status.kind === 'checking') {
+      if (!automatic) this.downloadRequested = true;
+      return;
+    }
+    this.downloadRequested = !automatic;
     this.status = { kind: 'checking' };
+    let update: AppUpdate | null;
     try {
-      const update = await this.source.check();
-      if (!update) {
-        this.save({ lastCheck: { at: this.now(), result: 'current' } });
-        this.status = { kind: 'current' };
-        return;
-      }
-      this.save({ lastCheck: { at: this.now(), result: 'available' } });
-      this.status = { kind: 'downloading', version: update.version, percent: 0 };
-      await this.source.download((percent) => {
-        if (this.status.kind !== 'downloading' || !Number.isFinite(percent)) return;
-        this.status = { ...this.status, percent: Math.min(100, Math.max(0, Math.round(percent))) };
-      });
-      this.downloaded = update;
-      this.status = { kind: 'ready', version: update.version };
+      update = await source.check();
+      this.save({ lastCheck: { at: this.now(), result: update ? 'available' : 'current' } });
     } catch {
       const at = this.now();
       this.status = { kind: 'failed', at };
@@ -85,6 +84,27 @@ export class AppUpdates {
       } catch (settingsError) {
         console.error('Could not save update status', settingsError);
       }
+      return;
+    }
+    if (!update) {
+      this.status = { kind: 'current' };
+      return;
+    }
+    const { version } = update;
+    if (!this.downloadRequested && !this.settings.getUpdatePreferences().autoUpdate) {
+      this.status = { kind: 'available', version };
+      return;
+    }
+    this.status = { kind: 'downloading', version, percent: 0 };
+    try {
+      await source.download((percent) => {
+        if (this.status.kind !== 'downloading' || !Number.isFinite(percent)) return;
+        this.status = { kind: 'downloading', version, percent: Math.min(100, Math.max(0, Math.round(percent))) };
+      });
+      this.downloaded = update;
+      this.status = { kind: 'ready', version };
+    } catch {
+      this.status = { kind: 'download-failed', version };
     }
   }
 
@@ -93,10 +113,12 @@ export class AppUpdates {
   }
 
   /** Called after the normal close flow has saved and the world files have closed. */
-  installOnClose(restart: boolean): void {
+  installOnClose(restart: boolean): boolean | undefined {
     if (!this.downloaded || !this.source) return;
     this.save({ pendingInstall: { from: this.version, update: this.downloaded } });
-    if (!this.source.install(restart)) this.save({ pendingInstall: null });
+    if (this.source.install(restart)) return true;
+    this.save({ pendingInstall: null });
+    return false;
   }
 
   private save(patch: Partial<UpdatePreferences>): void {

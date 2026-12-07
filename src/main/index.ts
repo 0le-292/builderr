@@ -13,7 +13,7 @@ import { startServer, type RunningServer } from '../server/index';
 import { AppUpdates } from '../server/app-updates';
 import { IPC } from '../preload/channels';
 import { IS_TEST_BUILD, TEST_BUILD_DATA_FOLDER } from './build-info';
-import { windowsUpdateSource } from './update-source';
+import { screenshotUpdateSource, windowsUpdateSource } from './update-source';
 
 // Lets the screenshot script run the app with its own, empty settings.
 // A Test Build keeps its settings apart from the normal installation (M5.0).
@@ -28,6 +28,13 @@ const CLOSE_ANSWER_TIMEOUT_MS = 10_000;
 let server: RunningServer | null = null;
 let win: BrowserWindow | null = null;
 let restartToUpdate = false;
+
+function updateSource() {
+  if (IS_TEST_BUILD) return null;
+  if (app.isPackaged) return process.platform === 'win32' ? windowsUpdateSource() : null;
+  if (process.env.WB_USER_DATA && process.env.WB_SCREENSHOT_UPDATES === 'true') return screenshotUpdateSource();
+  return null;
+}
 
 async function start(): Promise<void> {
   Menu.setApplicationMenu(null);
@@ -45,7 +52,7 @@ async function start(): Promise<void> {
     appUpdates: (settings) => new AppUpdates(
       app.getVersion(),
       IS_TEST_BUILD,
-      app.isPackaged && process.platform === 'win32' && !IS_TEST_BUILD ? windowsUpdateSource() : null,
+      updateSource(),
       settings,
     ),
   });
@@ -196,7 +203,22 @@ app.on('will-quit', (e) => {
   const s = server;
   server = null;
   // Electron ignores a second quit() during quitting; exit() ends the process directly.
-  void s.stop().then(() => s.updates?.installOnClose(restartToUpdate))
+  void s.stop().then(async () => {
+    let failed = false;
+    try {
+      failed = s.updates?.installOnClose(restartToUpdate) === false;
+    } catch (error) {
+      console.error('Could not start the Builderr installer', error);
+      failed = true;
+    }
+    if (failed) {
+      await dialog.showMessageBox({
+        type: 'error',
+        message: en.updates.installFailed,
+        detail: en.updates.installRetry,
+      });
+    }
+  })
     .catch((error) => console.error('Could not finish closing Builderr', error))
     .finally(() => app.exit(0));
 });

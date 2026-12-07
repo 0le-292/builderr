@@ -5,6 +5,7 @@ export interface AppUpdate {
 
 export type UpdateStatus =
   | { kind: 'idle' | 'checking' | 'current' }
+  | { kind: 'available' | 'download-failed'; version: string }
   | { kind: 'downloading'; version: string; percent: number }
   | { kind: 'ready'; version: string }
   | { kind: 'failed'; at: number };

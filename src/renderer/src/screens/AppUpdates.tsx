@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState, ty
 import type { AppUpdate, AppUpdateState, UpdateStatus } from '../../../shared/app-updates';
 import { api } from '../api/client';
 import { t } from '../i18n/i18n';
-import { Button, Dialog, MenuItem } from '../ui/components';
+import { Button, Dialog, MenuItem, useScrollingClass } from '../ui/components';
 
 const UpdateContext = createContext<AppUpdateState | null>(null);
 
@@ -67,7 +67,9 @@ function statusText(status: UpdateStatus): string {
     case 'idle': return '';
     case 'checking': return t('updates.checking');
     case 'current': return t('updates.current');
+    case 'available': return t('updates.available', { version: status.version });
     case 'downloading': return t('updates.downloading', { version: status.version, percent: status.percent });
+    case 'download-failed': return t('updates.downloadFailed', { version: status.version });
     case 'ready': return t('updates.readyVersion', { version: status.version });
     case 'failed': {
       const time = new Intl.DateTimeFormat(t('app.locale'), { dateStyle: 'short', timeStyle: 'short' }).format(status.at);
@@ -90,15 +92,15 @@ function RestartButton({ startScreen = false }: { startScreen?: boolean }) {
 
 function UpdateControls({ state, startScreen = false }: { state: AppUpdateState; startScreen?: boolean }) {
   const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState(false);
-  const [checked, setChecked] = useState(false);
-  const action = async (run: () => Promise<void>) => {
+  const [failure, setFailure] = useState<'updates.checkFailed' | 'updates.autoUpdateFailed' | null>(null);
+  const [checkRequested, setCheckRequested] = useState(false);
+  const action = async (run: () => Promise<void>, failureMessage: NonNullable<typeof failure>) => {
     setBusy(true);
-    setFailed(false);
+    setFailure(null);
     try {
       await run();
     } catch {
-      setFailed(true);
+      setFailure(failureMessage);
     } finally {
       setBusy(false);
     }
@@ -107,13 +109,13 @@ function UpdateControls({ state, startScreen = false }: { state: AppUpdateState;
     return <span className="text-caption">{t(state.availability === 'test-build' ? 'updates.testBuild' : 'updates.unavailable')}</span>;
   }
   const { status } = state;
-  const showStatus = !startScreen || (checked && status.kind !== 'ready');
+  const showStatus = !startScreen || (checkRequested && status.kind !== 'ready');
   return (
     <>
       {!startScreen && (
         <label className="check text-ui">
-          <input type="checkbox" role="switch" checked={state.autoUpdate} disabled={busy}
-            onChange={(event) => void action(() => api.setAutoUpdate(event.target.checked))} />
+          <input type="checkbox" role="switch" className="update-switch" checked={state.autoUpdate} disabled={busy}
+            onChange={(event) => void action(() => api.setAutoUpdate(event.target.checked), 'updates.autoUpdateFailed')} />
           {t('updates.autoUpdate')}
         </label>
       )}
@@ -122,14 +124,14 @@ function UpdateControls({ state, startScreen = false }: { state: AppUpdateState;
           <Button size="sm" variant={startScreen ? 'ghost' : undefined}
             disabled={busy || status.kind === 'checking' || status.kind === 'downloading'}
             onClick={() => {
-              setChecked(true);
-              void action(api.checkForUpdates);
+              setCheckRequested(true);
+              void action(api.checkForUpdates, 'updates.checkFailed');
             }}>
             {t('updates.check')}
           </Button>
         )}
-        <span className="text-caption" role="status">
-          {failed ? t('updates.actionFailed') : showStatus ? statusText(status) : ''}
+        <span className="update-status text-caption" role="status">
+          {failure ? t(failure) : showStatus ? statusText(status) : ''}
         </span>
       </div>
     </>
@@ -162,12 +164,13 @@ export function WorldMenuUpdate({ onClose }: { onClose: () => void }) {
   const ready = readyVersion(useContext(UpdateContext));
   return ready && (
     <MenuItem icon="up" onSelect={() => { onClose(); restart(); }}>
-      {t('updates.menuReady')}
+      {t('updates.menuReady', { action: t('updates.restartNow') })}
     </MenuItem>
   );
 }
 
 function UpdateSuccess({ update, onClose }: { update: AppUpdate; onClose: () => void }) {
+  const notesRef = useScrollingClass<HTMLDivElement>();
   // The GitHub feed contains rendered release notes. Extract text in an inert template.
   const template = document.createElement('template');
   template.innerHTML = update.notes;
@@ -177,9 +180,13 @@ function UpdateSuccess({ update, onClose }: { update: AppUpdate; onClose: () => 
     <Dialog title={t('updates.success')} onClose={onClose} onSubmit={onClose}
       actions={<Button variant="primary" type="submit">{t('updates.done')}</Button>}>
       <p>{t('updates.installedVersion', { version: update.version })}</p>
-      {items.length > 0 ? (
-        <ul className="update-notes wb-scroll">{items.map((item, index) => <li key={index}>{item}</li>)}</ul>
-      ) : text && <p className="update-notes wb-scroll">{text}</p>}
+      {(items.length > 0 || text) && (
+        <div className="update-notes wb-scroll" ref={notesRef}>
+          {items.length > 0
+            ? <ul>{items.map((item, index) => <li key={index}>{item}</li>)}</ul>
+            : <p>{text}</p>}
+        </div>
+      )}
     </Dialog>
   );
 }

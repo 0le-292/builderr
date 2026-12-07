@@ -53,6 +53,18 @@ describe('App Updates', () => {
     expect(source.install).not.toHaveBeenCalled();
   });
 
+  it('does not start a download when Auto-Update is turned off during the startup check', async () => {
+    const { updates, source } = launch();
+    source.check.mockResolvedValue(NEXT);
+    const startup = updates.start();
+    updates.setAutoUpdate(false);
+    await startup;
+    expect(source.download).not.toHaveBeenCalled();
+    expect(updates.state().status).toEqual({ kind: 'available', version: NEXT.version });
+    await updates.check();
+    expect(updates.state().status).toEqual({ kind: 'ready', version: NEXT.version });
+  });
+
   it('keeps startup failures in the status and retries an interrupted download on next start', async () => {
     const first = launch();
     first.source.check.mockRejectedValueOnce(new Error('offline')).mockResolvedValue(NEXT);
@@ -62,6 +74,8 @@ describe('App Updates', () => {
     expect(first.updates.state().success).toBeNull();
     await first.updates.check();
     expect(first.source.download).toHaveBeenCalledTimes(1);
+    expect(first.updates.state().status).toEqual({ kind: 'download-failed', version: NEXT.version });
+    expect(launch().settings.getUpdatePreferences().lastCheck).toEqual({ result: 'available', at: CHECK_TIME });
     const second = launch();
     second.source.check.mockResolvedValue(NEXT);
     let complete!: () => void;
@@ -99,6 +113,15 @@ describe('App Updates', () => {
     await updates.start();
     updates.installOnClose(true);
     expect(launch().updates.state().success).toBeNull();
+    expect(launch(fakeSource(), NEXT.version).updates.state().success).toBeNull();
+  });
+
+  it('reports an installer that failed to start and clears the pending installation', async () => {
+    const { updates, source } = launch();
+    source.check.mockResolvedValue(NEXT);
+    source.install.mockReturnValue(false);
+    await updates.start();
+    expect(updates.installOnClose(true)).toBe(false);
     expect(launch(fakeSource(), NEXT.version).updates.state().success).toBeNull();
   });
 

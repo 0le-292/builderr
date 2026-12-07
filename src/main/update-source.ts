@@ -1,6 +1,20 @@
 import updaterPackage from 'electron-updater';
 import type { UpdateSource } from '../server/app-updates';
 
+/** Used by the screenshot runner to exercise closing without launching an installer. */
+export function screenshotUpdateSource(): UpdateSource {
+  let firstCheck = true;
+  return {
+    async check() {
+      if (!firstCheck) return { version: '0.5.17', notes: '' };
+      firstCheck = false;
+      return null;
+    },
+    async download() {},
+    install: () => false,
+  };
+}
+
 export function windowsUpdateSource(): UpdateSource {
   const updater = new updaterPackage.NsisUpdater();
   updater.autoDownload = false;
