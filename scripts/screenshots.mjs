@@ -2180,6 +2180,7 @@ try {
     await page.getByRole('button', { name: 'Show one fewer level below' }).click();
     await structureCard('Harbor Commission').waitFor({ state: 'detached' });
     check(await depth('Above').innerText() === '0' && await depth('Below').innerText() === '1', 'Above and Below change independently');
+    check(await lineTo('Joint Border Authority').count() === 2, 'the joint authority keeps both parents with Below set to 1');
 
     await closeWindow(app);
     ({ app, page } = await launch());
@@ -2239,6 +2240,59 @@ try {
     check(captionsFit, 'the three disputed vassal labels are separated and each stays on its own line');
     await structureHeading(child.name).hover();
     await shot(page, '107-disputed-vassal-labels');
+
+    // Exercise Issue #18 with branches whose parents have no direct Relation to each other.
+    const addEntry = (name, typeId) => fixtureApi('POST', `${fixtureBase}/entries`, { name, typeId });
+    const addCenter = async (name, entryType) => {
+      await makeEntry(name, entryType);
+      const entries = await fixtureApi('GET', `${fixtureBase}/entries`);
+      return entries.find((entry) => entry.name === name);
+    };
+    const addRelation = (typeId, source, target) =>
+      fixtureApi('POST', relationsPath, { typeId, sourceId: source.id, targetId: target.id });
+    const markAsRumor = (relation) => fixtureApi('PATCH', `${relationsPath}/${relation.id}`, { certainty: 'rumor' });
+    const lineBetween = (canvas, source, target) =>
+      canvas.locator(`.family-relation[data-members~="${source.id}"][data-members~="${target.id}"]`);
+
+    const league = await addEntry('Merrow League', 'state');
+    const authority = await addEntry('Harbor Authority', 'organization');
+    const council = await addCenter('Lyran Council', 'State');
+    await addRelation('part-of', authority, council);
+    const leagueLine = await addRelation('part-of', authority, league);
+    await page.getByRole('button', { name: 'Structure', exact: true }).click();
+    await structureHeading(council.name).waitFor();
+    await structureCard(league.name).waitFor();
+    check(await structureCard(authority.name).count() === 1
+      && await lineBetween(structure(), authority, council).count() === 1
+      && await lineBetween(structure(), authority, league).count() === 1, 'one shared authority shows both parent lines');
+    await structureHeading(council.name).hover();
+    await shot(page, 'issue-18-structure');
+    await markAsRumor(leagueLine);
+    await uncertain().click();
+    await structureCard(league.name).waitFor({ state: 'detached' });
+    check(await lineBetween(structure(), authority, league).count() === 0 && await lineBetween(structure(), authority, council).count() === 1,
+      'Structure hides just the rumored parent line and its entry');
+
+    const soren = await addEntry('Soren Kell', 'character');
+    const tala = await addEntry('Tala Vael', 'character');
+    const nima = await addCenter('Nima Vael', 'Character');
+    await addRelation('parent-of', nima, tala);
+    const sorenLine = await addRelation('parent-of', soren, tala);
+    await page.getByRole('button', { name: 'Family tree', exact: true }).click();
+    await familyReady(nima.name);
+    const unknownParent = () => familyCanvas().getByText('Other parent unknown', { exact: true });
+    check(await familyBox(soren.name).count() === 1
+      && await lineBetween(familyCanvas(), nima, tala).count() === 1
+      && await lineBetween(familyCanvas(), soren, tala).count() === 1
+      && await unknownParent().count() === 0, 'both known parents have their own lines to the child');
+    await page.getByRole('heading', { name: `Family tree of ${nima.name}` }).hover();
+    await shot(page, 'issue-18-family-tree');
+    await markAsRumor(sorenLine);
+    await uncertain().click();
+    await familyReady(nima.name);
+    await unknownParent().waitFor();
+    check(await familyBox(soren.name).count() === 0 && await lineBetween(familyCanvas(), nima, tala).count() === 1,
+      'Family Tree hides the rumored parent and labels the remaining line');
   }
 
   // M4.3 custom Place types add entries after the screenshots of the shared fixture.

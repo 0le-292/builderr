@@ -52,6 +52,75 @@ describe('Family Tree (M4.2)', () => {
     expect((await s.call('GET', url)).body.view).toEqual({ ancestors: 0, descendants: 20, hideUncertain: false });
   });
 
+  it('shows both parents of a descendant without extending the tree through the other parent', async () => {
+    const s = await worldServer();
+    const a = await s.create('A');
+    const b = await s.create('B');
+    const c = await s.create('C');
+    const fromA = await relate(s, 'parent-of', a.id, c.id);
+    const fromB = await relate(s, 'parent-of', b.id, c.id);
+    const fromChild = await s.call('PUT', treeUrl(s.base, c.id), { ancestors: 1, descendants: 0, hideUncertain: false });
+
+    const grandparent = await s.create('Parent of B');
+    const partner = await s.create('Partner of B');
+    const otherChild = await s.create('Other child of B');
+    await relate(s, 'parent-of', grandparent.id, b.id);
+    await relate(s, 'partner-of', b.id, partner.id);
+    await relate(s, 'parent-of', b.id, otherChild.id);
+    const fromParent = await s.call('PUT', treeUrl(s.base, a.id), { ancestors: 2, descendants: 1, hideUncertain: false });
+
+    for (const [{ body }, childGeneration] of [[fromChild, 0], [fromParent, 1]] as const) {
+      const tree = body as FamilyTree;
+      expect(tree.entries.map(({ name, generation }) => [name, generation])).toEqual([
+        ['A', childGeneration - 1], ['B', childGeneration - 1], ['C', childGeneration],
+      ]);
+      expect(tree.lines).toHaveLength(2);
+      expect(tree.lines).toEqual(expect.arrayContaining([
+        expect.objectContaining({ id: fromA, sourceId: a.id, targetId: c.id, otherParentUnknown: false }),
+        expect.objectContaining({ id: fromB, sourceId: b.id, targetId: c.id, otherParentUnknown: false }),
+      ]));
+      expect(tree.pairs).toEqual([]);
+    }
+
+    const collapsed = await s.call('PUT', treeUrl(s.base, a.id), { ancestors: 2, descendants: 0, hideUncertain: false });
+    expect(names(collapsed.body)).toEqual(['A']);
+  });
+
+  it('includes the other parent of a half-sibling reached through an ancestor', async () => {
+    const s = await worldServer();
+    const root = await s.create('Root');
+    const parent = await s.create('Parent');
+    const sibling = await s.create('Half-sibling');
+    const other = await s.create('Other parent');
+    await relate(s, 'parent-of', parent.id, root.id);
+    await relate(s, 'parent-of', parent.id, sibling.id);
+    const shared = await relate(s, 'parent-of', other.id, sibling.id);
+
+    const { body } = await s.call('PUT', treeUrl(s.base, root.id), { ancestors: 1, descendants: 0, hideUncertain: false });
+    const tree = body as FamilyTree;
+    expect(names(tree)).toEqual(['Half-sibling', 'Other parent', 'Parent', 'Root']);
+    expect(tree.entries.find(({ id }) => id === other.id)?.generation).toBe(-1);
+    expect(tree.lines).toContainEqual(expect.objectContaining({ id: shared, otherParentUnknown: false }));
+  });
+
+  it('marks the remaining parent when Hide uncertain removes a descendant’s other parent', async () => {
+    const s = await worldServer();
+    const a = await s.create('A');
+    const b = await s.create('B');
+    const c = await s.create('C');
+    const confirmed = await relate(s, 'parent-of', a.id, c.id);
+    const rumor = await relate(s, 'parent-of', b.id, c.id, { certainty: 'rumor' });
+
+    const url = treeUrl(s.base, a.id);
+    const shown = (await s.call('GET', url)).body as FamilyTree;
+    expect(names(shown)).toEqual(['A', 'B', 'C']);
+    expect(shown.lines).toContainEqual(expect.objectContaining({ id: rumor, otherParentUnknown: false }));
+
+    const hidden = (await s.call('PUT', url, { ...shown.view, hideUncertain: true })).body as FamilyTree;
+    expect(names(hidden)).toEqual(['A', 'C']);
+    expect(hidden.lines).toEqual([expect.objectContaining({ id: confirmed, otherParentUnknown: true })]);
+  });
+
   it('finds the complete family around Ilya and excludes collateral descendants', async () => {
     const s = await worldServer();
     const ids = new Map<string, string>();

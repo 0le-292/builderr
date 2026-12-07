@@ -94,11 +94,16 @@ export function familyTree(db: WorldDb, present: WorldDate, entryId: string, vie
   }
 
   const selected = walk(entryId, children, view.descendants);
+  const childrenInView = new Set(selected.keys());
+  childrenInView.delete(entryId);
   const ancestors = walk(entryId, parents, view.ancestors);
   for (const [id, steps] of ancestors) selected.set(id, -steps);
   for (const [id, steps] of ancestors) {
     if (steps === 0) continue;
-    for (const child of children.get(id) ?? []) if (!selected.has(child)) selected.set(child, 1 - steps);
+    for (const child of children.get(id) ?? []) {
+      childrenInView.add(child);
+      if (!selected.has(child)) selected.set(child, 1 - steps);
+    }
   }
 
   const addNeighbors = (ids: Iterable<string>, links: Map<string, Set<string>>) => {
@@ -114,10 +119,22 @@ export function familyTree(db: WorldDb, present: WorldDate, entryId: string, vie
   addNeighbors([...selected.keys()].filter((id) => !withPartners.has(id)), partners);
 
   const visible = relations.filter((r) => !view.hideUncertain || r.certainty === 'confirmed');
-  const links = new Map<string, Set<string>>();
   const knownParents = new Map<string, Set<string>>();
   for (const { kind, sourceId, targetId } of visible) {
     if (kind === 'parent-of') link(knownParents, targetId, sourceId);
+  }
+  // Add parents after the family walks so they do not bring in another branch.
+  const additionalParents = new Map<string, number>();
+  for (const child of childrenInView) {
+    const generation = selected.get(child)! - 1;
+    for (const parent of knownParents.get(child) ?? []) {
+      if (!selected.has(parent)) additionalParents.set(parent, Math.min(additionalParents.get(parent) ?? Infinity, generation));
+    }
+  }
+  for (const [parent, generation] of additionalParents) selected.set(parent, generation);
+
+  const links = new Map<string, Set<string>>();
+  for (const { sourceId, targetId } of visible) {
     if (!selected.has(sourceId) || !selected.has(targetId)) continue;
     link(links, sourceId, targetId);
     link(links, targetId, sourceId);
