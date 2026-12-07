@@ -11,9 +11,12 @@ import { THEME_SURFACE, DEFAULT_THEME } from '../shared/design.generated';
 import { isWebAddress } from '../shared/web-address';
 import { startServer, type RunningServer } from '../server/index';
 import { IPC } from '../preload/channels';
+import { IS_TEST_BUILD, TEST_BUILD_DATA_FOLDER } from './build-info';
 
 // Lets the screenshot script run the app with its own, empty settings.
+// A Test Build keeps its settings apart from the normal installation (M5.0).
 if (process.env.WB_USER_DATA) app.setPath('userData', process.env.WB_USER_DATA);
+else if (IS_TEST_BUILD) app.setPath('userData', join(app.getPath('appData'), TEST_BUILD_DATA_FOLDER));
 
 if (!app.requestSingleInstanceLock()) app.quit();
 
@@ -28,7 +31,7 @@ async function start(): Promise<void> {
 
   const token = randomBytes(32).toString('hex');
   const devUrl = process.env.ELECTRON_RENDERER_URL;
-  const defaultWorldsDir = process.env.WB_WORLDS_DIR ?? join(app.getPath('documents'), 'Worldbuilding');
+  const defaultWorldsDir = process.env.WB_WORLDS_DIR ?? join(app.getPath('documents'), 'Builderr');
 
   server = await startServer({
     appDataDir: app.getPath('userData'),

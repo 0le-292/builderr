@@ -27,6 +27,7 @@ Kurzer Überblick für Coding-Agenten und Neugierige. Begriffe siehe [GLOSSARY.m
 | `src/renderer/src/timeline/` | Timeline ohne React: `scale.ts` (Datum → Position, Achsenbeschriftung, Zoom-Grenzen, Fit all), `marks.ts` (Balken, Schraffur, Strich, Kante, Pfeil je Zeitangabe). Beides mit schnellen Tests. |
 | `src/renderer/src/screens/TimelinePage.tsx` | Die Timeline-Seite: Zeichnen, Ziehen, Zoomen, Gruppen, Hervorhebung. |
 | `src/renderer/src/navigation/history.ts` | Verlauf für Zurück/Vor (M1.6), ohne React, mit schnellen Tests. |
+| `src/main/build-info.ts` | Was beim Bauen feststeht: `IS_TEST_BUILD` (M5.0). |
 | `src/main/` | Electron: startet den Server, öffnet das Fenster, nativer Ordner-Dialog, Zwischenablage und Rechtschreibung fürs Rechtsklick-Menü. |
 | `src/preload/` | Schmale Brücke Fenster ↔ Desktop (Ordner wählen/zeigen, Weblink öffnen, Rechtsklick-Details, Ausschneiden/Kopieren/Einfügen). |
 | `src/renderer/` | Die Oberfläche (React). Holt alle Daten über den Server. |
@@ -35,6 +36,7 @@ Kurzer Überblick für Coding-Agenten und Neugierige. Begriffe siehe [GLOSSARY.m
 | `src/shared/time-span.ts` | Zeiträume, Bezugswerte und Bereiche. Prüft Anfang und Ende und berechnet das Alter. Enthält die Regeln für Zeitangaben je Grundtyp. |
 | `design/tokens.json` | Export aus dem Design System. `npm run tokens` macht daraus `styles/tokens.css`. |
 | `test/` | Schnelle Logik-Tests (unter 1 Sekunde). |
+| `scripts/release-info.ts` | Versionsnummer und Release-Notiz für den Build auf GitHub (M5.0), mit schnellen Tests. |
 | `scripts/screenshots.mjs` | Startet das echte Programm in der Cloud, klickt alles durch und macht Screenshots. |
 
 ## Wichtige Entscheidungen im Code
@@ -124,4 +126,11 @@ npm run seed:kethra-reach -- "$seed_dir" &&
 
 Anschließend `npm run build` und `bash scripts/xvfb.sh npm run screenshots` ausführen. Der Lauf entpackt die ZIP mit `unzip` in einen temporären Ordner und öffnet die Welt über **Open world folder**. Die Abnahmebilder liegen unter `docs/screenshots/m4.5/`.
 
-Das Windows-Installationsprogramm baut GitHub (`.github/workflows/windows-installer.yml`). Der neueste Stand von `main` liegt immer unter [Releases → latest](https://github.com/0le-292/builderr/releases/tag/latest).
+## Versionen, Releases und Test Builds (M5.0)
+
+Das Windows-Installationsprogramm baut GitHub (`.github/workflows/windows-installer.yml`), Ablauf für den Nutzer in [UPDATES-UND-BRANCHES.md](UPDATES-UND-BRANCHES.md).
+
+- **Versionsnummer:** `package.json` hält Major und Minor (`0.5.0` in M5). Der Build setzt die dritte Stelle auf die Laufnummer des Workflows: `node scripts/release-info.ts version <Laufnummer>` → `0.5.<Laufnummer>`.
+- **Push auf `main`:** Release `v<Version>` in diesem Repo mit `Builderr-Setup-<Version>.exe`, Blockmap und `latest.yml`, veröffentlicht mit dem eingebauten `GITHUB_TOKEN`. Installieren über die [Releases-Seite](https://github.com/0le-292/builderr/releases). `latest.yml` entsteht, weil `electron-builder.yml` unter `publish` dieses Repo nennt; hochgeladen wird nur vom Workflow.
+- **Release-Notiz:** `node scripts/release-info.ts notes <Datei>` sammelt die Titel der Pull Requests seit dem letzten Tag `v*` (Merge-Commits, auch aus Meilenstein-Branches, und Squash-Merges mit „(#Nummer)“), älteste zuerst. Vor dem allerersten Release steht nur „First release as Builderr.“, statt der ganzen übernommenen Geschichte.
+- **Test Build:** Pull Requests nach `main` (und Läufe von Hand) bauen „Builderr Test“: App-ID `com.ole292.builderr.test`, Installer `Builderr-Test-Setup-<Version>.exe`, unter Checks → Artifacts für 7 Tage. Beim Bauen gesetzt: `WB_TEST_BUILD=true` → `IS_TEST_BUILD` in `src/main/build-info.ts`. Ein Test Build legt seine Programm-Einstellungen in einen eigenen Ordner „Builderr Test“ und sucht keine Updates (M5.1 fragt `IS_TEST_BUILD` ab).
