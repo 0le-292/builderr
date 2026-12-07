@@ -21,6 +21,16 @@ _Avoid_: Spitzname-Feld, Tag
 **Note** (Notiz):
 Ein **Entry** für lose Gedanken, Plot-Ideen und alles, was (noch) kein Ding in der Welt ist.
 
+**Entry Image** (Eintragsbild):
+Das eine Bild eines **Entry**, oben in der rechten Spalte der Eintragsseite, z. B. ein Porträt, ein Planet oder ein Wappen.
+_Avoid_: Cover, Banner, Avatar, Thumbnail
+
+**Inline Image** (Bild im Text):
+Ein Bild, das im Text eines **Entry** steht, mit optionaler Bildunterschrift.
+
+**Image File** (Bilddatei):
+Die Datei hinter einem **Entry Image** oder **Inline Image**. Liegt im Welt-Ordner und bleibt dort, auch wenn kein **Entry** sie mehr benutzt.
+
 ## Typen und Felder
 
 **Base Type** (Grundtyp):
@@ -327,7 +337,10 @@ _Avoid_: Version, Snapshot, Backup
 Zeit, in der ein **Author** an einem **Entry** schreibt, ohne mehr als 10 Minuten Pause. Alles, was er darin speichert, ergibt eine **Revision**.
 
 **Trash** (Papierkorb):
-Wo gelöschte **Entries** liegen, bis man sie wiederherstellt oder endgültig löscht. **Relations** und **Mentions** zu einem **Entry** im Papierkorb sind ausgeblendet und kommen beim Wiederherstellen zurück.
+Wo gelöschte **Entries** liegen, bis man sie wiederherstellt oder endgültig löscht. **Relations** und **Mentions** zu einem **Entry** im Papierkorb sind ausgeblendet und kommen beim Wiederherstellen zurück. Nichts verlässt den Papierkorb von selbst.
+
+**Delete Forever** (endgültig löschen):
+Entfernt einen **Entry** aus dem **Trash** samt seinen **Relations**. **Mentions** in anderen Texten bleiben als Name ohne Link stehen, seine **Image Files** bleiben im Welt-Ordner.
 
 **Favorite** (Favorit):
 Ein **Entry**, den ein **Author** mit dem Stern markiert hat. Steht für diesen Autor oben in der Seitenleiste unter „Favorites“. Jeder Autor hat seine eigenen Favoriten.
