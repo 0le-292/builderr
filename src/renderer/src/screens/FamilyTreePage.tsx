@@ -1,11 +1,12 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
-import { FAMILY_TREE_MAX_DEPTH, type EntrySummary, type FamilyTree, type FamilyTreeView, type WorldInfo } from '../../../shared/api';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { FAMILY_TREE_MAX_DEPTH, type EntrySummary, type WorldInfo } from '../../../shared/api';
 import type { TimeBoundary, TimeSpan } from '../../../shared/time-span';
-import { saveBeforeClose } from '../api/before-close';
-import { api, codeOf } from '../api/client';
+import { api } from '../api/client';
+import { useDiagramView } from '../api/diagram-view';
 import { layoutTree, treeMeasures, type TreeStroke } from '../family-tree/layout';
-import { errorText, t } from '../i18n/i18n';
+import { t } from '../i18n/i18n';
 import { formatTimeBoundary, formatTimeSpan, formatTimeSpanStart } from '../i18n/time-span';
+import { DepthControl, DiagramLegend, useDiagramPan } from '../ui/DiagramControls';
 import { Button, CertaintyLine, Icon, Toggle, TypeIcon, useScrollingClass } from '../ui/components';
 
 interface Props {
@@ -16,64 +17,19 @@ interface Props {
   onChooseCenter: () => void;
 }
 
-const pendingSaves = new Map<string, Promise<void>>();
-saveBeforeClose(async () => { await Promise.all(pendingSaves.values()); });
-
 export function FamilyTreePage({ world, root, revision, onOpenEntry, onChooseCenter }: Props) {
-  const [tree, setTree] = useState<FamilyTree | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [attempt, setAttempt] = useState(0);
+  const { data: tree, error, loading, change, retry } = useDiagramView(
+    'family-tree', world.id, root.id, revision, api.familyTree, api.setFamilyTree,
+  );
   const [hovered, setHovered] = useState<string | null>(null);
   const [focused, setFocused] = useState<string | null>(null);
   const canvas = useScrollingClass<HTMLDivElement>();
   const stage = useRef<HTMLDivElement>(null);
-  const [dragging, setDragging] = useState(false);
-  const drag = useRef<{ id: number; x: number; y: number; left: number; top: number; moved: boolean } | null>(null);
-  const preventClick = useRef(false);
   const [measures] = useState(() => treeMeasures(getComputedStyle(document.documentElement)));
+  const { dragging, handlers } = useDiagramPan(measures.labelOffset);
   const [pairLabelWidths, setPairLabelWidths] = useState<ReadonlyMap<string, number>>(() => new Map());
   const drawing = useMemo(() => tree && layoutTree(tree, measures, pairLabelWidths), [tree, measures, pairLabelWidths]);
   const previousCenter = useRef<{ x: number; y: number } | null>(null);
-  const viewKey = `${world.id}/${root.id}`;
-  const request = useRef(0);
-
-  useEffect(() => {
-    const current = ++request.current;
-    setLoading(true);
-    setError(null);
-    const load = async () => {
-      try {
-        await pendingSaves.get(viewKey)?.catch(() => undefined);
-        const data = await api.familyTree(world.id, root.id);
-        if (request.current === current) setTree(data);
-      } catch (err) {
-        if (request.current === current) setError(errorText(codeOf(err)));
-      } finally {
-        if (request.current === current) setLoading(false);
-      }
-    };
-    void load();
-    return () => { request.current++; };
-  }, [world.id, root.id, viewKey, revision, attempt]);
-
-  const change = (patch: Partial<FamilyTreeView>) => {
-    if (!tree || pendingSaves.has(viewKey) || loading) return;
-    const current = ++request.current;
-    setLoading(true);
-    setError(null);
-    const save = api.setFamilyTree(world.id, root.id, { ...tree.view, ...patch }).then((data) => {
-      if (request.current === current) setTree(data);
-    });
-    pendingSaves.set(viewKey, save);
-    void save.catch((err) => {
-      if (request.current === current) setError(errorText(codeOf(err)));
-    }).finally(() => {
-      pendingSaves.delete(viewKey);
-      if (request.current === current) setLoading(false);
-    });
-  };
-
   // Measure the actual captions, including localized dates and certainty, at their intrinsic width.
   useLayoutEffect(() => {
     if (!stage.current) return;
@@ -105,54 +61,28 @@ export function FamilyTreePage({ world, root, revision, onOpenEntry, onChooseCen
     previousCenter.current = at;
   }, [drawing, canvas, root.id, measures.cardHeight]);
 
-  const pointerDown = (e: PointerEvent<HTMLDivElement>) => {
-    if (e.button !== 0 || drag.current) return;
-    preventClick.current = false;
-    drag.current = {
-      id: e.pointerId, x: e.clientX, y: e.clientY,
-      left: e.currentTarget.scrollLeft, top: e.currentTarget.scrollTop, moved: false,
-    };
-  };
-  const pointerMove = (e: PointerEvent<HTMLDivElement>) => {
-    const active = drag.current;
-    if (!active || active.id !== e.pointerId) return;
-    const x = e.clientX - active.x;
-    const y = e.clientY - active.y;
-    if (!active.moved && Math.hypot(x, y) < measures.labelOffset) return;
-    if (!active.moved) {
-      active.moved = true;
-      preventClick.current = true;
-      e.currentTarget.setPointerCapture(e.pointerId);
-      setDragging(true);
-    }
-    e.currentTarget.scrollLeft = active.left - x;
-    e.currentTarget.scrollTop = active.top - y;
-  };
-  const pointerEnd = (e: PointerEvent<HTMLDivElement>) => {
-    if (drag.current?.id !== e.pointerId) return;
-    drag.current = null;
-    setDragging(false);
-  };
-
   const title = t('familyTree.title', { name: root.name });
   return (
     <section className="network-page family-tree">
       <header className="network-head">
         <h1 className="network-title text-title"><TypeIcon type="character" />{title}</h1>
         <div className="network-tools family-tools">
-          <DepthControl kind="ancestors" depth={tree?.view.ancestors} disabled={loading} onChange={(ancestors) => change({ ancestors })} />
-          <DepthControl kind="descendants" depth={tree?.view.descendants} disabled={loading} onChange={(descendants) => change({ descendants })} />
+          <FamilyDepthControl kind="ancestors" depth={tree?.view.ancestors} disabled={loading} onChange={(ancestors) => change({ ancestors })} />
+          <FamilyDepthControl kind="descendants" depth={tree?.view.descendants} disabled={loading} onChange={(descendants) => change({ descendants })} />
           <Toggle on={tree?.view.hideUncertain ?? false} disabled={loading} onChange={(hideUncertain) => change({ hideUncertain })}>
             {t('network.hideUncertain')}
           </Toggle>
           <Button variant="ghost" size="sm" onClick={onChooseCenter}>{t('familyTree.centerOn')}</Button>
-          <FamilyLegend />
+          <DiagramLegend>
+            <li><Icon name="ring" />{t('relationTypes.married-to.forward')}</li>
+            <li><CertaintyLine />{t('relationTypes.partner-of.forward')}</li>
+          </DiagramLegend>
         </div>
       </header>
       {error && (
         <div className="family-error text-ui" role="alert">
           {t('familyTree.loadError')} {error}
-          <Button variant="ghost" size="sm" onClick={() => setAttempt((n) => n + 1)}>{t('network.retry')}</Button>
+          <Button variant="ghost" size="sm" onClick={retry}>{t('network.retry')}</Button>
         </div>
       )}
       <div
@@ -162,18 +92,7 @@ export function FamilyTreePage({ world, root, revision, onOpenEntry, onChooseCen
         aria-label={title}
         aria-busy={loading}
         tabIndex={0}
-        onPointerDown={pointerDown}
-        onPointerMove={pointerMove}
-        onPointerUp={pointerEnd}
-        onPointerLeave={(e) => { if (!drag.current?.moved) pointerEnd(e); }}
-        onPointerCancel={pointerEnd}
-        onLostPointerCapture={pointerEnd}
-        onClickCapture={(e) => {
-          if (e.detail && preventClick.current) {
-            preventClick.current = false;
-            e.stopPropagation();
-          }
-        }}
+        {...handlers}
       >
         {tree && drawing && (
           <div className="family-stage" ref={stage} style={{ width: drawing.width, height: drawing.height }}>
@@ -219,7 +138,7 @@ function isActive(line: TreeStroke, hovered: string | null, focused: string | nu
   return line.members.some((id) => id === hovered || id === focused);
 }
 
-function DepthControl({ kind, depth, disabled, onChange }: {
+function FamilyDepthControl({ kind, depth, disabled, onChange }: {
   kind: 'ancestors' | 'descendants';
   depth: number | undefined;
   disabled: boolean;
@@ -228,26 +147,7 @@ function DepthControl({ kind, depth, disabled, onChange }: {
   const label = t(`familyTree.${kind}`);
   const less = t(kind === 'ancestors' ? 'familyTree.lessAncestors' : 'familyTree.lessDescendants');
   const more = t(kind === 'ancestors' ? 'familyTree.moreAncestors' : 'familyTree.moreDescendants');
-  return (
-    <div className="network-levels family-depth" role="group" aria-label={label}>
-      <span className="network-level text-ui">{label}</span>
-      <Button variant="ghost" size="sm" icon="minus" iconOnly disabled={disabled || !depth} onClick={() => onChange(depth! - 1)}>{less}</Button>
-      <span className={`network-level text-ui${depth === 0 ? ' is-zero' : ''}`} aria-live="polite">{depth}</span>
-      <Button variant="ghost" size="sm" icon="plus" iconOnly disabled={disabled || depth === undefined || depth >= FAMILY_TREE_MAX_DEPTH} onClick={() => onChange(depth! + 1)}>{more}</Button>
-    </div>
-  );
-}
-
-function FamilyLegend() {
-  return (
-    <ul className="network-legend family-legend text-caption">
-      {(['confirmed', 'rumor', 'disputed'] as const).map((certainty) => (
-        <li key={certainty}><CertaintyLine certainty={certainty} />{t(`certainty.${certainty}`)}</li>
-      ))}
-      <li><Icon name="ring" />{t('relationTypes.married-to.forward')}</li>
-      <li><CertaintyLine />{t('relationTypes.partner-of.forward')}</li>
-    </ul>
-  );
+  return <DepthControl label={label} less={less} more={more} depth={depth} max={FAMILY_TREE_MAX_DEPTH} disabled={disabled} onChange={onChange} />;
 }
 
 function FamilyLine({ line, active }: { line: TreeStroke; active: boolean }) {

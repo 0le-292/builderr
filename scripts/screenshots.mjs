@@ -660,8 +660,9 @@ try {
   const navy = page.locator('.wb-side-entry', { hasText: 'Kethran Navy' });
   await navy.click({ button: 'right' });
   await menu.waitFor();
-  check((await menu.locator('.menu-item-label').allTextContents()).join('|') === 'Open|Show in network|Show on timeline|Add to favorites|Move to trash', 'entry menu');
+  check((await menu.locator('.menu-item-label').allTextContents()).join('|') === 'Open|Show in network|Show structure|Show on timeline|Add to favorites|Move to trash', 'entry menu');
   await shot(page, '48-context-entry');
+  await page.keyboard.press('ArrowDown');
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('ArrowDown');
@@ -671,7 +672,7 @@ try {
   check(true, 'Add to favorites from the right-click menu');
   await ed().locator('.mention', { hasText: 'Kethran Navy' }).first().click({ button: 'right' });
   await menu.waitFor();
-  check((await menu.locator('.menu-item-label').allTextContents()).join('|') === 'Open|Show in network|Show on timeline|Remove from favorites|Move to trash', 'a Mention gets the entry menu');
+  check((await menu.locator('.menu-item-label').allTextContents()).join('|') === 'Open|Show in network|Show structure|Show on timeline|Remove from favorites|Move to trash', 'a Mention gets the entry menu');
   await item('Open').click();
   await titleIs('Kethran Navy');
 
@@ -2002,14 +2003,15 @@ try {
 
   // Keep the draft screenshots on the shared fixture and exercise additional certainty on Port Vale.
   const uncertainControllers = [['Kethran Navy', 'rumor'], ['Ashfall Commonwealth', 'disputed']];
+  const extraControls = [];
   for (const [name, certainty] of uncertainControllers) {
-    await fixtureApi('POST', relationsPath, {
+    extraControls.push(await fixtureApi('POST', relationsPath, {
       typeId: 'controls',
       sourceId: kethra.ids.get(name),
       targetId: kethra.ids.get('Ashfall Region'),
       certainty,
       timeSpan: { start: at(50255), end: { kind: 'open' } },
-    });
+    }));
   }
   await placeEntry('Kethra IV').click();
   await titleIs('Kethra IV');
@@ -2027,6 +2029,7 @@ try {
     check(correctColor, `ongoing inherited ${certainty} keeps its certainty color and line pattern`);
   }
 
+  for (const { id } of extraControls) await fixtureApi('DELETE', `${relationsPath}/${id}`);
   await placeEntry('Collapse Ashfall Region').click();
   await placeEntry('Port Vale').waitFor({ state: 'detached' });
   await closeWindow(app);
@@ -2037,6 +2040,185 @@ try {
   await openByName('Port Vale');
   await placeEntry('Port Vale').waitFor();
 
+  {
+    // M4.4: Structure is a place in History, with a second view for the selected Entry's other Relations.
+    await page.setViewportSize({ width: 1440, height: 880 });
+    await openByName('Kethran Republic');
+    await titleIs('Kethran Republic');
+    await page.getByRole('button', { name: 'Structure', exact: true }).click();
+    const structure = () => page.locator('.structure-canvas');
+    const structureCard = (name) => structure().getByRole('button', { name, exact: true });
+    const structureHeading = (name) => page.getByRole('heading', { name: `Structure of ${name}`, exact: true });
+    const lineTo = (name) => structure().locator(`.family-relation[data-members~="${kethra.ids.get(name)}"]`);
+    const navyPanel = () => page.getByRole('complementary', { name: 'Kethran Navy', exact: true });
+    const plainHeader = () => page.locator('.structure .network-title, .network-page .network-title');
+    await structureHeading('Kethran Republic').waitFor();
+    await structureCard('Joint Border Authority').waitFor();
+    check(await structureCard('Joint Border Authority').count() === 1 && await lineTo('Joint Border Authority').count() === 2,
+      'the Joint Border Authority has one card and two parents');
+    check(await structureCard('Harbor Commission').evaluate((box) => box.classList.contains('is-ended')), 'the dissolved Harbor Commission is muted');
+    await structure().getByText('Vassal', { exact: true }).waitFor();
+    await structureCard('Kethran Navy').click();
+    await navyPanel().getByRole('button', { name: 'Picket cutter', exact: true }).waitFor();
+    check(await structureCard('Kethran Navy').innerText().then((text) => text.includes('Alys Venn') && text.includes('+2') && !text.includes('Aren Corrin')),
+      'the Navy card shows its first current leader and two more');
+    check(await navyPanel().locator('.is-ended').filter({ hasText: 'Aren Corrin' }).count() === 1,
+      'the former leader is marked as ended in Members');
+    await navyPanel().getByRole('heading', { name: 'Territory' }).waitFor();
+    await navyPanel().getByRole('heading', { name: 'Products' }).waitFor();
+
+    const clearance = await structure().evaluate((canvas) => {
+      const gap = parseFloat(getComputedStyle(canvas).getPropertyValue('--space-6'));
+      const stage = canvas.querySelector('.family-stage').getBoundingClientRect();
+      const boxes = [...canvas.querySelectorAll('.structure-card')];
+      return [...canvas.querySelectorAll('.family-relation')].every((line) => {
+        const points = [...line.querySelector('polyline').points];
+        const related = line.dataset.members.split(' ');
+        return boxes.filter((box) => !related.includes(box.dataset.entryId)).every((box) => {
+          const bounds = box.getBoundingClientRect();
+          return points.slice(1).every(({ x, y }, index) => {
+            const previous = points[index];
+            return Math.max(x, previous.x) <= bounds.left - stage.left - gap
+              || Math.min(x, previous.x) >= bounds.right - stage.left + gap
+              || Math.max(y, previous.y) <= bounds.top - stage.top - gap
+              || Math.min(y, previous.y) >= bounds.bottom - stage.top + gap;
+          });
+        });
+      });
+    });
+    check(clearance, 'every Structure line clears unrelated cards by space-6');
+    await structureCard('Joint Border Authority').hover();
+    check(await lineTo('Joint Border Authority').and(structure().locator('.is-active')).count() === 2,
+      'hovering the joint authority highlights both of its lines');
+    for (const type of ['place', 'state']) {
+      const group = page.locator(`.wb-side-section[data-entry-type="${type}"] .wb-side-head[aria-expanded="true"]`);
+      if (await group.isVisible()) await group.click();
+    }
+    await page.locator('.wb-sidebar-sections').evaluate((section) => { section.scrollTop = 0; });
+    await structureHeading('Kethran Republic').hover();
+    await shot(page, '104-kethran-republic-structure');
+
+    await uncertain().click();
+    await navyPanel().getByRole('button', { name: 'Varn Station', exact: true }).waitFor({ state: 'detached' });
+    await uncertain().click();
+    await navyPanel().getByRole('button', { name: 'Varn Station', exact: true }).waitFor();
+    await navyPanel().getByRole('button', { name: 'Show relations', exact: true }).click();
+    const navyNetwork = () => page.getByRole('heading', { name: 'Network of Kethran Navy', exact: true });
+    const groupFilter = () => page.getByRole('button', { name: 'Relation group', exact: true });
+    const networkNode = (name) => page.locator('.network-canvas').getByText(name, { exact: true });
+    await navyNetwork().waitFor();
+    await networkNode('Picket cutter').waitFor();
+    await networkNode('Joint Border Authority').waitFor();
+    check((await groupFilter().innerText()).includes('Diplomacy & Economy'), 'Show relations enables Diplomacy and Economy together');
+    check(await networkNode('Halcyon Gate').count() === 0 && await networkNode('Alys Venn').count() === 0,
+      'Show relations hides other relation groups');
+    await page.getByRole('button', { name: 'Fit to view', exact: true }).click();
+    await shot(page, '105-kethran-navy-filtered-network');
+
+    await plainHeader().click({ button: 'right' });
+    await page.getByRole('menuitem', { name: 'Back', exact: true }).click();
+    await structureHeading('Kethran Republic').waitFor();
+    await structureCard('Joint Border Authority').dblclick();
+    await titleIs('Joint Border Authority');
+    await page.getByRole('button', { name: 'Structure', exact: true }).click();
+    await structureHeading('Joint Border Authority').waitFor();
+    await structureCard('Varn Protectorate').waitFor();
+    check(await lineTo('Joint Border Authority').count() === 2 && await structure().locator('.family-relation').count() === 2,
+      'centering the joint authority shows the two immediate parent lines from the draft');
+    await structureHeading('Joint Border Authority').hover();
+    await shot(page, '106-joint-border-authority-structure');
+    await page.getByRole('button', { name: 'Center on…' }).click();
+    await picker().getByRole('textbox').fill('Ilya Corrin');
+    await picker().getByText('No entry has this name or alias', { exact: true }).waitFor();
+    check(true, 'Center on limits results to States and Organizations');
+    await picker().getByRole('textbox').fill('Varn Protectorate');
+    await picker().getByRole('textbox').press('Enter');
+    await structureHeading('Varn Protectorate').waitFor();
+    await structureCard('Joint Border Authority').waitFor();
+    check(await lineTo('Joint Border Authority').count() === 2, 'the joint authority keeps both visible parents when centered on Varn');
+    await page.getByRole('button', { name: 'Center on…' }).click();
+    await picker().getByRole('textbox').fill('Kethran Republic');
+    await picker().getByRole('textbox').press('Enter');
+    await structureHeading('Kethran Republic').waitFor();
+    await structureCard('Varn Protectorate').waitFor();
+
+    await page.setViewportSize({ width: 950, height: 630 });
+    const dragArea = await structure().boundingBox();
+    const beforePan = await structure().evaluate((canvas) => canvas.scrollLeft);
+    await page.mouse.move(dragArea.x + dragArea.width / 2, dragArea.y + 12);
+    await page.mouse.down();
+    const direction = beforePan > 0 ? 1 : -1;
+    await page.mouse.move(dragArea.x + dragArea.width / 2 + direction * 80, dragArea.y + 12, { steps: 4 });
+    await page.mouse.up();
+    check(await structure().evaluate((canvas) => canvas.scrollLeft) !== beforePan, 'dragging pans Structure');
+    await page.setViewportSize({ width: 1440, height: 880 });
+    await page.getByRole('button', { name: 'Show one fewer level above' }).click();
+    await structureCard('Andara Prime').waitFor({ state: 'detached' });
+    await page.getByRole('button', { name: 'Show one fewer level below' }).click();
+    await structureCard('Harbor Commission').waitFor({ state: 'detached' });
+    check(await depth('Above').innerText() === '0' && await depth('Below').innerText() === '1', 'Above and Below change independently');
+
+    await closeWindow(app);
+    ({ app, page } = await launch());
+    await openByName('Kethran Republic');
+    await titleIs('Kethran Republic');
+    const republicRow = page.locator(`.wb-sidebar [data-entry-id="${kethra.ids.get('Kethran Republic')}"]`);
+    await republicRow.click({ button: 'right' });
+    await page.getByRole('menuitem', { name: 'Show structure', exact: true }).click();
+    await structureCard('Kethran Republic').waitFor();
+    check(await depth('Above').innerText() === '0' && await depth('Below').innerText() === '1', 'Structure remembers each depth after restart');
+    await openByName('Kethran Navy');
+    await titleIs('Kethran Navy');
+    await page.getByRole('button', { name: 'Network', exact: true }).click();
+    await navyNetwork().waitFor();
+    await networkNode('Picket cutter').waitFor();
+    check((await groupFilter().innerText()).includes('Diplomacy & Economy') && await networkNode('Halcyon Gate').count() === 0,
+      'the chosen Network filter survives a restart and an ordinary Network launch');
+
+    // Keep the main screenshots on the shared fixture. Add a separate pair for repeated, disputed Relations.
+    await page.setViewportSize({ width: 1440, height: 880 });
+    await makeEntry('Orinth League', 'State');
+    await makeEntry('Talren Principality', 'State');
+    const entries = await fixtureApi('GET', `/api/worlds/${kethra.world.id}/entries`);
+    const parent = entries.find(({ name }) => name === 'Orinth League');
+    const child = entries.find(({ name }) => name === 'Talren Principality');
+    for (const year of [50100, 50110, 50120]) {
+      await fixtureApi('POST', relationsPath, {
+        typeId: 'vassal-of', sourceId: child.id, targetId: parent.id, certainty: 'disputed',
+        timeSpan: { start: at(year), end: at(year + 5) },
+      });
+    }
+    await page.getByRole('button', { name: 'Structure', exact: true }).click();
+    await structureHeading(child.name).waitFor();
+    const disputedLabels = structure().getByText('Vassal · disputed', { exact: true });
+    await disputedLabels.last().waitFor();
+    check(await disputedLabels.count() === 3, 'each disputed vassal relation has its own certainty label');
+    const captionsFit = await disputedLabels.evaluateAll((labels) => {
+      const stage = labels[0].closest('.family-stage');
+      const origin = stage.getBoundingClientRect();
+      const bounds = labels.map((label) => label.getBoundingClientRect());
+      const paths = new Map([...stage.querySelectorAll('.family-relation')].map((path) => [
+        path.dataset.relationId, [...path.querySelector('polyline').points],
+      ]));
+      const separate = (a, b) => a.right <= b.left || a.left >= b.right || a.bottom <= b.top || a.top >= b.bottom;
+      return bounds.every((box, i) => {
+        const x = (box.left + box.right) / 2 - origin.left;
+        const y = (box.top + box.bottom) / 2 - origin.top;
+        const points = paths.get(labels[i].dataset.relationId);
+        const attached = points?.slice(1).some((end, index) => {
+          const start = points[index];
+          return x >= Math.min(start.x, end.x) - 1 && x <= Math.max(start.x, end.x) + 1
+            && y >= Math.min(start.y, end.y) - 1 && y <= Math.max(start.y, end.y) + 1;
+        });
+        return attached && bounds.slice(i + 1).every((other) => separate(box, other));
+      });
+    });
+    check(captionsFit, 'the three disputed vassal labels are separated and each stays on its own line');
+    await structureHeading(child.name).hover();
+    await shot(page, '107-disputed-vassal-labels');
+  }
+
+  // M4.3 custom Place types add entries after the screenshots of the shared fixture.
   const fixtureBase = `/api/worlds/${kethra.world.id}`;
   const catalog = await fixtureApi('POST', `${fixtureBase}/types`, { name: 'Outpost', baseType: 'place' });
   const outpostType = catalog.types.find(({ name }) => name === 'Outpost');

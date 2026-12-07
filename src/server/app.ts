@@ -33,6 +33,8 @@ import {
   type UpdateRelationTypeInput,
   type UpdateWorldInput,
   FAMILY_TREE_DEFAULT_VIEW,
+  STRUCTURE_DEFAULT_VIEW,
+  STRUCTURE_RELATION_GROUPS,
 } from '../shared/api';
 import { checkTextDoc } from '../shared/text';
 import { readTimeSpan, type TimeSpan } from '../shared/time-span';
@@ -46,6 +48,7 @@ import { asNetworkView, NetworkViewStore } from './network-views';
 import { placeOverview, placeTree } from './places';
 import { RelationStore } from './relation-store';
 import { searchWorld } from './search';
+import { asStructureView, requireStructureEntry, structure, structureDetails } from './structure';
 import { TemplateStore } from './template-store';
 import { timeline } from './timeline';
 import { WorldError, WorldStore } from './world-store';
@@ -67,6 +70,7 @@ export function createApp(options: ServerOptions) {
   const settings = new AppSettingsStore(options.appDataDir);
   const networkViews = new NetworkViewStore(resolve(options.appDataDir, 'network-views'));
   const familyTreeViews = new EntryViewStore(resolve(options.appDataDir, 'family-tree-views'), asFamilyTreeView);
+  const structureViews = new EntryViewStore(resolve(options.appDataDir, 'structure-views'), asStructureView);
   const worlds = new WorldStore();
   const app = new Hono();
 
@@ -439,6 +443,40 @@ export function createApp(options: ServerOptions) {
     const tree = familyTree(worlds.db(id), worlds.info(id).present, entryId, view);
     familyTreeViews.set(id, entryId, view);
     return c.json(tree);
+  });
+  app.get('/api/worlds/:id/entries/:entryId/structure', (c) => {
+    const { id, entryId } = c.req.param();
+    const view = structureViews.get(id, entryId) ?? STRUCTURE_DEFAULT_VIEW;
+    return c.json(structure(worlds.db(id), worlds.info(id).present, entryId, view));
+  });
+  app.put('/api/worlds/:id/entries/:entryId/structure', async (c) => {
+    const { id, entryId } = c.req.param();
+    const view = asStructureView(await readJson(c));
+    if (!view) return fail(c, 'invalid_input');
+    const data = structure(worlds.db(id), worlds.info(id).present, entryId, view);
+    structureViews.set(id, entryId, view);
+    return c.json(data);
+  });
+  app.get('/api/worlds/:id/entries/:entryId/structure-details', (c) => {
+    const { id, entryId } = c.req.param();
+    return c.json(structureDetails(worlds.db(id), worlds.info(id).present, entryId, c.req.query('hideUncertain') === '1'));
+  });
+  app.post('/api/worlds/:id/entries/:entryId/structure-network', (c) => {
+    const { id, entryId } = c.req.param();
+    const db = worlds.db(id);
+    requireStructureEntry(db, entryId);
+    const group = db.prepare('SELECT id FROM relation_group WHERE key = ?');
+    const groupIds = STRUCTURE_RELATION_GROUPS.flatMap((key) => {
+      const row = group.get(key) as { id: string } | undefined;
+      return row ? [row.id] : [];
+    });
+    const saved = networkViews.get(id, entryId);
+    networkViews.set(id, entryId, {
+      unfolded: saved?.unfolded ?? [entryId],
+      positions: saved?.positions ?? {},
+      filter: { groupIds, hideUncertain: saved?.filter.hideUncertain ?? false, mentions: false },
+    });
+    return c.body(null, 204);
   });
   app.post('/api/worlds/:id/relations', async (c) => {
     const input = asNewRelation(await readJson(c));

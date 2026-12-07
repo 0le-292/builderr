@@ -540,6 +540,62 @@ export interface FamilyTree {
   lines: Array<FamilyTreeParent | FamilyTreeSibling>;
 }
 
+// --- Structure (M4.4) -------------------------------------------------------------------
+
+export const STRUCTURE_MAX_DEPTH = 20;
+export const STRUCTURE_DEFAULT_VIEW: Readonly<StructureView> = { above: 1, below: 2, hideUncertain: false };
+
+export function isStructureType(baseType: BaseType | undefined): baseType is 'state' | 'organization' {
+  return baseType === 'state' || baseType === 'organization';
+}
+
+export interface StructureView {
+  above: number;
+  below: number;
+  hideUncertain: boolean;
+}
+
+export interface StructureEntry extends NetworkEntry {
+  level: number;
+  existence: TimeSpan | null;
+  categories: ChoiceOption[];
+  leader: (ConnectionEntry & { additional: number }) | null;
+  ended: boolean;
+}
+
+export interface StructureLine {
+  id: string;
+  sourceId: string;
+  targetId: string;
+  kind: 'part-of' | 'vassal-of';
+  certainty: Certainty;
+  ended: boolean;
+}
+
+export interface StructureData {
+  entryId: string;
+  view: StructureView;
+  entries: StructureEntry[];
+  lines: StructureLine[];
+}
+
+export interface StructureDetailRelation {
+  id: string;
+  entry: NetworkEntry;
+  certainty: Certainty;
+  timeSpan: TimeSpan | null;
+  ended: boolean;
+}
+
+export interface StructureDetails {
+  members: Array<{
+    label: string;
+    relations: StructureDetailRelation[];
+  }>;
+  territory: StructureDetailRelation[];
+  products: StructureDetailRelation[];
+}
+
 // --- Timeline (M3.2, M3.4) -----------------------------------------------------------------
 
 /** The groups of the Timeline, in their order. */
@@ -600,14 +656,19 @@ export interface Timeline {
 }
 
 /** The switches of the Network. */
-export interface NetworkFilter {
+export type NetworkFilter = {
   /** "Hide uncertain": leave out rumor and disputed Relations. */
   hideUncertain: boolean;
-  /** Show only Relations of this Relation Group. Null: all groups. */
-  groupId: string | null;
   /** Show Mentions as thin lines. */
   mentions: boolean;
-}
+} & (
+  /** One Relation Group, or all groups when null. Also the format used by older saves. */
+  | { groupId: string | null; groupIds?: never }
+  /** Only the explicitly selected Relation Groups. */
+  | { groupIds: string[]; groupId?: never }
+);
+
+export const STRUCTURE_RELATION_GROUPS = ['diplomacy', 'economy'] as const;
 
 /** Where an Entry stands in the Network. `fixed`: the author dragged it there, it stays. */
 export interface NetworkPosition {

@@ -607,3 +607,44 @@ button.start-world-open:focus-visible { outline: 2px solid var(--focus-ring); ou
   color: var(--ink-muted);
 }
 .family-error { padding: var(--space-2) var(--space-6); color: var(--ink-muted); }
+
+/* Structure (M4.4) */
+.structure .family-depth { column-gap: var(--space-1); }
+.structure-content { display: flex; flex: 1; min-height: 0; }
+.structure-canvas { flex: 1 1 var(--width-panel); min-width: 0; }
+.structure-card {
+  width: var(--width-structure-card);
+  height: var(--height-structure-card);
+  gap: var(--space-1);
+}
+.structure-card.is-selected { background: var(--surface-active); }
+.structure-card.is-ended,
+.structure-card.is-ended :is(.wb-type-tag, .wb-type-icon > .wb-icon) { color: var(--ink-muted); }
+.structure-card .wb-type-tag { min-width: 0; }
+.structure-card .wb-type-tag > span:last-child,
+.structure-categories { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.structure-categories, .structure-lead-count { color: var(--ink-muted); }
+.structure-lead { display: flex; align-items: center; gap: var(--space-1); min-width: 0; }
+.structure-lead-count { margin-inline-start: auto; }
+.structure-panel {
+  flex: 0 1 var(--width-panel);
+  min-width: 0;
+  box-sizing: border-box;
+  overflow: auto;
+  border-inline-start: 1px solid var(--line);
+  background: var(--surface-sunken);
+  padding: var(--space-6);
+}
+.structure-panel-header { display: grid; justify-items: start; gap: var(--space-2); }
+.structure-panel :is(h2, h3) { margin: 0; overflow-wrap: anywhere; }
+.structure-panel-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-block-start: var(--space-2); }
+.structure-panel-body { display: grid; gap: var(--space-6); margin-block-start: var(--space-6); }
+.structure-panel-body h3 { margin-block-end: var(--space-3); }
+.structure-panel .wb-rel-label, .structure-panel .wb-rel-item { padding-inline: var(--space-1); }
+.structure-panel .wb-rel-group + .wb-rel-group { margin-block-start: var(--space-2); }
+.structure-detail-row { gap: var(--space-2); }
+.structure-detail-name { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-1); min-width: 0; }
+.structure-detail-row .wb-rel-span { flex: 0 0 auto; max-width: var(--max-width-structure-date); overflow-wrap: anywhere; }
+.structure-detail-row.is-ended .wb-type-icon > .wb-icon,
+.structure-detail-row.is-ended .structure-detail-name > span { color: var(--ink-muted); }
+.structure-panel-error { margin: 0; color: var(--ink-muted); }
