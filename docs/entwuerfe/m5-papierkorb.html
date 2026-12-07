@@ -17,9 +17,9 @@
 <div id="root"></div>
 <script>
 const trashed = [
-  { type: 'note', name: 'Act II: alternate ending', date: '7 Dec 2026, 14:32', time: '2026-12-07T14:32+01:00', author: 'Mara' },
-  { type: 'place', name: 'Greywater Depot', date: '7 Dec 2026, 09:14', time: '2026-12-07T09:14+01:00', author: 'Ren' },
-  { type: 'event', name: 'Survey Flight 12', date: '6 Dec 2026, 18:06', time: '2026-12-06T18:06+01:00', author: 'Mara' }
+  { type: 'note', name: 'Act II: alternate ending', ago: 'Just now', date: '7 Dec 2026, 18:07', time: '2026-12-07T18:07+01:00', author: 'Mara' },
+  { type: 'place', name: 'Greywater Depot', ago: '9 hours ago', date: '7 Dec 2026, 09:14', time: '2026-12-07T09:14+01:00', author: 'Ren' },
+  { type: 'event', name: 'Survey Flight 12', ago: 'Yesterday', date: '6 Dec 2026, 18:06', time: '2026-12-06T18:06+01:00', author: 'Mara' }
 ];
 
 function TrashHeader({ empty }) {
@@ -27,6 +27,12 @@ function TrashHeader({ empty }) {
     h('h1', { className: 'm5-trash-title text-title' },
       h('span', { className: 'm5-muted' }, h(W.Icon, { name: 'trash' })), 'Trash'),
     !empty && h(W.Button, { size: 'sm' }, 'Empty trash'));
+}
+
+function TrashEntryActions() {
+  return h('div', { className: 'm5-trash-actions' },
+    h(W.Button, { variant: 'ghost', size: 'sm' }, 'Restore'),
+    h(W.Button, { variant: 'ghost', size: 'sm' }, 'Delete forever'));
 }
 
 function TrashTable() {
@@ -40,11 +46,9 @@ function TrashTable() {
     h('tbody', null, trashed.map(item =>
       h('tr', { key: item.name },
         h('td', null, h(W.EntryLink, { type: item.type, name: item.name })),
-        h('td', { className: 'm5-muted wb-date' }, h('time', { dateTime: item.time }, item.date)),
+        h('td', { className: 'm5-muted wb-date' }, h('time', { dateTime: item.time, title: item.date }, item.ago)),
         h('td', { className: 'm5-muted' }, item.author),
-        h('td', null, h('div', { className: 'm5-trash-actions' },
-          h(W.Button, { variant: 'ghost', size: 'sm' }, 'Restore'),
-          h(W.Button, { variant: 'ghost', size: 'sm' }, 'Delete forever')))))));
+        h('td', null, h(TrashEntryActions))))));
 }
 
 function ConfirmTrash({ all }) {
@@ -70,8 +74,9 @@ function TrashDialogState({ all }) {
 function ReadOnlyEntry() {
   return h('article', null,
     h(W.EntryHeader, { type: 'note', typeLabel: 'Note', name: trashed[0].name }),
-    h('div', { className: 'm5-trash-status text-label' }, h(W.Icon, { name: 'trash' }),
-      'In trash · Read only'),
+    h('div', { className: 'm5-trash-status' },
+      h('span', { className: 'm5-trash-status-label text-label' }, h(W.Icon, { name: 'trash' }), 'In trash · Read only'),
+      h(TrashEntryActions)),
     h('div', { className: 'wb-prose text-prose' },
       h('p', null, 'Ilya reaches Port Vale after ',
         h('span', { className: 'm5-deleted-name' }, 'Dockmaster Rell'), ' has closed the harbor.')));

@@ -16,21 +16,10 @@
 <body>
 <div id="root"></div>
 <script>
-function UpdateSuccessful() {
-  return h(W.Dialog, {
-    title: 'Update successful',
-    actions: h(W.Button, { variant: 'primary' }, 'Close')
-  },
-    h('p', { className: 'text-ui m5-muted wb-number' }, 'Builderr 0.5.13'),
-    h('h3', { className: 'wb-section-title text-section' }, 'What’s new'),
-    h('ul', { className: 'm5-release-list', lang: 'de' },
-      h('li', null, 'Titelleiste mit Suche und Fensterknöpfen'),
-      h('li', null, 'Einträge im Papierkorb wiederherstellen'),
-      h('li', null, 'Bilder an Einträgen und im Text')));
-}
+const titles = ['M5.3: Title Bar', 'M5.4b: Papierkorb-Seite', 'M5.6: Inline Images'];
 
 function Page() {
-  return h(WorldWindow, { entry: true, current: 'Kethra IV', overlay: h(UpdateSuccessful) }, h(PlanetEntry));
+  return h(WorldWindow, { entry: true, current: 'Kethra IV', overlay: h(UpdateSuccessful, { titles }) }, h(PlanetEntry));
 }
 
 renderDraft(Page);

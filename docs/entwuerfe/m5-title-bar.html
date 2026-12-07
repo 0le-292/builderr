@@ -19,8 +19,9 @@
 function Page() {
   return h(Fragment, null,
     h(WorldWindow, { entry: true, current: 'Kethra IV', forward: true }, h(PlanetEntry)),
-    h('section', { className: 'm5-states', 'aria-label': 'Start screen' },
-      h(ReviewState, { label: 'Start screen · No world open' }, h(StartWindow))));
+    h('section', { className: 'm5-states m5-title-states', 'aria-label': 'Start screen' },
+      h(ReviewState, { label: 'Start screen · Update ready' }, h(StartWindow, { updateReady: true })),
+      h(ReviewState, { label: 'Start screen footer · No update ready', className: 'm5-start-footer-state' }, h(StartUpdateFooter))));
 }
 
 renderDraft(Page);

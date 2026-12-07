@@ -8,8 +8,12 @@ const glyphs = {
   timeline: '<path d="M10 6h8 M12 16h6 M3 3v16a2 2 0 0 0 2 2h16 M8 11h7" />',
   network: '<circle cx="18" cy="5" r="3" /><circle cx="6" cy="12" r="3" /><circle cx="18" cy="19" r="3" /><path d="m8.59 13.51 6.83 3.98 M15.41 6.51 8.59 10.49" />',
   heading: '<path d="M4 12h8 M4 18V6 M12 18V6 M21 18h-4c0-4 4-3 4-6 0-1.5-2-2.5-4-1" />',
+  subheading: '<path d="M4 12h8 M4 18V6 M12 18V6 M17.5 10.5c1.7-1 3.5 0 3.5 1.5a2 2 0 0 1-2 2 M17 17.5c2 1.5 4 .3 4-1.5a2 2 0 0 0-2-2" />',
+  paragraph: '<path d="M13 4v16 M17 4v16 M19 4H9.5a4.5 4.5 0 0 0 0 9H13" />',
   list: '<path d="M3 5h.01 M3 12h.01 M3 19h.01 M8 5h13 M8 12h13 M8 19h13" />',
+  ordered: '<path d="M11 5h10 M11 12h10 M11 19h10 M4 4h1v5 M4 9h2 M6.5 20H3.4c0-1 2.6-1.925 2.6-3.5a1.5 1.5 0 0 0-2.7-1.02" />',
   quote: '<path d="M17 5H3 M21 12H3 M21 19H8" />',
+  divider: '<path d="M5 12h14" />',
   table: '<rect x="3" y="3" width="18" height="18" rx="2" /><path d="M3 9h18 M3 15h18 M12 3v18" />',
   image: '<rect x="3" y="3" width="18" height="18" rx="2" /><circle cx="9" cy="9" r="2" /><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21" />'
 };
@@ -50,35 +54,48 @@ function WorldMenu() {
       h(W.Button, { size: 'sm' }, 'Restart now')));
 }
 
-function TitleBar({ start, menu, entry, maximized = !start, back = !start, forward = false }) {
-  return h('header', { className: 'm5-title-bar' + (start ? ' is-start' : ''), 'aria-label': 'Title bar' },
+function WindowControls({ maximized }) {
+  return h('div', { className: 'm5-window-controls', role: 'group', 'aria-label': 'Window controls' },
+    h(IconButton, { label: 'Minimize', className: 'm5-window-mark m5-minimize' }),
+    maximized
+      ? h(IconButton, { label: 'Restore window', className: 'm5-window-mark m5-restore' })
+      : h(IconButton, { label: 'Maximize', className: 'm5-window-mark m5-maximize' }),
+    h(IconButton, { label: 'Close', icon: 'x' }));
+}
+
+function TitleBar({ start, menu, entry, dragGuides, maximized = !start, back = true, forward = false }) {
+  if (start) {
+    return h('header', { className: 'm5-title-bar is-start', 'aria-label': 'Title bar' },
+      h(WindowControls, { maximized }));
+  }
+
+  return h('header', { className: 'm5-title-bar', 'aria-label': 'Title bar' },
     h('div', { className: 'm5-title-start' },
-      !start && h('div', { className: 'menu-anchor' },
+      h('div', { className: 'menu-anchor' },
         h('button', { type: 'button', className: 'wb-world text-ui-strong', 'aria-expanded': !!menu, 'aria-label': 'World menu, Kethra Reach' },
           h('span', { className: 'wb-world-name' }, 'Kethra Reach'),
           h(W.Icon, { name: 'chevron-down' })),
         menu && h(WorldMenu)),
-      !start && h(IconButton, { icon: 'panel-left', label: 'Toggle sidebar', className: 'is-on', 'aria-pressed': true }),
+      h(IconButton, { icon: 'panel-left', label: 'Toggle sidebar', className: 'is-on', 'aria-pressed': true }),
       h('nav', { className: 'm5-history', 'aria-label': 'Page history' },
         h(IconButton, { icon: 'up', label: 'Back', className: 'm5-back', disabled: !back }),
-        h(IconButton, { icon: 'up', label: 'Forward', className: 'm5-forward', disabled: !forward }))),
+        h(IconButton, { icon: 'up', label: 'Forward', className: 'm5-forward', disabled: !forward })),
+      dragGuides && h('span', { className: 'm5-drag-guide', title: 'Drag area' })),
     h('button', {
       type: 'button', className: 'wb-input wb-input-sm side-search text-ui m5-search',
-      disabled: !!start, 'aria-label': 'Search, Ctrl+K'
+      'aria-label': 'Search, Ctrl+K'
     },
       h('span', { className: 'wb-input-icon' }, h(W.Icon, { name: 'search' })),
       h('span', { className: 'side-search-label' }, 'Search'),
       h('span', { className: 'wb-input-keys' }, h(W.Keycap, null, 'Ctrl'), h(W.Keycap, null, 'K'))),
     h('div', { className: 'm5-title-end' },
-      entry && h(W.Button, { variant: 'ghost', size: 'sm', icon: 'feather' }, 'Writing mode'),
-      !start && h(W.Button, { size: 'sm', icon: 'plus' }, 'New entry'),
+      dragGuides && h('span', { className: 'm5-drag-guide', title: 'Drag area' }),
+      entry && h(Fragment, null,
+        h(W.Button, { variant: 'ghost', size: 'sm', icon: 'feather', className: 'm5-writing-full' }, 'Writing mode'),
+        h(IconButton, { icon: 'feather', label: 'Writing mode', className: 'm5-writing-short' })),
+      h(W.Button, { size: 'sm', icon: 'plus' }, 'New entry'),
       entry && h(IconButton, { icon: 'panel-right', label: 'Toggle right column', className: 'is-on', 'aria-pressed': true }),
-      h('div', { className: 'm5-window-controls', role: 'group', 'aria-label': 'Window controls' },
-        h(IconButton, { label: 'Minimize', className: 'm5-window-mark m5-minimize' }),
-        maximized
-          ? h(IconButton, { label: 'Restore window', className: 'm5-window-mark m5-restore' })
-          : h(IconButton, { label: 'Maximize', className: 'm5-window-mark m5-maximize' }),
-        h(IconButton, { label: 'Close', icon: 'x' }))));
+      h(WindowControls, { maximized })));
 }
 
 const sections = [
@@ -103,16 +120,24 @@ function DraftSidebar({ current }) {
     h('span', { className: 'm5-sidebar-author m5-muted text-caption' }, 'Writing as Mara'));
 }
 
-function WorldWindow({ children, overlay, current, ...title }) {
-  return h('div', { className: 'm5-window' },
+function WorldWindow({ children, overlay, current, className = '', ...title }) {
+  return h('div', { className: 'm5-window ' + className },
     h(TitleBar, title),
     h('div', { className: 'shell' },
       h(DraftSidebar, { current }),
-      h('main', { className: 'shell-main' }, children)),
+      h('main', { className: 'shell-main wb-scroll' }, children)),
     overlay && h('div', { className: 'm5-overlay' }, overlay));
 }
 
-function StartWindow() {
+function StartUpdateFooter({ ready }) {
+  return h('footer', { className: 'm5-start-update' },
+    h('span', { className: 'text-caption m5-muted wb-number' }, 'Version 0.5.12'),
+    ready
+      ? h(W.Button, { className: 'm5-restart', size: 'sm' }, 'Restart to update')
+      : h(W.Button, { variant: 'ghost', size: 'sm' }, 'Check for updates'));
+}
+
+function StartWindow({ updateReady }) {
   return h('div', { className: 'm5-window m5-start-window' },
     h(TitleBar, { start: true }),
     h('main', { className: 'start' },
@@ -131,16 +156,14 @@ function StartWindow() {
             h('span', { className: 'start-world-text' },
               h('span', { className: 'start-world-name text-ui-strong' }, 'Kethra Reach'),
               h('span', { className: 'start-world-path text-caption' }, 'Worlds / Kethra Reach')))))),
-    h('footer', { className: 'm5-start-update' },
-      h('span', { className: 'text-caption m5-muted wb-number' }, 'Version 0.5.12'),
-      h(W.Button, { variant: 'ghost', size: 'sm' }, 'Check for updates'),
-      h(W.Button, { className: 'm5-restart', size: 'sm' }, 'Restart to update')));
+    h(StartUpdateFooter, { ready: updateReady }));
 }
 
 const assets = {
   planet: { src: 'm5-bilder/kethra-iv.webp', alt: 'The full disc of Kethra IV, a pale desert planet seen from orbit' },
   station: { src: 'm5-bilder/halcyon-gate.webp', alt: 'Halcyon Gate, an orbital relay station above Kethra IV' },
-  port: { src: 'm5-bilder/port-vale.webp', alt: 'Cargo quays under the cliffs of Port Vale' }
+  port: { src: 'm5-bilder/port-vale.webp', alt: 'Cargo quays under the cliffs of Port Vale' },
+  ilya: { src: 'm5-bilder/ilya-corrin.webp', alt: 'Portrait of Ilya Corrin in a charcoal flight jacket' }
 };
 
 const planetFields = [
@@ -171,11 +194,10 @@ function PlanetProse() {
     h('p', null, 'The settlements of Blackglass Reach trade through Port Vale. Halcyon Gate moved from Kethra System to orbit Kethra IV in 50232 GZ.'));
 }
 
-function PlanetEntry({ children, panel }) {
+function DraftEntry({ header, children, panel }) {
   return h('article', { className: 'entry-page' },
     h(W.EntryHeader, {
-      type: 'place', typeLabel: 'Place', name: 'Kethra IV', aliases: ['Kethra Prime'],
-      aliasesLabel: 'Also known as', meta: 'Last edited by Mara, just now',
+      aliasesLabel: 'Also known as', ...header,
       actions: h(Fragment, null,
         h(W.Button, { variant: 'ghost', size: 'sm', className: 'm5-icon-label' }, h(DraftIcon, { name: 'network' }), 'Network'),
         h(W.Button, { variant: 'ghost', size: 'sm', className: 'm5-icon-label' }, h(DraftIcon, { name: 'timeline' }), 'Show on timeline'),
@@ -183,8 +205,15 @@ function PlanetEntry({ children, panel }) {
         h(IconButton, { icon: 'more', label: 'More actions' }))
     }),
     h('div', { className: 'entry-body' },
-      h('div', { className: 'entry-text wb-prose text-prose' }, children || h(PlanetProse)),
-      h('aside', { className: 'entry-panel', 'aria-label': 'Entry details' }, panel || h(PlanetFields))));
+      h('div', { className: 'entry-text wb-prose text-prose' }, children),
+      h('aside', { className: 'entry-panel', 'aria-label': 'Entry details' }, panel)));
+}
+
+function PlanetEntry({ children, panel }) {
+  return h(DraftEntry, {
+    header: { type: 'place', typeLabel: 'Place', name: 'Kethra IV', aliases: ['Kethra Prime'], meta: 'Last edited by Mara, just now' },
+    panel: panel || h(PlanetFields)
+  }, children || h(PlanetProse));
 }
 
 function ReviewState({ label, children, className = '' }) {
@@ -196,6 +225,47 @@ function ReviewState({ label, children, className = '' }) {
 function Picture({ asset }) {
   return h('button', { className: 'm5-image-open', type: 'button', 'aria-label': 'Open image in large view' },
     h('img', asset));
+}
+
+function EntryImage({ asset, hover }) {
+  return h('figure', { className: 'm5-entry-image' },
+    h(Picture, { asset }),
+    hover && h('div', { className: 'm5-image-actions', role: 'group', 'aria-label': 'Image actions on hover' },
+      h(W.Button, { variant: 'ghost', size: 'sm' }, 'Replace'),
+      h(W.Button, { variant: 'ghost', size: 'sm' }, 'Remove')));
+}
+
+function ImagePlaceholder({ wide }) {
+  return h('div', { className: 'm5-image-placeholder text-ui' + (wide ? ' is-wide' : ''), role: 'status' },
+    h(DraftIcon, { name: 'image' }), 'Adding image…');
+}
+
+function ImageViewer({ asset, title }) {
+  return h('div', { className: 'wb-scrim m5-viewer-scrim' },
+    h('div', { className: 'm5-viewer', role: 'dialog', 'aria-modal': true, 'aria-label': title || 'Image preview' },
+      h('div', { className: 'm5-viewer-bar' },
+        title && h('span', { className: 'text-ui-strong' }, title),
+        h('div', { className: 'm5-viewer-hint' },
+          h(W.Keycap, null, 'Esc'), h(IconButton, { icon: 'x', label: 'Close image' }))),
+      h('img', asset)));
+}
+
+function UpdateSuccessful({ titles, scrollable }) {
+  const changes = h('ul', { className: 'm5-release-list', lang: 'de' },
+    titles.map(title => h('li', { key: title }, title)));
+
+  return h(W.Dialog, {
+    title: 'Update successful',
+    actions: h(W.Button, { variant: 'primary' }, 'Close')
+  },
+    h('p', { className: 'text-ui m5-muted wb-number' }, 'Builderr 0.5.13'),
+    h('h3', { className: 'wb-section-title text-section' }, 'What’s new'),
+    scrollable
+      ? h('div', {
+        className: 'm5-release-scroll wb-scroll is-scrolling', tabIndex: 0,
+        role: 'region', 'aria-label': 'Release notes'
+      }, changes)
+      : changes);
 }
 
 function renderDraft(Page) {
