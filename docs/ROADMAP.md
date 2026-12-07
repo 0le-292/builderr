@@ -66,9 +66,14 @@ Spec: Issue #67 und `docs/specs/m4-spezialansichten.md` (Befragung vom 06.12.202
 - **Fertig, wenn:** Stammbaum, Ortsbaum, Ortsübersicht und Structure der mitgelieferten Testwelt „Kethra Reach“ sind ohne Handarbeit vollständig.
 
 ### M5 Abschluss
-- Ein Bild pro Eintrag. Export der Welt als ZIP, Import immer als neue Welt. Papierkorb mit Wiederherstellen.
-- Design-Feinschliff mit `/unslop-ui`.
-- **Fertig, wenn:** Eine exportierte Welt lässt sich auf einem zweiten Rechner importieren und ist vollständig. **Damit ist das MVP fertig.**
+Spec: [docs/specs/m5-abschluss.md](specs/m5-abschluss.md) (Befragung vom 07.12.2026, ersetzt #75). Ablauf für den Nutzer: [Branches, Testversionen und Updates](UPDATES-UND-BRANCHES.md). Umsetzung auf dem Branch `m5` (zweigt von `m4` ab).
+- **App Updates:** Das Programm findet, lädt und installiert neue Versionen selbst (Auto-Update, an/aus), „Update successful“ mit Neuerungen nach dem Neustart. Installer in einem öffentlichen Repo `worldbuilding-releases`, Versionsnummer `0.5.<Laufnummer>`, Testversionen aus Pull Requests als eigenes Programm „Worldbuilding Test“. Wird zuerst gebaut und als **Zwischenstand** früh nach `main` gemergt.
+- **Einstellungen** in zwei Gruppen App und World.
+- **Papierkorb-Seite** über das Welt-Menü mit Restore, Delete forever und Empty trash.
+- **Bilder:** Entry Image oben in der rechten Spalte, Inline Images im Text (small/medium/full width, Bildunterschrift), Dateien im Welt-Ordner, bis 100 MB.
+- **Title Bar** in den Farben der Oberfläche mit eigenen Fensterknöpfen, Welt-Menü, Back/Forward und Suche.
+- Gestrichen gegenüber dem alten Plan: Export/Import im Programm (Handover per ZIP von Hand), großer `/unslop-ui`-Durchgang (nach M6).
+- **Fertig, wenn:** Die früh installierte Version findet die M5-Version als Update, installiert sie nach „Restart now“ und zeigt „Update successful“. In Kethra Reach gibt es Entry Images und Inline Images, ein Eintrag lässt sich aus dem Papierkorb zurückholen und einer endgültig löschen, die Titelleiste ersetzt die Windows-Leiste, und ein gezippter, woanders entpackter Welt-Ordner zeigt alle Bilder. **Damit ist das MVP fertig.**
 
 ## Nach dem MVP
 
@@ -77,7 +82,8 @@ Spec: Issue #67 und `docs/specs/m4-spezialansichten.md` (Befragung vom 06.12.202
 - Bearbeitungssperre: Wer einen Eintrag bearbeitet, sperrt ihn für die anderen.
 
 ### Später (ungeordnet)
-- Weitere Design-Presets (hell, Sci-Fi), deutsche Oberfläche
+- Design-Durchgang mit `/unslop-ui` (nach M6, Vorschläge zum Vergleichen), weitere Design-Presets (hell, Sci-Fi), deutsche Oberfläche
+- Galerie für Bilder (inklusive Aufräumen), Bilder zuschneiden und per Ziehen vergrößern, Bilder in Stammbaum, Netz und Ortsbaum
 - Ansicht früherer Fassungen
 - Eigene Kalender
 - Interaktive Karten
