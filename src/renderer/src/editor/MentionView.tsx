@@ -1,9 +1,11 @@
 // How a Mention looks in the text: the type icon and the current name of the
 // Entry, looked up by id every time (ADR 0004). A click opens the Entry.
+// An Entry deleted forever shows its last name, greyed out and without a link.
 
 import { NodeViewWrapper, type ReactNodeViewProps } from '@tiptap/react';
 import { t } from '../i18n/i18n';
 import { TypeIcon } from '../ui/components';
+import { deletedNameOf } from '../../../shared/text';
 import { mentionTarget, useEditorWorld } from './world';
 
 export function MentionView({ node }: ReactNodeViewProps) {
@@ -14,7 +16,7 @@ export function MentionView({ node }: ReactNodeViewProps) {
   if (!target)
     return (
       <NodeViewWrapper as="span" className="mention is-missing" data-entry-id={id}>
-        {t('editor.deletedEntry')}
+        {deletedNameOf(node) ?? t('editor.deletedEntry')}
       </NodeViewWrapper>
     );
 

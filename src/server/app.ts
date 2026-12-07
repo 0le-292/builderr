@@ -279,6 +279,13 @@ export function createApp(options: ServerOptions) {
   });
 
   app.post('/api/worlds/:id/entries/:entryId/trash', (c) => c.json(entries(c).trash(c.req.param('entryId'))));
+  app.get('/api/worlds/:id/trash', (c) => c.json(entries(c).listTrash()));
+  app.delete('/api/worlds/:id/trash', (c) => c.json({ deleted: entries(c).emptyTrash() }));
+  app.delete('/api/worlds/:id/trash/:entryId', (c) => {
+    entries(c).deleteForever(c.req.param('entryId'));
+    return c.json({ deleted: 1 });
+  });
+  app.get('/api/worlds/:id/trash/count', (c) => c.json({ count: entries(c).trashCount() }));
   app.post('/api/worlds/:id/entries/:entryId/restore', (c) => c.json(entries(c).restore(c.req.param('entryId'))));
   // Fields on the entry page
   app.put('/api/worlds/:id/entries/:entryId/fields/:fieldId', async (c) => {

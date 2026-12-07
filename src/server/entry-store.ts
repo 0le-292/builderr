@@ -13,11 +13,12 @@ import {
   type EntryWithTypes,
   type FieldValue,
   type MentionedEntry,
+  type TrashedEntry,
   type NewEntryFieldInput,
   type UpdateEntryInput,
   type UpdateFieldInput,
 } from '../shared/api';
-import { isTextTooLong, mentionIds, plainText, type TextDoc } from '../shared/text';
+import { isTextTooLong, mentionIds, plainText, withDeletedName, type TextDoc } from '../shared/text';
 import { entryTimeRules, readTimeSpan } from '../shared/time-span';
 import { checkAliases, checkEntryName, normalizeFieldValue } from '../shared/validation';
 import { TIME_SPAN_COLUMNS, timeSpanFromRow, timeSpanValues, type TimeSpanRow } from './db/time-span-columns';
@@ -158,6 +159,59 @@ export class EntryStore {
     });
   }
 
+  /** Everything in the Trash, the most recently trashed first. */
+  listTrash(): TrashedEntry[] {
+    const rows = this.db
+      .prepare(
+        `SELECT id, type_id, name, trashed_at, trashed_by FROM entry
+         WHERE trashed_at IS NOT NULL ORDER BY trashed_at DESC, rowid DESC`,
+      )
+      .all() as unknown as Array<{ id: string; type_id: string; name: string; trashed_at: string; trashed_by: string | null }>;
+    return rows.map((r) => ({ id: r.id, typeId: r.type_id, name: r.name, trashedAt: r.trashed_at, trashedBy: r.trashed_by ?? '' }));
+  }
+
+  /**
+   * Delete Forever: removes an Entry in the Trash with its Field values, Extra Fields,
+   * Aliases, time, Favorites, Revisions and all its Relations. Cannot be undone.
+   */
+  deleteForever(id: string): void {
+    transaction(this.db, () => {
+      const row = this.db.prepare('SELECT trashed_at FROM entry WHERE id = ?').get(id) as { trashed_at: string | null } | undefined;
+      if (!row) throw new WorldError('entry_not_found');
+      if (row.trashed_at === null) throw new WorldError('entry_not_in_trash');
+      this.removeForever([id]);
+    });
+  }
+
+  /** Empty Trash: Delete Forever for everything in the Trash, in one step. Returns how many were deleted. */
+  emptyTrash(): number {
+    return transaction(this.db, () => {
+      const ids = (this.db.prepare('SELECT id FROM entry WHERE trashed_at IS NOT NULL').all() as unknown as Array<{ id: string }>).map((r) => r.id);
+      this.removeForever(ids);
+      return ids.length;
+    });
+  }
+
+  /** How many Entries are in the Trash ("Trash (n)" in the World menu). */
+  trashCount(): number {
+    return (this.db.prepare('SELECT count(*) AS n FROM entry WHERE trashed_at IS NOT NULL').get() as { n: number }).n;
+  }
+
+  /** Deletes the Entries for good. The database removes everything that belongs to them (ON DELETE CASCADE). */
+  private removeForever(ids: string[]): void {
+    const remove = this.db.prepare('DELETE FROM entry WHERE id = ?');
+    const gone = new Set(ids);
+    for (const id of ids) {
+      // Mentions in other texts keep the last name (Entries deleted along with it are skipped).
+      const name = this.nameOf(id) ?? '';
+      this.rewriteTextsMentioning(id, (doc) => withDeletedName(doc, id, name), gone);
+      const extraFieldListIds = this.extraFields(id).flatMap((f) => (f.list_id ? [f.list_id] : []));
+      remove.run(id);
+      // Choice lists belong to Fields, not Entries; an Extra Field's own list would be left behind.
+      for (const list of extraFieldListIds) this.templates.dropListIfUnused(list);
+    }
+  }
+
   setFavorite(id: string, favorite: boolean): EntryDetail {
     this.getActive(id);
     if (favorite) {
@@ -243,11 +297,24 @@ export class EntryStore {
 
   /** Rebuilds the search text of every Entry whose text mentions `target`. Not an edit of those Entries. */
   private refreshPlainTextsMentioning(target: string): void {
+    this.rewriteTextsMentioning(target, (doc) => doc);
+  }
+
+  /**
+   * Passes the text of every Entry that mentions `target` (except those in `skip`) through
+   * `change`, then stores it with a fresh search text. Not an edit of those Entries:
+   * "last edited by" stays and no Revision is kept.
+   */
+  private rewriteTextsMentioning(target: string, change: (doc: TextDoc) => TextDoc, skip: ReadonlySet<string> = new Set()): void {
     const rows = this.db
       .prepare('SELECT t.entry_id, t.doc FROM entry_text t JOIN mention m ON m.entry_id = t.entry_id WHERE m.target_id = ?')
       .all(target) as unknown as Array<{ entry_id: string; doc: string }>;
-    const update = this.db.prepare('UPDATE entry_text SET plain = ? WHERE entry_id = ?');
-    for (const r of rows) update.run(plainText(JSON.parse(r.doc) as TextDoc, (x) => this.nameOf(x)), r.entry_id);
+    const update = this.db.prepare('UPDATE entry_text SET doc = ?, plain = ? WHERE entry_id = ?');
+    for (const r of rows) {
+      if (skip.has(r.entry_id)) continue;
+      const doc = change(JSON.parse(r.doc) as TextDoc);
+      update.run(JSON.stringify(doc), plainText(doc, (x) => this.nameOf(x)), r.entry_id);
+    }
   }
 
   private keepRevision(id: string, json: string, t: string): void {
