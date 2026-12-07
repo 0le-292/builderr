@@ -6,7 +6,7 @@ import { useDiagramView } from '../api/diagram-view';
 import { layoutTree, treeMeasures, type TreeStroke } from '../family-tree/layout';
 import { t } from '../i18n/i18n';
 import { formatTimeBoundary, formatTimeSpan, formatTimeSpanStart } from '../i18n/time-span';
-import { DepthControl, DiagramLegend, useDiagramPan } from '../ui/DiagramControls';
+import { DepthControl, DiagramLegend, useDiagramCenter, useDiagramPan } from '../ui/DiagramControls';
 import { Button, CertaintyLine, Icon, Toggle, TypeIcon, useScrollingClass } from '../ui/components';
 
 interface Props {
@@ -29,7 +29,6 @@ export function FamilyTreePage({ world, root, revision, onOpenEntry, onChooseCen
   const { dragging, handlers } = useDiagramPan(measures.labelOffset);
   const [labelWidths, setLabelWidths] = useState<ReadonlyMap<string, number>>(() => new Map());
   const drawing = useMemo(() => tree && layoutTree(tree, measures, labelWidths), [tree, measures, labelWidths]);
-  const previousCenter = useRef<{ x: number; y: number } | null>(null);
   // Measure the actual captions, including localized dates and certainty, at their intrinsic width.
   useLayoutEffect(() => {
     if (!stage.current) return;
@@ -45,21 +44,7 @@ export function FamilyTreePage({ world, root, revision, onOpenEntry, onChooseCen
     return () => observer.disconnect();
   }, [tree, world.eraSuffix]);
 
-  useLayoutEffect(() => {
-    if (!drawing || !canvas.current || !stage.current) return;
-    const center = drawing.cards.get(root.id)!;
-    const scroll = canvas.current;
-    const at = { x: center.x + stage.current.offsetLeft, y: center.y + stage.current.offsetTop };
-    const previous = previousCenter.current;
-    if (previous) {
-      scroll.scrollLeft += at.x - previous.x;
-      scroll.scrollTop += at.y - previous.y;
-    } else {
-      scroll.scrollLeft = at.x - scroll.clientWidth / 2;
-      if (at.y + measures.cardHeight > scroll.clientHeight) scroll.scrollTop = at.y - scroll.clientHeight / 2;
-    }
-    previousCenter.current = at;
-  }, [drawing, canvas, root.id, measures.cardHeight]);
+  useDiagramCenter({ canvas, stage, center: drawing?.cards.get(root.id), cardHeight: measures.cardHeight });
 
   const title = t('familyTree.title', { name: root.name });
   return (

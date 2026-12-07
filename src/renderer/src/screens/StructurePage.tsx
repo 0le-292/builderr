@@ -7,7 +7,7 @@ import { optionLabel, t, typeLabel } from '../i18n/i18n';
 import { formatTimeSpan } from '../i18n/time-span';
 import { layoutStructure, structureMeasures, type StructureLabelSize } from '../structure/layout';
 import { Button, Toggle, TypeIcon, TypeTag, useScrollingClass } from '../ui/components';
-import { DepthControl, DiagramLegend, useDiagramPan } from '../ui/DiagramControls';
+import { DepthControl, DiagramLegend, useDiagramCenter, useDiagramPan } from '../ui/DiagramControls';
 import { StructurePanel } from './StructurePanel';
 
 interface Props {
@@ -31,7 +31,6 @@ export function StructurePage({ world, root, types, revision, onOpenEntry, onCho
   const [hovered, setHovered] = useState<string | null>(null);
   const [focused, setFocused] = useState<string | null>(null);
   const selectionTimer = useRef<number | undefined>(undefined);
-  const previousCenter = useRef<{ x: number; y: number } | null>(null);
   const stage = useRef<HTMLDivElement>(null);
   const canvas = useScrollingClass<HTMLDivElement>();
   const [size] = useState(() => structureMeasures(getComputedStyle(document.documentElement)));
@@ -65,20 +64,11 @@ export function StructurePage({ world, root, types, revision, onOpenEntry, onCho
     return () => observer.disconnect();
   }, [data]);
 
-  useLayoutEffect(() => {
-    if (!drawing || !canvas.current || !stage.current) return;
-    const scroll = canvas.current;
-    const { center } = drawing;
-    const at = { x: center.x + stage.current.offsetLeft, y: center.y };
-    if (previousCenter.current) {
-      scroll.scrollLeft += at.x - previousCenter.current.x;
-      scroll.scrollTop += at.y - previousCenter.current.y;
-    } else {
-      scroll.scrollLeft = at.x - scroll.clientWidth / 2;
-      if (at.y + size.height > scroll.clientHeight) scroll.scrollTop = at.y - scroll.clientHeight / 2;
-    }
-    previousCenter.current = at;
-  }, [canvas, drawing, selectedEntry?.id, size.height]);
+  useDiagramCenter({
+    canvas, stage, center: drawing?.center, cardHeight: size.height, includeStageTop: false,
+    // Opening or closing the panel changes the width of the canvas.
+    layoutKey: selectedEntry?.id,
+  });
 
   const select = (id: string | null) => {
     window.clearTimeout(selectionTimer.current);
