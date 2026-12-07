@@ -15,7 +15,11 @@ export function formatTimeBoundary(boundary: TimeBoundary, eraSuffix: string): s
   return boundary.precision === 'exact' ? withEra : t(`timeSpan.${boundary.precision}`, { date: withEra });
 }
 
+export function formatTimeSpanStart(span: TimeSpan, eraSuffix: string): string {
+  return formatTimeBoundary(span.start, span.end?.kind === 'date' ? '' : eraSuffix);
+}
+
 export function formatTimeSpan(span: TimeSpan, eraSuffix: string): string {
-  const start = formatTimeBoundary(span.start, span.end?.kind === 'date' ? '' : eraSuffix);
+  const start = formatTimeSpanStart(span, eraSuffix);
   return span.end ? t('timeSpan.range', { start, end: formatTimeBoundary(span.end, eraSuffix) }) : start;
 }

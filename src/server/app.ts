@@ -32,12 +32,15 @@ import {
   type UpdateRelationInput,
   type UpdateRelationTypeInput,
   type UpdateWorldInput,
+  FAMILY_TREE_DEFAULT_VIEW,
 } from '../shared/api';
 import { checkTextDoc } from '../shared/text';
 import { readTimeSpan, type TimeSpan } from '../shared/time-span';
 import { checkAuthorName } from '../shared/validation';
 import { AppSettingsStore } from './app-settings';
 import { EntryStore } from './entry-store';
+import { EntryViewStore } from './entry-views';
+import { asFamilyTreeView, familyTree } from './family-tree';
 import { neighborhood } from './network';
 import { asNetworkView, NetworkViewStore } from './network-views';
 import { RelationStore } from './relation-store';
@@ -62,6 +65,7 @@ export interface ServerOptions {
 export function createApp(options: ServerOptions) {
   const settings = new AppSettingsStore(options.appDataDir);
   const networkViews = new NetworkViewStore(resolve(options.appDataDir, 'network-views'));
+  const familyTreeViews = new EntryViewStore(resolve(options.appDataDir, 'family-tree-views'), asFamilyTreeView);
   const worlds = new WorldStore();
   const app = new Hono();
 
@@ -409,6 +413,19 @@ export function createApp(options: ServerOptions) {
     if (!view) return fail(c, 'invalid_input');
     networkViews.set(c.req.param('id'), c.req.param('entryId'), view);
     return c.body(null, 204);
+  });
+  app.get('/api/worlds/:id/entries/:entryId/family-tree', (c) => {
+    const { id, entryId } = c.req.param();
+    const view = familyTreeViews.get(id, entryId) ?? FAMILY_TREE_DEFAULT_VIEW;
+    return c.json(familyTree(worlds.db(id), worlds.info(id).present, entryId, view));
+  });
+  app.put('/api/worlds/:id/entries/:entryId/family-tree', async (c) => {
+    const { id, entryId } = c.req.param();
+    const view = asFamilyTreeView(await readJson(c));
+    if (!view) return fail(c, 'invalid_input');
+    const tree = familyTree(worlds.db(id), worlds.info(id).present, entryId, view);
+    familyTreeViews.set(id, entryId, view);
+    return c.json(tree);
   });
   app.post('/api/worlds/:id/relations', async (c) => {
     const input = asNewRelation(await readJson(c));

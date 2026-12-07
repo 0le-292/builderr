@@ -17,6 +17,7 @@
     "build": "npm run tokens && electron-vite build",
     "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",
     "test": "vitest run",
+    "seed:kethra-reach": "node scripts/seed-kethra-reach.mjs",
     "screenshots": "node scripts/screenshots.mjs",
     "dist:win": "npm run build && electron-builder --win --publish never"
   },

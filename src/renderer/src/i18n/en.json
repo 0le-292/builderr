@@ -223,6 +223,7 @@
     "rename": "Rename",
     "moveToTrash": "Move to trash",
     "network": "Network",
+    "familyTree": "Family tree",
     "fieldsTitle": "Fields",
     "noFields": "No fields yet",
     "trashed": "{name} was moved to the trash",
@@ -591,6 +592,7 @@
     "favoriteRemove": "Remove from favorites",
     "trash": "Move to trash",
     "showInNetwork": "Show in network",
+    "showFamilyTree": "Show family tree",
     "openLink": "Open link",
     "copyAddress": "Copy address",
     "editLink": "Edit link",
@@ -821,6 +823,21 @@
     "loadError": "The network could not be loaded.",
     "retry": "Retry",
     "legendMention": "mention"
+  },
+  "familyTree": {
+    "title": "Family tree of {name}",
+    "ancestors": "Ancestors",
+    "descendants": "Descendants",
+    "moreAncestors": "Show one more generation of ancestors",
+    "lessAncestors": "Show one fewer generation of ancestors",
+    "moreDescendants": "Show one more generation of descendants",
+    "lessDescendants": "Show one fewer generation of descendants",
+    "centerOn": "Center on…",
+    "centerHint": "Center",
+    "unknownParent": "Other parent unknown",
+    "sibling": "sibling",
+    "empty": "No family relations yet",
+    "loadError": "The family tree could not be loaded."
   },
   "timeline": {
     "title": "Timeline",

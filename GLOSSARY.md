@@ -209,6 +209,14 @@ Ein **Entry** auf der **Timeline** in der Akzentfarbe, dazu die **Events**, an d
 Ansicht der Familien-**Relations** („parent of“, „married to“, „partner of“, „sibling of“) um einen Character, mit getrennt einstellbarer Zahl an Generationen: „Ancestors“ (nach oben) und „Descendants“ (nach unten). In der **Structure** heißen die beiden Regler „Above“ und „Below“. Jede Person erscheint höchstens einmal, ein Kind hängt an seinen tatsächlichen Eltern. Wie beim **Network** merkt sich die Installation Tiefe und Schalter pro Start-Person.
 _Avoid_: Familienansicht, Genealogie
 
+**Generation** (Generation):
+Eine Zeile im **Family Tree**. Die Start-Person steht in Generation 0. Vorfahren stehen darüber, Nachkommen darunter, und Partner und Geschwister stehen nach Möglichkeit nebeneinander.
+
+**Other parent unknown** (weiterer Elternteil unbekannt):
+Hinweis an einer Linie im **Family Tree**, wenn genau ein Elternteil bekannt ist. Bei aktivem „Hide uncertain“ zählen nur bestätigte **Relations**.
+
+**Center on…** (Mittelpunkt wechseln):
+Öffnet die Suche nach einer anderen Start-Person für den **Family Tree**. Die Auswahl öffnet deren Stammbaum im **History**.
 
 **Place Tree** (Ortsbaum):
 Die Rangfolge aller **Places** über das „located in“, das bei der **Present** gilt. Steht in der Seitenleiste in der Gruppe „Places“.
@@ -249,7 +257,7 @@ Die Seite, die Namen, **Aliases**, Feldwerte (Text- und Auswahlfelder) und den T
 _Avoid_: Filter, Volltextsuche (im Code)
 
 **History** (Verlauf):
-Die Folge der Seiten (**Entry**, Startseite der **World**, **Search** mit ihren Suchwörtern, Einstellungen, **Network** eines **Entry**), die nacheinander geöffnet wurden. **Back** und **Forward** gehen darin zurück und vor, über die Seitentasten der Maus oder das **Context Menu**. Gilt pro geöffneter **World** und beginnt beim Öffnen neu.
+Die Folge der Seiten (**Entry**, Startseite der **World**, **Search** mit ihren Suchwörtern, Einstellungen, **Network**, **Timeline** und **Family Tree**), die nacheinander geöffnet wurden. **Back** und **Forward** gehen darin zurück und vor, über die Seitentasten der Maus oder das **Context Menu**. Gilt pro geöffneter **World** und beginnt beim Öffnen neu.
 _Avoid_: Navigation Stack, Browserverlauf
 
 **Context Menu** (Rechtsklick-Menü):

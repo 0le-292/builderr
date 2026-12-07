@@ -464,6 +464,55 @@ export interface EntryNeighborhood {
   lines: NetworkLine[];
 }
 
+// --- Family Tree (M4.2) ------------------------------------------------------------------
+
+export const FAMILY_TREE_MAX_DEPTH = 20;
+
+export interface FamilyTreeView {
+  ancestors: number;
+  descendants: number;
+  hideUncertain: boolean;
+}
+
+export const FAMILY_TREE_DEFAULT_VIEW: Readonly<FamilyTreeView> = { ancestors: 2, descendants: 2, hideUncertain: false };
+
+export interface FamilyTreeEntry extends NetworkEntry {
+  generation: number;
+  lifespan: TimeSpan | null;
+}
+
+interface FamilyTreeRelation {
+  id: string;
+  sourceId: string;
+  targetId: string;
+  certainty: Certainty;
+}
+
+export interface FamilyTreePair extends FamilyTreeRelation {
+  kind: 'married-to' | 'partner-of';
+  timeSpan: TimeSpan | null;
+  ended: boolean;
+}
+
+export interface FamilyTreeParent extends FamilyTreeRelation {
+  kind: 'parent-of';
+  parentage: Parentage | null;
+  otherParentUnknown: boolean;
+}
+
+export interface FamilyTreeSibling extends FamilyTreeRelation {
+  kind: 'sibling-of';
+}
+
+export interface FamilyTree {
+  hasFamilyRelations: boolean;
+  entryId: string;
+  view: FamilyTreeView;
+  entries: FamilyTreeEntry[];
+  pairs: FamilyTreePair[];
+  lines: Array<FamilyTreeParent | FamilyTreeSibling>;
+}
+
 // --- Timeline (M3.2, M3.4) -----------------------------------------------------------------
 
 /** The groups of the Timeline, in their order. */

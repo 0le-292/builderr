@@ -1,5 +1,4 @@
-// Everything that must be saved before the window closes (the editor's text, the Network's
-// arrangement). The desktop part closes after the first answer it gets, so all of it goes
+// Everything that must be saved before the window closes (editor text and view settings). The desktop part closes after the first answer it gets, so all of it goes
 // through this one listener and is answered together.
 
 const tasks = new Set<() => Promise<unknown>>();

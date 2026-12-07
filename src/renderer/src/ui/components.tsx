@@ -68,9 +68,9 @@ export function CertaintyLine({ certainty }: { certainty?: Certainty }) {
 }
 
 /** An on/off switch as a small button with a check mark: "Hide uncertain". */
-export function Toggle({ on, onChange, children }: { on: boolean; onChange: (on: boolean) => void; children: string }) {
+export function Toggle({ on, onChange, children, disabled }: { on: boolean; onChange: (on: boolean) => void; children: string; disabled?: boolean }) {
   return (
-    <Button variant="ghost" size="sm" icon={on ? 'check' : undefined} className={on ? 'is-on' : undefined} aria-pressed={on} onClick={() => onChange(!on)}>
+    <Button variant="ghost" size="sm" icon={on ? 'check' : undefined} className={on ? 'is-on' : undefined} aria-pressed={on} disabled={disabled} onClick={() => onChange(!on)}>
       {children}
     </Button>
   );
