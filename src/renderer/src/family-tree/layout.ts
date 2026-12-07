@@ -16,6 +16,7 @@ export interface TreeStroke {
   certainty: Certainty;
   points: Point[];
   label: Point;
+  labelSide?: 'left' | 'right';
   relation?: FamilyTreePair | FamilyTreeParent | FamilyTreeSibling;
 }
 
@@ -30,6 +31,7 @@ export function treeMeasures(style: { getPropertyValue(name: string): string }) 
     clearance: space(6),
     insetX: space(1),
     insetY: space(12) + space(2),
+    ringRadius: parseFloat(style.getPropertyValue('--size-icon')) / 2 + space(1),
     labelOffset: space(2),
     track: space(3),
   };
@@ -41,7 +43,7 @@ const mean = (values: number[]) => values.reduce((sum, n) => sum + n, 0) / value
 const point = (x: number, y: number): Point => ({ x, y });
 const pairKey = (a: string, b: string) => a < b ? `${a}/${b}` : `${b}/${a}`;
 
-export function layoutTree(tree: FamilyTree, m: Measures, pairLabelWidths: ReadonlyMap<string, number> = new Map()): TreeDrawing {
+export function layoutTree(tree: FamilyTree, m: Measures, labelWidths: ReadonlyMap<string, number> = new Map()): TreeDrawing {
   const cards = new Map<string, Point>();
   const byRow = new Map<number, string[]>();
   const births = new Map<string, number>();
@@ -50,7 +52,7 @@ export function layoutTree(tree: FamilyTree, m: Measures, pairLabelWidths: Reado
   for (const { id, sourceId, targetId } of tree.pairs) {
     const key = pairKey(sourceId, targetId);
     // The first Relation between adjacent partners owns the gap. Later ones route above the cards.
-    const width = pairLabelWidths.get(id) ?? 0;
+    const width = labelWidths.get(id) ?? 0;
     if (!pairGaps.has(key)) pairGaps.set(key, width > m.pairGap ? width + 2 * m.insetX : m.pairGap);
   }
   const siblings = tree.lines.filter((line) => line.kind === 'sibling-of');
@@ -211,7 +213,8 @@ export function layoutTree(tree: FamilyTree, m: Measures, pairLabelWidths: Reado
     const source = cards.get(sourceId)!;
     const target = cards.get(targetId)!;
     const midpoint = middle(source.x, target.x);
-    const halfLabel = (pairLabelWidths.get(id) ?? 0) / 2;
+    const halfLabel = (labelWidths.get(id) ?? 0) / 2;
+    const labelSide = sameGeneration ? undefined : 'right';
     let points: Point[];
     let label: Point;
     if (direct) {
@@ -235,9 +238,13 @@ export function layoutTree(tree: FamilyTree, m: Measures, pairLabelWidths: Reado
       points = [point(source.x, source.y), point(source.x, fromY), point(x, fromY), point(x, toY), point(target.x, toY), point(target.x, target.y)];
       label = point(x, middle(fromY, toY));
     }
-    minX = Math.min(minX, label.x - halfLabel);
-    maxX = Math.max(maxX, label.x + halfLabel);
-    strokes.push({ id, members: [sourceId, targetId], certainty, points, label, relation });
+    const labelRight = labelSide
+      ? label.x + (relation.kind === 'married-to' ? m.ringRadius : 0) + m.insetX + halfLabel * 2
+      : label.x + halfLabel;
+    minX = Math.min(minX, label.x - (labelSide ? 0 : halfLabel));
+    maxX = Math.max(maxX, labelRight);
+    outsideEdge = Math.max(outsideEdge, labelRight);
+    strokes.push({ id, members: [sourceId, targetId], certainty, points, label, labelSide, relation });
   }
 
   // The actual parents can share a junction with their other children. Keep a rumored
@@ -309,15 +316,25 @@ export function layoutTree(tree: FamilyTree, m: Measures, pairLabelWidths: Reado
     children.forEach((relation, i) => {
       const x = ports[i]!;
       const hasParentage = relation.parentage && relation.parentage !== 'biological';
-      const horizontal = Math.abs(x - branchX) >= m.clearance * 2;
-      // Parentage describes this child, so put it on the final vertical segment.
-      const label = hasParentage ? point(x, middle(y, targetY))
-        : horizontal ? point(middle(branchX, x), y - m.labelOffset)
-        : point(x + m.labelOffset, middle(y, targetY));
+      const labelBeside = hasParentage || Math.abs(x - branchX) < m.clearance * 2;
+      const width = labelWidths.get(relation.id) ?? 0;
+      const direction = Math.sign(x - branchX);
+      const targetX = cards.get(relation.targetId)!.x;
+      const blockedOnRight = [branchX, targetX].some((port) => port > x && port <= x + width + m.insetX);
+      const labelSide = labelBeside ? (blockedOnRight ? 'left' : 'right') : undefined;
+      // Above the horizontal branch, keep the caption clear of the parent's vertical line.
+      const label = labelBeside ? point(x, middle(y, targetY))
+        : point(branchX + direction * Math.max(Math.abs(x - branchX) / 2, width / 2 + m.insetX), y);
+      if (width > 0) {
+        const left = labelSide === 'left' ? width + m.insetX : labelSide === 'right' ? 0 : width / 2;
+        const right = labelSide === 'right' ? width + m.insetX : labelSide === 'left' ? 0 : width / 2;
+        minX = Math.min(minX, label.x - left);
+        maxX = Math.max(maxX, label.x + right);
+      }
       strokes.push({
         id: relation.id, members: [...sourceIds, relation.targetId], certainty: relation.certainty,
         points: [...(children.length === 1 ? trunk : [point(branchX, y)]), point(x, y), point(x, targetY)],
-        relation, label,
+        relation, label, labelSide,
       });
     });
   }

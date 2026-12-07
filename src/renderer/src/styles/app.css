@@ -550,7 +550,7 @@ button.start-world-open:focus-visible { outline: 2px solid var(--focus-ring); ou
   gap: var(--space-1);
   box-sizing: border-box;
   padding-inline: var(--space-3);
-  border: thin solid var(--line);
+  border: 1px solid var(--line);
   border-radius: var(--radius-md);
   background: var(--surface-raised);
   color: var(--ink);
@@ -586,14 +586,19 @@ button.start-world-open:focus-visible { outline: 2px solid var(--focus-ring); ou
   background: var(--surface);
 }
 .family-ring { display: flex; align-items: center; background: var(--surface); padding-inline: var(--space-1); }
-.family-pair-label:has(.family-ring) .family-pair-years { bottom: 100%; }
+.family-pair-label:not(.is-beside):has(.family-ring) .family-pair-years { bottom: 100%; }
+.family-pair-label.is-beside .family-pair-years {
+  left: calc(100% + var(--space-1));
+  top: 50%;
+  bottom: auto;
+  transform: translateY(-50%);
+}
 .family-line-label {
-  transform: translate(-50%, -50%);
-  padding-inline: var(--space-1);
-  background: var(--surface);
+  transform: translate(-50%, calc(-100% - var(--space-1)));
   color: var(--ink-secondary);
 }
-.family-line-label.is-beside { transform: translateY(-50%); }
+.family-line-label.is-beside { transform: translate(var(--space-1), -50%); }
+.family-line-label.is-left { transform: translate(calc(-100% - var(--space-1)), -50%); }
 .family-line-label.is-rumor, .family-pair-label.is-rumor { color: var(--certainty-rumor); }
 .family-line-label.is-disputed, .family-pair-label.is-disputed { color: var(--certainty-disputed); }
 .family-line-label.is-active, .family-pair-label.is-active { color: var(--accent-text); }

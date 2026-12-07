@@ -27,16 +27,16 @@ export function FamilyTreePage({ world, root, revision, onOpenEntry, onChooseCen
   const stage = useRef<HTMLDivElement>(null);
   const [measures] = useState(() => treeMeasures(getComputedStyle(document.documentElement)));
   const { dragging, handlers } = useDiagramPan(measures.labelOffset);
-  const [pairLabelWidths, setPairLabelWidths] = useState<ReadonlyMap<string, number>>(() => new Map());
-  const drawing = useMemo(() => tree && layoutTree(tree, measures, pairLabelWidths), [tree, measures, pairLabelWidths]);
+  const [labelWidths, setLabelWidths] = useState<ReadonlyMap<string, number>>(() => new Map());
+  const drawing = useMemo(() => tree && layoutTree(tree, measures, labelWidths), [tree, measures, labelWidths]);
   const previousCenter = useRef<{ x: number; y: number } | null>(null);
   // Measure the actual captions, including localized dates and certainty, at their intrinsic width.
   useLayoutEffect(() => {
     if (!stage.current) return;
-    const captions = stage.current.querySelectorAll<HTMLElement>('.family-pair-years[data-pair-id]');
+    const captions = stage.current.querySelectorAll<HTMLElement>('[data-line-caption]');
     const measure = () => {
-      const widths = new Map([...captions].map((caption) => [caption.dataset.pairId!, Math.ceil(caption.getBoundingClientRect().width)]));
-      setPairLabelWidths((previous) => previous.size === widths.size
+      const widths = new Map([...captions].map((caption) => [caption.dataset.lineCaption!, Math.ceil(caption.getBoundingClientRect().width)]));
+      setLabelWidths((previous) => previous.size === widths.size
         && [...widths].every(([id, width]) => previous.get(id) === width) ? previous : widths);
     };
     measure();
@@ -153,7 +153,8 @@ function FamilyDepthControl({ kind, depth, disabled, onChange }: {
 function FamilyLine({ line, active }: { line: TreeStroke; active: boolean }) {
   const ended = line.relation && 'ended' in line.relation && line.relation.ended;
   return (
-    <g data-members={line.members.join(' ')} className={`family-relation network-relation is-${line.certainty}${ended ? ' is-ended' : ''}${active ? ' is-active' : ''}`}>
+    <g data-relation-id={line.id} data-members={line.members.join(' ')}
+      className={`family-relation network-relation is-${line.certainty}${ended ? ' is-ended' : ''}${active ? ' is-active' : ''}`}>
       <polyline className="network-line" points={line.points.map(({ x, y }) => `${x},${y}`).join(' ')} />
     </g>
   );
@@ -162,28 +163,28 @@ function FamilyLine({ line, active }: { line: TreeStroke; active: boolean }) {
 function FamilyLineLabel({ line, era, active }: { line: TreeStroke; era: string; active: boolean }) {
   const { relation, label } = line;
   if (!relation) return null;
-  const uncertain = line.certainty !== 'confirmed' ? t(`certainty.${line.certainty}`) : '';
+  const uncertain = line.certainty !== 'confirmed' ? t(`diagram.certainty.${line.certainty}`) : '';
   const position = { left: label.x, top: label.y };
-  const state = `is-${line.certainty}${active ? ' is-active' : ''}`;
+  const positionClass = line.labelSide === 'left' ? ' is-left' : line.labelSide === 'right' ? ' is-beside' : '';
+  const state = `is-${line.certainty}${active ? ' is-active' : ''}${positionClass}`;
   if ('timeSpan' in relation) {
     const ring = relation.kind === 'married-to';
     const time = relation.timeSpan && formatTimeSpan(relation.timeSpan, era);
     return (
       <div className={`family-pair-label ${state}${relation.ended ? ' is-ended' : ''}`} style={position}>
-        {(time || uncertain) && <span className="family-pair-years text-caption wb-date" data-pair-id={relation.id}>{[time, uncertain].filter(Boolean).join(t('network.detailsSeparator'))}</span>}
+        {(time || uncertain) && <span className="family-pair-years text-caption wb-date" data-line-caption={line.id}>{[time, uncertain].filter(Boolean).join(t('network.detailsSeparator'))}</span>}
         {ring && <span className="family-ring" role="img" aria-label={t('relationTypes.married-to.forward')}><Icon name="ring" /></span>}
       </div>
     );
   }
   const labels = relation.kind === 'sibling-of' ? [t('familyTree.sibling')] : [
-    relation.parentage && relation.parentage !== 'biological' ? t(`parentage.${relation.parentage}`) : '',
+    relation.parentage && relation.parentage !== 'biological' ? t(`diagram.parentage.${relation.parentage}`) : '',
     relation.otherParentUnknown ? t('familyTree.unknownParent') : '',
   ];
   const text = [...labels, uncertain].filter(Boolean).join(t('network.detailsSeparator'));
   if (!text) return null;
-  const direction = relation.kind === 'parent-of' && line.label.x > line.points.at(-1)!.x
-    && line.label.y > line.points.at(-2)!.y ? ' is-beside' : '';
-  return <span className={`family-line-label text-caption ${state}${direction}`} style={position}>{text}</span>;
+  return <span className={`family-line-label text-caption ${state}`}
+    data-line-caption={line.id} style={position}>{text}</span>;
 }
 
 function Lifespan({ span, era }: { span: TimeSpan; era: string }) {

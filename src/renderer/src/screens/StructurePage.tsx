@@ -136,14 +136,14 @@ export function StructurePage({ world, root, types, revision, onOpenEntry, onCho
                   );
                 })}
               </svg>
-              {drawing.strokes.map(({ id, kind, certainty, label, sourceId, targetId }) => {
+              {drawing.strokes.map(({ id, kind, certainty, label, labelBeside, sourceId, targetId }) => {
                 const labels = [
                   kind === 'vassal-of' && t('structure.vassal'),
-                  certainty !== 'confirmed' && t(`certainty.${certainty}`),
+                  certainty !== 'confirmed' && t(`diagram.certainty.${certainty}`),
                 ].filter(Boolean);
                 if (!labels.length) return null;
                 const active = [sourceId, targetId].some((entryId) => entryId === hovered || entryId === focused);
-                return <span key={id} data-relation-id={id} className={`family-line-label structure-line-label text-caption is-${certainty}${active ? ' is-active' : ''}`}
+                return <span key={id} data-relation-id={id} className={`family-line-label structure-line-label text-caption is-${certainty}${labelBeside ? ' is-beside' : ''}${active ? ' is-active' : ''}`}
                   style={{ left: label.x, top: label.y }}>{labels.join(t('network.detailsSeparator'))}</span>;
               })}
               {data.entries.map((entry) => {
