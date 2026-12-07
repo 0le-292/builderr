@@ -21,6 +21,53 @@ async function relate(s: TestWorld, typeId: string, sourceId: string, targetId: 
 }
 
 describe('Structure (M4.4)', () => {
+  it('shows both parents of a shared entry without following the additional parent', async () => {
+    const s = await worldServer();
+    const k = await s.create('K', 'state');
+    const v = await s.create('V', 'state');
+    const j = await s.create('J', 'organization');
+    const parent = await s.create('Parent of V', 'state');
+    const otherChild = await s.create('Other child of V', 'organization');
+    const toK = await relate(s, 'part-of', j.id, k.id);
+    const toV = await relate(s, 'part-of', j.id, v.id);
+    await relate(s, 'part-of', v.id, parent.id);
+    await relate(s, 'part-of', otherChild.id, v.id);
+
+    for (const [center, childLevel] of [[k, 1], [j, 0]] as const) {
+      const { body } = await s.call('GET', `${entryPath(s.base, center.id)}/structure`);
+      const data = body as StructureData;
+      expect(data.entries.map(({ name, level }) => [name, level])).toEqual([
+        ['J', childLevel], ['K', childLevel - 1], ['V', childLevel - 1],
+      ]);
+      expect(data.lines).toHaveLength(2);
+      expect(data.lines).toEqual(expect.arrayContaining([
+        expect.objectContaining({ id: toK, sourceId: j.id, targetId: k.id }),
+        expect.objectContaining({ id: toV, sourceId: j.id, targetId: v.id }),
+      ]));
+    }
+
+    const collapsed = await s.call('PUT', `${entryPath(s.base, k.id)}/structure`, { ...STRUCTURE_DEFAULT_VIEW, below: 0 });
+    expect(collapsed.body.entries.map(({ name }: { name: string }) => name)).toEqual(['K']);
+  });
+
+  it('filters an additional parent reached only through a disputed vassal Relation', async () => {
+    const s = await worldServer();
+    const k = await s.create('K', 'state');
+    const v = await s.create('V', 'state');
+    const j = await s.create('J', 'state');
+    const confirmed = await relate(s, 'part-of', j.id, k.id);
+    const disputed = await relate(s, 'vassal-of', j.id, v.id, { certainty: 'disputed' });
+
+    const url = `${entryPath(s.base, k.id)}/structure`;
+    const shown = (await s.call('GET', url)).body as StructureData;
+    expect(shown.entries.map(({ name }) => name)).toEqual(['J', 'K', 'V']);
+    expect(shown.lines).toContainEqual(expect.objectContaining({ id: disputed, kind: 'vassal-of', certainty: 'disputed' }));
+
+    const hidden = (await s.call('PUT', url, { ...shown.view, hideUncertain: true })).body as StructureData;
+    expect(hidden.entries.map(({ name }) => name)).toEqual(['J', 'K']);
+    expect(hidden.lines).toEqual([expect.objectContaining({ id: confirmed })]);
+  });
+
   it('shows a shared authority once, with both parents, and keeps only structural Relations', async () => {
     const s = await worldServer();
     const republic = await s.create('Kethran Republic', 'state');
@@ -82,7 +129,8 @@ describe('Structure (M4.4)', () => {
 
     const hidden = (await s.call('PUT', url, { above: 2, below: 1, hideUncertain: true })).body as StructureData;
     expect(hidden.entries.map(({ name }) => name)).toEqual(['Andara Prime', 'Joint Border Authority', 'Kethran Republic', 'Old Union', 'Varn Protectorate']);
-    expect(hidden.lines.some(({ id }) => id === jointOther)).toBe(false);
+    expect(hidden.lines.filter(({ sourceId }) => sourceId === joint.id).map(({ id }) => id).sort())
+      .toEqual([jointDirect, jointOther].sort());
     expect(hidden.lines.every(({ certainty }) => certainty === 'confirmed')).toBe(true);
     expect((await s.call('PUT', url, { above: 21, below: 2, hideUncertain: false })).status).toBe(400);
     expect((await s.call('GET', `${entryPath(s.base, trash.id)}/structure`)).status).toBe(404);
