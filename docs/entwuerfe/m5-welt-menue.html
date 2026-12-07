@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en" data-theme="graphite">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>World menu – Builderr draft</title>
+<link rel="stylesheet" href="../../src/renderer/src/styles/tokens.css">
+<link rel="stylesheet" href="../../src/renderer/src/styles/components.css">
+<link rel="stylesheet" href="../../src/renderer/src/styles/app.css">
+<link rel="stylesheet" href="m5.css">
+<script src="../../design/system/components/lib/react.production.min.js"></script>
+<script src="../../design/system/components/lib/react-dom.production.min.js"></script>
+<script src="../../design/system/components/bundle.js"></script>
+<script src="m5.js"></script>
+</head>
+<body>
+<div id="root"></div>
+<script>
+function Page() {
+  const recent = [
+    ['place', 'Kethra IV', 'Place · Just now'],
+    ['character', 'Ilya Corrin', 'Character · 1 hour ago'],
+    ['state', 'Kethran Republic', 'State · Yesterday']
+  ];
+  const entries = recent.map(([type, name, meta]) =>
+    h('li', { key: name },
+      h('button', { type: 'button', className: 'start-world-open' },
+        h(W.TypeTag, { type, label: type, variant: 'icon' }),
+        h('span', { className: 'start-world-text' },
+          h('span', { className: 'start-world-name text-ui-strong' }, name),
+          h('span', { className: 'start-world-path text-caption' }, meta)))));
+
+  return h(WorldWindow, { menu: true, back: false },
+    h('section', { className: 'shell-page' },
+      h('h1', { className: 'shell-world-title text-entry-title' }, 'Kethra Reach'),
+      h('p', { className: 'shell-world-meta text-ui' }, 'Present 50240 GZ'),
+      h('section', { className: 'start-section' },
+        h('h2', { className: 'start-section-title text-section' }, 'Recently edited'),
+        h('ul', { className: 'start-list' }, entries))));
+}
+
+renderDraft(Page);
+</script>
+</body>
+</html>

@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en" data-theme="graphite">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Entry image – Builderr draft</title>
+<link rel="stylesheet" href="../../src/renderer/src/styles/tokens.css">
+<link rel="stylesheet" href="../../src/renderer/src/styles/components.css">
+<link rel="stylesheet" href="../../src/renderer/src/styles/app.css">
+<link rel="stylesheet" href="m5.css">
+<script src="../../design/system/components/lib/react.production.min.js"></script>
+<script src="../../design/system/components/lib/react-dom.production.min.js"></script>
+<script src="../../design/system/components/bundle.js"></script>
+<script src="m5.js"></script>
+</head>
+<body>
+<div id="root"></div>
+<script>
+function PlaceGroup({ label, places }) {
+  return h('section', { className: 'wb-rel-group' },
+    h('h4', { className: 'wb-rel-label text-label' }, label),
+    h('ul', { className: 'wb-rel-items' }, places.map(name =>
+      h('li', { key: name, className: 'wb-rel-item place-overview-row is-inside' },
+        h(W.EntryLink, { type: 'place', name })))));
+}
+
+function PlanetOverview() {
+  const lifeForms = ['Human', 'Ash glasswing'].map(name =>
+    ({ entry: { type: 'life-form', name }, certaintyLabel: 'confirmed' }));
+
+  return h('section', { className: 'place-overview text-ui' },
+    h('h2', { className: 'text-section' }, 'Place overview'),
+    h('section', null,
+      h('h3', { className: 'text-ui-strong' }, 'Inside'),
+      h(PlaceGroup, { label: 'Stations', places: ['Halcyon Gate'] }),
+      h(PlaceGroup, { label: 'Regions', places: ['Ashfall Region', 'Blackglass Reach'] }),
+      h(PlaceGroup, { label: 'Cities', places: ['Ashgate', 'Blackglass', 'Bracken', 'Cinderbank', 'Ember Quay', 'Port Vale'] })),
+    h(W.RelationList, { title: 'Life forms from here', groups: [{ items: lifeForms }] }),
+    h(W.RelationList, {
+      title: 'Controlled by',
+      groups: [{ items: [
+        { entry: { type: 'state', name: 'Kethran Republic' }, certaintyLabel: 'confirmed', span: '50179 GZ – today' },
+        { entry: { type: 'state', name: 'Varn Protectorate' }, certaintyLabel: 'confirmed', span: '50130 – 50178 GZ' }
+      ] }]
+    }));
+}
+
+function EmptyImageColumn() {
+  return h('div', { className: 'entry-panel' },
+    h(PlanetFields), h(PlanetOverview), h(PlanetRelations),
+    h('div', { className: 'wb-add-row' },
+      h(W.Button, { variant: 'ghost', size: 'sm', icon: 'plus' }, 'Add image')));
+}
+
+function EntryContextMenu({ hasImage }) {
+  return h('div', { className: 'menu context-menu m5-demo-menu', role: 'menu', 'aria-label': 'Kethra IV' },
+    h(MenuItem, { icon: 'enter', label: 'Open' }),
+    h(MenuItem, { icon: 'network', label: 'Show in network' }),
+    h(MenuItem, { icon: 'image', label: hasImage ? 'Replace image' : 'Add image' }));
+}
+
+function EntryDropColumn() {
+  return h('div', { className: 'm5-entry-drop' },
+    h('div', { className: 'm5-drop-label text-ui-strong' }, h(DraftIcon, { name: 'image' }), 'Drop image here'),
+    h(W.FieldList, { title: 'Fields', fields: planetFields.slice(0, 3), addLabel: 'Add field' }));
+}
+
+function EntryImageStates() {
+  return h('div', { className: 'm5-image-state-actions' },
+    h(ReviewState, { label: 'Dragging onto the right column', className: 'm5-inset' }, h(EntryDropColumn)),
+    h(ReviewState, { label: 'Adding an entry image', className: 'm5-inset' },
+      h('div', { className: 'entry-panel' },
+        h(ImagePlaceholder),
+        h(W.FieldList, { title: 'Fields', fields: planetFields.slice(0, 3) }))),
+    h(ReviewState, { label: 'Context menu without an image', className: 'm5-inset' }, h(EntryContextMenu)),
+    h(ReviewState, { label: 'Context menu with an image', className: 'm5-inset' }, h(EntryContextMenu, { hasImage: true })),
+    h(ReviewState, { label: 'After removing an image', className: 'm5-inset' },
+      h('div', { className: 'toast text-ui', role: 'status' },
+        'Image removed', h(W.Button, { variant: 'ghost', size: 'sm' }, 'Undo'),
+        h(IconButton, { icon: 'x', label: 'Dismiss' }))),
+    h(ReviewState, { label: 'If a file is rejected', className: 'm5-inset' },
+      h(W.Button, { variant: 'ghost', size: 'sm', icon: 'plus' }, 'Add image'),
+      h('p', { className: 'm5-file-error text-ui', role: 'alert' },
+        'Choose a PNG, JPG, WebP or GIF up to 100 MB.')));
+}
+
+function Page() {
+  return h(Fragment, null,
+    h(WorldWindow, { current: 'Kethra IV', entry: true },
+      h(PlanetEntry, { panel: h(Fragment, null, h(EntryImage, { asset: assets.planet, hover: true }), h(PlanetFields)) })),
+    h('section', { className: 'm5-states m5-image-pair', 'aria-label': 'Entry image states' },
+      h(ReviewState, { label: 'Without an image · Right column', className: 'm5-inset' }, h(EmptyImageColumn)),
+      h(EntryImageStates)));
+}
+
+renderDraft(Page);
+</script>
+</body>
+</html>

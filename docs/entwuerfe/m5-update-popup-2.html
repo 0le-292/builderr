@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en" data-theme="graphite">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Update successful with long release notes – Builderr draft</title>
+<link rel="stylesheet" href="../../src/renderer/src/styles/tokens.css">
+<link rel="stylesheet" href="../../src/renderer/src/styles/components.css">
+<link rel="stylesheet" href="../../src/renderer/src/styles/app.css">
+<link rel="stylesheet" href="m5.css">
+<script src="../../design/system/components/lib/react.production.min.js"></script>
+<script src="../../design/system/components/lib/react-dom.production.min.js"></script>
+<script src="../../design/system/components/bundle.js"></script>
+<script src="m5.js"></script>
+</head>
+<body>
+<div id="root"></div>
+<script>
+const titles = [
+  'M5.3: Title Bar',
+  'M5.4a: Papierkorb – endgültig löschen (Server)',
+  'M5.4b: Papierkorb-Seite',
+  'M5.5: Bilddateien und Entry Image',
+  'M5.6: Inline Images',
+  'M5.7: Testwelt mit Bildern, Klick-Liste und Roadmap',
+  'M5.1: Updates im Programm und Einstellungen App/World',
+  'M5.0: Release-Weg, Test Builds und Umbenennung in Builderr',
+  'M4.5: Testwelt und Klick-Liste für die Abnahme',
+  'M4.4: Structure für States und Organizations',
+  'M4.3: Ortsbaum und Ortsübersicht',
+  'M4.2: Stammbaum und Testwelt Kethra Reach',
+  'M3.4: Verbindungen auf der Timeline (#46)',
+  'M3.3: Verbindungen mit Zeitraum (#45)',
+  'M3.2: Timeline-Seite mit Zoom, Gruppen und Hervorhebung'
+];
+
+function Page() {
+  return h(WorldWindow, {
+    entry: true, current: 'Kethra IV', overlay: h(UpdateSuccessful, { titles, scrollable: true })
+  }, h(PlanetEntry));
+}
+
+renderDraft(Page);
+</script>
+</body>
+</html>

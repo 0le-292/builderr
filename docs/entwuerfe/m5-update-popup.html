@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en" data-theme="graphite">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Update successful – Builderr draft</title>
+<link rel="stylesheet" href="../../src/renderer/src/styles/tokens.css">
+<link rel="stylesheet" href="../../src/renderer/src/styles/components.css">
+<link rel="stylesheet" href="../../src/renderer/src/styles/app.css">
+<link rel="stylesheet" href="m5.css">
+<script src="../../design/system/components/lib/react.production.min.js"></script>
+<script src="../../design/system/components/lib/react-dom.production.min.js"></script>
+<script src="../../design/system/components/bundle.js"></script>
+<script src="m5.js"></script>
+</head>
+<body>
+<div id="root"></div>
+<script>
+const titles = ['M5.3: Title Bar', 'M5.4b: Papierkorb-Seite', 'M5.6: Inline Images'];
+
+function Page() {
+  return h(WorldWindow, { entry: true, current: 'Kethra IV', overlay: h(UpdateSuccessful, { titles }) }, h(PlanetEntry));
+}
+
+renderDraft(Page);
+</script>
+</body>
+</html>
