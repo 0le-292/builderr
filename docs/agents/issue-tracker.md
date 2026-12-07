@@ -4,7 +4,7 @@ Aufgaben und Specs liegen als GitHub-Issues in `0le-292/builderr`. Jedes Issue g
 
 **Wichtig:** In der Claude-Cloud-Sitzung ist GraphQL gesperrt. Deshalb funktionieren `gh issue …` und `gh pr …` hier nicht. Alles läuft über die REST-API mit `gh api`. Abkürzung unten: `R=repos/0le-292/builderr`.
 
-In der Codex-Umgebung gibt es gar keinen GitHub-Zugriff (siehe [AGENTS.md](../../AGENTS.md)). Dort steht der Issue-Text im Prompt.
+In der Codex-Umgebung für GitHub die verbundenen Werkzeuge oder `gh api` für die REST-API verwenden. Wenn der Zugriff auf ein Issue oder einen PR fehlt, mit dem Text aus dem Auftrag arbeiten und fehlende Angaben mit dem Nutzer klären. Siehe [AGENTS.md](../../AGENTS.md).
 
 ## Befehle
 
@@ -27,7 +27,7 @@ Nur in dieses Repo schreiben, nie in `mattpocock/skills`.
 - Titel beginnt mit dem Meilenstein-Kürzel, z. B. `M2: …`, und das Issue bekommt den passenden Meilenstein.
 - Der Text ist auf Deutsch und verwendet die Begriffe aus [GLOSSARY.md](../../GLOSSARY.md).
 - Jedes Bau-Issue enthält eine Zeile **„Datenbank: ja“** oder **„Datenbank: nein“**. Nur Issues mit „ja“ dürfen `src/server/db/migrations.ts` ändern. So erkennt der Nutzer, welche Issues nicht gleichzeitig laufen dürfen (z. B. parallel in Codex).
-- Issues müssen ohne diese Sitzung verständlich sein, weil Codex nur den Issue-Text bekommt.
+- Issues müssen ohne den Kontext der Sitzung verständlich sein, in der sie entstanden sind.
 - Jedes Bau-Issue enthält eine Zeile **„Geeignet für: Codex“** oder **„Geeignet für: Claude“**:
   - **Claude**, wenn das Issue eine **neue Ansicht oder Seite** baut (z. B. Timeline, Stammbaum, Netz), eine **Grundsatzentscheidung** offen lässt, die das Issue nicht festlegt, oder eine Design-Vorlage braucht, die es nur auf der Design-Fläche gibt.
   - **Codex** sonst: Logik, Datenbank, Einstellungen, Erweiterungen vorhandener Ansichten und Bausteine, Nachbesserungen.
