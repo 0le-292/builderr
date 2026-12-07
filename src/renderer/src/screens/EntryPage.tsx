@@ -4,6 +4,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { EntryConnections, EntryDetail, EntrySummary, EntryTypeInfo, RelationInfo, WorldTime, WorldTypes } from '../../../shared/api';
+import { isStructureType } from '../../../shared/api';
 import { entryBaseTypes } from '../../../shared/find-entries';
 import { entryTimeRules } from '../../../shared/time-span';
 import { api, codeOf } from '../api/client';
@@ -32,6 +33,7 @@ interface Props {
   /** The "Network" button: shows this Entry's Network. */
   onNetwork: () => void;
   onFamilyTree: () => void;
+  onStructure: () => void;
   /** "Show on timeline", for every Entry (#62). */
   onTimeline: () => void;
   /** "Create entry" in the suggestion list: asks for the type, resolves to the new Entry or null. */
@@ -45,7 +47,7 @@ interface Props {
 }
 
 export function EntryPage(props: Props) {
-  const { worldId, entryId, type, catalog, entries, types, panelOpen, onOpenEntry, onNetwork, onFamilyTree, onTimeline, onCreateEntry, onChanged, onTypes, onTrash, onMissing } = props;
+  const { worldId, entryId, type, catalog, entries, types, panelOpen, onOpenEntry, onNetwork, onFamilyTree, onStructure, onTimeline, onCreateEntry, onChanged, onTypes, onTrash, onMissing } = props;
   const { connectionsRevision, onConnectionsChanged, onConnectionRemoved } = props;
   const [entry, setEntry] = useState<EntryDetail | null>(null);
   const [renaming, setRenaming] = useState(false);
@@ -130,6 +132,9 @@ export function EntryPage(props: Props) {
             </Button>
             {type?.baseType === 'character' && (
               <Button variant="ghost" size="sm" onClick={onFamilyTree}>{t('entry.familyTree')}</Button>
+            )}
+            {isStructureType(type?.baseType) && (
+              <Button variant="ghost" size="sm" onClick={onStructure}>{t('entry.structure')}</Button>
             )}
             <Button variant="ghost" size="sm" icon="timeline" onClick={onTimeline}>
               {t('entry.timeline')}

@@ -29,6 +29,9 @@ import type {
   RelationInfo,
   SearchResult,
   SetTextInput,
+  StructureData,
+  StructureDetails,
+  StructureView,
   Timeline,
   UpdateEntryInput,
   UpdateFieldInput,
@@ -86,6 +89,12 @@ export const api = {
   familyTree: (world: string, id: string) => call<FamilyTree>('GET', `/api/worlds/${world}/entries/${id}/family-tree`),
   setFamilyTree: (world: string, id: string, view: FamilyTreeView) =>
     call<FamilyTree>('PUT', `/api/worlds/${world}/entries/${id}/family-tree`, view),
+  structure: (world: string, id: string) => call<StructureData>('GET', `/api/worlds/${world}/entries/${id}/structure`),
+  setStructure: (world: string, id: string, view: StructureView) =>
+    call<StructureData>('PUT', `/api/worlds/${world}/entries/${id}/structure`, view),
+  structureDetails: (world: string, id: string, hideUncertain: boolean) =>
+    call<StructureDetails>('GET', `/api/worlds/${world}/entries/${id}/structure-details?hideUncertain=${Number(hideUncertain)}`),
+  setStructureNetwork: (world: string, id: string) => call<void>('POST', `/api/worlds/${world}/entries/${id}/structure-network`),
 
   types: (world: string) => call<WorldTypes>('GET', `/api/worlds/${world}/types`),
   entries: (world: string) => call<EntrySummary[]>('GET', `/api/worlds/${world}/entries`),

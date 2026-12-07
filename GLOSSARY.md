@@ -206,7 +206,7 @@ Ansicht aller **Events**, **Lifespans**, **Existences** und **Relations** mit **
 Ein **Entry** auf der **Timeline** in der Akzentfarbe, dazu die **Events**, an denen er laut „took part in“ teilnahm, und seine **Relations** mit **Time Span**. Entsteht über „Show on timeline“, wird nicht gespeichert.
 
 **Family Tree** (Stammbaum):
-Ansicht der Familien-**Relations** („parent of“, „married to“, „partner of“, „sibling of“) um einen Character, mit getrennt einstellbarer Zahl an Generationen: „Ancestors“ (nach oben) und „Descendants“ (nach unten). In der **Structure** heißen die beiden Regler „Above“ und „Below“. Jede Person erscheint höchstens einmal, ein Kind hängt an seinen tatsächlichen Eltern. Wie beim **Network** merkt sich die Installation Tiefe und Schalter pro Start-Person.
+Ansicht der Familien-**Relations** („parent of“, „married to“, „partner of“, „sibling of“) um einen Character, mit getrennt einstellbarer Zahl an Generationen: „Ancestors“ (nach oben) und „Descendants“ (nach unten). Jede Person erscheint höchstens einmal, ein Kind hängt an seinen tatsächlichen Eltern. Wie beim **Network** merkt sich die Installation Tiefe und Schalter pro Start-Person.
 _Avoid_: Familienansicht, Genealogie
 
 **Generation** (Generation):
@@ -216,7 +216,7 @@ Eine Zeile im **Family Tree**. Die Start-Person steht in Generation 0. Vorfahren
 Hinweis an einer Linie im **Family Tree**, wenn genau ein Elternteil bekannt ist. Bei aktivem „Hide uncertain“ zählen nur bestätigte **Relations**.
 
 **Center on…** (Mittelpunkt wechseln):
-Öffnet die Suche nach einer anderen Start-Person für den **Family Tree**. Die Auswahl öffnet deren Stammbaum im **History**.
+Öffnet die Suche nach einer anderen Start-Person für den **Family Tree** oder nach einem anderen **State** oder einer **Organization** für die **Structure**. Die Auswahl öffnet die Ansicht als eigenen Schritt im **History**.
 
 **Place Tree** (Ortsbaum):
 Die Rangfolge aller **Places** über das „located in“, das bei der **Present** gilt. Steht in der Seitenleiste in der Gruppe „Places“.
@@ -235,8 +235,26 @@ Teil der **Place Overview** für **Life Forms** mit „comes from“. „from �
 Teil der **Place Overview** für „controls“-Verbindungen von **States** und **Organizations**, mit **Time Span** und **Certainty**. „via …“ nennt den übergeordneten Ort, von dem die Kontrolle geerbt wird.
 
 **Structure** (Aufbau):
-Ansicht um einen **State** oder eine **Organization**: das Organigramm über „part of“ und „vassal of“ nach oben und unten, mit Leitung bei der **Present** in jedem Kästchen und einem Seitenteil mit Members, Territory und Products. Bündnisse und Kriege gehören nicht dazu, die zeigt das **Network**.
+Ansicht um einen **State** oder eine **Organization** über „part of“ und „vassal of“. Jeder **Entry** erscheint einmal und kann mehrere übergeordnete Verbindungen haben. Jedes Kästchen zeigt die **Existence**, **Organization Categories** und die Leitung bei der **Present**. Die Installation merkt sich pro Start-**Entry** die Tiefe für **Parent bodies** und **Subordinate bodies** sowie den Schalter „Hide uncertain“.
 _Avoid_: Hierarchy, Org chart, Organigramm (im Code)
+
+**Parent bodies** (Übergeordnete):
+Regler in **Structure** für die Tiefe entlang ausgehender „part of“- und „vassal of“-**Relations**. Er zeigt, zu welchen **States** oder **Organizations** der gewählte **Entry** gehört oder wem er als Vasall untersteht.
+
+**Subordinate bodies** (Untergeordnete):
+Regler in **Structure** für die Tiefe entlang eingehender „part of“- und „vassal of“-**Relations**. Er zeigt die untergeordneten **States** und **Organizations**, einschließlich der Vasallen.
+
+**Members** (Mitglieder):
+Abschnitt im Seitenteil der **Structure** für Characters mit „leads“, „member of“ oder „works for“. Die Verbindungen stehen mit **Time Span** und **Certainty** unter ihrer **Role** oder, falls sie keine haben, unter ihrer Beziehungsart. Frühere Mitglieder und Leiter bleiben sichtbar.
+
+**Territory** (Gebiet):
+Abschnitt im Seitenteil der **Structure** für ausgehende „controls“-Verbindungen des ausgewählten **Entry**.
+
+**Products** (Produkte):
+Abschnitt im Seitenteil der **Structure** für ausgehende „produces“-Verbindungen des ausgewählten **Entry**.
+
+**Show relations** (Verbindungen zeigen):
+Aktion im Seitenteil der **Structure**. Öffnet das **Network** des ausgewählten **Entry** mit den Gruppen Diplomacy und Economy. Die Gruppenauswahl wird für dieses Netz gespeichert.
 
 **Network** (Netz):
 Ansicht eines **Entry** und seiner Nachbarn über **Relations** als Graph. Ein Klick auf einen Nachbarn holt dessen Nachbarn dazu (**Unfold**), „+“ und „−“ eine ganze Ebene (**Level**). Aufgeklappte **Entries**, Schalter und Anordnung merkt sich die Installation pro Start-**Entry**, sie überstehen einen Neustart; „Reset“ klappt alles ein und ordnet neu an. Nicht Teil der **World**: Der andere Autor hat sein eigenes Netz.

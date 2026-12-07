@@ -87,6 +87,8 @@
   --network-line-length: 170px;
   --width-network-entry: 200px;
   --width-timeline-names: 300px;
+  --width-structure-card: 204px;
+  --height-structure-card: 112px;
   --height-timeline: 62vh;
   --timeline-axis: 32px;
   --timeline-group: 40px;

@@ -83,7 +83,7 @@ Entschieden in der Befragung, gilt ab M4:
 
 37. Als Autor möchte ich auf der Seite eines States oder einer Organization den Knopf „Structure“ drücken und ein Organigramm sehen.
 38. Als Autor möchte ich die Structure auch über Rechtsklick öffnen („Show structure“), als eigene Seite im Verlauf.
-38a. Als Autor möchte ich oben „Structure of Kethran Republic“ lesen und darunter dieselbe Leiste wie beim Stammbaum, mit den Reglern `Above − 1 +` und `Below − 2 +`.
+38a. Als Autor möchte ich oben „Structure of Kethran Republic“ lesen und darunter dieselbe Leiste wie beim Stammbaum, mit den Reglern `Parent bodies − 1 +` und `Subordinate bodies − 2 +`.
 39. Als Autor möchte ich nach oben sehen, wovon der Eintrag Teil ist („part of“) und wessen Vasall er ist („vassal of“), und nach unten seine Teile und Vasallen, mit „+“/„−“ getrennt für oben und unten (Start: 1 nach oben, 2 nach unten).
 40. Als Autor möchte ich mit „Center on…“ einen anderen State oder eine andere Organization wählen.
 41. Als Autor möchte ich in jedem Kästchen Typ-Symbol, Name, **Existence**, Kategorien und den Leiter bei der Present sehen („leads“). Bei mehreren Leitern steht der erste, dazu „+2“.
@@ -111,7 +111,7 @@ Entschieden in der Befragung, gilt ab M4:
 - Die Linienart zeigt nur die **Certainty** (wie im Netz, `NetworkLine`-Regeln). Wörter an Linien („adopted“, „vassal“, „sibling“) und Ring-Symbol kommen dazu.
 - Papierkorb: Einträge im Papierkorb und ihre Verbindungen kommen nirgends vor.
 - Alle Texte aus der Sprachdatei, alle Maße aus den Design-Variablen. Feste Maße einer Zeichnung (Kästchenbreite, Generationsabstand) als Variablen an einer Stelle.
-- Stammbaum und Structure: Kopf und Leiste wie im Netz (Titel „… of <Name>“ mit Typ-Symbol, darunter linksbündig zwei Regler, „Hide uncertain“, „Center on…“, Legende rechts). Regler: Name vor dem Regler, Zahl zwischen „−“ und „+“, im schlichten Stil des Netz-Reglers; Stammbaum „Ancestors“/„Descendants“, Structure „Above“/„Below“; beim Überfahren ein Hinweis („Show one more generation of ancestors“, „Show one more level above“ …); bei 0 ist die Zahl gedämpft. Kein eigener „Back“-Knopf: Zurück/Vor gehen wie überall über Maus-Seitentasten und Rechtsklick-Menü (M1.6).
+- Stammbaum und Structure: Kopf und Leiste wie im Netz (Titel „… of <Name>“ mit Typ-Symbol, darunter linksbündig zwei Regler, „Hide uncertain“, „Center on…“, Legende rechts). Regler: Name vor dem Regler, Zahl zwischen „−“ und „+“, im schlichten Stil des Netz-Reglers; Stammbaum „Ancestors“/„Descendants“, Structure „Parent bodies“/„Subordinate bodies“; beim Überfahren ein Hinweis („Show one more generation of ancestors“, „Show one more level of parent bodies“ …); bei 0 ist die Zahl gedämpft. Kein eigener „Back“-Knopf: Zurück/Vor gehen wie überall über Maus-Seitentasten und Rechtsklick-Menü (M1.6).
 - Linien in Stammbaum und Structure halten mindestens `space-6` Abstand zu Kästchen, zu denen sie nicht gehören. Beim Überfahren eines Kästchens werden seine Linien in der Akzentfarbe hervorgehoben. Jahre eines Paares stehen mittig über der Verbindung zwischen den beiden Kästchen.
 - Merken pro Start-Eintrag (Stammbaum, Structure): wie das Netz (`src/server/network-views.ts`) pro Installation, nicht in der Welt. Gemerkt werden Tiefe oben/unten und „Hide uncertain“. Kein Ziehen/Anordnen von Kästchen von Hand (anders als im Netz), deshalb keine Positionen.
 

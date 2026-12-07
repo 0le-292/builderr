@@ -159,6 +159,7 @@ export async function seedKethraReach(request: Request, parentDir: string) {
   await relate('controls', 'Kethran Navy', 'Halcyon Gate', { timeSpan: span(50189) });
   await relate('controls', 'Kethran Navy', 'Varn Station', { timeSpan: span(50231), certainty: 'rumor' });
   await relate('produces', 'Kethran Navy', 'Picket cutter', { timeSpan: span(50201) });
+  await relate('allied-with', 'Kethran Navy', 'Joint Border Authority');
   await relate('produces', 'Joint Border Authority', 'Border transponder');
 
   await entry('Act II: the betrayal', 'note');

@@ -1,10 +1,11 @@
 // The window while a World is open: sidebar, top bar, the open Entry (or the
-// World's home page, settings, search, Network, Family Tree or Timeline), Writing Mode and the dialogs.
+// World's home page, settings, search, Network, Family Tree, Structure or Timeline), Writing Mode and the dialogs.
 // Ctrl+K anywhere opens the Quick Switcher (in the editor only without selected text, see WebLink).
 // The mouse's side buttons go Back/Forward through the pages opened before (navigation/history.ts).
 
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { EntryDetail, EntrySummary, EntryTypeInfo, LayoutPrefs, PlaceTreeEntry, RelationInfo, WorldInfo, WorldTypes } from '../../../shared/api';
+import { isStructureType } from '../../../shared/api';
 import { saveBeforeClose } from '../api/before-close';
 import { api, codeOf } from '../api/client';
 import { saveEntryText } from '../editor/EntryEditor';
@@ -15,12 +16,13 @@ import { Button, TypeIcon, useScrollingClass } from '../ui/components';
 import { isTextTarget, requestContextMenu, type MenuEntry } from '../ui/ContextMenu';
 import { EntryPage } from './EntryPage';
 import { FamilyTreePage } from './FamilyTreePage';
-import { NetworkPage, newNetworkMemory, type NetworkMemory } from './NetworkPage';
+import { NetworkPage, newNetworkMemory, prepareStructureNetwork, type NetworkMemory } from './NetworkPage';
 import { NewEntryDialog } from './NewEntryDialog';
 import { QuickSwitcher } from './QuickSwitcher';
 import { SearchPage } from './SearchPage';
 import { Sidebar } from './Sidebar';
 import { SettingsPage } from './SettingsPage';
+import { StructurePage } from './StructurePage';
 import { TimelinePage, newTimelineMemory } from './TimelinePage';
 
 interface Props {
@@ -61,7 +63,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
   const [retryingSave, setRetryingSave] = useState(false);
   const [switchingWorld, setSwitchingWorld] = useState(false);
   const [connectionsRevision, setConnectionsRevision] = useState(0);
-  const [switcherOpen, setSwitcherOpen] = useState<'search' | 'family-tree' | null>(null);
+  const [switcherOpen, setSwitcherOpen] = useState<'search' | 'family-tree' | 'structure' | null>(null);
   /** The search page is open while this is set. */
   const [searchOpen, setSearchOpen] = useState(false);
   /** The words of the search page, kept when an Entry is opened from it. */
@@ -69,6 +71,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
   /** The Network of this Entry is shown while this is set. */
   const [networkId, setNetworkId] = useState<string | null>(null);
   const [familyTreeId, setFamilyTreeId] = useState<string | null>(null);
+  const [structureId, setStructureId] = useState<string | null>(null);
   /** Unfolded nodes, filters and arrangement per Network, so Back returns to it as it was. Not stored. */
   const networkMemory = useRef(new Map<string, NetworkMemory>());
   /** The Timeline is shown while this is set, with the Entry to highlight (or null). */
@@ -170,6 +173,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
       setSearchOpen(false);
       setNetworkId(null);
       setFamilyTreeId(null);
+      setStructureId(null);
       setTimeline(null);
       const ty = typeId ?? entries?.find((e) => e.id === id)?.typeId;
       if (ty && ty !== 'place') setExpanded((s) => (s.has(ty) ? s : new Set(s).add(ty)));
@@ -196,6 +200,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
     }
     if (networkId === id) setNetworkId(null);
     if (familyTreeId === id) setFamilyTreeId(null);
+    if (structureId === id) setStructureId(null);
     setConnectionsRevision((n) => n + 1);
     setUndoError(null);
     setUndoNotice({ kind: 'entry', entry: result });
@@ -213,6 +218,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
   const openNetwork = useCallback((id: string) => {
     setNetworkId(id);
     setFamilyTreeId(null);
+    setStructureId(null);
     setTimeline(null);
     setSettingsOpen(false);
     setSearchOpen(false);
@@ -221,6 +227,18 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
 
   const openFamilyTree = useCallback((id: string) => {
     setFamilyTreeId(id);
+    setStructureId(null);
+    setNetworkId(null);
+    setTimeline(null);
+    setSettingsOpen(false);
+    setSearchOpen(false);
+    setSwitcherOpen(null);
+    setWriting(false);
+  }, []);
+
+  const openStructure = useCallback((id: string) => {
+    setStructureId(id);
+    setFamilyTreeId(null);
     setNetworkId(null);
     setTimeline(null);
     setSettingsOpen(false);
@@ -234,6 +252,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
     setTimeline({ highlight });
     setNetworkId(null);
     setFamilyTreeId(null);
+    setStructureId(null);
     setSettingsOpen(false);
     setSearchOpen(false);
     setWriting(false);
@@ -291,6 +310,8 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
         ? { kind: 'network', id: networkId }
         : familyTreeId
         ? { kind: 'family-tree', id: familyTreeId }
+        : structureId
+        ? { kind: 'structure', id: structureId }
         : timeline
         ? { kind: 'timeline', highlight: timeline.highlight }
         : selectedId
@@ -303,7 +324,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
 
   /** An Entry page that cannot be shown any more: in the Trash or deleted. */
   const gone = useCallback(
-    (p: Place) => (p.kind === 'entry' || p.kind === 'network' || p.kind === 'family-tree') && !!entries && !entries.some((e) => e.id === p.id),
+    (p: Place) => (p.kind === 'entry' || p.kind === 'network' || p.kind === 'family-tree' || p.kind === 'structure') && !!entries && !entries.some((e) => e.id === p.id),
     [entries],
   );
 
@@ -317,14 +338,16 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
       if (p.kind === 'home') setSelectedId(null);
       if (p.kind !== 'network') setNetworkId(null);
       if (p.kind !== 'family-tree') setFamilyTreeId(null);
+      if (p.kind !== 'structure') setStructureId(null);
       if (p.kind !== 'timeline') setTimeline(null);
       if (p.kind === 'entry') openEntry(p.id);
       else setWriting(false);
       if (p.kind === 'network') openNetwork(p.id);
       if (p.kind === 'family-tree') openFamilyTree(p.id);
+      if (p.kind === 'structure') openStructure(p.id);
       if (p.kind === 'timeline') openTimeline(p.highlight);
     },
-    [openEntry, openNetwork, openFamilyTree, openTimeline],
+    [openEntry, openNetwork, openFamilyTree, openStructure, openTimeline],
   );
 
   const nav = useMemo(
@@ -384,12 +407,14 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
   const entryMenu = (id: string): MenuEntry[] => {
     // A Mention may point to an Entry in the Trash or one that is gone: nothing to do with it then.
     const entry = entries?.find((x) => x.id === id);
+    const baseType = entry && typeById.get(entry.typeId)?.baseType;
     return [
       { label: t('contextMenu.open'), icon: 'enter', disabled: !entry, onSelect: () => openEntry(id) },
       { label: t('contextMenu.showInNetwork'), icon: 'network', disabled: !entry, onSelect: () => openNetwork(id) },
-      ...(entry && typeById.get(entry.typeId)?.baseType === 'character'
+      ...(baseType === 'character'
         ? [{ label: t('contextMenu.showFamilyTree'), onSelect: () => openFamilyTree(id) }]
         : []),
+      ...(isStructureType(baseType) ? [{ label: t('contextMenu.showStructure'), onSelect: () => openStructure(id) }] : []),
       { label: t('contextMenu.showOnTimeline'), icon: 'timeline', disabled: !entry, onSelect: () => openTimeline(id) },
       entry?.favorite
         ? { label: t('contextMenu.favoriteRemove'), icon: 'star-filled', onSelect: () => void setFavorite(id, false) }
@@ -402,7 +427,8 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
   const panelOpen = layout.panelOpen && !writing;
   const networkEntry = networkId ? (entries?.find((e) => e.id === networkId) ?? null) : null;
   const familyTreeEntry = entries?.find((e) => e.id === familyTreeId);
-  const entryShown = selected && !settingsOpen && !searchOpen && !networkEntry && !familyTreeEntry && !timeline;
+  const structureEntry = entries?.find((e) => e.id === structureId);
+  const entryShown = selected && !settingsOpen && !searchOpen && !networkEntry && !familyTreeEntry && !structureEntry && !timeline;
 
   const openSearch = (query: string) => {
     setSwitcherOpen(null);
@@ -411,6 +437,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
     setSettingsOpen(false);
     setNetworkId(null);
     setFamilyTreeId(null);
+    setStructureId(null);
     setTimeline(null);
     setWriting(false);
   };
@@ -480,6 +507,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
             setSettingsOpen(true);
             setNetworkId(null);
             setFamilyTreeId(null);
+            setStructureId(null);
             setTimeline(null);
           }}
           timelineOpen={!!timeline && !settingsOpen && !searchOpen}
@@ -579,6 +607,18 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
               onOpenEntry={openEntry}
               onChooseCenter={() => setSwitcherOpen('family-tree')}
             />
+          ) : structureEntry ? (
+            <StructurePage
+              key={structureEntry.id}
+              world={world}
+              root={structureEntry}
+              types={typeById}
+              revision={connectionsRevision}
+              onOpenEntry={openEntry}
+              onChooseCenter={() => setSwitcherOpen('structure')}
+              prepareNetwork={(id) => prepareStructureNetwork(world.id, id, networkMemory.current.get(id))}
+              onOpenNetwork={openNetwork}
+            />
           ) : timeline ? (
             <TimelinePage
               world={world}
@@ -606,6 +646,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
               onOpenEntry={(id) => openEntry(id)}
               onNetwork={() => openNetwork(selected.id)}
               onFamilyTree={() => openFamilyTree(selected.id)}
+              onStructure={() => openStructure(selected.id)}
               onTimeline={() => openTimeline(selected.id)}
               onCreateEntry={createFromEditor}
               onChanged={upsert}
@@ -638,12 +679,16 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
       {switcherOpen && entries && (
         <QuickSwitcher
           key={switcherOpen}
-          entries={switcherOpen === 'family-tree' ? entries.filter((entry) => typeById.get(entry.typeId)?.baseType === 'character') : entries}
+          entries={switcherOpen === 'search' ? entries : entries.filter((entry) => {
+            const baseType = typeById.get(entry.typeId)?.baseType;
+            return switcherOpen === 'structure' ? isStructureType(baseType) : baseType === 'character';
+          })}
           types={typeById}
-          label={switcherOpen === 'family-tree' ? t('familyTree.centerOn') : undefined}
+          label={switcherOpen === 'search' ? undefined : t('familyTree.centerOn')}
           onOpen={(id) => {
             setSwitcherOpen(null);
             if (switcherOpen === 'family-tree') openFamilyTree(id);
+            else if (switcherOpen === 'structure') openStructure(id);
             else openEntry(id);
           }}
           onSearchTexts={switcherOpen === 'search' ? openSearch : undefined}

@@ -40,8 +40,12 @@ export function asNetworkView(raw: unknown): NetworkView | null {
 
 function asFilter(raw: unknown): NetworkFilter | null {
   if (!raw || typeof raw !== 'object') return null;
-  const { hideUncertain, groupId, mentions } = raw as Record<string, unknown>;
+  const { hideUncertain, groupId, groupIds, mentions } = raw as Record<string, unknown>;
   if (typeof hideUncertain !== 'boolean' || typeof mentions !== 'boolean') return null;
+  if (groupIds !== undefined) {
+    if (groupId !== undefined || !Array.isArray(groupIds) || !groupIds.every((id) => typeof id === 'string' && ID.test(id))) return null;
+    return { hideUncertain, groupIds: [...new Set(groupIds as string[])], mentions };
+  }
   if (groupId !== null && !(typeof groupId === 'string' && ID.test(groupId))) return null;
   return { hideUncertain, groupId, mentions };
 }
