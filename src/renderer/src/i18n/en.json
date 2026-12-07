@@ -73,6 +73,15 @@
     "showFolder": "Show folder",
     "switchWorld": "Switch world"
   },
+  "titleBar": {
+    "label": "Title bar",
+    "windowControls": "Window controls",
+    "history": "Page history",
+    "minimize": "Minimize",
+    "maximize": "Maximize",
+    "restore": "Restore window",
+    "close": "Close"
+  },
   "shell": {
     "toggleSidebar": "Toggle sidebar",
     "togglePanel": "Toggle fields",
@@ -97,7 +106,7 @@
     "downloadFailed": "Couldn’t download {version}. Select Check for updates to try again.",
     "failed": "Last check failed · {time}",
     "readyVersion": "Update ready · {version}",
-    "menuReady": "Update ready · {action}",
+    "menuReady": "Update ready",
     "restartNow": "Restart now",
     "restartToUpdate": "Restart to update",
     "dismiss": "Dismiss update notice",

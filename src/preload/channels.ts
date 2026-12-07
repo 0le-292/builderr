@@ -7,6 +7,8 @@ export const IPC = {
   /** Window → main: whether everything is saved and the window may close. */
   readyToClose: 'wb:ready-to-close',
   restartToUpdate: 'wb:restart-to-update',
+  windowAction: 'wb:window-action',
+  windowMaximized: 'wb:window-maximized',
   /** Main → window: details of a right-click (spelling, what Cut/Copy/Paste can do). */
   contextInfo: 'wb:context-info',
   /** Window → main: Cut, Copy, Paste or Select all in the focused text. */

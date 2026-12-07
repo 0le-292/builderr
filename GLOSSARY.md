@@ -296,11 +296,11 @@ Das Menü, das ein Rechtsklick öffnet. Sein Inhalt hängt davon ab, worauf gekl
 _Avoid_: Popup, Kontextmenü (im Code)
 
 **Writing Mode** (Schreibmodus):
-Ansicht der Eintragsseite ohne Seitenleiste, rechte Spalte und Kopfzeile, nur mit dem Text. Wird über einen Knopf in der Kopfzeile ein- und ausgeschaltet.
+Ansicht der Eintragsseite ohne Seitenleiste und rechte Spalte. In der **Title Bar** bleiben nur der Knopf zum Verlassen des Schreibmodus und die Fensterknöpfe sichtbar.
 _Avoid_: Fokusmodus, Zen-Modus
 
 **Title Bar** (Titelleiste):
-Die oberste Zeile des Programmfensters mit eigenen Fensterknöpfen. Hat dieselben Farben wie die übrige Oberfläche und folgt dem Design-Preset.
+Die oberste Zeile des Programmfensters mit eigenen Fensterknöpfen. Bei geöffneter **World** enthält sie auch das Welt-Menü, die Suche und die Knöpfe für den Verlauf. Ihre Farben folgen dem Design-Preset.
 _Avoid_: Kopfzeile (das ist die Zeile über einer Seite)
 
 ## Programm
