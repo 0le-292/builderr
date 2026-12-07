@@ -299,6 +299,7 @@
     "unauthorized": "The app could not verify itself. Close it and open it again",
     "internal": "Something went wrong. Try again, and if it keeps happening, restart the app",
     "entry_not_found": "This entry does not exist anymore. It may be in the trash",
+    "entry_not_in_trash": "Only entries in the trash can be deleted forever",
     "entry_type_unknown": "Choose a type",
     "alias_required": "An alias cannot be empty. Remove it instead",
     "alias_too_long": "Use a shorter alias",

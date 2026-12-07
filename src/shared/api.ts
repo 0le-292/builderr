@@ -233,6 +233,15 @@ export interface EntryDetail extends EntrySummary {
   timeSpan: TimeSpan | null;
 }
 
+/** An Entry in the Trash, as the Trash page lists it. */
+export interface TrashedEntry {
+  id: string;
+  typeId: string;
+  name: string;
+  trashedAt: string;
+  trashedBy: string;
+}
+
 /** An Entry a text points to, as a Mention shows it. */
 export interface MentionedEntry {
   id: string;
@@ -745,6 +754,7 @@ export const ERROR_CODES = [
   'world_newer_than_app',
   'world_not_open',
   'entry_not_found',
+  'entry_not_in_trash',
   'entry_type_unknown',
   'alias_required',
   'alias_too_long',

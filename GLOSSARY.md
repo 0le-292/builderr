@@ -345,6 +345,9 @@ Wo gelöschte **Entries** liegen, bis man sie wiederherstellt oder endgültig l�
 **Delete Forever** (endgültig löschen):
 Entfernt einen **Entry** aus dem **Trash** samt seinen **Relations**. **Mentions** in anderen Texten bleiben als Name ohne Link stehen, seine **Image Files** bleiben im Welt-Ordner.
 
+**Empty Trash** (Papierkorb leeren):
+**Delete Forever** für alle **Entries** im **Trash** in einem Schritt.
+
 **Favorite** (Favorit):
 Ein **Entry**, den ein **Author** mit dem Stern markiert hat. Steht für diesen Autor oben in der Seitenleiste unter „Favorites“. Jeder Autor hat seine eigenen Favoriten.
 _Avoid_: Lesezeichen, Pin

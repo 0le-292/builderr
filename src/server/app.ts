@@ -107,7 +107,7 @@ export function createApp(options: ServerOptions) {
         'relation_group_not_found',
       ].includes(err.code);
       // Conflicts the interface answers with a question ("Replace?", "Delete 40 connections?") or a list.
-      const conflict = ['world_folder_exists', 'relation_single_target', 'relation_overlap', 'relation_type_in_use', 'relation_rule_violated', 'field_name_conflict'].includes(err.code);
+      const conflict = ['world_folder_exists', 'entry_not_in_trash', 'relation_single_target', 'relation_overlap', 'relation_type_in_use', 'relation_rule_violated', 'field_name_conflict'].includes(err.code);
       return c.json<ApiErrorBody>({ error: { ...err.details, code: err.code } }, notFound ? 404 : conflict ? 409 : 400);
     }
     console.error(err);
@@ -279,6 +279,13 @@ export function createApp(options: ServerOptions) {
   });
 
   app.post('/api/worlds/:id/entries/:entryId/trash', (c) => c.json(entries(c).trash(c.req.param('entryId'))));
+  app.get('/api/worlds/:id/trash', (c) => c.json(entries(c).listTrash()));
+  app.delete('/api/worlds/:id/trash', (c) => c.json({ deleted: entries(c).emptyTrash() }));
+  app.delete('/api/worlds/:id/trash/:entryId', (c) => {
+    entries(c).deleteForever(c.req.param('entryId'));
+    return c.json({ deleted: 1 });
+  });
+  app.get('/api/worlds/:id/trash/count', (c) => c.json({ count: entries(c).trashCount() }));
   app.post('/api/worlds/:id/entries/:entryId/restore', (c) => c.json(entries(c).restore(c.req.param('entryId'))));
   // Fields on the entry page
   app.put('/api/worlds/:id/entries/:entryId/fields/:fieldId', async (c) => {
