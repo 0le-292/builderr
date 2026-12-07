@@ -289,6 +289,22 @@ _Avoid_: Popup, Kontextmenü (im Code)
 Ansicht der Eintragsseite ohne Seitenleiste, rechte Spalte und Kopfzeile, nur mit dem Text. Wird über einen Knopf in der Kopfzeile ein- und ausgeschaltet.
 _Avoid_: Fokusmodus, Zen-Modus
 
+**Title Bar** (Titelleiste):
+Die oberste Zeile des Programmfensters mit eigenen Fensterknöpfen. Hat dieselben Farben wie die übrige Oberfläche und folgt dem Design-Preset.
+_Avoid_: Kopfzeile (das ist die Zeile über einer Seite)
+
+## Programm
+
+**App Update** (Programm-Update):
+Eine neuere Version des Programms, die das Programm selbst findet, herunterlädt und beim Neustart installiert. Betrifft nur das Programm, nie eine **World**.
+_Avoid_: Upgrade, Patch
+
+**Auto-Update** (automatische Updates):
+Einstellung des Programms: Ist sie an, sucht es bei jedem Start einmal nach einem **App Update** und lädt es still herunter. Installiert wird erst beim nächsten Neustart.
+
+**Test Build** (Testversion):
+Ein Installer aus einem Pull Request, gedacht für eine Abnahme. Sucht keine **App Updates**.
+
 ## Zusammenarbeit
 
 **Author** (Autor):
