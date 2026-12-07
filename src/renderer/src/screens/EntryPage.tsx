@@ -4,6 +4,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { EntryConnections, EntryDetail, EntrySummary, EntryTypeInfo, RelationInfo, WorldTime, WorldTypes } from '../../../shared/api';
+import { isStructureType } from '../../../shared/api';
 import { entryBaseTypes } from '../../../shared/find-entries';
 import { entryTimeRules } from '../../../shared/time-span';
 import { api, codeOf } from '../api/client';
@@ -13,6 +14,7 @@ import { Button, Icon, Input, TypeTag, useDismiss } from '../ui/components';
 import { ConnectionsPanel } from './ConnectionsPanel';
 import { EntryTimePanel } from './EntryTimePanel';
 import { FieldsPanel, visibleEntryFields } from './FieldsPanel';
+import { PlaceOverview } from './PlaceOverview';
 
 interface Props {
   worldId: string;
@@ -30,6 +32,8 @@ interface Props {
   onOpenEntry: (id: string) => void;
   /** The "Network" button: shows this Entry's Network. */
   onNetwork: () => void;
+  onFamilyTree: () => void;
+  onStructure: () => void;
   /** "Show on timeline", for every Entry (#62). */
   onTimeline: () => void;
   /** "Create entry" in the suggestion list: asks for the type, resolves to the new Entry or null. */
@@ -43,7 +47,7 @@ interface Props {
 }
 
 export function EntryPage(props: Props) {
-  const { worldId, entryId, type, catalog, entries, types, panelOpen, onOpenEntry, onNetwork, onTimeline, onCreateEntry, onChanged, onTypes, onTrash, onMissing } = props;
+  const { worldId, entryId, type, catalog, entries, types, panelOpen, onOpenEntry, onNetwork, onFamilyTree, onStructure, onTimeline, onCreateEntry, onChanged, onTypes, onTrash, onMissing } = props;
   const { connectionsRevision, onConnectionsChanged, onConnectionRemoved } = props;
   const [entry, setEntry] = useState<EntryDetail | null>(null);
   const [renaming, setRenaming] = useState(false);
@@ -126,6 +130,12 @@ export function EntryPage(props: Props) {
             <Button variant="ghost" size="sm" icon="network" onClick={onNetwork}>
               {t('entry.network')}
             </Button>
+            {type?.baseType === 'character' && (
+              <Button variant="ghost" size="sm" onClick={onFamilyTree}>{t('entry.familyTree')}</Button>
+            )}
+            {isStructureType(type?.baseType) && (
+              <Button variant="ghost" size="sm" onClick={onStructure}>{t('entry.structure')}</Button>
+            )}
             <Button variant="ghost" size="sm" icon="timeline" onClick={onTimeline}>
               {t('entry.timeline')}
             </Button>
@@ -185,6 +195,15 @@ export function EntryPage(props: Props) {
                 apply(r.entry);
               }}
             />
+            {type?.baseType === 'place' && (
+              <PlaceOverview
+                worldId={worldId}
+                entryId={entryId}
+                worldTime={props.worldTime}
+                revision={connectionsRevision}
+                onOpenEntry={onOpenEntry}
+              />
+            )}
             <ConnectionsPanel
               context={connectionContext}
               data={connections}

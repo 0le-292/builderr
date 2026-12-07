@@ -1,0 +1,15 @@
+<!-- @dsCard group="Foundations" height=88 -->
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Keycap</title>
+<style>html, body { background: var(--surface); } #root { background: var(--surface); min-height: 100vh; } .pv { padding: var(--space-6); display: flex; flex-direction: column; gap: var(--space-4); } .row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); } .note { color: var(--ink-muted); }</style>
+</head>
+<body>
+<div id="root"></div>
+<script>
+var W = window.Worldbuilding, h = React.createElement;
+
+ReactDOM.createRoot(document.getElementById('root')).render(h('div', { className: 'pv' }, h('div', { className: 'row' }, h(W.Keycap, null, 'Ctrl'), h(W.Keycap, null, 'K'), h(W.Keycap, null, '@'), h(W.Keycap, null, '[['), h(W.Keycap, null, 'Enter'))));
+</script>
+</body>
+</html>

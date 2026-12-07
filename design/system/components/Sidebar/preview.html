@@ -1,0 +1,32 @@
+<!-- @dsCard group="App" height=560 -->
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Sidebar</title>
+<style>html, body { background: var(--surface); } #root { background: var(--surface); min-height: 100vh; } .pv { padding: var(--space-6); display: flex; flex-direction: column; gap: var(--space-4); } .row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); } .note { color: var(--ink-muted); }</style>
+</head>
+<body>
+<div id="root"></div>
+<script>
+var W = window.Worldbuilding, h = React.createElement;
+
+var sections = [
+  { type: 'character', label: 'Characters', count: 24, expanded: true, entries: [{ name: 'Doran Varrin' }, { name: 'Ilsa Varrin', selected: true }, { name: 'Mara Quell' }, { name: 'Teo Varrin' }] },
+  { type: 'place', label: 'Places', count: 31 },
+  { type: 'life-form', label: 'Life forms', count: 7 },
+  { type: 'organization', label: 'Organizations', count: 12 },
+  { type: 'state', label: 'States', count: 4 },
+  { type: 'event', label: 'Events', count: 19 },
+  { type: 'vehicle', label: 'Vehicles', count: 6 },
+  { type: 'note', label: 'Notes', count: 11 }
+];
+document.body.style.background = 'var(--surface)';
+ReactDOM.createRoot(document.getElementById('root')).render(h('div', { style: { height: '560px' } }, h(W.Sidebar, {
+  world: { name: 'Halcyon', label: 'World Halcyon' },
+  search: { placeholder: 'Search', shortcut: ['Ctrl', 'K'] },
+  favorites: { label: 'Favorites', items: [{ type: 'character', name: 'Ilsa Varrin', selected: true }, { type: 'place', name: 'Kethra IV' }] },
+  sections: sections,
+  footer: [{ icon: 'trash', label: 'Trash' }, { icon: 'settings', label: 'Settings' }]
+})));
+</script>
+</body>
+</html>

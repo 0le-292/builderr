@@ -1,10 +1,12 @@
-// Starts the built app (npm run build first), clicks through the M1.1 to M3.4 flows (and Issue #53) and
+// Starts the built app (npm run build first), clicks through the M1 to M4 flows and
 // saves screenshots to screenshots/. Runs in the cloud with a virtual display
 // (Xvfb), never on the author's PC. Usage: bash scripts/xvfb.sh npm run screenshots
 import { _electron as electron } from 'playwright-core';
+import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const outDir = join(process.cwd(), process.env.WB_SHOTS_DIR ?? 'screenshots');
 mkdirSync(outDir, { recursive: true });
@@ -52,6 +54,33 @@ const shot = async (page, name) => {
 const check = (cond, msg) => {
   if (!cond) throw new Error(`Check failed: ${msg}`);
   console.log('ok', msg);
+};
+const checkDiagramCaptions = async (stage, description) => {
+  const overlaps = await stage.evaluate((stage) => {
+    const origin = stage.getBoundingClientRect();
+    const segments = [...stage.querySelectorAll('.family-relation polyline')].flatMap((line) => {
+      const points = [...line.points];
+      const halfStroke = parseFloat(getComputedStyle(line).strokeWidth) / 2;
+      return points.slice(1).map(({ x, y }, i) => ({
+        left: origin.left + Math.min(x, points[i].x) - halfStroke,
+        right: origin.left + Math.max(x, points[i].x) + halfStroke,
+        top: origin.top + Math.min(y, points[i].y) - halfStroke,
+        bottom: origin.top + Math.max(y, points[i].y) + halfStroke,
+      }));
+    });
+    const cards = [...stage.querySelectorAll('.family-card')].map((card) => card.getBoundingClientRect());
+    const labels = [...stage.querySelectorAll('.family-line-label, .family-pair-years')];
+    const bounds = labels.map((label) => label.getBoundingClientRect());
+    const intersect = (a, b) => a.right > b.left && a.left < b.right && a.bottom > b.top && a.top < b.bottom;
+    return labels.flatMap((label, index) => {
+      const box = bounds[index];
+      const obstacle = segments.some((line) => intersect(box, line)) ? 'line'
+        : cards.some((card) => intersect(box, card)) ? 'card'
+        : bounds.slice(index + 1).some((other) => intersect(box, other)) ? 'caption' : '';
+      return obstacle ? [`${label.textContent} overlaps a ${obstacle}`] : [];
+    });
+  });
+  check(!overlaps.length, overlaps.length ? `${description} (${overlaps.join(', ')})` : description);
 };
 
 try {
@@ -659,8 +688,9 @@ try {
   const navy = page.locator('.wb-side-entry', { hasText: 'Kethran Navy' });
   await navy.click({ button: 'right' });
   await menu.waitFor();
-  check((await menu.locator('.menu-item-label').allTextContents()).join('|') === 'Open|Show in network|Show on timeline|Add to favorites|Move to trash', 'entry menu');
+  check((await menu.locator('.menu-item-label').allTextContents()).join('|') === 'Open|Show in network|Show structure|Show on timeline|Add to favorites|Move to trash', 'entry menu');
   await shot(page, '48-context-entry');
+  await page.keyboard.press('ArrowDown');
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('ArrowDown');
@@ -670,7 +700,7 @@ try {
   check(true, 'Add to favorites from the right-click menu');
   await ed().locator('.mention', { hasText: 'Kethran Navy' }).first().click({ button: 'right' });
   await menu.waitFor();
-  check((await menu.locator('.menu-item-label').allTextContents()).join('|') === 'Open|Show in network|Show on timeline|Remove from favorites|Move to trash', 'a Mention gets the entry menu');
+  check((await menu.locator('.menu-item-label').allTextContents()).join('|') === 'Open|Show in network|Show structure|Show on timeline|Remove from favorites|Move to trash', 'a Mention gets the entry menu');
   await item('Open').click();
   await titleIs('Kethran Navy');
 
@@ -1694,6 +1724,671 @@ try {
   ({ app, page } = await launch());
   await page.getByText('Folder not found').waitFor();
   await shot(page, '10-start-missing');
+
+  // Extract the shipped acceptance World outside the default Worlds folder.
+  const archive = fileURLToPath(new URL('../docs/abnahme/kethra-reach.zip', import.meta.url));
+  const extracted = join(worldsDir, 'acceptance');
+  execFileSync('unzip', ['-q', archive, '-d', extracted]);
+  const worldFolder = join(extracted, 'Kethra Reach');
+
+  // Supply the folder selection in place of interacting with the native dialog under Xvfb.
+  await app.evaluate(({ dialog }, folder) => {
+    const showOpenDialog = dialog.showOpenDialog;
+    dialog.showOpenDialog = async () => {
+      dialog.showOpenDialog = showOpenDialog;
+      return { canceled: false, filePaths: [folder] };
+    };
+  }, worldFolder);
+  const opened = page.waitForResponse((response) => new URL(response.url()).pathname === '/api/worlds/open'
+    && response.request().method() === 'POST');
+  await page.getByRole('button', { name: 'Open world folder', exact: true }).click();
+  const response = await opened;
+  check(response.ok(), 'Open world folder accepts the extracted Kethra Reach folder');
+  const world = await response.json();
+  await page.locator('.shell-world-title', { hasText: 'Kethra Reach' }).waitFor();
+  await page.getByText('Present 50260 GZ', { exact: true }).waitFor();
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await shot(page, '108-kethra-reach-opened');
+
+  const fixtureApi = (method, path, body) => page.evaluate(async ([method, path, body]) => {
+    const response = await fetch(window.wb.serverUrl + path, {
+      method,
+      headers: { 'content-type': 'application/json' },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    if (!response.ok) throw new Error(`${method} ${path}: ${response.status} ${await response.text()}`);
+    return response.status === 204 ? undefined : response.json();
+  }, [method, path, body]);
+  const fixtureBase = `/api/worlds/${world.id}`;
+  const worldEntries = await fixtureApi('GET', `${fixtureBase}/entries`);
+  const ids = new Map(worldEntries.map(({ name, id }) => [name, id]));
+
+  const familyBox = (name) => page.locator('.family-card').filter({ has: page.getByText(name, { exact: true }) });
+  const familyCanvas = () => page.locator('.family-canvas');
+  const familyReady = (name) => page.locator('.family-canvas[aria-busy="false"]').getByText(name, { exact: true }).waitFor();
+  const depth = (name) => page.getByRole('group', { name, exact: true }).locator('.network-level').last();
+  const uncertain = () => page.getByRole('button', { name: 'Hide uncertain', exact: true });
+  const openIlyaFamily = async () => {
+    await page.locator('.wb-side-fav', { hasText: 'Ilya Corrin' }).click();
+    await page.getByRole('button', { name: 'Family tree', exact: true }).click();
+    await page.getByRole('heading', { name: 'Family tree of Ilya Corrin' }).waitFor();
+    await familyReady('Ilya Corrin');
+  };
+  await openIlyaFamily();
+  check(await depth('Ancestors').textContent() === '2' && await depth('Descendants').textContent() === '2', 'Family tree opens with two generations in each direction');
+  check(await familyBox('Ilya Corrin').evaluate((box) => box.classList.contains('is-root')), 'Ilya has the accent frame');
+  check(await familyBox('Ilya Corrin').locator('.family-date-uncertain').textContent() === 'c. 50161 GZ', 'the uncertain birth date is marked');
+  check(await familyBox('Orla Ombra').getByText('Undated').count() === 1, 'a missing Lifespan says Undated');
+  check(await page.locator('.family-lines .is-rumor .network-line').evaluate((line) => getComputedStyle(line).strokeDasharray !== 'none'),
+    'the rumor is dashed');
+  check(await page.locator('.family-line-label').filter({ hasText: /^Rumor$/ }).count() === 1, 'the line says Rumor');
+  check((await page.locator('.family-legend li').allTextContents()).slice(0, 3).join('|') === 'confirmed|rumor|disputed',
+    'the Family tree legend uses lowercase');
+  check(await page.locator('.family-lines .is-confirmed .network-line').evaluateAll((lines) => lines.every((line) => getComputedStyle(line).strokeDasharray === 'none')),
+    'confirmed parentage, siblings and pairs have solid lines');
+  check(await page.locator('.family-stage .family-ring').count() === 5, 'all five marriages show a ring and the partnership has none');
+  const adopted = page.locator('.family-stage').getByText('Adopted', { exact: true });
+  check(await adopted.count() === 1, 'Adopted is written once');
+  const sameChildBranch = await adopted.evaluate((label, orlaId) => {
+    const stage = label.closest('.family-stage');
+    const card = stage.querySelector(`.family-card[data-entry-id="${orlaId}"]`);
+    const labelBounds = label.getBoundingClientRect();
+    const stageBounds = stage.getBoundingClientRect();
+    const x = labelBounds.left - stageBounds.left;
+    const y = labelBounds.top + labelBounds.height / 2 - stageBounds.top;
+    return [...stage.querySelectorAll('.family-relation polyline')].some((line) => {
+      const points = [...line.points];
+      const childPort = points.at(-1);
+      const bend = points.at(-2);
+      return x > childPort.x && x <= childPort.x + parseFloat(getComputedStyle(stage).getPropertyValue('--space-2'))
+        && childPort.y === card.offsetTop && childPort.x === card.offsetLeft
+        && bend.x === childPort.x && y > bend.y && y < childPort.y;
+    });
+  }, ids.get('Orla Ombra'));
+  check(sameChildBranch, 'Adopted is beside Orla’s own vertical branch below the shared junction');
+  check(await page.locator('.family-stage').getByText('Sibling', { exact: true }).count() === 1, 'the explicit sibling has a label');
+  check(await page.locator('.family-stage').getByText('biological', { exact: true }).count() === 0, 'biological has no label');
+  check(await page.locator('.family-stage').getByText('Other parent unknown', { exact: true }).count() === 3, 'each single known parent has a label');
+  const joryBranch = page.locator(`.family-relation[data-members~="${ids.get('Harlan Corrin')}"][data-members~="${ids.get('Jory Vance')}"]`);
+  check(await joryBranch.evaluate((branch) => {
+    const stage = branch.closest('.family-stage');
+    const caption = stage.querySelector(`[data-line-caption="${branch.dataset.relationId}"]`);
+    const line = branch.querySelector('polyline');
+    const points = [...line.points];
+    const end = points.at(-2);
+    const start = points.at(-3);
+    const origin = stage.getBoundingClientRect();
+    const box = caption.getBoundingClientRect();
+    const center = (box.left + box.right) / 2 - origin.left;
+    return start.y === end.y && center > Math.min(start.x, end.x) && center < Math.max(start.x, end.x)
+      && box.bottom < end.y + origin.top;
+  }), 'Harlan’s horizontal branch to Jory runs below its caption');
+  await checkDiagramCaptions(page.locator('.family-stage'), 'Ilya’s Family tree captions clear the lines and cards');
+  const endedPair = page.locator('.family-pair-label', { hasText: '50120 – 50139 GZ' });
+  check(await endedPair.locator('.family-ring').count() === 1 && await endedPair.evaluate((pair) => {
+    const ongoing = document.querySelector('.family-pair-label:not(.is-ended)');
+    return getComputedStyle(pair).color !== getComputedStyle(ongoing).color;
+  }), 'Harlan’s ended marriage has a dimmer ring and years');
+  check(await page.locator('.family-lines .is-ended .network-line').first().evaluate((line) =>
+    getComputedStyle(line).stroke !== getComputedStyle(document.querySelector('.family-lines .is-confirmed:not(.is-ended) .network-line')).stroke),
+    'an ended marriage has a dimmer line');
+  check(await page.locator('.family-stage').evaluate((stage) => {
+    const clearance = parseFloat(getComputedStyle(stage).getPropertyValue('--space-6'));
+    const cards = [...stage.querySelectorAll('.family-card')].map((card) => ({
+      id: card.dataset.entryId,
+      left: card.offsetLeft - card.offsetWidth / 2,
+      right: card.offsetLeft + card.offsetWidth / 2,
+      top: card.offsetTop,
+      bottom: card.offsetTop + card.offsetHeight,
+    }));
+    return [...stage.querySelectorAll('.family-relation')].every((relation) => {
+      const members = new Set(relation.dataset.members.split(' '));
+      const points = [...relation.querySelector('polyline').points];
+      return points.slice(1).every((point, i) => {
+        const previous = points[i];
+        const left = Math.min(point.x, previous.x), right = Math.max(point.x, previous.x);
+        const top = Math.min(point.y, previous.y), bottom = Math.max(point.y, previous.y);
+        return cards.every((card) => members.has(card.id) || Math.hypot(
+          Math.max(card.left - right, left - card.right, 0),
+          Math.max(card.top - bottom, top - card.bottom, 0),
+        ) >= clearance - 0.5);
+      });
+    });
+  }), 'lines keep space-6 clear of unrelated cards');
+  check(await familyCanvas().evaluate((canvas) => {
+    const viewport = canvas.getBoundingClientRect();
+    return [...canvas.querySelectorAll('.family-card')].every((card) => {
+      const box = card.getBoundingClientRect();
+      return box.left >= viewport.left && box.right <= viewport.right;
+    });
+  }), 'all of Ilya’s family fits across the draft viewport');
+  const highlightedBefore = await page.locator('.family-lines .is-active').count();
+  await familyBox('Ilya Corrin').hover();
+  check(await page.locator('.family-lines .is-active').count() > highlightedBefore, 'hovering Ilya highlights her lines');
+  await page.getByRole('heading', { name: 'Family tree of Ilya Corrin' }).hover();
+  await shot(page, '97-family-tree');
+
+  await page.getByRole('button', { name: 'Show one more generation of ancestors' }).click();
+  await familyReady('Ilya Corrin');
+  check(await depth('Ancestors').textContent() === '3' && await depth('Descendants').textContent() === '2', 'ancestors can grow independently');
+  await checkDiagramCaptions(page.locator('.family-stage'), 'the extended Family tree captions clear the lines and cards');
+  await shot(page, '98-family-tree-more-ancestors');
+  await uncertain().click();
+  await familyReady('Ilya Corrin');
+  check(await familyBox('Dace Halvorn').count() === 0 && await uncertain().getAttribute('aria-pressed') === 'true',
+    'Hide uncertain removes the rumored father and marks the switch');
+  check(await familyBox('Orin Asko-Corrin').count() === 1 && await familyBox('Lia Asko-Corrin').count() === 1, 'the cousin marriage shows each person once');
+  await checkDiagramCaptions(page.locator('.family-stage'), 'the confirmed Family tree captions clear the lines and cards');
+  await shot(page, '99-family-tree-hide-uncertain');
+
+  await familyCanvas().focus();
+  await page.keyboard.press('Tab');
+  check(await page.evaluate(() => {
+    const card = document.activeElement;
+    if (!card?.matches('.family-card:focus-visible')) return false;
+    const { outlineStyle, outlineWidth, outlineOffset } = getComputedStyle(card);
+    return outlineStyle === 'solid' && outlineWidth === '2px' && outlineOffset === '2px';
+  }), 'keyboard focus gives a person card a 2 px outline with a 2 px offset');
+
+  await page.setViewportSize({ width: 1120, height: 680 });
+  const familyBounds = await familyCanvas().boundingBox();
+  const scrollLeft = () => familyCanvas().evaluate((element) => element.scrollLeft);
+  const x = familyBounds.x + familyBounds.width - 30;
+  const y = familyBounds.y + 12;
+  const beforePan = await scrollLeft();
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x - 180, y, { steps: 6 });
+  await page.mouse.up();
+  check(await scrollLeft() > beforePan, 'dragging pans an overflowing family tree');
+
+  await familyBox('Ilya Corrin').click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Show family tree' }).waitFor();
+  await page.keyboard.press('Escape');
+  await familyBox('Ilya Corrin').click();
+  await titleIs('Ilya Corrin');
+  await sideButton(3);
+  await familyReady('Ilya Corrin');
+  await sideButton(4);
+  await titleIs('Ilya Corrin');
+
+  await page.locator('.wb-side-fav', { hasText: 'Ilya Corrin' }).click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Show family tree' }).click();
+  await familyReady('Ilya Corrin');
+  await page.getByRole('button', { name: 'Center on…' }).click();
+  const picker = () => page.getByRole('dialog', { name: 'Center on…' });
+  await picker().getByRole('textbox').fill('Kethra IV');
+  check(await picker().getByRole('option').count() === 0, 'Center on searches Characters only');
+  await picker().getByRole('textbox').fill('Alys Venn');
+  await picker().getByRole('textbox').press('Enter');
+  await familyReady('Alys Venn');
+  check(await depth('Ancestors').textContent() === '2' && await uncertain().getAttribute('aria-pressed') === 'false',
+    'another center has its own settings');
+  await page.getByText('No family relations yet', { exact: true }).waitFor();
+  await sideButton(3);
+  await familyReady('Ilya Corrin');
+
+  await closeWindow(app);
+  ({ app, page } = await launch());
+  await openIlyaFamily();
+  check(await depth('Ancestors').textContent() === '3' && await uncertain().getAttribute('aria-pressed') === 'true',
+    'the ancestor depth and uncertain switch survive a restart');
+
+  // Review cases live only in this run, so the shared fixture and the baseline images stay comparable.
+  const day = (year, dayOfJanuary) => ({
+    ...at(year), date: { value: yearDate(year).value + (dayOfJanuary - 1) * 86400, granularity: 'day' },
+  });
+  const alys = ids.get('Alys Venn');
+  const relationsPath = `${fixtureBase}/relations`;
+  for (const [partner, certainty] of [['Oren Tal', 'rumor'], ['Tessaly Venn', 'disputed']]) {
+    const pair = { typeId: 'married-to', sourceId: alys, targetId: ids.get(partner), certainty };
+    await fixtureApi('POST', relationsPath, { ...pair, timeSpan: { start: day(50120, 18), end: day(50139, 24) } });
+    await fixtureApi('POST', relationsPath, { ...pair, timeSpan: { start: at(50240), end: { kind: 'open' } } });
+  }
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.getByRole('button', { name: 'Center on…' }).click();
+  await picker().getByRole('textbox').fill('Alys Venn');
+  await picker().getByRole('textbox').press('Enter');
+  await familyReady('Alys Venn');
+
+  const reviewStage = page.locator('.family-stage');
+  for (const [certainty, word] of [['rumor', 'Rumor'], ['disputed', 'Disputed']]) {
+    const years = reviewStage.getByText(`18.1.50120 – 24.1.50139 GZ · ${word}`, { exact: true });
+    const datesFit = await years.evaluate((label, certainty) => {
+      const stage = label.closest('.family-stage');
+      const line = stage.querySelector(`.family-relation.is-${certainty}.is-ended`);
+      const points = [...line.querySelector('polyline').points];
+      const horizontalEnd = points.findIndex((point, i) => i > 0 && point.y === points[i - 1].y && point.x !== points[i - 1].x);
+      const horizontalCenter = (points[horizontalEnd - 1].x + points[horizontalEnd].x) / 2;
+      const stageBox = stage.getBoundingClientRect();
+      const bounds = label.getBoundingClientRect();
+      const cards = [...stage.querySelectorAll('.family-card')].map((card) => card.getBoundingClientRect());
+      return bounds.left >= stageBox.left && bounds.right <= stageBox.right
+        && Math.abs((bounds.left + bounds.right) / 2 - stageBox.left - horizontalCenter) < 1
+        && cards.every((card) => bounds.right <= card.left || bounds.left >= card.right || bounds.bottom <= card.top || bounds.top >= card.bottom)
+        && getComputedStyle(label).fontVariantNumeric === 'tabular-nums';
+    }, certainty);
+    check(datesFit, `the full ${certainty} day range uses tabular numbers and fits centered above its own line`);
+
+    const muted = await reviewStage.evaluate((stage, certainty) => {
+      const ended = stage.querySelector(`.family-pair-label.is-${certainty}.is-ended`);
+      const ongoing = stage.querySelector(`.family-pair-label.is-${certainty}:not(.is-ended)`);
+      const color = (label) => getComputedStyle(label.querySelector('.family-pair-years')).color;
+      const ring = (label) => getComputedStyle(label.querySelector('.family-ring svg')).stroke;
+      const line = getComputedStyle(stage.querySelector(`.family-relation.is-${certainty}.is-ended .network-line`));
+      const muted = getComputedStyle(stage.querySelector('.family-lifespan')).color;
+      return color(ended) === muted && color(ongoing) !== muted && ring(ended) === muted && ring(ongoing) !== muted
+        && line.strokeDasharray !== 'none' && (line.strokeLinecap === 'round') === (certainty === 'disputed');
+    }, certainty);
+    check(muted, `an ended ${certainty} marriage dims its years, certainty label and ring while keeping the line pattern`);
+  }
+  await checkDiagramCaptions(reviewStage, 'the Marriage captions clear the lines and cards');
+  await page.getByRole('heading', { name: 'Family tree of Alys Venn' }).hover();
+  await shot(page, '100-family-tree-pair-dates');
+
+  // M4.3: Open a deep Entry from search to reveal its path, then use the tree and the overview.
+  const placeGroup = () => page.locator('.wb-side-section[data-entry-type="place"]');
+  const placeEntry = (name) => placeGroup().getByRole('button', { name, exact: true });
+  const placeOverview = () => page.getByRole('region', { name: 'Place overview' });
+  const overviewEntry = (name) => placeOverview().getByRole('button', { name, exact: true });
+  const overviewRow = (name) => placeOverview().locator('.place-overview-row').filter({
+    has: page.getByRole('button', { name, exact: true }),
+  });
+  const checkPlaceContextFocus = async (name, context) => {
+    await overviewEntry(name).focus();
+    await page.keyboard.press('Tab');
+    const hasFocusRing = await overviewRow(name).getByRole('button', { name: context, exact: true }).evaluate((button) => {
+      const style = getComputedStyle(button);
+      return button === document.activeElement && style.outlineStyle === 'solid'
+        && style.outlineWidth === '2px' && style.outlineOffset === '2px';
+    });
+    check(hasFocusRing, `${context} has the standard keyboard focus ring`);
+  };
+  await openByName('Vale Dockworks');
+  await placeEntry('Vale Dockworks').waitFor();
+  for (const name of ['Andara Galaxy', 'Kethra System', 'Kethra IV', 'Ashfall Region', 'Port Vale', 'Harbor District']) {
+    check(await placeEntry(`Collapse ${name}`).getAttribute('aria-expanded') === 'true', `the open Place reveals ${name}`);
+  }
+  check(await placeEntry('Vale Dockworks').getAttribute('aria-current') === 'page', 'the open Place is selected');
+  await overviewEntry('· via Kethra IV').first().waitFor();
+
+  await placeEntry('Kethra IV').click();
+  await titleIs('Kethra IV');
+  await overviewEntry('from Ashfall Region').waitFor();
+  const directConfirmedStroke = await overviewRow('Kethran Republic').locator('.wb-certainty-line line')
+    .evaluate((line) => getComputedStyle(line).stroke);
+  const stationParent = await placeEntry('Halcyon Gate').evaluate((entry) =>
+    entry.closest('.place-branches').closest('.place-branch').querySelector('.place-branch-entry').textContent.trim());
+  check(stationParent === 'Kethra IV', 'Halcyon Gate appears under its current Place');
+  const characters = page.locator('[data-entry-type="character"] .wb-side-head[aria-expanded="true"]');
+  if (await characters.count()) await characters.click();
+  await page.locator('.wb-sidebar-sections').evaluate((sidebar) => { sidebar.scrollTop = 0; });
+  await page.locator('.entry-title-button').hover();
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.locator('.wb-sidebar').screenshot({ path: join(outDir, '101-place-tree.png') });
+
+  await page.setViewportSize({ width: 1440, height: 1620 });
+  await shot(page, '102-kethra-iv-place-overview');
+  await overviewEntry('Show 2 more').click();
+  await overviewEntry('White Cairn').waitFor();
+  await overviewEntry('Show fewer').click();
+  await overviewEntry('White Cairn').waitFor({ state: 'detached' });
+  check(await overviewEntry('Vale Dockworks').count() === 1, 'Inside shows the building deep in the tree');
+  await checkPlaceContextFocus('Vale Dockworks', 'in Harbor District');
+  await checkPlaceContextFocus('Ash glasswing', 'from Ashfall Region');
+  await overviewEntry('from Ashfall Region').click();
+  await titleIs('Ashfall Region');
+  await placeEntry('Port Vale').click();
+  await titleIs('Port Vale');
+  await page.setViewportSize({ width: 1440, height: 875 });
+  await overviewEntry('· via Kethra IV').first().waitFor();
+  const controllerRows = await placeOverview().locator('.place-overview-row').filter({
+    has: page.locator('.wb-certainty-line'),
+  }).evaluateAll((rows) => rows.map((row) => [
+    row.querySelector('.wb-entry-link-name').textContent,
+    row.querySelector('.place-overview-context')?.textContent ?? '',
+    row.classList.contains('is-ended'),
+  ]));
+  check(JSON.stringify(controllerRows) === JSON.stringify([
+    ['Free Vale Front', '', false],
+    ['Kethran Republic', '· via Kethra IV', false],
+    ['Varn Protectorate', '· via Kethra IV', true],
+  ]), 'Port Vale shows direct control, inherited control via Kethra IV and ended control');
+  check(await overviewEntry('Free Vale Front').locator('..').getByText('rumor', { exact: true }).count() === 1,
+    'direct control shows its certainty');
+  const controlColors = (name) => overviewRow(name).evaluate((row) => [
+    getComputedStyle(row.querySelector('.wb-entry-link-name')).color,
+    getComputedStyle(row.querySelector('.wb-type-icon > .wb-icon')).color,
+    getComputedStyle(row.querySelector('.wb-certainty-line line')).stroke,
+    getComputedStyle(row.querySelector('.place-overview-context')).color,
+    getComputedStyle(row.querySelector('.wb-rel-span')).color,
+  ]);
+  const ongoingColors = await controlColors('Kethran Republic');
+  const endedColors = await controlColors('Varn Protectorate');
+  check(ongoingColors[2] !== directConfirmedStroke, 'ongoing inherited confirmed control has a muted line');
+  check(ongoingColors.every((color, i) => color !== endedColors[i]), 'ended inherited control is more muted than the ongoing row');
+  await page.locator('.entry-title-button').hover();
+  await shot(page, '103-port-vale-place-overview');
+  await checkPlaceContextFocus('Kethran Republic', '· via Kethra IV');
+
+  // Keep the draft screenshots on the shared fixture and exercise additional certainty on Port Vale.
+  const uncertainControllers = [['Kethran Navy', 'rumor'], ['Ashfall Commonwealth', 'disputed']];
+  const extraControls = [];
+  for (const [name, certainty] of uncertainControllers) {
+    extraControls.push(await fixtureApi('POST', relationsPath, {
+      typeId: 'controls',
+      sourceId: ids.get(name),
+      targetId: ids.get('Ashfall Region'),
+      certainty,
+      timeSpan: { start: at(50255), end: { kind: 'open' } },
+    }));
+  }
+  await placeEntry('Kethra IV').click();
+  await titleIs('Kethra IV');
+  await placeEntry('Port Vale').click();
+  await titleIs('Port Vale');
+  for (const [name, certainty] of uncertainControllers) {
+    const correctColor = await overviewRow(name).getByText(certainty, { exact: true }).evaluate((word, certainty) => {
+      const row = word.closest('.place-overview-row');
+      const line = getComputedStyle(row.querySelector('.wb-certainty-line line'));
+      const swatch = new Option();
+      swatch.style.color = getComputedStyle(row).getPropertyValue(`--certainty-${certainty}`).trim();
+      return row.classList.contains('is-inherited') && !row.classList.contains('is-ended')
+        && getComputedStyle(word).color === swatch.style.color && line.stroke === swatch.style.color && line.strokeDasharray !== 'none';
+    }, certainty);
+    check(correctColor, `ongoing inherited ${certainty} keeps its certainty color and line pattern`);
+  }
+
+  for (const { id } of extraControls) await fixtureApi('DELETE', `${relationsPath}/${id}`);
+  await placeEntry('Collapse Ashfall Region').click();
+  await placeEntry('Port Vale').waitFor({ state: 'detached' });
+  await closeWindow(app);
+  ({ app, page } = await launch());
+  await placeEntry('Expand Ashfall Region').waitFor();
+  await placeEntry('Halcyon Gate').waitFor();
+  check(await placeEntry('Port Vale').count() === 0, 'collapsed and expanded Place branches survive a restart');
+  await openByName('Port Vale');
+  await placeEntry('Port Vale').waitFor();
+
+  {
+    // M4.4: Structure is a place in History, with a second view for the selected Entry's other Relations.
+    await page.setViewportSize({ width: 1440, height: 880 });
+    await openByName('Kethran Republic');
+    await titleIs('Kethran Republic');
+    await page.getByRole('button', { name: 'Structure', exact: true }).click();
+    const structure = () => page.locator('.structure-canvas');
+    const structureCard = (name) => structure().getByRole('button', { name, exact: true });
+    const structureHeading = (name) => page.getByRole('heading', { name: `Structure of ${name}`, exact: true });
+    const lineTo = (name) => structure().locator(`.family-relation[data-members~="${ids.get(name)}"]`);
+    const navyPanel = () => page.getByRole('complementary', { name: 'Kethran Navy', exact: true });
+    const plainHeader = () => page.locator('.structure .network-title, .network-page .network-title');
+    await structureHeading('Kethran Republic').waitFor();
+    await structureCard('Joint Border Authority').waitFor();
+    check(await structureCard('Joint Border Authority').count() === 1 && await lineTo('Joint Border Authority').count() === 2,
+      'the Joint Border Authority has one card and two parents');
+    check(await structureCard('Harbor Commission').evaluate((box) => box.classList.contains('is-ended')), 'the dissolved Harbor Commission is muted');
+    await structure().getByText('Vassal', { exact: true }).waitFor();
+    check((await page.locator('.family-legend li').allTextContents()).join('|') === 'confirmed|rumor|disputed',
+      'the Structure legend uses lowercase');
+    await structureCard('Kethran Navy').click();
+    await navyPanel().getByRole('button', { name: 'Picket cutter', exact: true }).waitFor();
+    check(await structureCard('Kethran Navy').innerText().then((text) => text.includes('Alys Venn') && text.includes('+2') && !text.includes('Aren Corrin')),
+      'the Navy card shows its first current leader and two more');
+    check(await navyPanel().locator('.is-ended').filter({ hasText: 'Aren Corrin' }).count() === 1,
+      'the former leader is marked as ended in Members');
+    await navyPanel().getByRole('heading', { name: 'Territory' }).waitFor();
+    await navyPanel().getByRole('heading', { name: 'Products' }).waitFor();
+
+    const clearance = await structure().evaluate((canvas) => {
+      const gap = parseFloat(getComputedStyle(canvas).getPropertyValue('--space-6'));
+      const stage = canvas.querySelector('.family-stage').getBoundingClientRect();
+      const boxes = [...canvas.querySelectorAll('.structure-card')];
+      return [...canvas.querySelectorAll('.family-relation')].every((line) => {
+        const points = [...line.querySelector('polyline').points];
+        const related = line.dataset.members.split(' ');
+        return boxes.filter((box) => !related.includes(box.dataset.entryId)).every((box) => {
+          const bounds = box.getBoundingClientRect();
+          return points.slice(1).every(({ x, y }, index) => {
+            const previous = points[index];
+            return Math.max(x, previous.x) <= bounds.left - stage.left - gap
+              || Math.min(x, previous.x) >= bounds.right - stage.left + gap
+              || Math.max(y, previous.y) <= bounds.top - stage.top - gap
+              || Math.min(y, previous.y) >= bounds.bottom - stage.top + gap;
+          });
+        });
+      });
+    });
+    check(clearance, 'every Structure line clears unrelated cards by space-6');
+    await checkDiagramCaptions(structure().locator('.family-stage'), 'the Republic’s Structure captions clear the lines and cards');
+    await structureCard('Joint Border Authority').hover();
+    check(await lineTo('Joint Border Authority').and(structure().locator('.is-active')).count() === 2,
+      'hovering the joint authority highlights both of its lines');
+    for (const type of ['place', 'state']) {
+      const group = page.locator(`.wb-side-section[data-entry-type="${type}"] .wb-side-head[aria-expanded="true"]`);
+      if (await group.isVisible()) await group.click();
+    }
+    await page.locator('.wb-sidebar-sections').evaluate((section) => { section.scrollTop = 0; });
+    await structureHeading('Kethran Republic').hover();
+    await shot(page, '104-kethran-republic-structure');
+
+    await uncertain().click();
+    await navyPanel().getByRole('button', { name: 'Varn Station', exact: true }).waitFor({ state: 'detached' });
+    await uncertain().click();
+    await navyPanel().getByRole('button', { name: 'Varn Station', exact: true }).waitFor();
+    await navyPanel().getByRole('button', { name: 'Show relations', exact: true }).click();
+    const navyNetwork = () => page.getByRole('heading', { name: 'Network of Kethran Navy', exact: true });
+    const groupFilter = () => page.getByRole('button', { name: 'Relation group', exact: true });
+    const networkNode = (name) => page.locator('.network-canvas').getByText(name, { exact: true });
+    await navyNetwork().waitFor();
+    await networkNode('Picket cutter').waitFor();
+    await networkNode('Joint Border Authority').waitFor();
+    check((await groupFilter().innerText()).includes('Diplomacy & Economy'), 'Show relations enables Diplomacy and Economy together');
+    check(await networkNode('Halcyon Gate').count() === 0 && await networkNode('Alys Venn').count() === 0,
+      'Show relations hides other relation groups');
+    await page.getByRole('button', { name: 'Fit to view', exact: true }).click();
+    await shot(page, '105-kethran-navy-filtered-network');
+
+    await plainHeader().click({ button: 'right' });
+    await page.getByRole('menuitem', { name: 'Back', exact: true }).click();
+    await structureHeading('Kethran Republic').waitFor();
+    await structureCard('Joint Border Authority').dblclick();
+    await titleIs('Joint Border Authority');
+    await page.getByRole('button', { name: 'Structure', exact: true }).click();
+    await structureHeading('Joint Border Authority').waitFor();
+    await structureCard('Varn Protectorate').waitFor();
+    check(await lineTo('Joint Border Authority').count() === 2 && await structure().locator('.family-relation').count() === 2,
+      'centering the joint authority shows the two immediate parent lines from the draft');
+    await structureHeading('Joint Border Authority').hover();
+    await shot(page, '106-joint-border-authority-structure');
+    await page.getByRole('button', { name: 'Center on…' }).click();
+    await picker().getByRole('textbox').fill('Ilya Corrin');
+    await picker().getByText('No entry has this name or alias', { exact: true }).waitFor();
+    check(true, 'Center on limits results to States and Organizations');
+    await picker().getByRole('textbox').fill('Varn Protectorate');
+    await picker().getByRole('textbox').press('Enter');
+    await structureHeading('Varn Protectorate').waitFor();
+    await structureCard('Joint Border Authority').waitFor();
+    check(await lineTo('Joint Border Authority').count() === 2, 'the joint authority keeps both visible parents when centered on Varn');
+    await page.getByRole('button', { name: 'Center on…' }).click();
+    await picker().getByRole('textbox').fill('Kethran Republic');
+    await picker().getByRole('textbox').press('Enter');
+    await structureHeading('Kethran Republic').waitFor();
+    await structureCard('Varn Protectorate').waitFor();
+
+    await page.setViewportSize({ width: 950, height: 630 });
+    const dragArea = await structure().boundingBox();
+    const beforePan = await structure().evaluate((canvas) => canvas.scrollLeft);
+    await page.mouse.move(dragArea.x + dragArea.width / 2, dragArea.y + 12);
+    await page.mouse.down();
+    const direction = beforePan > 0 ? 1 : -1;
+    await page.mouse.move(dragArea.x + dragArea.width / 2 + direction * 80, dragArea.y + 12, { steps: 4 });
+    await page.mouse.up();
+    check(await structure().evaluate((canvas) => canvas.scrollLeft) !== beforePan, 'dragging pans Structure');
+    await page.setViewportSize({ width: 1440, height: 880 });
+    await page.getByRole('button', { name: 'Show one fewer level above' }).click();
+    await structureCard('Andara Prime').waitFor({ state: 'detached' });
+    await page.getByRole('button', { name: 'Show one fewer level below' }).click();
+    await structureCard('Harbor Commission').waitFor({ state: 'detached' });
+    check(await depth('Above').innerText() === '0' && await depth('Below').innerText() === '1', 'Above and Below change independently');
+    check(await lineTo('Joint Border Authority').count() === 2, 'the joint authority keeps both parents with Below set to 1');
+
+    await closeWindow(app);
+    ({ app, page } = await launch());
+    await openByName('Kethran Republic');
+    await titleIs('Kethran Republic');
+    const republicRow = page.locator(`.wb-sidebar [data-entry-id="${ids.get('Kethran Republic')}"]`);
+    await republicRow.click({ button: 'right' });
+    await page.getByRole('menuitem', { name: 'Show structure', exact: true }).click();
+    await structureCard('Kethran Republic').waitFor();
+    check(await depth('Above').innerText() === '0' && await depth('Below').innerText() === '1', 'Structure remembers each depth after restart');
+    await openByName('Kethran Navy');
+    await titleIs('Kethran Navy');
+    await page.getByRole('button', { name: 'Network', exact: true }).click();
+    await navyNetwork().waitFor();
+    await networkNode('Picket cutter').waitFor();
+    check((await groupFilter().innerText()).includes('Diplomacy & Economy') && await networkNode('Halcyon Gate').count() === 0,
+      'the chosen Network filter survives a restart and an ordinary Network launch');
+
+    // Keep the main screenshots on the shared fixture. Add a separate pair for repeated, disputed Relations.
+    await page.setViewportSize({ width: 1440, height: 880 });
+    await makeEntry('Orinth League', 'State');
+    await makeEntry('Talren Principality', 'State');
+    const entries = await fixtureApi('GET', `${fixtureBase}/entries`);
+    const parent = entries.find(({ name }) => name === 'Orinth League');
+    const child = entries.find(({ name }) => name === 'Talren Principality');
+    for (const year of [50100, 50110, 50120]) {
+      await fixtureApi('POST', relationsPath, {
+        typeId: 'vassal-of', sourceId: child.id, targetId: parent.id, certainty: 'disputed',
+        timeSpan: { start: at(year), end: at(year + 5) },
+      });
+    }
+    await page.getByRole('button', { name: 'Structure', exact: true }).click();
+    await structureHeading(child.name).waitFor();
+    const disputedLabels = structure().getByText('Vassal · Disputed', { exact: true });
+    await disputedLabels.last().waitFor();
+    check(await disputedLabels.count() === 3, 'each disputed vassal relation has its own certainty label');
+    const captionsFit = await disputedLabels.evaluateAll((labels) => {
+      const stage = labels[0].closest('.family-stage');
+      const origin = stage.getBoundingClientRect();
+      const paths = new Map([...stage.querySelectorAll('.family-relation')].map((path) => [
+        path.dataset.relationId, [...path.querySelector('polyline').points],
+      ]));
+      const gap = parseFloat(getComputedStyle(stage).getPropertyValue('--space-1'));
+      return labels.every((label) => {
+        const box = label.getBoundingClientRect();
+        const x = box.left - origin.left - gap;
+        const y = (box.top + box.bottom) / 2 - origin.top;
+        const points = paths.get(label.dataset.relationId);
+        return points?.slice(1).some((end, index) => {
+          const start = points[index];
+          return start.x === end.x && Math.abs(x - start.x) < 1
+            && y >= Math.min(start.y, end.y) - 1 && y <= Math.max(start.y, end.y) + 1;
+        });
+      });
+    });
+    check(captionsFit, 'each disputed vassal caption sits beside its own line');
+    await checkDiagramCaptions(structure().locator('.family-stage'), 'the three disputed vassal captions clear the lines and cards');
+    await structureHeading(child.name).hover();
+    await shot(page, '107-disputed-vassal-labels');
+
+    // Exercise Issue #18 with branches whose parents have no direct Relation to each other.
+    const addEntry = (name, typeId) => fixtureApi('POST', `${fixtureBase}/entries`, { name, typeId });
+    const addCenter = async (name, entryType) => {
+      await makeEntry(name, entryType);
+      const entries = await fixtureApi('GET', `${fixtureBase}/entries`);
+      return entries.find((entry) => entry.name === name);
+    };
+    const addRelation = (typeId, source, target) =>
+      fixtureApi('POST', relationsPath, { typeId, sourceId: source.id, targetId: target.id });
+    const markAsRumor = (relation) => fixtureApi('PATCH', `${relationsPath}/${relation.id}`, { certainty: 'rumor' });
+    const lineBetween = (canvas, source, target) =>
+      canvas.locator(`.family-relation[data-members~="${source.id}"][data-members~="${target.id}"]`);
+
+    const league = await addEntry('Merrow League', 'state');
+    const authority = await addEntry('Harbor Authority', 'organization');
+    const council = await addCenter('Lyran Council', 'State');
+    await addRelation('part-of', authority, council);
+    const leagueLine = await addRelation('part-of', authority, league);
+    await page.getByRole('button', { name: 'Structure', exact: true }).click();
+    await structureHeading(council.name).waitFor();
+    await structureCard(league.name).waitFor();
+    check(await structureCard(authority.name).count() === 1
+      && await lineBetween(structure(), authority, council).count() === 1
+      && await lineBetween(structure(), authority, league).count() === 1, 'one shared authority shows both parent lines');
+    await structureHeading(council.name).hover();
+    await shot(page, 'issue-18-structure');
+    await markAsRumor(leagueLine);
+    await uncertain().click();
+    await structureCard(league.name).waitFor({ state: 'detached' });
+    check(await lineBetween(structure(), authority, league).count() === 0 && await lineBetween(structure(), authority, council).count() === 1,
+      'Structure hides just the rumored parent line and its entry');
+
+    const soren = await addEntry('Soren Kell', 'character');
+    const tala = await addEntry('Tala Vael', 'character');
+    const nima = await addCenter('Nima Vael', 'Character');
+    await addRelation('parent-of', nima, tala);
+    const sorenLine = await addRelation('parent-of', soren, tala);
+    await page.getByRole('button', { name: 'Family tree', exact: true }).click();
+    await familyReady(nima.name);
+    const unknownParent = () => familyCanvas().getByText('Other parent unknown', { exact: true });
+    check(await familyBox(soren.name).count() === 1
+      && await lineBetween(familyCanvas(), nima, tala).count() === 1
+      && await lineBetween(familyCanvas(), soren, tala).count() === 1
+      && await unknownParent().count() === 0, 'both known parents have their own lines to the child');
+    await page.getByRole('heading', { name: `Family tree of ${nima.name}` }).hover();
+    await shot(page, 'issue-18-family-tree');
+    await markAsRumor(sorenLine);
+    await uncertain().click();
+    await familyReady(nima.name);
+    await unknownParent().waitFor();
+    check(await familyBox(soren.name).count() === 0 && await lineBetween(familyCanvas(), nima, tala).count() === 1,
+      'Family Tree hides the rumored parent and labels the remaining line');
+  }
+
+  // M4.3 custom Place types add entries after the screenshots of the shared fixture.
+  const catalog = await fixtureApi('POST', `${fixtureBase}/types`, { name: 'Outpost', baseType: 'place' });
+  const outpostType = catalog.types.find(({ name }) => name === 'Outpost');
+  const outpost = await fixtureApi('POST', `${fixtureBase}/entries`, { typeId: outpostType.id, name: 'Ridge outpost' });
+  await fixtureApi('POST', relationsPath, { typeId: 'located-in', sourceId: outpost.id, targetId: ids.get('Port Vale') });
+  for (let i = 1; i <= 11; i++) {
+    const lifeForm = await fixtureApi('POST', `${fixtureBase}/entries`, { typeId: 'life-form', name: `Ridge species ${i}` });
+    const controller = await fixtureApi('POST', `${fixtureBase}/entries`, { typeId: 'state', name: `Ridge state ${i}` });
+    await fixtureApi('POST', relationsPath, { typeId: 'comes-from', sourceId: lifeForm.id, targetId: outpost.id });
+    await fixtureApi('POST', relationsPath, { typeId: 'controls', sourceId: controller.id, targetId: outpost.id });
+    await fixtureApi('POST', relationsPath, { typeId: 'controls', sourceId: controller.id, targetId: ids.get('Port Vale') });
+  }
+  await quit(app);
+  ({ app, page } = await launch());
+  await openByName('Ridge outpost');
+  await placeEntry('Ridge outpost').waitFor();
+  const outpostGroup = page.locator(`[data-entry-type="${outpostType.id}"]`);
+  await outpostGroup.getByRole('button', { name: 'Ridge outpost', exact: true }).waitFor();
+  check(await outpostGroup.locator('.place-branch').count() === 0, 'own Place types also appear in their own flat list');
+  const lifeForms = placeOverview().getByRole('heading', { name: 'Life forms from here' }).locator('..');
+  const controllers = placeOverview().getByRole('heading', { name: 'Controlled by' }).locator('..');
+  await lifeForms.getByRole('button', { name: 'Ridge species 11', exact: true }).waitFor();
+  check(await lifeForms.locator('.place-overview-row').count() === 11, 'Life forms from here shows all 11 entries');
+  check(await controllers.locator('.place-overview-row:not(.is-inherited)').count() === 11
+    && await controllers.locator('.place-overview-row.is-inherited').count() > 11,
+    'Controlled by shows all direct and inherited entries past 10');
+  check(await placeOverview().getByRole('button', { name: /Show \d+ more/ }).count() === 0,
+    'the full lists have no Show more button');
+
+  await makeEntry('Soren Vale', 'Character');
+  const fosterParent = (await fixtureApi('GET', `${fixtureBase}/entries`)).find(({ name }) => name === 'Soren Vale');
+  for (const [name, parentage, certainty] of [['Nila Vale', 'foster', 'confirmed'], ['Taran Vale', 'step', 'disputed']]) {
+    const child = await fixtureApi('POST', `${fixtureBase}/entries`, { typeId: 'character', name });
+    await fixtureApi('POST', relationsPath, {
+      typeId: 'parent-of', sourceId: fosterParent.id, targetId: child.id, parentage, certainty,
+    });
+  }
+  await page.getByRole('button', { name: 'Family tree', exact: true }).click();
+  await familyReady(fosterParent.name);
+  const parentageStage = page.locator('.family-stage');
+  await parentageStage.getByText('Foster · Other parent unknown', { exact: true }).waitFor();
+  await parentageStage.getByText('Step · Other parent unknown · Disputed', { exact: true }).waitFor();
+  await checkDiagramCaptions(parentageStage, 'Foster and disputed Step captions clear the lines and cards');
+
   await quit(app);
   console.log('all checks passed');
 } finally {

@@ -206,10 +206,49 @@ Ansicht aller **Events**, **Lifespans**, **Existences** und **Relations** mit **
 Ein **Entry** auf der **Timeline** in der Akzentfarbe, dazu die **Events**, an denen er laut „took part in“ teilnahm, und seine **Relations** mit **Time Span**. Entsteht über „Show on timeline“, wird nicht gespeichert.
 
 **Family Tree** (Stammbaum):
-Ansicht der Abstammungs- und Partner-**Relations** zwischen Characters.
+Ansicht der Familien-**Relations** („parent of“, „married to“, „partner of“, „sibling of“) um einen Character, mit getrennt einstellbarer Zahl an Generationen: „Ancestors“ (nach oben) und „Descendants“ (nach unten). Jede Person erscheint höchstens einmal, ein Kind hängt an seinen tatsächlichen Eltern. Wie beim **Network** merkt sich die Installation Tiefe und Schalter pro Start-Person.
+_Avoid_: Familienansicht, Genealogie
+
+**Generation** (Generation):
+Eine Zeile im **Family Tree**. Die Start-Person steht in Generation 0. Vorfahren stehen darüber, Nachkommen darunter, und Partner und Geschwister stehen nach Möglichkeit nebeneinander.
+
+**Other parent unknown** (weiterer Elternteil unbekannt):
+Hinweis an einer Linie im **Family Tree**, wenn genau ein Elternteil bekannt ist. Bei aktivem „Hide uncertain“ zählen nur bestätigte **Relations**.
+
+**Center on…** (Mittelpunkt wechseln):
+Öffnet die Suche nach einer anderen Start-Person für den **Family Tree** oder nach einem anderen **State** oder einer **Organization** für die **Structure**. Die Auswahl öffnet die Ansicht als eigenen Schritt im **History**.
 
 **Place Tree** (Ortsbaum):
-Die Rangfolge aller **Places** über „located in“.
+Die Rangfolge aller **Places** über das „located in“, das bei der **Present** gilt. Steht in der Seitenleiste in der Gruppe „Places“.
+
+**Place Overview** (Ortsübersicht):
+Abschnitt auf der Seite eines **Place**, berechnet aus **Relations**: „Inside“ (alle **Places** darin, auch tiefer), „Life forms from here“ („comes from“, auch aus tieferen **Places**) und „Controlled by“ („controls“). Kontrolle wird von übergeordneten **Places** geerbt und mit „via …“ gezeigt; direkte Kontrolle steht darüber und blendet geerbte nie aus.
+_Avoid_: Planetenseite, Ortsseite
+
+**Inside** (Orte darin):
+Teil der **Place Overview**. Gruppiert alle enthaltenen Orte nach **Place Kind**. Orte ohne Ortsart stehen unter „Other“. Bei einem tiefer liegenden Ort nennt „in …“ seinen direkten übergeordneten Ort.
+
+**Life forms from here** (Lebensformen von hier):
+Teil der **Place Overview** für **Life Forms** mit „comes from“. „from …“ nennt den tiefer liegenden Herkunftsort. Auch beendete Herkunftsverbindungen bleiben sichtbar.
+
+**Controlled by** (kontrolliert von):
+Teil der **Place Overview** für „controls“-Verbindungen von **States** und **Organizations**, mit **Time Span** und **Certainty**. „via …“ nennt den übergeordneten Ort, von dem die Kontrolle geerbt wird.
+
+**Structure** (Aufbau):
+Ansicht um einen **State** oder eine **Organization** über „part of“ und „vassal of“. Jeder **Entry** erscheint einmal und kann mehrere übergeordnete Verbindungen haben. Jedes Kästchen zeigt die **Existence**, **Organization Categories** und die Leitung bei der **Present**. Die Installation merkt sich pro Start-**Entry** die Tiefe nach oben („Above“) und unten („Below“) sowie den Schalter „Hide uncertain“.
+_Avoid_: Hierarchy, Org chart, Organigramm (im Code)
+
+**Members** (Mitglieder):
+Abschnitt im Seitenteil der **Structure** für Characters mit „leads“, „member of“ oder „works for“. Die Verbindungen stehen mit **Time Span** und **Certainty** unter ihrer **Role** oder, falls sie keine haben, unter ihrer Beziehungsart. Frühere Mitglieder und Leiter bleiben sichtbar.
+
+**Territory** (Gebiet):
+Abschnitt im Seitenteil der **Structure** für ausgehende „controls“-Verbindungen des ausgewählten **Entry**.
+
+**Products** (Produkte):
+Abschnitt im Seitenteil der **Structure** für ausgehende „produces“-Verbindungen des ausgewählten **Entry**.
+
+**Show relations** (Verbindungen zeigen):
+Aktion im Seitenteil der **Structure**. Öffnet das **Network** des ausgewählten **Entry** mit den Gruppen Diplomacy und Economy. Die Gruppenauswahl wird für dieses Netz gespeichert.
 
 **Network** (Netz):
 Ansicht eines **Entry** und seiner Nachbarn über **Relations** als Graph. Ein Klick auf einen Nachbarn holt dessen Nachbarn dazu (**Unfold**), „+“ und „−“ eine ganze Ebene (**Level**). Aufgeklappte **Entries**, Schalter und Anordnung merkt sich die Installation pro Start-**Entry**, sie überstehen einen Neustart; „Reset“ klappt alles ein und ordnet neu an. Nicht Teil der **World**: Der andere Autor hat sein eigenes Netz.
@@ -239,7 +278,7 @@ Die Seite, die Namen, **Aliases**, Feldwerte (Text- und Auswahlfelder) und den T
 _Avoid_: Filter, Volltextsuche (im Code)
 
 **History** (Verlauf):
-Die Folge der Seiten (**Entry**, Startseite der **World**, **Search** mit ihren Suchwörtern, Einstellungen, **Network** eines **Entry**), die nacheinander geöffnet wurden. **Back** und **Forward** gehen darin zurück und vor, über die Seitentasten der Maus oder das **Context Menu**. Gilt pro geöffneter **World** und beginnt beim Öffnen neu.
+Die Folge der Seiten (**Entry**, Startseite der **World**, **Search** mit ihren Suchwörtern, Einstellungen, **Network**, **Timeline**, **Family Tree** und **Structure**), die nacheinander geöffnet wurden. **Back** und **Forward** gehen darin zurück und vor, über die Seitentasten der Maus oder das **Context Menu**. Gilt pro geöffneter **World** und beginnt beim Öffnen neu.
 _Avoid_: Navigation Stack, Browserverlauf
 
 **Context Menu** (Rechtsklick-Menü):

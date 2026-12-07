@@ -1,0 +1,357 @@
+<!doctype html>
+<!-- M4.0: Statisches Probestück nach stammbaum.png, ausgehend von design/system/entwurf-start.html. -->
+<html lang="en" data-theme="graphite">
+<head>
+<meta charset="utf-8">
+<title>Family tree – Ilya Corrin</title>
+<link rel="stylesheet" href="../../src/renderer/src/styles/tokens.css">
+<link rel="stylesheet" href="../../src/renderer/src/styles/components.css">
+<script src="../../design/system/components/lib/react.production.min.js"></script>
+<script src="../../design/system/components/lib/react-dom.production.min.js"></script>
+<script src="../../design/system/components/bundle.js"></script>
+<style>
+  /* Der äußere Browser-Scrollbalken gehört zur Aufnahme der Design-Fläche. */
+  html[data-theme] { color-scheme: light; }
+  body { color-scheme: dark; }
+  /* Gleiche Schriftrasterung wie in der Referenz, auch in den Formularfeldern. */
+  html, button, input { text-rendering: geometricPrecision; }
+
+  .draft { display: flex; min-height: 100vh; }
+  .draft-side { flex: 0 0 var(--width-sidebar); display: flex; }
+  .draft-side > .wb-sidebar { height: auto; }
+  .draft-main { flex: 1 1 auto; min-width: 0; }
+
+  .draft-top, .draft-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+  }
+  .draft-top {
+    gap: var(--space-3);
+    padding: var(--space-2) var(--space-4);
+    border-bottom: var(--timeline-grid-width) solid var(--line);
+  }
+  .draft-nav, .draft-tabs {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+  }
+  .draft-nav { gap: var(--space-2); }
+  .draft-tabs { gap: var(--space-1); }
+  .draft-tab {
+    display: inline-flex;
+    align-items: center;
+    height: var(--size-control-sm);
+    padding: 0 var(--space-3);
+    border-radius: var(--radius-md);
+    color: var(--ink-secondary);
+  }
+  .draft-tab[aria-current="page"] { background: var(--surface-active); }
+  .draft-tab[aria-current="page"], .draft-nav > .wb-btn { color: var(--accent-text); }
+
+  .draft-head { gap: var(--space-4); padding: var(--space-6) var(--space-6) var(--space-4); }
+  .draft-heading, .draft-controls { display: flex; flex-wrap: wrap; }
+  .draft-heading { align-items: baseline; gap: var(--space-3); color: var(--ink-muted); }
+  .draft-heading h1 { margin: 0; color: var(--ink); }
+  .draft-controls { align-items: center; gap: var(--space-4); }
+  .draft-option, .legend-item { display: inline-flex; align-items: center; gap: var(--space-2); }
+  .draft-option, .legend-marriage { color: var(--ink-secondary); }
+  .draft-option input {
+    width: var(--size-icon);
+    height: var(--size-icon);
+    margin: 0;
+    accent-color: var(--accent);
+  }
+  .draft-legend {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2) var(--space-6);
+    padding: 0 var(--space-6) var(--space-4);
+    color: var(--ink-muted);
+  }
+  .legend-line { width: var(--space-5); border-top: var(--network-line-width) solid var(--certainty-confirmed); }
+
+  .tree-scroll {
+    overflow: auto;
+    border-top: var(--timeline-grid-width) solid var(--line);
+    padding: var(--space-8) var(--space-6) var(--space-10);
+  }
+  .tree-diagram {
+    position: relative;
+    width: var(--tree-width);
+    height: var(--tree-height);
+    margin-inline: auto;
+  }
+  .tree-lines { position: absolute; inset: 0; fill: none; stroke-width: var(--network-line-width); }
+  .tree-confirmed { stroke: var(--certainty-confirmed); }
+  .tree-rumor-line { stroke: var(--certainty-rumor); stroke-dasharray: var(--tree-rumor-dashes); }
+  main:has(#show-rumors:not(:checked)) .tree-rumor { display: none; }
+
+  .tree-person {
+    position: absolute;
+    translate: -50% 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: var(--tree-card-text-gap);
+    box-sizing: border-box;
+    width: var(--tree-card-width);
+    height: var(--tree-card-height);
+    padding-inline: var(--space-3);
+    border: var(--timeline-grid-width) solid var(--line);
+    border-radius: var(--radius-md);
+    background: var(--surface-raised);
+  }
+  .tree-person[aria-current="true"] { border-color: var(--accent); }
+  .tree-person-name { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .tree-person-date { align-self: flex-start; color: var(--ink-muted); white-space: nowrap; }
+  .tree-ring {
+    position: absolute;
+    translate: -50% -50%;
+    display: grid;
+    place-items: center;
+    width: var(--space-5);
+    height: var(--space-5);
+    background: var(--surface);
+    color: var(--ink-secondary);
+  }
+  .tree-label { position: absolute; color: var(--ink-muted); white-space: nowrap; }
+  .tree-label.wb-date {
+    translate: -50% 0;
+    width: var(--tree-couple-gap);
+    text-align: center;
+  }
+  .tree-label.tree-rumor { color: var(--certainty-rumor); }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script>
+const W = window.Worldbuilding;
+const h = React.createElement;
+
+// Fixed geometry of the reference drawing, in CSS pixels and SVG units.
+const tree = {
+  width: 1128,
+  height: 648,
+  cardWidth: 168,
+  cardHeight: 64,
+  cardTextGap: 2,
+  firstRow: 48,
+  generationStep: 168,
+  coupleGap: 88,
+  branchAboveChild: 32,
+  rumorAboveChild: 20,
+  rumorChildOffset: 54,
+  rumorDashes: '5 4',
+  labelRight: 8,
+  marriageLabelAbove: 28,
+  partnerLabelAbove: 24,
+  unknownParentLabelBelow: 36,
+  rumorLabelBelow: 24
+};
+
+const characters = [
+  'Aren Corrin', 'Dace Halvorn', 'Harlan Corrin', 'Ilya Corrin', 'Jory Vance', 'Kael Corrin',
+  'Lise Ombra', 'Neri Asko', 'Orla Ombra', 'Oren Tal', 'Sel Ombra', 'Tam Asko-Corrin',
+  'Tesh Varo', 'Tomas Ombra', 'Vesna Corrin'
+];
+
+const sidebar = {
+  world: { name: 'Kethra Reach', label: 'World' },
+  search: { placeholder: 'Search', shortcut: ['Ctrl', 'K'] },
+  favorites: { label: 'Favorites', items: [
+    { type: 'character', name: 'Ilya Corrin' },
+    { type: 'place', name: 'Kethra IV' },
+    { type: 'note', name: 'Act II: the betrayal' }
+  ] },
+  sections: [
+    { type: 'character', label: 'Characters', count: characters.length, expanded: true, entries: characters.map(name => ({ name })) },
+    { type: 'life-form', label: 'Life forms', count: 3 },
+    { type: 'place', label: 'Places', count: 9 },
+    { type: 'organization', label: 'Organizations', count: 5 },
+    { type: 'state', label: 'States', count: 2 },
+    { type: 'event', label: 'Events', count: 11 },
+    { type: 'vehicle', label: 'Vehicles', count: 4 },
+    { type: 'item', label: 'Items', count: 2 },
+    { type: 'technology', label: 'Technology', count: 3 },
+    { type: 'culture', label: 'Cultures', count: 1 },
+    { type: 'concept', label: 'Concepts', count: 2 },
+    { type: 'note', label: 'Notes', count: 6 }
+  ],
+  footer: [{ icon: 'trash', label: 'Trash' }, { icon: 'settings', label: 'Settings' }]
+};
+
+const people = {
+  harlan: { name: 'Harlan Corrin', dates: '50098 – 50170', x: 112, generation: 0 },
+  vesna: { name: 'Vesna Corrin', dates: 'c. 50102 – 50175', x: 368, generation: 0, uncertain: true },
+  tomas: { name: 'Tomas Ombra', dates: '50105 – 50168', x: 656, generation: 0 },
+  lise: { name: 'Lise Ombra', dates: '50110 – 50181', x: 912, generation: 0 },
+  jory: { name: 'Jory Vance', dates: '50141 – 50190', x: 88, generation: 1 },
+  aren: { name: 'Aren Corrin', dates: '50128 – 50179', x: 320, generation: 1 },
+  sel: { name: 'Sel Ombra', dates: '50134 – 50197', x: 576, generation: 1 },
+  orla: { name: 'Orla Ombra', dates: 'Undated', x: 832, generation: 1 },
+  dace: { name: 'Dace Halvorn', dates: 'before 50140 – after 50186', x: 1040, generation: 1, uncertain: true, rumor: true },
+  kael: { name: 'Kael Corrin', dates: '50164 – unknown', x: 256, generation: 2 },
+  ilya: { name: 'Ilya Corrin', dates: 'c. 50161 – today', x: 512, generation: 2, uncertain: true, centered: true },
+  neri: { name: 'Neri Asko', dates: '50166 – today', x: 768, generation: 2 },
+  tam: { name: 'Tam Asko-Corrin', dates: '50199 – today', x: 640, generation: 3 }
+};
+
+const couples = [
+  { left: people.harlan, right: people.vesna, dates: '50120–50139', married: true },
+  { left: people.tomas, right: people.lise, dates: '50126–50168', married: true },
+  { left: people.aren, right: people.sel, dates: '50158–50179', married: true },
+  { left: people.ilya, right: people.neri, dates: 'since 50193', married: false }
+].map(couple => ({ ...couple, x: (couple.left.x + couple.right.x) / 2 }));
+
+const rowTop = generation => tree.firstRow + generation * tree.generationStep;
+const { harlan, jory, aren, sel, orla, dace, kael, ilya, tam } = people;
+
+function DraftTop() {
+  const tabs = ['Entries', 'Timeline', 'Family tree', 'Network'];
+  return h('header', { className: 'draft-top' },
+    h('div', { className: 'draft-nav' },
+      h(W.Button, {
+        variant: 'ghost', size: 'sm', icon: 'panel-left', iconOnly: true,
+        'aria-label': 'Toggle sidebar', 'aria-pressed': true
+      }),
+      h('nav', { className: 'draft-tabs', 'aria-label': 'Views' },
+        tabs.map(tab => h('span', {
+          className: 'draft-tab text-ui-strong', key: tab,
+          'aria-current': tab === 'Family tree' ? 'page' : undefined
+        }, tab))
+      )
+    ),
+    h(W.Button, { variant: 'secondary', size: 'sm', icon: 'plus' }, 'New entry')
+  );
+}
+
+function TreeHeading() {
+  return h(React.Fragment, null,
+    h('div', { className: 'draft-head' },
+      h('div', { className: 'draft-heading' },
+        h('h1', { className: 'text-title' }, 'Family tree'),
+        h('span', { className: 'text-caption' }, 'Centered on Ilya Corrin, 2 generations up, 1 down')
+      ),
+      h('div', { className: 'draft-controls' },
+        h('label', { className: 'draft-option text-ui' },
+          h('input', { id: 'show-rumors', type: 'checkbox', defaultChecked: true }), 'Show rumors'
+        ),
+        h(W.Button, { variant: 'secondary', size: 'sm', icon: 'search' }, 'Center on…')
+      )
+    ),
+    h('div', { className: 'draft-legend text-caption' },
+      h(W.CertaintyMark, { certainty: 'confirmed', label: 'Confirmed', showLabel: true }),
+      h(W.CertaintyMark, { certainty: 'rumor', label: 'Rumor', showLabel: true }),
+      h(W.CertaintyMark, { certainty: 'disputed', label: 'Disputed', showLabel: true }),
+      h('span', { className: 'legend-item legend-marriage' }, h(W.Icon, { name: 'ring' }), 'Married to'),
+      h('span', { className: 'legend-item' }, h('span', { className: 'legend-line', 'aria-hidden': true }), 'Partner of (no ring)'),
+      h('span', null, 'Years on a couple: marriage or partnership. Adopted, step and foster are written on the child’s line.')
+    )
+  );
+}
+
+function PersonCard({ person }) {
+  const { name, dates, x, generation, uncertain, rumor, centered } = person;
+  return h('article', {
+    className: rumor ? 'tree-person tree-rumor' : 'tree-person',
+    'aria-current': centered || undefined,
+    style: { left: x, top: rowTop(generation) }
+  },
+    h('span', { className: 'tree-person-name text-ui-strong' }, name),
+    h('span', { className: 'tree-person-date text-caption wb-date' + (uncertain ? ' wb-date-uncertain' : '') }, dates)
+  );
+}
+
+function TreeDrawing() {
+  const [corrin, ombra, parents, partners] = couples;
+  const coupleY = couple => rowTop(couple.left.generation) + tree.cardHeight / 2;
+  const parentTop = rowTop(aren.generation);
+  const ilyaTop = rowTop(ilya.generation);
+  const parentBranch = parentTop - tree.branchAboveChild;
+  const ilyaBranch = ilyaTop - tree.branchAboveChild;
+  const rumorBranch = ilyaTop - tree.rumorAboveChild;
+  const grandparentBottom = rowTop(harlan.generation) + tree.cardHeight;
+  const parentBottom = parentTop + tree.cardHeight;
+  const drawingStyle = {
+    '--tree-width': tree.width + 'px',
+    '--tree-height': tree.height + 'px',
+    '--tree-card-width': tree.cardWidth + 'px',
+    '--tree-card-height': tree.cardHeight + 'px',
+    '--tree-card-text-gap': tree.cardTextGap + 'px',
+    '--tree-couple-gap': tree.coupleGap + 'px',
+    '--tree-rumor-dashes': tree.rumorDashes
+  };
+
+  return h('div', { className: 'tree-scroll wb-scroll' },
+    h('div', { className: 'tree-diagram', style: drawingStyle },
+      h('svg', {
+        className: 'tree-lines', 'aria-hidden': true,
+        width: tree.width, height: tree.height, viewBox: `0 0 ${tree.width} ${tree.height}`
+      },
+        couples.map(couple => h('path', {
+          key: couple.dates, className: 'tree-confirmed',
+          d: `M${couple.x - tree.coupleGap / 2} ${coupleY(couple)} h${tree.coupleGap}`
+        })),
+        h('path', {
+          className: 'tree-confirmed',
+          d: [
+            `M${corrin.x} ${coupleY(corrin)} V${parentBranch} H${aren.x} V${parentTop}`,
+            `M${jory.x} ${grandparentBottom} V${parentTop}`,
+            `M${ombra.x} ${coupleY(ombra)} V${parentBranch}`,
+            `M${sel.x} ${parentBranch} H${orla.x}`,
+            `M${sel.x} ${parentBranch} V${parentTop} M${orla.x} ${parentBranch} V${parentTop}`,
+            `M${parents.x} ${coupleY(parents)} V${ilyaBranch}`,
+            `M${kael.x} ${ilyaBranch} H${ilya.x}`,
+            `M${kael.x} ${ilyaBranch} V${ilyaTop} M${ilya.x} ${ilyaBranch} V${ilyaTop}`,
+            `M${partners.x} ${coupleY(partners)} V${rowTop(tam.generation)}`
+          ].join(' ')
+        }),
+        h('path', {
+          className: 'tree-rumor tree-rumor-line',
+          d: `M${dace.x} ${parentBottom} V${rumorBranch} H${ilya.x + tree.rumorChildOffset} V${ilyaTop}`
+        })
+      ),
+      couples.map(couple => h(React.Fragment, { key: couple.dates },
+        h('span', {
+          className: 'tree-label text-caption wb-date',
+          style: { left: couple.x, top: coupleY(couple) - (couple.married ? tree.marriageLabelAbove : tree.partnerLabelAbove) }
+        }, couple.dates),
+        couple.married && h('span', {
+          className: 'tree-ring', style: { left: couple.x, top: coupleY(couple) }
+        }, h(W.Icon, { name: 'ring', title: 'Married to' }))
+      )),
+      h('span', {
+        className: 'tree-label text-caption',
+        style: { left: jory.x + tree.labelRight, top: grandparentBottom + tree.unknownParentLabelBelow }
+      }, 'other parent unknown'),
+      h('span', {
+        className: 'tree-label text-caption',
+        style: { left: orla.x + tree.labelRight, top: parentBranch + tree.labelRight }
+      }, 'adopted'),
+      h('span', {
+        className: 'tree-label tree-rumor text-caption',
+        style: { left: dace.x + tree.labelRight, top: parentBottom + tree.rumorLabelBelow }
+      }, 'rumor'),
+      Object.values(people).map(person => h(PersonCard, { key: person.name, person }))
+    )
+  );
+}
+
+function Page() {
+  return h('div', { className: 'draft' },
+    h('aside', { className: 'draft-side' }, h(W.Sidebar, sidebar)),
+    h('div', { className: 'draft-main' },
+      h(DraftTop),
+      h('main', null, h(TreeHeading), h(TreeDrawing))
+    )
+  );
+}
+
+ReactDOM.createRoot(document.getElementById('root')).render(h(Page));
+</script>
+</body>
+</html>

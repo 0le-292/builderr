@@ -1,0 +1,83 @@
+/* Shared layout for the M4 drafts. Drawing dimensions live in their respective HTML pages. */
+.m4-sidebar { flex: 0 0 var(--width-sidebar); min-height: 0; }
+.m4-sidebar .sidebar-timeline { order: -1; margin-bottom: var(--space-2); }
+.m4-sidebar .wb-sidebar-foot { padding-bottom: var(--space-2); }
+.m4-sidebar .wb-icon, .m4-tools .wb-icon, .m4-entry-action .wb-icon { width: var(--size-icon); height: var(--size-icon); }
+
+.m4-view { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+.m4-muted { color: var(--ink-muted); }
+.m4-depth { padding-inline-start: var(--space-2); }
+.m4-depth .m4-depth-zero { color: var(--ink-muted); }
+.m4-tools .network-levels .wb-btn > span { display: flex; }
+.m4-toggle > span { display: inline-flex; align-items: center; gap: var(--space-2); }
+.m4-tools .network-legend { align-items: center; }
+.m4-tools .network-legend li { display: flex; align-items: center; gap: var(--space-2); }
+
+.m4-drawing-scroll { flex: 1; min-height: 0; overflow: auto; cursor: grab; }
+.m4-drawing-scroll:active { cursor: grabbing; }
+.m4-drawing { position: relative; margin-inline: auto; }
+.m4-lines { position: absolute; inset: 0; fill: none; pointer-events: none; }
+.m4-line { stroke: var(--certainty-confirmed); stroke-width: var(--diagram-stroke); }
+.m4-line.is-ended { stroke: var(--ink-faint); }
+.m4-line.is-rumor { stroke: var(--certainty-rumor); stroke-dasharray: var(--diagram-rumor-dashes); }
+.m4-line.is-disputed {
+  stroke: var(--certainty-disputed);
+  stroke-dasharray: var(--diagram-disputed-dashes);
+  stroke-linecap: round;
+}
+.m4-line.is-highlighted { stroke: var(--accent); }
+.m4-card {
+  position: absolute;
+  translate: -50% 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: var(--space-1);
+  box-sizing: border-box;
+  width: var(--diagram-card-width);
+  height: var(--diagram-card-height);
+  padding-inline: var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface-raised);
+  color: var(--ink);
+  text-align: left;
+}
+.m4-card.is-current { border-color: var(--accent); }
+.m4-card.is-selected { background: var(--surface-active); }
+.m4-card.is-hovered { background: var(--surface-hover); }
+.m4-card.is-ended { color: var(--ink-muted); }
+.m4-card.is-ended .wb-type-icon .wb-icon { color: var(--ink-muted); }
+.m4-card .m4-date { align-self: flex-start; }
+.structure-card-name { white-space: nowrap; }
+.structure-lead { display: flex; align-items: center; gap: var(--space-1); }
+.structure-lead .wb-type-icon { color: var(--type-character); }
+.structure-lead-count { margin-inline-start: auto; color: var(--ink-muted); }
+.m4-date { color: var(--ink-muted); white-space: nowrap; }
+.m4-date-uncertain {
+  padding-bottom: var(--space-1);
+  background-image: repeating-linear-gradient(135deg, transparent 0 var(--space-1), var(--time-uncertain) var(--space-1) var(--space-2));
+  background-size: 100% var(--space-1);
+  background-position: left bottom;
+  background-repeat: no-repeat;
+}
+.m4-line-label {
+  position: absolute;
+  translate: -50% -50%;
+  padding: 0 var(--space-1);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--ink-secondary);
+  white-space: nowrap;
+}
+.m4-line-label.is-ended { color: var(--ink-muted); }
+
+.m4-relations { display: grid; gap: var(--space-3); }
+.m4-relations .wb-rel-group + .wb-rel-group { margin: 0; }
+.m4-row-label { display: flex; align-items: center; flex-wrap: wrap; gap: 0 var(--space-2); min-width: 0; }
+.m4-row-note { color: var(--ink-muted); }
+.m4-row-span { margin-left: auto; white-space: nowrap; }
+.m4-row-certainty { flex: none; }
+.m4-relations .is-inherited .wb-entry-link { color: var(--ink-muted); }
+.m4-relations :is(.is-ended, .is-inherited) .wb-entry-link .wb-icon { color: var(--ink-muted); }
+.m4-relations .is-inherited .wb-certainty-confirmed line { stroke: var(--ink-muted); }

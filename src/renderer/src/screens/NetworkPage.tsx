@@ -7,7 +7,7 @@
 // The line style shows the Certainty only; the label appears when the mouse is over a line.
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
-import type { EntryNeighborhood, EntryTypeInfo, NetworkLine, NetworkView, WorldRelationTypes } from '../../../shared/api';
+import { STRUCTURE_RELATION_GROUPS, type EntryNeighborhood, type EntryTypeInfo, type NetworkLine, type NetworkView, type WorldRelationTypes } from '../../../shared/api';
 import { saveBeforeClose } from '../api/before-close';
 import { api, codeOf } from '../api/client';
 import { errorText, relationGroupLabel, relationLabel, t, typeLabel } from '../i18n/i18n';
@@ -44,10 +44,12 @@ export function newNetworkMemory(rootId: string): NetworkMemory {
 
 /** Quiet time after the last change before the Network is saved. */
 const SAVE_DELAY_MS = 500;
+const groupList = new Intl.ListFormat(t('app.locale'), { style: 'short' });
 
 /** Saves waiting for their quiet time, by Network. The window does them before it closes. */
 const waitingSaves = new Map<NetworkMemory, () => Promise<void>>();
-saveBeforeClose(() => Promise.all([...waitingSaves.values()].map((save) => save())));
+const activeSaves = new Map<NetworkMemory, Promise<void>>();
+saveBeforeClose(() => Promise.all([...waitingSaves.values()].map((save) => save()).concat([...activeSaves.values()])));
 
 /** Saves a Network as it is now: what is unfolded, the switches and every place. */
 function saveNetwork(worldId: string, rootId: string, memory: NetworkMemory): Promise<void> {
@@ -55,7 +57,19 @@ function saveNetwork(worldId: string, rootId: string, memory: NetworkMemory): Pr
   if (!memory.keep) return Promise.resolve();
   const view: NetworkView = { unfolded: memory.unfolded, filter: memory.filter, positions: memory.layout.snapshot() };
   // A failed save only loses the arrangement, never data of the World: no message for it.
-  return api.saveNetworkView(worldId, rootId, view).catch(() => undefined);
+  const pending = activeSaves.get(memory) ?? Promise.resolve();
+  const save = pending.then(() => api.saveNetworkView(worldId, rootId, view)).catch(() => undefined);
+  activeSaves.set(memory, save);
+  void save.then(() => {
+    if (activeSaves.get(memory) === save) activeSaves.delete(memory);
+  });
+  return save;
+}
+
+export async function prepareStructureNetwork(worldId: string, rootId: string, memory?: NetworkMemory) {
+  if (memory) await (waitingSaves.get(memory)?.() ?? activeSaves.get(memory));
+  await api.setStructureNetwork(worldId, rootId);
+  if (memory) memory.restored = false;
 }
 
 interface View {
@@ -118,6 +132,8 @@ export function NetworkPage(props: Props) {
     let alive = true;
     api.networkView(worldId, rootId).then(
       (saved) => {
+        if (!alive) return;
+        memory.keep = true;
         if (saved) {
           memory.unfolded = saved.unfolded.includes(rootId) ? saved.unfolded : [rootId, ...saved.unfolded];
           memory.filter = saved.filter;
@@ -125,10 +141,11 @@ export function NetworkPage(props: Props) {
         }
       },
       // Unreadable: start fresh, but do not save over what is there.
-      () => (memory.keep = false),
+      () => { if (alive) memory.keep = false; },
     ).finally(() => {
+      if (!alive) return;
       memory.restored = true;
-      if (alive) setRestored(true);
+      setRestored(true);
     });
     return () => {
       alive = false;
@@ -222,7 +239,7 @@ function LoadedNetwork({ worldId, rootId, types, memory, revision, onOpenEntry }
 
   // A saved group filter whose group was deleted meanwhile would hide everything without saying why.
   useEffect(() => {
-    if (catalog && filter.groupId !== null && !catalog.groups.some((g) => g.id === filter.groupId)) setFilter({ ...filter, groupId: null });
+    if (catalog && filter.groupId && !catalog.groups.some((g) => g.id === filter.groupId)) setFilter({ ...filter, groupId: null });
   }, [catalog, filter]);
 
   // The neighborhood of every unfolded Entry. Each is asked for once per Mentions setting and
@@ -507,7 +524,16 @@ function LoadedNetwork({ worldId, rootId, types, memory, revision, onOpenEntry }
     : null;
 
   const groups = catalog?.groups ?? [];
-  const chosenGroup = filter.groupId ? groups.find((g) => g.id === filter.groupId) : undefined;
+  const structureGroups = STRUCTURE_RELATION_GROUPS.flatMap((key) => groups.filter((group) => group.key === key));
+  const selectedGroups = filter.groupIds?.flatMap((id) => groups.filter((group) => group.id === id));
+  const groupName = selectedGroups
+    ? groupList.format(selectedGroups.map(relationGroupLabel)) || t('network.noGroups')
+    : groups.filter((group) => group.id === filter.groupId).map(relationGroupLabel)[0] ?? t('network.allGroups');
+  const chooseGroup = (choice: { groupId: string | null } | { groupIds: string[] }) => {
+    groupMenu.setOpen(false);
+    const { hideUncertain, mentions } = filter;
+    setFilter({ hideUncertain, mentions, ...choice });
+  };
 
   return (
     <div className="network-page">
@@ -522,13 +548,13 @@ function LoadedNetwork({ worldId, rootId, types, memory, revision, onOpenEntry }
               variant="ghost"
               size="sm"
               icon="chevron-down"
-              className={filter.groupId ? 'is-on' : undefined}
+              className={filter.groupId !== null ? 'is-on' : undefined}
               aria-haspopup="menu"
               aria-expanded={groupMenu.open}
               aria-label={t('network.group')}
               onClick={() => groupMenu.setOpen(!groupMenu.open)}
             >
-              {chosenGroup ? relationGroupLabel(chosenGroup) : t('network.allGroups')}
+              {groupName}
             </Button>
             {groupMenu.open && (
               <div className="menu menu-start" role="menu" aria-label={t('network.group')}>
@@ -539,15 +565,22 @@ function LoadedNetwork({ worldId, rootId, types, memory, revision, onOpenEntry }
                       key={id ?? 'all'}
                       single
                       checked={filter.groupId === id}
-                      onSelect={() => {
-                        groupMenu.setOpen(false);
-                        setFilter({ ...filter, groupId: id });
-                      }}
+                      onSelect={() => chooseGroup({ groupId: id })}
                     >
                       {group ? relationGroupLabel(group) : t('network.allGroups')}
                     </MenuItem>
                   );
                 })}
+                {structureGroups.length === STRUCTURE_RELATION_GROUPS.length && (
+                  <MenuItem
+                    single
+                    checked={selectedGroups?.length === structureGroups.length
+                      && structureGroups.every((group) => filter.groupIds?.includes(group.id))}
+                    onSelect={() => chooseGroup({ groupIds: structureGroups.map(({ id }) => id) })}
+                  >
+                    {groupList.format(structureGroups.map(relationGroupLabel))}
+                  </MenuItem>
+                )}
               </div>
             )}
           </div>

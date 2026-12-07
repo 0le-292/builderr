@@ -41,10 +41,12 @@ export interface AppState {
   layout: LayoutPrefs;
 }
 
-/** Which side panels of the entry page are open. Remembered per installation. */
+/** Which panels and Place Tree branches are open. Remembered per installation. */
 export interface LayoutPrefs {
   sidebarOpen: boolean;
   panelOpen: boolean;
+  /** The Places group ('place') and the IDs of expanded Places. */
+  expandedPlaceTree: string[];
 }
 
 export interface CreateWorldInput {
@@ -392,6 +394,31 @@ export interface ConnectionEntry {
   name: string;
 }
 
+/** The Place Tree is sent as a flat list of parent links, alphabetically by name. */
+export interface PlaceTreeEntry extends ConnectionEntry {
+  parentId: string | null;
+}
+
+export interface PlaceOverviewRelation {
+  id: string;
+  entry: ConnectionEntry;
+  baseType: BaseType;
+  /** The Place at the other end of the Relation, e.g. the source of inherited control. */
+  place: ConnectionEntry;
+  certainty: Certainty;
+  timeSpan: TimeSpan | null;
+  ended: boolean;
+}
+
+export interface PlaceOverviewData {
+  inside: Array<{
+    kind: ChoiceOption | null;
+    places: Array<{ entry: ConnectionEntry; parent: ConnectionEntry }>;
+  }>;
+  lifeForms: PlaceOverviewRelation[];
+  controlledBy: PlaceOverviewRelation[];
+}
+
 export interface RelationConnection {
   kind: 'relation';
   entry: ConnectionEntry;
@@ -464,6 +491,111 @@ export interface EntryNeighborhood {
   lines: NetworkLine[];
 }
 
+// --- Family Tree (M4.2) ------------------------------------------------------------------
+
+export const FAMILY_TREE_MAX_DEPTH = 20;
+
+export interface FamilyTreeView {
+  ancestors: number;
+  descendants: number;
+  hideUncertain: boolean;
+}
+
+export const FAMILY_TREE_DEFAULT_VIEW: Readonly<FamilyTreeView> = { ancestors: 2, descendants: 2, hideUncertain: false };
+
+export interface FamilyTreeEntry extends NetworkEntry {
+  generation: number;
+  lifespan: TimeSpan | null;
+}
+
+interface FamilyTreeRelation {
+  id: string;
+  sourceId: string;
+  targetId: string;
+  certainty: Certainty;
+}
+
+export interface FamilyTreePair extends FamilyTreeRelation {
+  kind: 'married-to' | 'partner-of';
+  timeSpan: TimeSpan | null;
+  ended: boolean;
+}
+
+export interface FamilyTreeParent extends FamilyTreeRelation {
+  kind: 'parent-of';
+  parentage: Parentage | null;
+  otherParentUnknown: boolean;
+}
+
+export interface FamilyTreeSibling extends FamilyTreeRelation {
+  kind: 'sibling-of';
+}
+
+export interface FamilyTree {
+  hasFamilyRelations: boolean;
+  entryId: string;
+  view: FamilyTreeView;
+  entries: FamilyTreeEntry[];
+  pairs: FamilyTreePair[];
+  lines: Array<FamilyTreeParent | FamilyTreeSibling>;
+}
+
+// --- Structure (M4.4) -------------------------------------------------------------------
+
+export const STRUCTURE_MAX_DEPTH = 20;
+export const STRUCTURE_DEFAULT_VIEW: Readonly<StructureView> = { above: 1, below: 2, hideUncertain: false };
+
+export function isStructureType(baseType: BaseType | undefined): baseType is 'state' | 'organization' {
+  return baseType === 'state' || baseType === 'organization';
+}
+
+export interface StructureView {
+  above: number;
+  below: number;
+  hideUncertain: boolean;
+}
+
+export interface StructureEntry extends NetworkEntry {
+  level: number;
+  existence: TimeSpan | null;
+  categories: ChoiceOption[];
+  leader: (ConnectionEntry & { additional: number }) | null;
+  ended: boolean;
+}
+
+export interface StructureLine {
+  id: string;
+  sourceId: string;
+  targetId: string;
+  kind: 'part-of' | 'vassal-of';
+  certainty: Certainty;
+  ended: boolean;
+}
+
+export interface StructureData {
+  entryId: string;
+  view: StructureView;
+  entries: StructureEntry[];
+  lines: StructureLine[];
+}
+
+export interface StructureDetailRelation {
+  id: string;
+  entry: NetworkEntry;
+  certainty: Certainty;
+  timeSpan: TimeSpan | null;
+  ended: boolean;
+}
+
+export interface StructureDetails {
+  members: Array<{
+    label: string;
+    relations: StructureDetailRelation[];
+  }>;
+  territory: StructureDetailRelation[];
+  products: StructureDetailRelation[];
+}
+
 // --- Timeline (M3.2, M3.4) -----------------------------------------------------------------
 
 /** The groups of the Timeline, in their order. */
@@ -524,14 +656,19 @@ export interface Timeline {
 }
 
 /** The switches of the Network. */
-export interface NetworkFilter {
+export type NetworkFilter = {
   /** "Hide uncertain": leave out rumor and disputed Relations. */
   hideUncertain: boolean;
-  /** Show only Relations of this Relation Group. Null: all groups. */
-  groupId: string | null;
   /** Show Mentions as thin lines. */
   mentions: boolean;
-}
+} & (
+  /** One Relation Group, or all groups when null. Also the format used by older saves. */
+  | { groupId: string | null; groupIds?: never }
+  /** Only the explicitly selected Relation Groups. */
+  | { groupIds: string[]; groupId?: never }
+);
+
+export const STRUCTURE_RELATION_GROUPS = ['diplomacy', 'economy'] as const;
 
 /** Where an Entry stands in the Network. `fixed`: the author dragged it there, it stays. */
 export interface NetworkPosition {
