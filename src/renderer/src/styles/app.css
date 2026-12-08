@@ -465,11 +465,10 @@ body:has(.undo-toast) .update-toast { bottom: calc(var(--space-6) + var(--size-c
 .place-overview-row.is-ended .place-overview-certainty { color: var(--place-relation-ink); }
 .place-overview-row.is-inherited .wb-certainty-confirmed line,
 .place-overview-row.is-ended .wb-certainty-line line { stroke: color-mix(in srgb, var(--place-relation-ink), var(--ink-muted)); }
-.mentioned-in { padding-top: var(--space-2); border-top: 1px solid var(--line); }
-.mentioned-in summary { display: flex; align-items: center; gap: var(--space-2); cursor: pointer; }
-.mentioned-in summary .wb-icon { color: var(--ink-muted); }
-.mentioned-in[open] summary .wb-icon { transform: rotate(90deg); }
-.mentioned-in .connection-list { padding: var(--space-2) var(--space-6) 0; }
+.mention-group { margin-top: var(--space-3); }
+.mention-group summary { gap: var(--space-1); cursor: pointer; list-style: none; }
+.mention-group summary::-webkit-details-marker { display: none; }
+.mention-group[open] summary .wb-icon { transform: rotate(90deg); }
 .connection-picker .wb-suggest { width: 100%; }
 .connection-type-list { max-height: calc(7 * var(--size-control)); overflow: auto; }
 .connection-type-list .menu-item { width: 100%; }

@@ -101,25 +101,24 @@ export function ConnectionsPanel({ data, error, onRetry, context }: Props) {
             {t('connections.add')}
           </Button>
         </div>
+        {data && (
+          <details className="mention-group wb-rel-group">
+            <summary className="wb-rel-label">
+              <Icon name="chevron-right" />
+              {t('connections.mentionedIn', { count: data.mentionedIn.length })}
+            </summary>
+            {data.mentionedIn.length > 0 && (
+              <ul className="wb-rel-items">
+                {data.mentionedIn.map((entry) => (
+                  <li className="wb-rel-item" key={entry.id}>
+                    <RelationEntryLink entry={entry} baseType={baseTypes.get(entry.id)} onOpenEntry={onOpenEntry} />
+                  </li>
+                ))}
+              </ul>
+            )}
+          </details>
+        )}
       </section>
-
-      {data && (
-        <details className="mentioned-in text-ui">
-          <summary className="text-section">
-            <Icon name="chevron-right" />
-            {t('connections.mentionedIn', { count: data.mentionedIn.length })}
-          </summary>
-          <ul className="connection-list">
-            {data.mentionedIn.map((entry) => (
-              <li key={entry.id}>
-                <button type="button" className="connection-entry" data-entry-id={entry.id} onClick={() => onOpenEntry(entry.id)}>
-                  {entry.name}
-                </button>
-              </li>
-            ))}
-          </ul>
-        </details>
-      )}
 
       {adding && baseType && <AddConnectionDialog {...context} baseType={baseType} onClose={closeAdd} />}
       {editing && <EditConnectionDialog {...context} {...editing} onClose={closeEdit} />}
