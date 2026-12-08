@@ -1,7 +1,7 @@
 import { useRef } from 'react';
 import type { WorldInfo } from '../../../shared/api';
 import { t } from '../i18n/i18n';
-import { Icon, useDismiss } from '../ui/components';
+import { Icon, MenuItem, useDismiss } from '../ui/components';
 import { WorldMenuUpdate } from './AppUpdates';
 
 interface WorldMenuProps {
@@ -33,25 +33,21 @@ export function WorldMenu({ world, open, onToggle, onClose, onSettings, trashCou
       {open && (
         <div className="menu">
           <div role="menu" aria-label={world.name}>
-            <button type="button" role="menuitem" className="menu-item text-ui" onClick={pick(onSettings)}>
-              <Icon name="settings" />
+            <MenuItem icon="settings" onSelect={pick(onSettings)}>
               {t('worldMenu.settings')}
-            </button>
-            <button type="button" role="menuitem" className="menu-item text-ui" onClick={pick(onTrash)}>
-              <Icon name="trash" />
+            </MenuItem>
+            <MenuItem icon="trash" onSelect={pick(onTrash)}>
               {trashCount === undefined ? t('trash.title') : t('trash.menu', { count: trashCount })}
-            </button>
+            </MenuItem>
             {window.wb && (
-              <button type="button" role="menuitem" className="menu-item text-ui" onClick={pick(() => window.wb?.showFolder(world.path))}>
-                <Icon name="world" />
+              <MenuItem icon="world" onSelect={pick(() => window.wb?.showFolder(world.path))}>
                 {t('worldMenu.showFolder')}
-              </button>
+              </MenuItem>
             )}
-            <div className="menu-sep" />
-            <button type="button" role="menuitem" className="menu-item text-ui" onClick={pick(onSwitchWorld)}>
-              <Icon name="chevron-right" />
+            <div className="menu-sep" role="separator" />
+            <MenuItem icon="chevron-right" onSelect={pick(onSwitchWorld)}>
               {t('worldMenu.switchWorld')}
-            </button>
+            </MenuItem>
           </div>
           <WorldMenuUpdate onClose={onClose} />
         </div>

@@ -288,7 +288,7 @@ Die Seite, die Namen, **Aliases**, Feldwerte (Text- und Auswahlfelder) und den T
 _Avoid_: Filter, Volltextsuche (im Code)
 
 **History** (Verlauf):
-Die Folge der Seiten (**Entry**, Startseite der **World**, **Search** mit ihren Suchwörtern, Einstellungen, **Trash**, **Network**, **Timeline**, **Family Tree** und **Structure**), die nacheinander geöffnet wurden. **Back** und **Forward** gehen darin über die **Title Bar**, die Seitentasten der Maus oder das **Context Menu** zurück und vor. Gilt pro geöffneter **World** und beginnt beim Öffnen neu.
+Die Folge der Seiten (**Entry**, Startseite der **World**, **Search** mit ihren Suchwörtern, Einstellungen, **Trash**, **Network**, **Timeline**, **Family Tree** und **Structure**), die nacheinander geöffnet wurden. **Back** und **Forward** gehen darin zurück und vor, über die Knöpfe in der **Title Bar**, die Seitentasten der Maus oder das **Context Menu**. Gilt pro geöffneter **World** und beginnt beim Öffnen neu.
 _Avoid_: Navigation Stack, Browserverlauf
 
 **Context Menu** (Rechtsklick-Menü):

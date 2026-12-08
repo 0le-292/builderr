@@ -156,9 +156,29 @@ try {
   }), { times: 1 });
   await createWorld.click();
   await presentError.waitFor();
+  const entriesLoaded = Promise.withResolvers();
+  await page.route('**/api/worlds/*/entries', async (route) => {
+    await entriesLoaded.promise;
+    await route.continue();
+  }, { times: 1 });
   await createWorld.click();
 
   // 4. World open
+  const titleSearch = page.locator('.title-search');
+  await titleSearch.hover();
+  check(await titleSearch.evaluate((button) => {
+    const sample = document.createElement('span');
+    sample.style.color = 'var(--ink-faint)';
+    sample.style.borderColor = 'var(--line)';
+    button.append(sample);
+    const faint = getComputedStyle(sample).color;
+    const line = getComputedStyle(sample).borderTopColor;
+    sample.remove();
+    const style = getComputedStyle(button);
+    return button.disabled && style.cursor === 'default' && style.color === faint && style.borderTopColor === line;
+  }), 'the disabled search stays dim on hover while entries load');
+  await shot(page, 'm5.3-search-loading');
+  entriesLoaded.resolve();
   await page.locator('.shell-world-title', { hasText: 'Andara Reach' }).waitFor();
   check((await page.locator('.shell-world-meta').textContent()) === 'Present 3.50214 GZ', 'Present shows the month and era suffix');
   check((await page.title()) === 'Andara Reach – Builderr', 'window title shows world');
@@ -589,7 +609,7 @@ try {
   // Both entry points must ask the same question and honor Keep open.
   const expectFailedClose = async (button) => {
     await app.evaluate(({ dialog, ipcMain }) => {
-      globalThis.updateCloseAnswer = new Promise((resolve) => {
+      globalThis.closeAnswer = new Promise((resolve) => {
         const original = dialog.showMessageBox;
         let saved;
         ipcMain.prependOnceListener('wb:ready-to-close', (_event, value) => { saved = value; });
@@ -601,7 +621,7 @@ try {
       });
     });
     await button.click();
-    const closeAnswer = await app.evaluate(() => globalThis.updateCloseAnswer);
+    const closeAnswer = await app.evaluate(() => globalThis.closeAnswer);
     check(closeAnswer.saved === false && closeAnswer.buttons.join('|') === 'Close anyway|Keep open',
       'the close action asks whether to close anyway after a failed save');
     check(!page.isClosed() && await restartNow.isVisible(), 'Keep open leaves the World and the ready update open');
@@ -1826,6 +1846,14 @@ try {
   await openByName('Kira');
 
   // 6. Switch world: start screen with recent list
+  const startState = await page.evaluate(async () => (await fetch('/api/app')).json());
+  const exampleWorld = startState.recentWorlds[0];
+  const recentWorlds = [exampleWorld, ...Array.from({ length: 9 }, (_, i) => ({
+    ...exampleWorld, name: `Example World ${i + 2}`, path: `Worlds/Example World ${i + 2}`,
+  }))];
+  await page.route('**/api/app', (route) => route.fulfill({
+    json: { ...startState, lastWorldPath: null, recentWorlds },
+  }), { times: 1 });
   await page.locator('.wb-world').click();
   await page.getByRole('menuitem', { name: 'Switch world' }).click();
   await page.getByText('Recent worlds').waitFor();
@@ -1846,13 +1874,31 @@ try {
   }));
   await page.locator('.start-updates').getByRole('button', { name: 'Restart to update' }).waitFor();
   await page.locator('.update-toast').getByRole('button', { name: 'Dismiss update notice' }).click();
-  await page.setViewportSize({ width: 1344, height: 560 });
+  await page.setViewportSize({ width: 900, height: 560 });
+  const recentList = page.locator('.start-list');
+  const updateFooter = page.locator('.start-updates');
+  check(await recentList.locator('li').count() === 10, 'the Start screen lists ten recent Worlds');
+  check(await updateFooter.getByText('Version 0.5.0').evaluate((label) => getComputedStyle(label).fontVariantNumeric === 'tabular-nums'),
+    'the Start screen version uses tabular numbers');
+  const footerBefore = await updateFooter.boundingBox();
+  check(footerBefore && footerBefore.y + footerBefore.height <= 560, 'the update footer fits in the minimum window height');
   await shot(page, 'm5.3-start');
-  await page.setViewportSize({ width: 1280, height: 800 });
+  await recentList.locator('li').last().scrollIntoViewIfNeeded();
+  check(await updateFooter.evaluate((footer) => footer.getBoundingClientRect().bottom === window.innerHeight)
+    && (await updateFooter.boundingBox())?.y === footerBefore.y, 'the update footer stays in place while recent Worlds scroll');
   await page.unroute(updateRoute);
 
   // 7. A world folder that disappeared
-  await quit(app);
+  await page.getByRole('button', { name: 'Create world', exact: true }).click();
+  await page.getByRole('dialog', { name: 'Create world' }).waitFor();
+  const windowControls = startTitleBar.getByRole('group', { name: 'Window controls' });
+  check(await windowControls.getByRole('button').evaluateAll((buttons) => buttons.every((button) => {
+    const { x, y, width, height } = button.getBoundingClientRect();
+    return button.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+  })), 'the open dialog leaves all three window controls clickable');
+  await shot(page, 'm5.3-window-controls-dialog');
+  await closeWindow(app, page);
+  check(app.process().exitCode === 0, 'Close exits Builderr while the Create world dialog is open');
   rmSync(join(worldsDir, 'Builderr', 'Andara Reach'), { recursive: true });
   ({ app, page } = await launch());
   await page.getByText('Folder not found').waitFor();

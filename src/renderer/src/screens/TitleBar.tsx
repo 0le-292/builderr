@@ -3,12 +3,11 @@ import { t } from '../i18n/i18n';
 import { Button, Icon, Keys } from '../ui/components';
 
 interface Props {
-  leading?: ReactNode;
-  onSearch?: () => void;
+  worldControls?: { navigation: ReactNode; onSearch?: () => void };
   children?: ReactNode;
 }
 
-export function TitleBar({ leading, onSearch, children }: Props) {
+export function TitleBar({ worldControls, children }: Props) {
   const desktop = window.wb;
   const [maximized, setMaximized] = useState(false);
 
@@ -29,14 +28,14 @@ export function TitleBar({ leading, onSearch, children }: Props) {
     };
   }, [desktop]);
 
-  if (!desktop && !leading && !children) return null;
+  if (!desktop && !worldControls && !children) return null;
 
   return (
-    <header className={leading ? 'title-bar' : 'title-bar title-bar-simple'} aria-label={t('titleBar.label')}>
-      {leading && <div className="title-bar-leading">{leading}</div>}
-      {leading && (
-        <button type="button" className="wb-input wb-input-sm title-search text-ui" onClick={onSearch}
-          aria-label={t('search.open')} aria-keyshortcuts="Control+k Meta+k" disabled={!onSearch}>
+    <header className={worldControls ? 'title-bar' : 'title-bar title-bar-simple'} aria-label={t('titleBar.label')}>
+      {worldControls && <div className="title-bar-leading">{worldControls.navigation}</div>}
+      {worldControls && (
+        <button type="button" className="wb-input wb-input-sm title-search text-ui" onClick={worldControls.onSearch}
+          aria-label={t('search.open')} aria-keyshortcuts="Control+k Meta+k" disabled={!worldControls.onSearch}>
           <span className="wb-input-icon"><Icon name="search" /></span>
           <span className="title-search-label">{t('search.open')}</span>
           <Keys keys={[t('search.keyCtrl'), t('search.keyK')]} />
