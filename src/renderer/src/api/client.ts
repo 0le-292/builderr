@@ -46,6 +46,7 @@ import type {
   WorldTypes,
 } from '../../../shared/api';
 import type { TimeSpan } from '../../../shared/time-span';
+import type { Account, AccountRef, AuthorAssignment, ConnectedServer, ServerListing, WorldMembers } from '../../../shared/server-api';
 import type { AppUpdateState } from '../../../shared/app-updates';
 
 export class ApiError extends Error {
@@ -82,6 +83,22 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
 }
 
 export const api = {
+  servers: () => call<ServerListing[]>('GET', '/api/servers'),
+  probeServer: (address: string) => call<{ address: string }>('POST', '/api/servers/probe', { address }),
+  connectServer: (input: { address: string; email: string; password: string; writerName?: string }) =>
+    call<ConnectedServer>('POST', '/api/servers', input),
+  signOutServer: (id: string) => call<void>('DELETE', `/api/servers/${id}`),
+  renameWriter: (id: string, writerName: string) => call<Account>('PATCH', `/api/servers/${id}`, { writerName }),
+  serverAccounts: (id: string, query: string) =>
+    call<AccountRef[]>('GET', `/api/servers/${id}/accounts?q=${encodeURIComponent(query)}`),
+  uploadAccounts: (id: string) => call<AccountRef[]>('GET', `/api/servers/${id}/accounts?for=upload`),
+  openServerWorld: (server: string, id: string) => call<WorldInfo>('GET', `/api/worlds/${server}~${id}`),
+  createServerWorld: (server: string, input: Omit<CreateWorldInput, 'parentDir'>) =>
+    call<WorldInfo>('POST', `/api/servers/${server}/worlds`, input),
+  members: (world: string) => call<WorldMembers>('GET', `/api/worlds/${world}/members`),
+  changeMember: (world: string, account: string, add: boolean) =>
+    call<WorldMembers>(add ? 'PUT' : 'DELETE', `/api/worlds/${world}/members/${account}`),
+  uploadAuthors: (path: string) => call<{ id: string; name: string }[]>('POST', '/api/local-transfer/authors', { path }),
   appState: () => call<AppState>('GET', '/api/app'),
   appUpdates: () => call<AppUpdateState>('GET', '/api/app/updates'),
   checkForUpdates: () => call<void>('POST', '/api/app/updates/check'),
@@ -210,4 +227,39 @@ export function codeOf(err: unknown): ErrorCode {
 /** What an error tells besides its code, e.g. the Entries in a field_name_conflict. */
 export function detailsOf(err: unknown): ApiErrorDetails {
   return err instanceof ApiError ? err.details : {};
+}
+
+
+export async function uploadWorld(
+  path: string, serverId: string, assignments: AuthorAssignment[], onProgress: (progress: number) => void,
+): Promise<WorldInfo> {
+  const response = await fetch(base + '/api/local-transfer/upload', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ path, serverId, assignments }),
+  });
+  if (!response.ok || !response.body) {
+    const body = await response.json().catch(() => null) as ApiErrorBody | null;
+    throw new ApiError(body?.error.code ?? 'transfer_invalid');
+  }
+  const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+  try {
+    let buffer = '';
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) throw new ApiError('transfer_invalid');
+      buffer += value;
+      const events = buffer.split(/\r?\n\r?\n/);
+      buffer = events.pop() ?? '';
+      for (const event of events) {
+        const name = /^event: (.+)$/m.exec(event)?.[1];
+        const data = /^data: (.*)$/m.exec(event)?.[1];
+        if (name === 'progress') onProgress(Number(data));
+        if (name === 'failed') throw new ApiError(data as ErrorCode);
+        if (name === 'finished' && data) return JSON.parse(data) as WorldInfo;
+      }
+    }
+  } finally {
+    await reader.cancel().catch(() => undefined);
+  }
 }

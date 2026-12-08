@@ -8,6 +8,8 @@ import { parsePresentDate, type WorldDate } from '../shared/calendar';
 import { checkEraSuffix, checkWorldName, worldFolderName } from '../shared/validation';
 import type { WritingAuthor } from './author-list';
 import { now, recordChange } from './change-log';
+import { DatabaseSync } from 'node:sqlite';
+import { movedLocation, movedLocationAt } from './world-move';
 import { transaction } from './db/transaction';
 import { NotAWorldError, openWorldDb, WORLD_FILE_NAME, WorldNewerThanAppError, type WorldDb } from './db/world-db';
 
@@ -98,17 +100,23 @@ export class WorldStore {
   openFolder(folder: string, author?: WritingAuthor, expectedId?: string): WorldInfo {
     const path = resolve(folder);
     for (const [id, w] of this.open) if (w.path === path) {
-      author?.register(w.db);
+      if (expectedId !== undefined && expectedId !== id) throw new WorldError('not_a_world');
+      if (!movedLocation(w.db)) author?.register(w.db);
       return this.info(id);
     }
     if (!WorldStore.looksLikeWorld(path)) throw new WorldError('not_a_world');
 
     let db: WorldDb | undefined;
     try {
-      db = openWorldDb(join(path, WORLD_FILE_NAME), { create: false });
+      const file = join(path, WORLD_FILE_NAME);
+      const moved = movedLocationAt(path);
+      db = moved && !moved.pending
+        ? new DatabaseSync(file, { readOnly: true })
+        : openWorldDb(file, { create: false });
       const row = db.prepare('SELECT id FROM world WHERE singleton = 1').get() as { id: string } | undefined;
       if (!row || (expectedId !== undefined && row.id !== expectedId)) throw new NotAWorldError();
-      author?.register(db);
+      if (expectedId !== undefined && moved) throw new NotAWorldError();
+      if (!moved) author?.register(db);
       this.open.get(row.id)?.db.close();
       this.open.set(row.id, { db, path });
       return this.info(row.id);
@@ -121,7 +129,7 @@ export class WorldStore {
 
   /** Enters the author into the Author List of every open World, e.g. after a name change. */
   registerInOpenWorlds(author: WritingAuthor): void {
-    for (const { db } of this.open.values()) author.register(db);
+    for (const { db } of this.open.values()) if (!movedLocation(db)) author.register(db);
   }
 
   info(id: string): WorldInfo {
@@ -135,11 +143,13 @@ export class WorldStore {
       eraSuffix: row.era_suffix,
       present: { value: row.present_value, granularity: row.present_granularity },
       path: w.path,
+      moved: movedLocation(w.db),
     };
   }
 
   update(id: string, patch: UpdateWorldInput, authorId: string): WorldInfo {
     const w = this.get(id);
+    this.requireWritable(id);
     const current = this.info(id);
     const name = patch.name !== undefined ? patch.name.trim() : current.name;
     const eraSuffix = patch.eraSuffix !== undefined ? patch.eraSuffix.trim() : current.eraSuffix;
@@ -179,6 +189,10 @@ export class WorldStore {
   /** The database of an open World, for the parts that work inside a World (entries). */
   db(id: string): WorldDb {
     return this.get(id).db;
+  }
+
+  requireWritable(id: string): void {
+    if (movedLocation(this.db(id))) throw new WorldError('world_moved');
   }
 
   private get(id: string): OpenWorld {

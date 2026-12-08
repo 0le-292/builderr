@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import type { AppState, WorldInfo } from '../../shared/api';
-import { api, codeOf } from './api/client';
+import { api, ApiError, codeOf } from './api/client';
 import { saveBeforeClose } from './api/before-close';
 import { saveAllEditors } from './editor/saver';
 import { errorText, t } from './i18n/i18n';
@@ -71,9 +71,17 @@ function AppContent() {
         // A new World window for every World, so its history (Back/Forward) starts new.
         key={world.id}
         world={world}
-        authorName={state.authorName}
+        authorName={world.remote?.writerName ?? state.authorName}
         layout={state.layout}
         onWorld={setWorld}
+        onOpenMoved={async () => {
+          if (!world.moved) return;
+          const server = (await api.servers()).find((entry) => entry.address === world.moved?.address);
+          if (!server || server.problem) throw new ApiError(server?.problem ?? 'server_unreachable');
+          const target = await api.openServerWorld(server.id, world.moved.worldId);
+          await api.closeWorld(world.id);
+          setWorld(target);
+        }}
         onSwitchWorld={async () => {
           // Text still being saved must reach the World before it closes (#52). If a save
           // fails, stay and let the author try saving again.

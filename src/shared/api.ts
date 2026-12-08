@@ -5,6 +5,7 @@ import type { WorldDate } from './calendar';
 import type { ThemeId } from './design.generated';
 import type { TextDoc } from './text';
 import type { TimeSpan } from './time-span';
+import type { MovedWorldLocation, RemoteWorldLocation } from './server-api';
 
 /** A World as the interface sees it. */
 export interface WorldInfo {
@@ -17,6 +18,8 @@ export interface WorldInfo {
   present: WorldDate;
   /** Absolute path of the world folder. */
   path: string;
+  remote?: RemoteWorldLocation;
+  moved?: MovedWorldLocation;
 }
 
 export type WorldTime = Pick<WorldInfo, 'eraSuffix' | 'present'>;
@@ -27,6 +30,7 @@ export interface RecentWorld {
   name: string;
   /** False when the folder is gone or no longer holds a world. */
   available: boolean;
+  moved?: MovedWorldLocation;
 }
 
 export interface AppState {
@@ -834,6 +838,15 @@ export const ERROR_CODES = [
   'world_not_found',
   'forbidden',
   'unauthorized',
+  'server_unreachable',
+  'server_needs_update',
+  'app_needs_update',
+  'test_server_mismatch',
+  'server_address_invalid',
+  'server_already_connected',
+  'world_moved',
+  'transfer_conflict',
+  'transfer_invalid',
   'internal',
 ] as const;
 export type ErrorCode = (typeof ERROR_CODES)[number];

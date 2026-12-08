@@ -19,6 +19,7 @@ export interface DesktopBridge {
   pickFolder(title: string, defaultPath?: string): Promise<string | null>;
   /** Opens a folder in Explorer / Finder. */
   showFolder(path: string): Promise<string>;
+  saveWorldZip(id: string, name: string): Promise<boolean | 'failed'>;
   /** Opens a Web Link in the author's normal browser. Only http, https and mailto. */
   openWebLink(url: string): Promise<void>;
   /** Runs `save` when the window is about to close; the window closes when it returns true. */

@@ -4,7 +4,7 @@ import { standaloneServer } from './server-helpers';
 describe('interface number', () => {
   it('is known without signing in', async () => {
     const s = standaloneServer();
-    expect(await s.anonymous('GET', '/api/version')).toEqual({ status: 200, body: { interfaceVersion: 1, testServer: false } });
+    expect(await s.anonymous('GET', '/api/version')).toEqual({ status: 200, body: { interfaceVersion: 2, testServer: false } });
   });
 
   it('marks a Test Server', async () => {

@@ -1,22 +1,26 @@
 import { useState } from 'react';
 import type { WorldInfo } from '../../../shared/api';
+import type { ServerListing } from '../../../shared/server-api';
 import { worldFolderName } from '../../../shared/validation';
 import { api, codeOf } from '../api/client';
 import { errorText, t } from '../i18n/i18n';
 import { Button, Dialog } from '../ui/components';
+import { ServerSelect } from './ServerDialogs';
 import { checkWorldForm, fieldOf, hasErrors, WorldFormFields, type WorldFormErrors, type WorldFormValues } from './WorldForm';
 
 interface Props {
   defaultParentDir: string;
+  servers: ServerListing[];
   onCreated: (world: WorldInfo) => void;
   onClose: () => void;
 }
 
-export function CreateWorldDialog({ defaultParentDir, onCreated, onClose }: Props) {
+export function CreateWorldDialog({ defaultParentDir, servers, onCreated, onClose }: Props) {
   const [values, setValues] = useState<WorldFormValues>({ name: '', eraSuffix: '', present: '' });
   const [errors, setErrors] = useState<WorldFormErrors>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [parentDir, setParentDir] = useState(defaultParentDir);
+  const [server, setServer] = useState('');
   const [busy, setBusy] = useState(false);
 
   const folder = worldFolderName(values.name.trim());
@@ -35,7 +39,7 @@ export function CreateWorldDialog({ defaultParentDir, onCreated, onClose }: Prop
     if (hasErrors(found)) return;
     setBusy(true);
     try {
-      onCreated(await api.createWorld({ parentDir, ...values }));
+      onCreated(await (server ? api.createServerWorld(server, values) : api.createWorld({ parentDir, ...values })));
     } catch (err) {
       const code = codeOf(err);
       const field = fieldOf(code);
@@ -63,6 +67,11 @@ export function CreateWorldDialog({ defaultParentDir, onCreated, onClose }: Prop
       }
     >
       <div className="form-stack">
+        <ServerSelect label={t('worldForm.locationLabel')} value={server} onChange={setServer} disabled={!servers.length || busy}>
+          <option value="">{t('server.thisComputer')}</option>
+          {servers.map(({ id, address }) => <option key={id} value={id}>{address}</option>)}
+        </ServerSelect>
+        {!servers.length && <p className="wb-field-hint text-caption">{t('server.connectForCreate')}</p>}
         <WorldFormFields
           values={values}
           errors={errors}
@@ -73,8 +82,8 @@ export function CreateWorldDialog({ defaultParentDir, onCreated, onClose }: Prop
             }
           }}
         />
-        <div className="wb-field">
-          <span className="wb-field-label text-label">{t('worldForm.locationLabel')}</span>
+        {!server && <div className="wb-field">
+          <span className="wb-field-label text-label">{t('server.worldFolder')}</span>
           <div className="form-path">
             <span className="form-path-text text-ui" title={parentDir}>
               {parentDir}
@@ -86,7 +95,7 @@ export function CreateWorldDialog({ defaultParentDir, onCreated, onClose }: Prop
             )}
           </div>
           {folder && <div className="wb-field-hint text-caption">{t('worldForm.folderPreview', { path: target })}</div>}
-        </div>
+        </div>}
         {formError && <p className="form-error text-caption">{formError}</p>}
       </div>
     </Dialog>

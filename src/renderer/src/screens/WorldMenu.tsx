@@ -13,9 +13,11 @@ interface WorldMenuProps {
   trashCount: number | undefined;
   onTrash: () => void;
   onSwitchWorld: () => void;
+  onDownload?: () => void;
+  onMembers?: () => void;
 }
 
-export function WorldMenu({ world, open, onToggle, onClose, onSettings, trashCount, onTrash, onSwitchWorld }: WorldMenuProps) {
+export function WorldMenu({ world, open, onToggle, onClose, onSettings, trashCount, onTrash, onSwitchWorld, onDownload, onMembers }: WorldMenuProps) {
   const ref = useRef<HTMLDivElement>(null);
   useDismiss(ref, open, onClose);
 
@@ -33,19 +35,21 @@ export function WorldMenu({ world, open, onToggle, onClose, onSettings, trashCou
       {open && (
         <div className="menu">
           <div role="menu" aria-label={world.name}>
-            <MenuItem icon="settings" onSelect={pick(onSettings)}>
+            {!world.moved && <MenuItem icon="settings" onSelect={pick(onSettings)}>
               {t('worldMenu.settings')}
-            </MenuItem>
+            </MenuItem>}
             <MenuItem icon="trash" onSelect={pick(onTrash)}>
               {trashCount === undefined ? t('trash.title') : (
                 <span className="wb-number">{t('trash.menu', { count: trashCount })}</span>
               )}
             </MenuItem>
-            {window.wb && (
+            {window.wb && world.path && (
               <MenuItem icon="world" onSelect={pick(() => window.wb?.showFolder(world.path))}>
                 {t('worldMenu.showFolder')}
               </MenuItem>
             )}
+            {onDownload && <MenuItem icon="down" onSelect={pick(onDownload)}>{t('server.download')}</MenuItem>}
+            {onMembers && <MenuItem icon="organization" onSelect={pick(onMembers)}>{t('server.members')}</MenuItem>}
             <div className="menu-sep" role="separator" />
             <MenuItem icon="chevron-right" onSelect={pick(onSwitchWorld)}>
               {t('worldMenu.switchWorld')}

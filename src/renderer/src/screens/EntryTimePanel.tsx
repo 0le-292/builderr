@@ -11,6 +11,7 @@ import { readTimeSpanDraft, timeSpanDraft, TimeSpanFields } from '../ui/TimeSpan
 
 interface Props {
   worldId: string;
+  readOnly?: boolean;
   worldTime: WorldTime;
   entry: EntryDetail;
   rules: EntryTimeRules;
@@ -24,7 +25,7 @@ function formatAge(span: TimeSpan, present: WorldDate): string | undefined {
   return t(age.deceased ? 'timeSpan.diedAged' : 'timeSpan.age', { years });
 }
 
-export function EntryTimePanel({ worldId, worldTime, entry, rules, onSaved }: Props) {
+export function EntryTimePanel({ worldId, readOnly, worldTime, entry, rules, onSaved }: Props) {
   const [editing, setEditing] = useState(false);
   const headingId = useId();
   const section = useRef<HTMLElement>(null);
@@ -53,7 +54,7 @@ export function EntryTimePanel({ worldId, worldTime, entry, rules, onSaved }: Pr
           boundary={span?.start}
           eraSuffix={worldTime.eraSuffix}
           age={age}
-          onEdit={edit}
+          onEdit={readOnly ? undefined : edit}
         />
         {span?.end && (
           <TimeRow
@@ -61,7 +62,7 @@ export function EntryTimePanel({ worldId, worldTime, entry, rules, onSaved }: Pr
             boundary={span.end}
             eraSuffix={worldTime.eraSuffix}
             openLabel={t(`timeSpan.${rules.openEndLabel}`)}
-            onEdit={edit}
+            onEdit={readOnly ? undefined : edit}
           />
         )}
       </dl>
@@ -85,22 +86,24 @@ interface TimeRowProps {
   eraSuffix: string;
   age?: string;
   openLabel?: string;
-  onEdit: MouseEventHandler<HTMLButtonElement>;
+  onEdit?: MouseEventHandler<HTMLButtonElement>;
 }
 
 function TimeRow({ label, boundary, eraSuffix, age, openLabel, onEdit }: TimeRowProps) {
   const uncertain = isUncertainBoundary(boundary);
   const date = boundary?.kind === 'open' && openLabel ? openLabel : boundary && formatTimeBoundary(boundary, eraSuffix);
+  const value = <>
+    {boundary
+      ? <span className={uncertain ? 'wb-date wb-date-uncertain' : 'wb-date'}>{date}</span>
+      : <span className="wb-field-empty">{t('timeSpan.undated')}</span>}
+    {age && t('timeSpan.ageDetail', { age })}
+  </>;
   return (
     <div className="wb-field-row">
       <dt className="wb-field-name text-ui">{label}</dt>
       <dd className="wb-field-value">
-        <button type="button" className="field-value-button" title={t('fieldValue.edit', { name: label })} aria-haspopup="dialog" onClick={onEdit}>
-          {boundary
-            ? <span className={uncertain ? 'wb-date wb-date-uncertain' : 'wb-date'}>{date}</span>
-            : <span className="wb-field-empty">{t('timeSpan.undated')}</span>}
-          {age && t('timeSpan.ageDetail', { age })}
-        </button>
+        {onEdit ? <button type="button" className="field-value-button"
+          title={t('fieldValue.edit', { name: label })} aria-haspopup="dialog" onClick={onEdit}>{value}</button> : value}
       </dd>
     </div>
   );

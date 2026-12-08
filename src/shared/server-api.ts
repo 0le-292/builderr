@@ -5,7 +5,7 @@
  * Raised only when an app and a server of different versions can no longer work
  * together. The app compares it when connecting ("Server needs update" / "Please update Builderr").
  */
-export const INTERFACE_VERSION = 1;
+export const INTERFACE_VERSION = 2;
 
 /** Answered without signing in. */
 export interface ServerInfo {
@@ -46,3 +46,36 @@ export interface WorldMembers {
   /** Without the Owner. */
   members: AccountRef[];
 }
+
+export interface ConnectedServer {
+  id: string;
+  address: string;
+  account: Account;
+}
+
+export interface ServerListing extends ConnectedServer {
+  worlds: ServerWorld[];
+  remembered: boolean;
+  problem?: import('./api').ErrorCode;
+}
+
+export interface RemoteWorldLocation {
+  serverId: string;
+  address: string;
+  writerName: string;
+  canManageMembers: boolean;
+}
+
+export interface MovedWorldLocation {
+  address: string;
+  worldId: string;
+  pending?: boolean;
+}
+
+export interface AuthorAssignment {
+  authorId: string;
+  accountId: string | null;
+}
+
+export const TRANSFER_CHUNK_BYTES = 2 * 1024 * 1024;
+export const UUID_PATTERN = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/;

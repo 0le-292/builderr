@@ -11,6 +11,9 @@ export const fail = (c: Context, code: ErrorCode, status: 400 | 401 | 403 | 404 
 /** HTTP status of the errors that are not a plain 400. */
 const STATUS: Partial<Record<ErrorCode, ContentfulStatusCode>> = {
   login_failed: 401,
+  unauthorized: 401,
+  world_moved: 403,
+  transfer_conflict: 409,
   forbidden: 403,
   world_not_open: 404,
   world_not_found: 404,

@@ -6,13 +6,14 @@ import { bodyLimit } from 'hono/body-limit';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import type { WorldInfo } from '../../shared/api';
-import { INTERFACE_VERSION, type Account, type ServerInfo } from '../../shared/server-api';
+import { INTERFACE_VERSION, UUID_PATTERN, type Account, type ServerInfo } from '../../shared/server-api';
 import { accountWritingAuthor } from '../author-list';
 import { asUpdateInput, fail, onError, readJson } from '../http';
 import { viewStores, worldContentRoutes } from '../world-routes';
 import { WorldStore } from '../world-store';
 import { Accounts } from './accounts';
 import { openServerDb, SERVER_DB_FILE_NAME } from './db';
+import { transferRoutes } from './transfers';
 import { ServerWorlds, WORLDS_DIR_NAME } from './worlds';
 
 export interface ServerAppOptions {
@@ -34,6 +35,16 @@ export function createServerApp(options: ServerAppOptions) {
 
   const info: ServerInfo = { interfaceVersion: INTERFACE_VERSION, testServer: options.testServer === true };
   app.get('/api/version', (c) => c.json(info));
+
+  app.use('/api/*', async (c, next) => {
+    const build = c.req.header('x-builderr-test');
+    const version = c.req.header('x-builderr-interface');
+    if (build !== undefined && build !== String(info.testServer)) return fail(c, 'test_server_mismatch', 403);
+    if (version !== undefined && version !== String(info.interfaceVersion)) {
+      return fail(c, Number(version) < info.interfaceVersion ? 'app_needs_update' : 'server_needs_update', 409);
+    }
+    await next();
+  });
 
   // Registering and signing in are open to anyone who can reach the server, so their bodies stay small.
   const small = bodyLimit({ maxSize: 16 * 1024, onError: (c) => fail(c, 'invalid_input', 413) });
@@ -70,7 +81,7 @@ export function createServerApp(options: ServerAppOptions) {
     serverWorlds.refreshWriterNames();
     return c.json(account);
   });
-  app.get('/api/accounts', (c) => c.json(accounts.search(c.req.query('q') ?? '')));
+  app.get('/api/accounts', (c) => c.json(c.req.query('for') === 'upload' ? accounts.all() : accounts.search(c.req.query('q') ?? '')));
 
   // --- Worlds --------------------------------------------------------------------
   /** Where a World lies on the server is nobody's business. */
@@ -108,12 +119,17 @@ export function createServerApp(options: ServerAppOptions) {
     c.json(serverWorlds.removeMember(c.req.param('id'), c.get('account'), c.req.param('accountId'))),
   );
 
+  app.route('/', transferRoutes(join(options.dataDir, 'transfers'), accounts, worlds, serverWorlds));
+
   const accountOf = (c: Context) => c.get('account') as Account;
   app.route('/', worldContentRoutes({
     worlds,
     authorId: (c) => accountOf(c).id,
-    // Each Account has its own Network, Family Tree and Structure views.
-    views: (c) => viewStores(join(options.dataDir, 'views', accountOf(c).id)),
+    views: (c) => {
+      const installation = c.req.header('x-builderr-installation') ?? '';
+      return viewStores(join(options.dataDir, 'views', accountOf(c).id,
+        UUID_PATTERN.test(installation) ? installation : 'default'));
+    },
   }));
 
   return {

@@ -12,6 +12,7 @@ export type TrashConfirmation = { entry: TrashedEntry } | { count: number };
 
 interface TrashActions {
   busy: boolean;
+  readOnly?: boolean;
   onRestore: (id: string) => void;
   onDelete: (entry: TrashedEntry, trigger: HTMLButtonElement) => void;
 }
@@ -31,7 +32,7 @@ export function TrashPage({ entries, types, loadError, actionError, onRetry, onO
     <section className="shell-page trash-page" aria-busy={!entries && !loadError}>
       <header className="trash-header">
         <h1 className="trash-title text-title"><Icon name="trash" />{t('trash.title')}</h1>
-        {!!entries?.length && (
+        {!actions.readOnly && !!entries?.length && (
           <Button size="sm" disabled={actions.busy} onClick={(event) => onEmpty(event.currentTarget)}>
             {t('trash.emptyTrash')}
           </Button>
@@ -75,7 +76,8 @@ export function TrashPage({ entries, types, loadError, actionError, onRetry, onO
   );
 }
 
-function EntryActions({ entry, busy, onRestore, onDelete }: TrashActions & { entry: TrashedEntry }) {
+function EntryActions({ entry, busy, readOnly, onRestore, onDelete }: TrashActions & { entry: TrashedEntry }) {
+  if (readOnly) return null;
   return (
     <div className="trash-actions">
       <Button variant="ghost" size="sm" disabled={busy} onClick={() => onRestore(entry.id)}>{t('trash.restore')}</Button>
@@ -141,7 +143,7 @@ export function TrashedEntryPage({ worldId, entry, entries, types, error, onOpen
   );
 }
 
-function EntryReader({ worldId, entry, world }: { worldId: string; entry: EntryDetail; world: EditorWorld }) {
+export function EntryReader({ worldId, entry, world }: { worldId: string; entry: EntryDetail; world: EditorWorld }) {
   const worldRef = useRef(world);
   worldRef.current = world;
   const [options] = useState(() => ({
