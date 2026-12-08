@@ -3,7 +3,7 @@
 // (Xvfb), never on the author's PC. Usage: bash scripts/xvfb.sh npm run screenshots
 import { _electron as electron } from 'playwright-core';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -828,21 +828,20 @@ try {
   const navy = page.locator('.wb-side-entry', { hasText: 'Kethran Navy' });
   await navy.click({ button: 'right' });
   await menu.waitFor();
-  check((await menu.locator('.menu-item-label').allTextContents()).join('|') === 'Open|Show in network|Show structure|Show on timeline|Add to favorites|Move to trash', 'entry menu');
+  check((await menu.locator('.menu-item-label').allTextContents()).join('|') === 'Open|Show in network|Show structure|Show on timeline|Add image|Add to favorites|Move to trash', 'entry menu');
   check(await item('Show structure').locator('svg rect').count() === 3, 'Structure menu has its hierarchy icon');
   await shot(page, '48-context-entry');
   await shot(page, 'issue-16-structure-menu');
-  await page.keyboard.press('ArrowDown');
-  await page.keyboard.press('ArrowDown');
-  await page.keyboard.press('ArrowDown');
-  await page.keyboard.press('ArrowDown');
-  await page.keyboard.press('ArrowDown');
+  for (const label of ['Open', 'Show in network', 'Show structure', 'Show on timeline', 'Add image', 'Add to favorites']) {
+    await page.keyboard.press('ArrowDown');
+    check((await menu.locator('.menu-item.is-active').textContent())?.trim() === label, `keyboard highlights ${label}`);
+  }
   await page.keyboard.press('Enter');
   await page.locator('.wb-side-fav', { hasText: 'Kethran Navy' }).waitFor();
   check(true, 'Add to favorites from the right-click menu');
   await ed().locator('.mention', { hasText: 'Kethran Navy' }).first().click({ button: 'right' });
   await menu.waitFor();
-  check((await menu.locator('.menu-item-label').allTextContents()).join('|') === 'Open|Show in network|Show structure|Show on timeline|Remove from favorites|Move to trash', 'a Mention gets the entry menu');
+  check((await menu.locator('.menu-item-label').allTextContents()).join('|') === 'Open|Show in network|Show structure|Show on timeline|Add image|Remove from favorites|Move to trash', 'a Mention gets the entry menu');
   await item('Open').click();
   await titleIs('Kethran Navy');
 
@@ -2819,6 +2818,94 @@ try {
     check(closeTo(restored.x, beforeEntry.x) && closeTo(restored.y, beforeEntry.y),
       `${button} opens the entry while zoomed and restores the zoom and position on Back`);
   }
+
+  // M5.5: upload through the real file picker and drop zone, view, remove and undo.
+  await page.keyboard.press('Escape');
+  await openByName('Kethra IV');
+  await titleIs('Kethra IV');
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const imagePanel = page.getByRole('complementary', { name: 'Entry details' });
+  const addImage = imagePanel.getByRole('button', { name: 'Add image', exact: true });
+  const openImage = imagePanel.getByRole('button', { name: 'Open image', exact: true });
+  const imageAsset = (name) => fileURLToPath(new URL(`../docs/entwuerfe/m5-bilder/${name}.webp`, import.meta.url));
+  const chooseImage = async (trigger, file) => {
+    const [chooser] = await Promise.all([page.waitForEvent('filechooser'), trigger.click()]);
+    await chooser.setFiles(file);
+  };
+  const waitImage = async (locator) => {
+    await locator.waitFor();
+    await locator.evaluate((img) => img.decode());
+  };
+  const scrollEntry = (top) => page.locator('.entry-title-button').evaluate((title, top) => {
+    let scroll = title.parentElement;
+    while (scroll && !['auto', 'scroll'].includes(getComputedStyle(scroll).overflowY)) scroll = scroll.parentElement;
+    scroll.scrollTop = top;
+  }, top);
+
+  await addImage.waitFor({ state: 'attached' });
+  await page.locator('.entry-title-button').click({ button: 'right' });
+  const addFromMenu = page.getByRole('menuitem', { name: 'Add image', exact: true });
+  await addFromMenu.waitFor();
+  await chooseImage(addFromMenu, imageAsset('kethra-iv'));
+  await waitImage(openImage.locator('img'));
+  const previewSrc = await openImage.locator('img').getAttribute('src');
+  check(previewSrc.endsWith('?preview=1'), 'the Entry Image uses its preview');
+  await page.locator('.entry-title-button').hover();
+  await shot(page, 'm5.5-entry-image');
+  await openImage.hover();
+  await shot(page, 'm5.5-entry-image-hover');
+  await openImage.click();
+  const viewer = page.getByRole('dialog', { name: 'Kethra IV' });
+  await waitImage(viewer.locator('img'));
+  check(await viewer.locator('img').getAttribute('src') === previewSrc.split('?')[0], 'the viewer loads the original');
+  await shot(page, 'm5.5-viewer');
+  await page.keyboard.press('Escape');
+  await viewer.waitFor({ state: 'detached' });
+  await openImage.click();
+  await viewer.locator('img').click();
+  await viewer.waitFor({ state: 'detached' });
+  await openImage.hover();
+
+  const replaceImage = imagePanel.getByRole('button', { name: 'Replace', exact: true });
+  await chooseImage(replaceImage, imageAsset('port-vale'));
+  await page.waitForFunction((previous) => {
+    const image = document.querySelector('.entry-image-open img');
+    return image?.complete && image.naturalWidth && image.getAttribute('src') !== previous;
+  }, previewSrc);
+  await openImage.hover();
+  await imagePanel.getByRole('button', { name: 'Remove', exact: true }).click();
+  const imageNotice = page.getByRole('status').filter({ hasText: 'Image removed' });
+  await imageNotice.getByRole('button', { name: 'Undo' }).click();
+  await waitImage(openImage.locator('img'));
+
+  await openByName('Ilya Corrin');
+  await titleIs('Ilya Corrin');
+  await page.setViewportSize({ width: 1440, height: 1400 });
+  await addImage.scrollIntoViewIfNeeded();
+  await page.locator('.entry-title-button').hover();
+  await shot(page, 'm5.5-no-image');
+  await chooseImage(addImage, { name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('not an image') });
+  const imageError = imagePanel.getByRole('alert').filter({ hasText: 'Choose a PNG, JPG, WebP or GIF up to 100 MB.' });
+  await imageError.scrollIntoViewIfNeeded();
+  await shot(page, 'm5.5-image-error');
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await scrollEntry(0);
+
+  const droppedFile = await page.evaluateHandle(async (data) => {
+    const transfer = new DataTransfer();
+    transfer.items.add(new File([new Uint8Array(data)], 'ilya-corrin.webp', { type: 'image/webp' }));
+    return transfer;
+  }, [...readFileSync(imageAsset('ilya-corrin'))]);
+  await imagePanel.dispatchEvent('dragover', { dataTransfer: droppedFile });
+  await imagePanel.getByText('Drop image here').waitFor();
+  await imagePanel.dispatchEvent('drop', { dataTransfer: droppedFile });
+  await droppedFile.dispose();
+  await waitImage(openImage.locator('img'));
+  await page.locator('.entry-title-button').hover();
+  check(await openImage.locator('img').evaluate((img) =>
+    img.naturalHeight > img.naturalWidth && img.clientHeight === img.clientWidth
+    && getComputedStyle(img).objectFit === 'contain'), 'portrait remains whole and centered within a square');
+  await shot(page, 'm5.5-portrait');
 
   await quit(app);
   console.log('all checks passed');

@@ -6,7 +6,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import type { EntryDetail, EntrySummary, EntryTypeInfo, LayoutPrefs, PlaceTreeEntry, RelationInfo, TrashedEntry, WorldInfo, WorldTypes } from '../../../shared/api';
-import { isStructureType } from '../../../shared/api';
+import { IMAGE_MEDIA_TYPES, isStructureType } from '../../../shared/api';
 import { saveBeforeClose } from '../api/before-close';
 import { api, codeOf } from '../api/client';
 import { saveEntryText } from '../editor/EntryEditor';
@@ -40,7 +40,8 @@ interface Props {
 
 type UndoNotice =
   | { kind: 'entry'; entry: EntryDetail }
-  | { kind: 'relation'; relation: RelationInfo; name: string };
+  | { kind: 'relation'; relation: RelationInfo; name: string }
+  | { kind: 'image'; entryId: string; imageId: string };
 
 type SpecialView = Extract<Place, { kind: 'family-tree' | 'structure' }>;
 type TrashView = Extract<Place, { kind: 'trash' | 'trashed-entry' }>;
@@ -79,6 +80,12 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
   const closedSaveFailed = useSyncExternalStore(subscribeToClosedSaveFailures, hasClosedSaveFailure);
   const [retryingSave, setRetryingSave] = useState(false);
   const [switchingWorld, setSwitchingWorld] = useState(false);
+  const imageInput = useRef<HTMLInputElement>(null);
+  const imageTarget = useRef<EntrySummary | null>(null);
+  const imageWork = useRef<Promise<void> | null>(null);
+  const [imageOperation, setImageOperation] = useState<{ id: string; uploading: boolean } | null>(null);
+  const [imageError, setImageError] = useState<{ id: string; text: string } | null>(null);
+  const [imageEdit, setImageEdit] = useState<Pick<EntryDetail, 'id' | 'updatedAt' | 'updatedBy'>>();
   const [connectionsRevision, setConnectionsRevision] = useState(0);
   const [switcherOpen, setSwitcherOpen] = useState<'search' | SpecialView['kind'] | null>(null);
   /** The search page is open while this is set. */
@@ -158,7 +165,9 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
     // Keep rapid toggles in order, even while the preceding write is still in flight.
     layoutWrite.current = layoutWrite.current.then(async () => { await api.setLayout(next); }).catch(() => undefined);
   }, []);
-  useEffect(() => saveBeforeClose(() => layoutWrite.current), []);
+  useEffect(() => saveBeforeClose(async () => {
+    await Promise.all([layoutWrite.current, imageWork.current]);
+  }), []);
 
   const placeEntriesKey = useMemo(() => JSON.stringify(
     (entries ?? []).filter((entry) => typeById.get(entry.typeId)?.baseType === 'place')
@@ -212,12 +221,47 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
   );
 
   const upsert = useCallback((e: EntryDetail) => {
-    const summary: EntrySummary = { id: e.id, typeId: e.typeId, name: e.name, aliases: e.aliases, updatedAt: e.updatedAt, favorite: e.favorite };
+    const summary: EntrySummary = { id: e.id, typeId: e.typeId, name: e.name, aliases: e.aliases, updatedAt: e.updatedAt, favorite: e.favorite, entryImageId: e.entryImageId };
     setEntries((list) => {
       const rest = (list ?? []).filter((x) => x.id !== e.id);
       return e.trashedAt ? rest : [...rest, summary];
     });
   }, []);
+
+  const applyImage = (entry: EntryDetail) => {
+    upsert(entry);
+    setImageEdit({ id: entry.id, updatedAt: entry.updatedAt, updatedBy: entry.updatedBy });
+  };
+
+  const changeImage = (entry: EntrySummary, file?: File) => {
+    if (imageWork.current || undoBusy) return;
+    const previous = entry.entryImageId ?? null;
+    setImageError(null);
+    setImageOperation({ id: entry.id, uploading: !!file });
+    imageWork.current = (async () => {
+      try {
+        const image = file ? await api.uploadImage(world.id, file) : null;
+        applyImage(await api.setEntryImage(world.id, entry.id, image?.id ?? null, previous));
+        if (!file && previous) {
+          setUndoError(null);
+          setUndoNotice({ kind: 'image', entryId: entry.id, imageId: previous });
+        } else {
+          setUndoNotice((notice) => notice?.kind === 'image' && notice.entryId === entry.id ? null : notice);
+        }
+      } catch (error) {
+        setImageError({ id: entry.id, text: errorText(codeOf(error)) });
+      } finally {
+        imageWork.current = null;
+        setImageOperation(null);
+      }
+    })();
+  };
+
+  const chooseImage = (entry: EntrySummary) => {
+    if (imageWork.current || undoBusy) return;
+    imageTarget.current = entry;
+    imageInput.current?.click();
+  };
 
   /** Into the Trash, from its page or a right-click anywhere. Undo is offered for a while. */
   const moveToTrash = async (id: string) => {
@@ -371,13 +415,15 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
   };
 
   const undo = async () => {
-    if (!undoNotice || undoBusy || trashBusy) return;
+    if (!undoNotice || undoBusy || trashBusy || (undoNotice.kind === 'image' && imageWork.current)) return;
     setUndoBusy(true);
     setUndoError(null);
     try {
       if (undoNotice.kind === 'entry') {
         const restored = await restoreFromTrash(undoNotice.entry.id);
         openEntry(restored.id, restored.typeId);
+      } else if (undoNotice.kind === 'image') {
+        applyImage(await api.setEntryImage(world.id, undoNotice.entryId, undoNotice.imageId, null));
       } else {
         await api.restoreRelation(world.id, undoNotice.relation);
         connectionsChanged();
@@ -510,6 +556,12 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
         : []),
       ...(isStructureType(baseType) ? [{ label: t('contextMenu.showStructure'), icon: 'structure' as const, onSelect: () => openSpecialView({ kind: 'structure', id }) }] : []),
       { label: t('contextMenu.showOnTimeline'), icon: 'timeline', disabled: !entry, onSelect: () => openTimeline(id) },
+      ...(entry ? [{
+        label: t(entry.entryImageId ? 'images.replaceImage' : 'images.add'),
+        icon: 'image' as const,
+        disabled: !!imageOperation || undoBusy,
+        onSelect: () => chooseImage(entry),
+      }] : []),
       entry?.favorite
         ? { label: t('contextMenu.favoriteRemove'), icon: 'star-filled', onSelect: () => void setFavorite(id, false) }
         : { label: t('contextMenu.favoriteAdd'), icon: 'star', disabled: !entry, onSelect: () => void setFavorite(id, true) },
@@ -571,7 +623,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
   const switchWorld = async () => {
     setSwitchingWorld(true);
     try {
-      await layoutWrite.current;
+      await Promise.all([layoutWrite.current, imageWork.current]);
       await onSwitchWorld();
     } finally {
       setSwitchingWorld(false);
@@ -580,6 +632,23 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
 
   return (
     <div className={`shell world-shell${writing ? ' is-writing' : ''}`} onContextMenu={onContextMenu} inert={switchingWorld || !!trashConfirmation}>
+      <input
+        ref={imageInput}
+        type="file"
+        accept={IMAGE_MEDIA_TYPES.join(',')}
+        hidden
+        onChange={(event) => {
+          const file = event.currentTarget.files?.[0];
+          const target = imageTarget.current;
+          event.currentTarget.value = '';
+          imageTarget.current = null;
+          if (!file || !target) return;
+          if (!entryShown || selectedId !== target.id) openEntry(target.id);
+          setWriting(false);
+          if (!layout.panelOpen) changeLayout({ panelOpen: true });
+          changeImage(target, file);
+        }}
+      />
       {writing ? (
         <TitleBar>
           <Button variant="ghost" size="sm" icon="x" onClick={() => setWriting(false)}>
@@ -767,6 +836,15 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
               entries={entries ?? []}
               types={typeById}
               panelOpen={panelOpen}
+              imageEdit={imageEdit?.id === selected.id ? imageEdit : undefined}
+              imageActions={{
+                uploading: imageOperation?.id === selected.id && imageOperation.uploading,
+                disabled: !!imageOperation || undoBusy,
+                error: imageError?.id === selected.id ? imageError.text : undefined,
+                choose: () => chooseImage(selected),
+                upload: (file) => changeImage(selected, file),
+                remove: () => changeImage(selected),
+              }}
               connectionsRevision={connectionsRevision}
               onConnectionsChanged={connectionsChanged}
               onConnectionRemoved={connectionRemoved}
@@ -792,9 +870,9 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
           <span>
             {undoError ?? (undoNotice.kind === 'entry'
               ? t('entry.trashed', { name: undoNotice.entry.name })
-              : t('connections.removed', { name: undoNotice.name }))}
+              : undoNotice.kind === 'relation' ? t('connections.removed', { name: undoNotice.name }) : t('images.removed'))}
           </span>
-          <Button variant="ghost" size="sm" disabled={undoBusy || trashBusy} onClick={() => void undo()}>
+          <Button variant="ghost" size="sm" disabled={undoBusy || trashBusy || (undoNotice.kind === 'image' && !!imageOperation)} onClick={() => void undo()}>
             {t('entry.undo')}
           </Button>
           <Button variant="ghost" size="sm" iconOnly icon="x" onClick={() => setUndoNotice(null)}>

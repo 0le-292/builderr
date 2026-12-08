@@ -25,6 +25,7 @@ import { TIME_SPAN_COLUMNS, timeSpanFromRow, timeSpanValues, type TimeSpanRow } 
 import { transaction } from './db/transaction';
 import type { WorldDb } from './db/world-db';
 import { FIELD_COLUMNS, checkUniqueReference, fieldDef, sameFieldName, TemplateStore, type FieldRow } from './template-store';
+import { requireImageFile } from './image-files';
 import { now, WorldError } from './world-store';
 
 interface EntryRow {
@@ -37,10 +38,11 @@ interface EntryRow {
   updated_by: string;
   trashed_at: string | null;
   favorite: number;
+  entry_image_id: string | null;
 }
 
 const SELECT_ENTRY = `
-  SELECT e.id, e.type_id, e.name, e.created_at, e.created_by, e.updated_at, e.updated_by, e.trashed_at,
+  SELECT e.id, e.type_id, e.name, e.created_at, e.created_by, e.updated_at, e.updated_by, e.trashed_at, e.entry_image_id,
          EXISTS (SELECT 1 FROM favorite f WHERE f.entry_id = e.id AND f.author = ?) AS favorite
   FROM entry e`;
 
@@ -92,12 +94,26 @@ export class EntryStore {
       createdBy: row.created_by,
       updatedBy: row.updated_by,
       trashedAt: row.trashed_at,
+      entryImageId: row.entry_image_id,
       extraFields: this.extraFields(id).map(fieldDef),
       values: Object.fromEntries(values.map((v) => [v.field_id, JSON.parse(v.value) as FieldValue])),
       text: text ? (JSON.parse(text.doc) as TextDoc) : null,
       mentioned: this.mentioned(id),
       timeSpan: time ? timeSpanFromRow(time) : null,
     };
+  }
+
+  setImage(id: string, imageId: string | null, expected?: string | null): EntryDetail {
+    const row = this.db.prepare('SELECT entry_image_id FROM entry WHERE id = ? AND trashed_at IS NULL')
+      .get(id) as { entry_image_id: string | null } | undefined;
+    if (!row) throw new WorldError('entry_not_found');
+    if (expected !== undefined && expected !== row.entry_image_id) throw new WorldError('entry_image_changed');
+    if (imageId !== null) requireImageFile(this.db, imageId);
+    if (row.entry_image_id !== imageId) {
+      this.db.prepare('UPDATE entry SET entry_image_id = ?, updated_at = ?, updated_by = ? WHERE id = ?')
+        .run(imageId, now(), this.author, id);
+    }
+    return this.get(id);
   }
 
   create(input: CreateEntryInput): EntryDetail {
@@ -435,5 +451,7 @@ export class EntryStore {
 }
 
 function summary(row: EntryRow, aliases: string[]): EntrySummary {
-  return { id: row.id, typeId: row.type_id, name: row.name, aliases, updatedAt: row.updated_at, favorite: row.favorite === 1 };
+  return { id: row.id, typeId: row.type_id, name: row.name, aliases, updatedAt: row.updated_at, favorite: row.favorite === 1,
+    ...(row.entry_image_id ? { entryImageId: row.entry_image_id } : {}),
+  };
 }
