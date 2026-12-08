@@ -1,0 +1,59 @@
+name: Publish fork Test Server image
+
+# Fork builds stay read-only. This workflow runs from main and only publishes
+# the already-smoke-tested archive. It neither checks out nor runs PR code.
+on:
+  workflow_run:
+    workflows: [Server image]
+    types: [completed]
+
+permissions:
+  actions: read
+  pull-requests: read
+  packages: write
+
+jobs:
+  publish:
+    if: >-
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_repository.full_name != github.repository
+    runs-on: ubuntu-latest
+    steps:
+      - name: Find open pull requests for this build
+        id: prs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_OWNER: ${{ github.event.workflow_run.head_repository.owner.login }}
+          HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          HEAD_REPO: ${{ github.event.workflow_run.head_repository.full_name }}
+        run: |
+          numbers=$(gh api --paginate --method GET "repos/$GITHUB_REPOSITORY/pulls" \
+            -f state=open -f "head=$HEAD_OWNER:$HEAD_BRANCH" -F per_page=100 |
+            jq -rc --arg sha "$HEAD_SHA" --arg repo "$HEAD_REPO" \
+              '.[] | select(.head.sha == $sha and .head.repo.full_name == $repo) | .number' | paste -sd ' ')
+          echo "numbers=$numbers" >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@v4
+        if: steps.prs.outputs.numbers != ''
+        with:
+          name: builderr-server-image
+          github-token: ${{ github.token }}
+          run-id: ${{ github.event.workflow_run.id }}
+      - name: Publish under the pull request tag only
+        if: steps.prs.outputs.numbers != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBERS: ${{ steps.prs.outputs.numbers }}
+          IMAGE: ghcr.io/0le-292/builderr-server
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          docker load -i server-image.tar
+          echo "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          for number in $PR_NUMBERS; do
+            [[ "$number" =~ ^[0-9]+$ ]]
+            if [ "$(gh api "repos/$GITHUB_REPOSITORY/pulls/$number" --jq .head.sha)" = "$HEAD_SHA" ]; then
+              docker tag builderr-server:build "$IMAGE:pr-$number"
+              docker push "$IMAGE:pr-$number"
+            fi
+          done

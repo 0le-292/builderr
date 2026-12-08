@@ -1,0 +1,19 @@
+services:
+  builderr-test:
+    # Die PR-Nummer der Abnahme eintragen, z. B. pr-123.
+    image: ghcr.io/0le-292/builderr-server:pr-NUMMER
+    restart: unless-stopped
+    ports:
+      # Dieselbe Tailscale-IPv4 wie im Hauptstack eintragen. Der Host-Port ist 8788.
+      - "100.x.y.z:8788:8787"
+    volumes:
+      # Eigene Ordner für Testdaten verwenden und UID/GID 1000 Schreibzugriff geben.
+      - /srv/builderr-test/data:/data
+      - /srv/builderr-test/backups:/backups
+    environment:
+      TZ: Europe/Berlin
+      BACKUP_SCHEDULE: "0 3 * * *"
+      BACKUP_KEEP: "14"
+      BUILDERR_TEST_SERVER: "true"
+    labels:
+      com.centurylinklabs.watchtower.enable: "false"

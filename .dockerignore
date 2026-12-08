@@ -1,0 +1,13 @@
+**
+!Dockerfile
+!package.json
+!package-lock.json
+!src/
+!src/server/
+!src/server/**
+!src/shared/
+!src/shared/**
+!src/renderer/
+!src/renderer/src/
+!src/renderer/src/i18n/
+!src/renderer/src/i18n/en.json
