@@ -1,6 +1,7 @@
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { MIGRATIONS } from '../src/server/db/migrations';
 import { schemaVersion } from '../src/server/db/world-db';
 import type { EntryConnections, EntryNeighborhood, RelationInfo } from '../src/shared/api';
 import { parseWorldDate } from '../src/shared/calendar';
@@ -299,7 +300,7 @@ describe('Time Spans on Relations', () => {
   });
 });
 
-it('migrates an M2 World through versions 9 and 10 with its Present and Relations intact', async () => {
+it('migrates an M2 World to the current version with its Present and Relations intact', async () => {
   const s = testServer();
   const path = join(s.worldsDir, 'M2');
   mkdirSync(path);
@@ -322,7 +323,7 @@ it('migrates an M2 World through versions 9 and 10 with its Present and Relation
   expect(await s.call('POST', '/api/worlds/open', { path })).toMatchObject({
     status: 200, body: { present: at(50214).date },
   });
-  expect(schemaVersion(s.worlds.db('legacy'))).toBe(10);
+  expect(schemaVersion(s.worlds.db('legacy'))).toBe(MIGRATIONS.length);
   const base = '/api/worlds/legacy';
   const metadata = { certainty: 'rumor', timeSpan: null, createdAt: original, createdBy: 'Mara', updatedAt: edited, updatedBy: 'Jonas' };
   const capital = await s.call('GET', `${base}/entries/state/connections`);

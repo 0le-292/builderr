@@ -7,10 +7,12 @@ import { MIGRATIONS } from '../src/server/db/migrations';
 import { calendarStart, formatWorldDate, SECONDS_PER_DAY } from '../src/shared/calendar';
 import { TOKEN, tempDir, testServer, track, writeLegacyWorld } from './helpers';
 
-// Undo migrations 9 through 4 to get a file as an older version saved it.
+// Undo migrations 11 through 4 to get a file as an older version saved it.
 // The field table keeps the two columns of step 7; step 7 copies only the older ones.
 const FIXTURE_YEAR = 50214;
 const RESTORE_PRESENT_YEAR = `
+  ALTER TABLE entry DROP COLUMN entry_image_id;
+  DROP TABLE image_file;
   ALTER TABLE world DROP COLUMN present_granularity;
   ALTER TABLE world RENAME COLUMN present_value TO present_year;
   UPDATE world SET present_year = ${FIXTURE_YEAR};

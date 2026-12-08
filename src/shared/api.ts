@@ -208,10 +208,12 @@ export interface EntrySummary {
   updatedAt: string;
   /** Marked with the star by the Author of this installation. */
   favorite: boolean;
+  entryImageId?: string | null;
 }
 
 /** An Entry with everything the entry page shows. */
 export interface EntryDetail extends EntrySummary {
+  entryImageId: string | null;
   createdAt: string;
   createdBy: string;
   updatedBy: string;
@@ -231,6 +233,21 @@ export interface EntryDetail extends EntrySummary {
   mentioned: MentionedEntry[];
   /** Lifespan, Existence or Event date. Null for an Undated Entry. */
   timeSpan: TimeSpan | null;
+}
+
+export const IMAGE_MEDIA_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'] as const;
+export type ImageMediaType = (typeof IMAGE_MEDIA_TYPES)[number];
+export const IMAGE_MAX_BYTES = 100_000_000;
+
+export interface ImageFile {
+  id: string;
+  originalName: string;
+  mediaType: ImageMediaType;
+  size: number;
+  width: number;
+  height: number;
+  createdBy: string;
+  createdAt: string;
 }
 
 /** An Entry in the Trash, as the Trash page lists it. */
@@ -754,6 +771,10 @@ export const ERROR_CODES = [
   'world_newer_than_app',
   'world_not_open',
   'entry_not_found',
+  'image_not_found',
+  'image_invalid',
+  'image_too_large',
+  'entry_image_changed',
   'entry_not_in_trash',
   'entry_type_unknown',
   'alias_required',
