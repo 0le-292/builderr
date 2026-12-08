@@ -61,7 +61,7 @@ describe('serve', () => {
       expect(result.exitCode).toBe(0);
       const url = /http:\/\/127\.0\.0\.1:\d+/.exec(result.output)![0];
       const res = await fetch(`${url}/api/version`);
-      expect(await res.json()).toEqual({ interfaceVersion: 1, testServer: true });
+      expect(await res.json()).toEqual({ interfaceVersion: 2, testServer: true });
       expect(existsSync(join(dataDir, 'server.sqlite'))).toBe(true);
     } finally {
       await result.stop?.();

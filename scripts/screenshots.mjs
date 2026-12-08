@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
+import { serverModeScreenshots } from './screenshots-server-mode.mjs';
 
 const outDir = join(process.cwd(), process.env.WB_SHOTS_DIR ?? 'screenshots');
 mkdirSync(outDir, { recursive: true });
@@ -16,8 +17,8 @@ const worldsDir = mkdtempSync(join(tmpdir(), 'wb-shot-worlds-'));
 const env = { ...process.env, WB_USER_DATA: userData, WB_WORLDS_DIR: join(worldsDir, 'Builderr') };
 delete env.ELECTRON_RENDERER_URL;
 
-const launch = async ({ testUpdates = false } = {}) => {
-  const app = await electron.launch({ args: ['--no-sandbox', '.'], env: { ...env, WB_SCREENSHOT_UPDATES: String(testUpdates) } });
+const launch = async ({ testUpdates = false, userDataOverride = userData } = {}) => {
+  const app = await electron.launch({ args: ['--no-sandbox', '.'], env: { ...env, WB_USER_DATA: userDataOverride, WB_SCREENSHOT_UPDATES: String(testUpdates) } });
   const page = await app.firstWindow();
   if (process.env.WB_DEBUG) {
     page.on('crash', () => console.log('DEBUG renderer crashed'));
@@ -46,6 +47,7 @@ const closeWindow = async (app, page) => {
   await page.getByRole('group', { name: 'Window controls' }).getByRole('button', { name: 'Close', exact: true }).click();
   const timeout = new Promise((_, reject) => setTimeout(() => reject(new Error('app did not exit within 15 s')), 15000));
   await Promise.race([exited, timeout]);
+  return proc.exitCode;
 };
 const shot = async (page, name) => {
   await page.waitForTimeout(250);
@@ -90,6 +92,15 @@ const openSettings = async (page) => {
 };
 
 try {
+  if (!process.env.WB_SERVER_MODE_SHOTS_ONLY) await previousScreenshots();
+  await serverModeScreenshots({ launch, quit, shot, check, worldsDir });
+  console.log('all checks passed');
+} finally {
+  rmSync(userData, { recursive: true, force: true });
+  rmSync(worldsDir, { recursive: true, force: true });
+}
+
+async function previousScreenshots() {
   // 1. First start: name
   let { app, page } = await launch();
   await page.getByText('Welcome to Builderr').waitFor();
@@ -355,7 +366,7 @@ try {
   await page.getByRole('button', { name: 'Dismiss' }).click();
   await page.locator('.wb-world').click();
   await page.getByRole('menuitem', { name: 'Switch world' }).click();
-  await page.getByText('Recent worlds').waitFor();
+  await page.getByText('My worlds').waitFor();
   await page.getByRole('button', { name: /Open Andara Reach/ }).click();
   await page.getByText('Recently edited').waitFor();
   check((await page.locator('.start-world-name').count()) === 5, 'home lists the five remaining entries');
@@ -1879,7 +1890,7 @@ try {
   }), { times: 1 });
   await page.locator('.wb-world').click();
   await page.getByRole('menuitem', { name: 'Switch world' }).click();
-  await page.getByText('Recent worlds').waitFor();
+  await page.getByText('My worlds').waitFor();
   await page.getByRole('button', { name: 'Create world' }).click();
   await page.getByLabel('Name').fill('Andara Reach');
   await page.getByLabel('Present').fill('1');
@@ -1920,8 +1931,7 @@ try {
     return button.contains(document.elementFromPoint(x + width / 2, y + height / 2));
   })), 'the open dialog leaves all three window controls clickable');
   await shot(page, 'm5.3-window-controls-dialog');
-  await closeWindow(app, page);
-  check(app.process().exitCode === 0, 'Close exits Builderr while the Create world dialog is open');
+  check(await closeWindow(app, page) === 0, 'Close exits Builderr while the Create world dialog is open');
   rmSync(join(worldsDir, 'Builderr', 'Andara Reach'), { recursive: true });
   ({ app, page } = await launch());
   await page.getByText('Folder not found').waitFor();
@@ -3096,8 +3106,4 @@ try {
   await shot(page, 'm5.6-selected');
 
   await quit(app);
-  console.log('all checks passed');
-} finally {
-  rmSync(userData, { recursive: true, force: true });
-  rmSync(worldsDir, { recursive: true, force: true });
 }

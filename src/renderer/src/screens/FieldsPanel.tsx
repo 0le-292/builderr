@@ -66,7 +66,7 @@ export function FieldsPanel({ worldId, entry, type, catalog, fields, references,
             setAdding(false);
           }}
         />
-      ) : (
+      ) : !connectionContext.readOnly && (
         <div className="wb-add-row">
           <Button variant="ghost" size="sm" icon="plus" disabled={!type} onClick={() => setAdding(true)}>
             {t('fieldForm.addField')}
@@ -141,7 +141,7 @@ function FieldRow({ worldId, entry, field, list, references, connectionContext, 
         ) : (
           <span className="field-row-label">{label}</span>
         )}
-        {isReference && hasValue && (
+        {!connectionContext.readOnly && isReference && hasValue && (
           <Button
             className="field-reference-add" variant="ghost" size="sm" icon="plus" iconOnly
             disabled={!baseType} onClick={() => setAddingReference(true)}
@@ -159,10 +159,10 @@ function FieldRow({ worldId, entry, field, list, references, connectionContext, 
               context={connectionContext}
               onAdd={() => setAddingReference(true)}
             />
-          : <ValueCell field={field} value={value} list={list} label={label} onSave={save} onTyping={() => setError(null)} />}
+          : <ValueCell readOnly={connectionContext.readOnly} field={field} value={value} list={list} label={label} onSave={save} onTyping={() => setError(null)} />}
         {error && <p className="wb-field-error-text text-caption">{error}</p>}
       </dd>
-      {extra && (
+      {extra && !connectionContext.readOnly && (
         <div className="menu-anchor field-row-menu" ref={menu.ref}>
           <Button
             variant="ghost"
@@ -238,6 +238,7 @@ function ReferenceValue({ label, addLabel, connections, context, onAdd }: {
   const closeEdit = useCallback(() => setEditing(null), []);
 
   if (!connections || (!connections.current.length && !connections.others.length)) {
+    if (context.readOnly) return <span className="wb-field-empty">{t('fieldValue.empty')}</span>;
     return (
       <button type="button" className="field-value-button" aria-label={addLabel} title={addLabel} disabled={!context.baseType} onClick={onAdd}>
         <span className="wb-field-empty">{t('fieldValue.empty')}</span>
@@ -254,7 +255,7 @@ function ReferenceValue({ label, addLabel, connections, context, onAdd }: {
       worldTime={context.worldTime}
       baseType={context.baseTypes.get(connection.entry.id)}
       onOpenEntry={context.onOpenEntry}
-      onEdit={() => setEditing(connection)}
+      onEdit={context.readOnly ? undefined : () => setEditing(connection)}
     />
   );
   return (
@@ -269,6 +270,7 @@ function ReferenceValue({ label, addLabel, connections, context, onAdd }: {
 }
 
 interface ValueProps {
+  readOnly?: boolean;
   field: FieldDef;
   value: FieldValue | undefined;
   list: ChoiceListInfo | undefined;
@@ -277,18 +279,21 @@ interface ValueProps {
   onTyping: () => void;
 }
 
-function ValueCell({ field, value, list, label, onSave, onTyping }: ValueProps) {
-  if (field.kind === 'boolean' || field.kind === 'choice') return <PickValue field={field} value={value} list={list} label={label} onSave={onSave} />;
-  return <TypedValue field={field} value={value} label={label} onSave={onSave} onTyping={onTyping} />;
+function ValueCell({ readOnly, field, value, list, label, onSave, onTyping }: ValueProps) {
+  if (field.kind === 'boolean' || field.kind === 'choice') return <PickValue readOnly={readOnly} field={field} value={value} list={list} label={label} onSave={onSave} />;
+  return <TypedValue readOnly={readOnly} field={field} value={value} label={label} onSave={onSave} onTyping={onTyping} />;
 }
 
 /** Text and numbers: the value is a button; a click turns it into a box. Enter or clicking away saves, Escape cancels. */
-function TypedValue({ field, value, label, onSave, onTyping }: Omit<ValueProps, 'list'>) {
+function TypedValue({ readOnly, field, value, label, onSave, onTyping }: Omit<ValueProps, 'list'>) {
   const [draft, setDraft] = useState<string | null>(null);
   const [problem, setProblem] = useState<NumberProblem | null>(null);
   const isNumber = field.kind === 'number';
 
   const shown = value === undefined ? null : isNumber ? formatNumber(value as number) : String(value);
+
+  if (readOnly) return shown === null ? <span className="wb-field-empty">{t('fieldValue.empty')}</span>
+    : <span className={isNumber ? 'wb-number' : 'field-value-text'}>{shown}{isNumber && field.unit && <span className="field-unit"> {field.unit}</span>}</span>;
 
   if (draft === null)
     return (
@@ -361,7 +366,7 @@ function TypedValue({ field, value, label, onSave, onTyping }: Omit<ValueProps, 
 }
 
 /** Yes/no and choices: the value opens a small menu. Several choices keep the menu open. */
-function PickValue({ field, value, list, label, onSave }: Omit<ValueProps, 'onTyping'>) {
+function PickValue({ readOnly, field, value, list, label, onSave }: Omit<ValueProps, 'onTyping'>) {
   const menu = useMenu();
   const chosen = Array.isArray(value) ? value : [];
 
@@ -373,6 +378,9 @@ function PickValue({ field, value, list, label, onSave }: Omit<ValueProps, 'onTy
       .map(optionLabel)
       .join(', ');
   }
+
+  if (readOnly) return shown === null ? <span className="wb-field-empty">{t('fieldValue.empty')}</span>
+    : <span className="field-value-text">{shown}</span>;
 
   const choose = async (next: FieldValue | null, close: boolean) => {
     if (close) menu.setOpen(false);

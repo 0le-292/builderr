@@ -13,11 +13,12 @@ export interface EntryImageActions {
   remove: () => void;
 }
 
-export function EntryImagePanel({ worldId, entryName, imageId, actions, children }: {
+export function EntryImagePanel({ worldId, entryName, imageId, actions, readOnly, children }: {
   worldId: string;
   entryName: string;
   imageId: string | null;
   actions: EntryImageActions;
+  readOnly?: boolean;
   children: ReactNode;
 }) {
   const [dragging, setDragging] = useState(false);
@@ -53,16 +54,16 @@ export function EntryImagePanel({ worldId, entryName, imageId, actions, children
           <button type="button" className="entry-image-open" aria-label={t('images.open')} onClick={() => setViewing(imageId)}>
             <img src={api.imageUrl(worldId, imageId, true)} alt={entryName} draggable={false} />
           </button>
-          <div className="entry-image-actions">
+          {!readOnly && <div className="entry-image-actions">
             <Button variant="ghost" size="sm" onClick={actions.choose} disabled={actions.disabled}>{t('images.replace')}</Button>
             <Button variant="ghost" size="sm" onClick={actions.remove} disabled={actions.disabled}>{t('images.remove')}</Button>
-          </div>
+          </div>}
         </div>
       )}
       {children}
       {(!imageId && !actions.uploading || actions.error) && (
         <div>
-          {!imageId && !actions.uploading && <Button variant="ghost" size="sm" icon="plus" onClick={actions.choose} disabled={actions.disabled}>{t('images.add')}</Button>}
+          {!readOnly && !imageId && !actions.uploading && <Button variant="ghost" size="sm" icon="plus" onClick={actions.choose} disabled={actions.disabled}>{t('images.add')}</Button>}
           {actions.error && <p className="entry-image-error text-ui" role="alert">{actions.error}</p>}
         </div>
       )}

@@ -60,6 +60,7 @@ export async function saveImageFile(
     await writeFile(previewPath, preview, { flag: 'wx' });
     // The World may have closed (or another copy may have opened) during processing.
     if (worlds.db(worldId) !== db) throw new WorldError('world_not_open');
+    worlds.requireWritable(worldId);
     const { name: createdBy } = db.prepare('SELECT name FROM author_list WHERE id = ?').get(authorId) as { name: string };
     db.prepare(`
       INSERT INTO image_file (id, filename, original_name, media_type, size, width, height, created_by, created_at)

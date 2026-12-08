@@ -12,6 +12,10 @@ import { AppSettingsStore, placeTreeExpansion } from './app-settings';
 import type { AppUpdates } from './app-updates';
 import { localWritingAuthor } from './author-list';
 import { asUpdateInput, fail, onError, readJson } from './http';
+import { ConnectedServers, remoteWorldKey, type SessionProtection } from './connected-servers';
+import { LocalTransfer } from './local-transfer';
+import { parseAssignments } from './transfer-files';
+import { movedLocationAt } from './world-move';
 import { WorldStore } from './world-store';
 import { viewStores, worldContentRoutes } from './world-routes';
 
@@ -22,6 +26,8 @@ export interface ServerOptions {
   defaultWorldsDir: string;
   /** Secret every request must carry. Keeps other programs and websites on this PC out. */
   token: string;
+  testBuild?: boolean;
+  sessionProtection?: SessionProtection;
   /** Built interface to serve at "/". Not set in development and tests. */
   rendererDir?: string;
   /** Extra origin allowed to call the API (the Vite dev server during development). */
@@ -35,6 +41,8 @@ export function createApp(options: ServerOptions) {
   const views = viewStores(options.appDataDir);
   const worlds = new WorldStore();
   const author = () => localWritingAuthor(settings.author());
+  const servers = new ConnectedServers(settings, options.testBuild === true, options.sessionProtection);
+  const transfer = new LocalTransfer(worlds, servers);
   const app = new Hono();
 
   // --- Access: only the app itself may talk to this server ---------------------
@@ -60,6 +68,7 @@ export function createApp(options: ServerOptions) {
     const recentWorlds: RecentWorld[] = s.recentWorlds.map((w) => ({
       ...w,
       available: WorldStore.looksLikeWorld(w.path),
+      moved: movedLocationAt(w.path),
     }));
     return {
       authorName: s.authorName,
@@ -117,6 +126,69 @@ export function createApp(options: ServerOptions) {
     if (typeof body?.path !== 'string') return fail(c, 'invalid_input');
     settings.forget(body.path);
     return c.json(appState());
+  });
+
+  app.get('/api/servers', async (c) => c.json(await servers.list()));
+  app.post('/api/servers/probe', async (c) => {
+    const b = await readJson(c);
+    return typeof b?.address === 'string' ? c.json(await servers.probe(b.address)) : fail(c, 'invalid_input');
+  });
+  app.post('/api/servers', async (c) => {
+    const b = await readJson(c);
+    if (typeof b?.address !== 'string' || typeof b.email !== 'string' || typeof b.password !== 'string'
+      || (b.writerName !== undefined && typeof b.writerName !== 'string')) return fail(c, 'invalid_input');
+    return c.json(await servers.connect(b.address, { email: b.email, password: b.password, writerName: b.writerName }), 201);
+  });
+  app.patch('/api/servers/:server', async (c) => {
+    const b = await readJson(c);
+    return typeof b?.writerName === 'string'
+      ? c.json(await servers.rename(c.req.param('server'), b.writerName)) : fail(c, 'invalid_input');
+  });
+  app.delete('/api/servers/:server', async (c) => {
+    await servers.signOut(c.req.param('server'));
+    return c.body(null, 204);
+  });
+  app.get('/api/servers/:server/accounts', async (c) => {
+    const { server, token } = servers.session(c.req.param('server'));
+    const query = new URLSearchParams({ q: c.req.query('q') ?? '' });
+    if (c.req.query('for') === 'upload') query.set('for', 'upload');
+    return c.json(await servers.json(server.address, `/api/accounts?${query}`, 'GET', undefined, token));
+  });
+  app.post('/api/servers/:server/worlds', async (c) => {
+    const b = await readJson(c);
+    const input = asCreateInput(b && { ...b, parentDir: '' });
+    return input ? c.json(await servers.create(c.req.param('server'), input), 201) : fail(c, 'invalid_input');
+  });
+  app.post('/api/local-transfer/authors', async (c) => {
+    const b = await readJson(c);
+    return typeof b?.path === 'string' && b.path
+      ? c.json(transfer.authors(b.path, settings.author())) : fail(c, 'invalid_input');
+  });
+  app.post('/api/local-transfer/cancel', async (c) => {
+    const b = await readJson(c);
+    return typeof b?.path === 'string' && b.path
+      ? c.json(await transfer.cancel(b.path, settings.author())) : fail(c, 'invalid_input');
+  });
+  app.post('/api/local-transfer/upload', async (c) => {
+    const b = await readJson(c);
+    const assignments = parseAssignments(b?.assignments);
+    return typeof b?.path === 'string' && b.path && typeof b.serverId === 'string' && assignments
+      ? transfer.upload(c, b.path, b.serverId, assignments, settings.author()) : fail(c, 'invalid_input');
+  });
+
+  app.use('/api/worlds/:id/*', async (c, next) => {
+    const match = /^\/api\/worlds\/([^/]+)(.*)$/.exec(c.req.path);
+    if (!match) return next();
+    const [, id, suffix] = match as unknown as [string, string, string];
+    const remote = remoteWorldKey(id);
+    if (remote) return servers.proxyWorld(c, remote.serverId, remote.worldId, suffix);
+    const change = !['GET', 'HEAD'].includes(c.req.method);
+    const localView = /^\/entries\/[^/]+\/(network-view|family-tree|structure|structure-network)$/.test(suffix);
+    if (worlds.isOpen(id) && change) {
+      if (transfer.locked(id)) return fail(c, 'transfer_conflict', 409);
+      if (suffix !== '/close' && !localView) worlds.requireWritable(id);
+    }
+    return next();
   });
 
   // --- Worlds --------------------------------------------------------------------

@@ -2,12 +2,17 @@
 // offers the few things only the desktop can do (native folder picker, clipboard,
 // spelling suggestions for the right-click menu).
 
-import { app, BrowserWindow, dialog, ipcMain, Menu, session, shell, type IpcMainEvent } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, Menu, safeStorage, session, shell, type IpcMainEvent } from 'electron';
 import { randomBytes } from 'node:crypto';
-import { mkdirSync } from 'node:fs';
+import { createWriteStream, mkdirSync } from 'node:fs';
+import { rename, rm } from 'node:fs/promises';
+import { Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
 import { join } from 'node:path';
 import en from '../renderer/src/i18n/en.json';
 import { THEME_SURFACE, DEFAULT_THEME } from '../shared/design.generated';
+import { worldFolderName } from '../shared/validation';
+import { remoteWorldKey } from '../server/connected-servers';
 import { isWebAddress } from '../shared/web-address';
 import { startServer, type RunningServer } from '../server/index';
 import { AppUpdates } from '../server/app-updates';
@@ -47,6 +52,21 @@ async function start(): Promise<void> {
     appDataDir: app.getPath('userData'),
     defaultWorldsDir,
     token,
+    testBuild: IS_TEST_BUILD,
+    sessionProtection: {
+      encrypt: (key) => {
+        if (!safeStorage.isEncryptionAvailable()
+          || (process.platform === 'linux' && safeStorage.getSelectedStorageBackend() === 'basic_text')) return null;
+        return safeStorage.encryptString(key).toString('base64');
+      },
+      decrypt: (key) => {
+        try {
+          return safeStorage.decryptString(Buffer.from(key, 'base64'));
+        } catch {
+          return null;
+        }
+      },
+    },
     rendererDir: devUrl ? undefined : join(import.meta.dirname, '../renderer'),
     devOrigin: devUrl ? new URL(devUrl).origin : undefined,
     appUpdates: (settings) => new AppUpdates(
@@ -98,6 +118,33 @@ async function start(): Promise<void> {
   win.on('maximize', () => win?.webContents.send(IPC.windowMaximized, true));
   win.on('unmaximize', () => win?.webContents.send(IPC.windowMaximized, false));
   ipcMain.handle(IPC.windowMaximized, (event) => event.sender === win?.webContents && win.isMaximized());
+  ipcMain.handle(IPC.saveWorldZip, async (event, id: unknown, name: unknown) => {
+    if (!win || event.sender !== win.webContents || !server || typeof id !== 'string'
+      || !remoteWorldKey(id) || typeof name !== 'string') return false;
+    const source = `${server.url}/api/worlds/${id}/download`;
+    const { canceled, filePath } = await dialog.showSaveDialog(win, {
+      title: en.server.download,
+      defaultPath: join(app.getPath('downloads'), `${worldFolderName(name) || 'Builderr'}.zip`),
+      filters: [{ name: 'ZIP', extensions: ['zip'] }],
+    });
+    if (canceled || !filePath) return false;
+    const temp = `${filePath}.${randomBytes(8).toString('hex')}.part`;
+    try {
+      const result = await fetch(source, { headers: { authorization: `Bearer ${token}` } });
+      if (!result.ok || result.headers.get('content-type') !== 'application/zip' || !result.body) {
+        await result.body?.cancel();
+        return 'failed';
+      }
+      await pipeline(Readable.fromWeb(result.body as Parameters<typeof Readable.fromWeb>[0]),
+        createWriteStream(temp, { flags: 'wx' }));
+      await rename(temp, filePath);
+      return true;
+    } catch {
+      return 'failed';
+    } finally {
+      await rm(temp, { force: true }).catch(() => undefined);
+    }
+  });
   ipcMain.handle(IPC.windowAction, (event, action: unknown) => {
     if (event.sender !== win?.webContents) return;
     if (action === 'minimize') win.minimize();

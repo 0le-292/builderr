@@ -333,6 +333,9 @@ Eine **World** als Ordner auf dem eigenen Rechner. Es gilt der **Handover**. Nac
 **Server World** (Server-Welt):
 Eine **World** auf einem Server im **Server Mode**, mit einem **Owner** und **Members**. „Download as ZIP“ ergibt eine **Local World** als Kopie, das Original bleibt auf dem Server.
 
+**Moved World** (verschobene Welt):
+Eine **Local World**, deren Original nach dem Hochladen die **Server World** ist. Die lokale Welt-Datei merkt den Server und öffnet sich auch nach dem Kopieren nur noch zum Lesen. Solange der Server den Umzug nicht bestätigt hat, lässt er sich mit „Cancel move“ abbrechen.
+
 **Test Server** (Test-Server):
 Ein zweiter Server nur für Abnahmen, mit eigenen Daten. Nur ein **Test Build** verbindet sich dorthin, und ein **Test Build** nie zu einem echten Server.
 

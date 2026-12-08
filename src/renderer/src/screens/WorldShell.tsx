@@ -22,6 +22,7 @@ import { NetworkPage, newNetworkMemory, prepareStructureNetwork, type NetworkMem
 import { NewEntryDialog } from './NewEntryDialog';
 import { QuickSwitcher } from './QuickSwitcher';
 import { SearchPage } from './SearchPage';
+import { MembersDialog } from './ServerDialogs';
 import { Sidebar } from './Sidebar';
 import { SettingsPage } from './SettingsPage';
 import { StructurePage } from './StructurePage';
@@ -36,6 +37,7 @@ interface Props {
   layout: LayoutPrefs;
   onWorld: (w: WorldInfo) => void;
   onSwitchWorld: () => Promise<void>;
+  onOpenMoved: () => Promise<void>;
 }
 
 type UndoNotice =
@@ -48,7 +50,23 @@ type TrashView = Extract<Place, { kind: 'trash' | 'trashed-entry' }>;
 
 const TOAST_MS = 8000;
 
-export function WorldShell({ world, authorName, layout: savedLayout, onWorld, onSwitchWorld }: Props) {
+export function WorldShell({ world, authorName, layout: savedLayout, onWorld, onSwitchWorld, onOpenMoved }: Props) {
+  const readOnly = !!world.moved;
+  const [membersOpen, setMembersOpen] = useState(false);
+  const [serverError, setServerError] = useState<string | null>(null);
+  const remote = world.remote;
+  const openMoved = async () => {
+    setServerError(null);
+    try {
+      await onOpenMoved();
+    } catch (error) {
+      setServerError(errorText(codeOf(error)));
+    }
+  };
+  const download = async () => {
+    setServerError(null);
+    if (await window.wb?.saveWorldZip(world.id, world.name) === 'failed') setServerError(t('server.downloadFailed'));
+  };
   const [catalog, setCatalog] = useState<WorldTypes>({ types: [], fields: [], lists: [] });
   const [entries, setEntries] = useState<EntrySummary[] | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -556,17 +574,17 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
         : []),
       ...(isStructureType(baseType) ? [{ label: t('contextMenu.showStructure'), icon: 'structure' as const, onSelect: () => openSpecialView({ kind: 'structure', id }) }] : []),
       { label: t('contextMenu.showOnTimeline'), icon: 'timeline', disabled: !entry, onSelect: () => openTimeline(id) },
-      ...(entry ? [{
+      ...(!readOnly && entry ? [{
         label: t(entry.entryImageId ? 'images.replaceImage' : 'images.add'),
         icon: 'image' as const,
         disabled: !!imageOperation || undoBusy,
         onSelect: () => chooseImage(entry),
       }] : []),
-      entry?.favorite
+      ...(!readOnly ? [entry?.favorite
         ? { label: t('contextMenu.favoriteRemove'), icon: 'star-filled', onSelect: () => void setFavorite(id, false) }
         : { label: t('contextMenu.favoriteAdd'), icon: 'star', disabled: !entry, onSelect: () => void setFavorite(id, true) },
       'separator',
-      { label: t('contextMenu.trash'), icon: 'trash', disabled: !entry, onSelect: () => void moveToTrash(id) },
+      { label: t('contextMenu.trash'), icon: 'trash', disabled: !entry, onSelect: () => void moveToTrash(id) }] as MenuEntry[] : []),
     ];
   };
 
@@ -576,6 +594,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
   const entryShown = selected && !trashView && !settingsOpen && !searchOpen && !networkEntry && !specialViewEntry && !timeline;
   const inspectedTrashEntry = trashView?.kind === 'trashed-entry' ? trash?.find((entry) => entry.id === trashView.id) : undefined;
   const trashActions = {
+    readOnly,
     busy: trashBusy || undoBusy,
     onRestore: (id: string) => void restoreTrashEntry(id),
     onDelete: (entry: TrashedEntry, trigger: HTMLButtonElement) => askToDelete({ entry }, trigger),
@@ -674,6 +693,8 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
                 trashCount={trash?.length}
                 onTrash={() => show({ kind: 'trash' })}
                 onSwitchWorld={() => void switchWorld()}
+                onDownload={remote && window.wb ? download : undefined}
+                onMembers={remote?.canManageMembers ? () => setMembersOpen(true) : undefined}
               />
               <Button variant="ghost" size="sm" iconOnly icon="panel-left"
                 className={layout.sidebarOpen ? 'is-on' : undefined}
@@ -697,9 +718,9 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
               {t('shell.writingMode')}
             </Button>
           )}
-          <Button variant="secondary" size="sm" icon="plus" onClick={() => setNewEntryOpen(true)}>
+          {!readOnly && <Button variant="secondary" size="sm" icon="plus" onClick={() => setNewEntryOpen(true)}>
             {t('shell.newEntry')}
-          </Button>
+          </Button>}
           {entryShown && (
             <Button variant="ghost" size="sm" iconOnly icon="panel-right"
               className={layout.panelOpen ? 'is-on' : undefined}
@@ -737,6 +758,14 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
       )}
 
       <main className="shell-main">
+        {world.moved && <div className="server-moved text-ui" role="status">
+          <div>
+            <p>{t(world.moved.pending ? 'server.pendingNotice' : 'server.movedNotice', { world: world.name, server: world.moved.address })}</p>
+            <p className="text-caption">{t('server.readOnly')}</p>
+          </div>
+          {!world.moved.pending && <Button size="sm" onClick={() => void openMoved()}>{t('server.openServerWorld')}</Button>}
+        </div>}
+        {serverError && <p className="start-error text-ui" role="alert">{serverError}</p>}
         {closedSaveFailed && (
           <div className="editor-save-notice text-ui" role="alert">
             <span>{t('editor.saveFailed')}</span>
@@ -829,6 +858,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
             <EntryPage
               key={selected.id}
               worldId={world.id}
+              readOnly={readOnly}
               worldTime={world}
               entryId={selected.id}
               type={typeById.get(selected.typeId)}
@@ -839,7 +869,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
               imageEdit={imageEdit?.id === selected.id ? imageEdit : undefined}
               imageActions={{
                 uploading: imageOperation?.id === selected.id && imageOperation.uploading,
-                disabled: !!imageOperation || undoBusy,
+                disabled: readOnly || !!imageOperation || undoBusy,
                 error: imageError?.id === selected.id ? imageError.text : undefined,
                 choose: () => chooseImage(selected),
                 upload: (file) => changeImage(selected, file),
@@ -900,7 +930,9 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
         />
       )}
 
-      {newEntryOpen && (
+      {membersOpen && remote && <MembersDialog world={{ id: world.id, name: world.name, ...remote }}
+        onClose={() => setMembersOpen(false)} />}
+      {newEntryOpen && !readOnly && (
         <NewEntryDialog
           worldId={world.id}
           types={types}
@@ -947,11 +979,11 @@ function WorldHome({ world, types, entries, onOpen, onNew }: HomeProps) {
         <div className="shell-empty">
           <p className="text-ui-strong">{t('shell.emptyTitle')}</p>
           <p className="text-ui">{t('shell.emptyBody')}</p>
-          <div className="shell-empty-action">
+          {!world.moved && <div className="shell-empty-action">
             <Button variant="primary" icon="plus" onClick={onNew}>
               {t('shell.newEntry')}
             </Button>
-          </div>
+          </div>}
         </div>
       ) : (
         <section className="start-section">

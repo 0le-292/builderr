@@ -5,6 +5,7 @@
 import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import type { ConnectedServer, ServerWorld } from '../shared/server-api';
 import type { LayoutPrefs } from '../shared/api';
 import type { UpdatePreferences } from '../shared/app-updates';
 import { DEFAULT_THEME, THEMES, type ThemeId } from '../shared/design.generated';
@@ -18,6 +19,11 @@ export interface StoredRecentWorld {
   name: string;
 }
 
+export interface StoredServer extends ConnectedServer {
+  protectedToken: string | null;
+  cachedWorlds?: ServerWorld[];
+}
+
 export interface AppSettings {
   authorName: string | null;
   authorId: string | null;
@@ -27,6 +33,7 @@ export interface AppSettings {
   lastWorldPath: string | null;
   layout: LayoutPrefs;
   updates: UpdatePreferences;
+  servers: StoredServer[];
 }
 
 const DEFAULT_LAYOUT: LayoutPrefs = { sidebarOpen: true, panelOpen: true, expandedPlaceTree: [] };
@@ -38,6 +45,7 @@ const DEFAULTS: AppSettings = {
   recentWorlds: [],
   lastWorldPath: null,
   layout: DEFAULT_LAYOUT,
+  servers: [],
   updates: { autoUpdate: true, lastCheck: null, pendingInstall: null },
 };
 
@@ -53,6 +61,17 @@ export class AppSettingsStore {
 
   get(): AppSettings {
     return structuredClone(this.settings);
+  }
+
+  saveServer(server: StoredServer): void {
+    const exists = this.settings.servers.some(({ id }) => id === server.id);
+    this.update({ servers: exists
+      ? this.settings.servers.map((entry) => entry.id === server.id ? server : entry)
+      : [...this.settings.servers, server] });
+  }
+
+  forgetServer(id: string): void {
+    this.update({ servers: this.settings.servers.filter((server) => server.id !== id) });
   }
 
   setAuthorName(name: string): void {
@@ -116,7 +135,7 @@ export class AppSettingsStore {
     mkdirSync(dirname(this.file), { recursive: true });
     // Write to a temporary file first so a crash never leaves half a file behind.
     const tmp = `${this.file}.tmp`;
-    writeFileSync(tmp, JSON.stringify(updated, null, 2));
+    writeFileSync(tmp, JSON.stringify(updated, null, 2), { mode: 0o600 });
     renameSync(tmp, this.file);
     this.settings = updated;
   }
@@ -143,6 +162,10 @@ export class AppSettingsStore {
           expandedPlaceTree: placeTreeExpansion(raw.layout?.expandedPlaceTree) ?? [],
         },
         updates: storedUpdatePreferences(raw.updates),
+        servers: Array.isArray(raw.servers) ? raw.servers.filter((server) =>
+          server && typeof server.id === 'string' && typeof server.address === 'string'
+          && typeof server.account?.writerName === 'string'
+          && (server.protectedToken === null || typeof server.protectedToken === 'string')) : [],
       };
     } catch {
       // A damaged settings file must never stop the app from starting.

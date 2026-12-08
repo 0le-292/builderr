@@ -15,10 +15,12 @@ import { ConnectionsPanel } from './ConnectionsPanel';
 import { EntryImagePanel, type EntryImageActions } from './EntryImagePanel';
 import { EntryTimePanel } from './EntryTimePanel';
 import { FieldsPanel, visibleEntryFields } from './FieldsPanel';
+import { EntryReader } from './TrashPage';
 import { PlaceOverview } from './PlaceOverview';
 
 interface Props {
   worldId: string;
+  readOnly?: boolean;
   worldTime: WorldTime;
   entryId: string;
   type: EntryTypeInfo | undefined;
@@ -50,7 +52,7 @@ interface Props {
 }
 
 export function EntryPage(props: Props) {
-  const { worldId, entryId, type, catalog, entries, types, panelOpen, onOpenEntry, onNetwork, onFamilyTree, onStructure, onTimeline, onCreateEntry, onChanged, onTypes, onTrash, onMissing } = props;
+  const { worldId, readOnly, entryId, type, catalog, entries, types, panelOpen, onOpenEntry, onNetwork, onFamilyTree, onStructure, onTimeline, onCreateEntry, onChanged, onTypes, onTrash, onMissing } = props;
   const { connectionsRevision, onConnectionsChanged, onConnectionRemoved } = props;
   const [entry, setEntry] = useState<EntryDetail | null>(null);
   const [renaming, setRenaming] = useState(false);
@@ -121,7 +123,7 @@ export function EntryPage(props: Props) {
   const timeRules = entryTimeRules(type?.baseType);
   const favLabel = entry.favorite ? t('entry.favoriteRemove') : t('entry.favoriteAdd');
   const connectionContext = {
-    worldId, worldTime: props.worldTime, entryId, baseType: type?.baseType, types, entries, baseTypes, onOpenEntry,
+    worldId, readOnly, worldTime: props.worldTime, entryId, baseType: type?.baseType, types, entries, baseTypes, onOpenEntry,
     onCreatedEntry: onChanged,
     onChanged: onConnectionsChanged,
     onRemoved: onConnectionRemoved,
@@ -145,7 +147,7 @@ export function EntryPage(props: Props) {
             <Button variant="ghost" size="sm" icon="timeline" onClick={onTimeline}>
               {t('entry.timeline')}
             </Button>
-            <Button
+            {!readOnly && <><Button
               variant="ghost"
               size="sm"
               iconOnly
@@ -161,12 +163,17 @@ export function EntryPage(props: Props) {
               onToggle={setMenuOpen}
               onRename={() => setRenaming(true)}
               onTrash={() => onTrash(entry)}
-            />
+            /></>}
           </div>
         </div>
 
-        <EntryTitle worldId={worldId} entry={entry} editing={renaming} onEditing={setRenaming} onSaved={apply} />
-        <AliasLine worldId={worldId} entry={entry} onSaved={apply} />
+        {readOnly ? <>
+          <h1 className="wb-entry-title text-entry-title">{entry.name}</h1>
+          {entry.aliases.length > 0 && <p className="wb-entry-aliases text-ui">{t('entry.aliasesLabel')} {entry.aliases.join(', ')}</p>}
+        </> : <>
+          <EntryTitle worldId={worldId} entry={entry} editing={renaming} onEditing={setRenaming} onSaved={apply} />
+          <AliasLine worldId={worldId} entry={entry} onSaved={apply} />
+        </>}
         <p className="wb-entry-meta text-caption">
           {t('entry.lastEdited', { author: lastEdit.updatedBy, when: formatRelative(lastEdit.updatedAt) })}
         </p>
@@ -174,18 +181,21 @@ export function EntryPage(props: Props) {
 
       <div className="entry-body">
         <div className="entry-text">
-          <EntryEditor
+          {readOnly ? <EntryReader worldId={worldId} entry={entry} world={{
+            entryId: entry.id, entries, mentioned: entry.mentioned, types,
+            openEntry: onOpenEntry, createEntry: async () => null,
+          }} /> : <EntryEditor
             worldId={worldId}
             entry={entry}
             world={{ entryId: entry.id, entries, mentioned: entry.mentioned, types, openEntry: onOpenEntry, createEntry: onCreateEntry }}
             onSaved={setEntry}
             onEntryChanged={onChanged}
-          />
+          />}
         </div>
         {panelOpen && (
-          <EntryImagePanel worldId={worldId} entryName={entry.name} imageId={imageId} actions={props.imageActions}>
+          <EntryImagePanel worldId={worldId} entryName={entry.name} imageId={imageId} actions={props.imageActions} readOnly={readOnly}>
             {timeRules && (
-              <EntryTimePanel worldId={worldId} worldTime={props.worldTime} entry={entry} rules={timeRules} onSaved={apply} />
+              <EntryTimePanel worldId={worldId} worldTime={props.worldTime} entry={entry} rules={timeRules} onSaved={apply} readOnly={readOnly} />
             )}
             <FieldsPanel
               worldId={worldId}

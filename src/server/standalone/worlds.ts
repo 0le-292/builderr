@@ -1,7 +1,7 @@
 // Which Worlds the server has, who may use them, and opening their files when needed.
 
 import { randomUUID } from 'node:crypto';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, renameSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import type { CreateWorldInput, WorldInfo } from '../../shared/api';
@@ -36,6 +36,27 @@ export class ServerWorlds {
     const world = this.worlds.createInFolder(() => join(this.dir, id), input, accountWritingAuthor(account), id);
     this.db.prepare('INSERT INTO world (id, folder, owner_id, created_at) VALUES (?, ?, ?, ?)').run(id, id, account.id, now());
     return world;
+  }
+
+  wasUploaded(id: string, account: Account): boolean {
+    const row = this.row(id);
+    if (!row) return false;
+    if (row.owner_id !== account.id) throw new WorldError('transfer_conflict');
+    return true;
+  }
+
+  publishUpload(id: string, account: Account, stagedFolder: string): void {
+    const folder = join(this.dir, id);
+    // An orphaned folder can only be left by publication interrupted before the Server DB insert.
+    rmSync(folder, { recursive: true, force: true });
+    renameSync(stagedFolder, folder);
+    try {
+      this.db.prepare('INSERT INTO world (id, folder, owner_id, created_at) VALUES (?, ?, ?, ?)')
+        .run(id, id, account.id, now());
+    } catch (error) {
+      rmSync(folder, { recursive: true, force: true });
+      throw error;
+    }
   }
 
   /** Worlds the Account owns or is a Member of; the Server Admin gets all. */

@@ -890,3 +890,17 @@ body:has(.undo-toast) .update-toast { bottom: calc(var(--space-6) + var(--size-c
   object-fit: contain;
   cursor: zoom-out;
 }
+
+/* Server Mode */
+.start-actions { flex-wrap: wrap; }
+.start-world { display: flex; align-items: center; }
+.start-world-open { min-width: 0; }
+.start-world-menu { flex: none; }
+.start-world-menu .menu { right: 0; left: auto; width: max-content; }
+.server-dialog-left { margin-inline-end: auto; }
+.server-person, .server-moved { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
+.server-mapping { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; gap: var(--space-2); }
+.server-mapping-row { display: contents; }
+.server-progress { display: grid; grid-template-columns: 1fr auto; gap: var(--space-2); }
+.server-progress progress { grid-column: 1 / -1; width: 100%; accent-color: var(--accent); }
+.server-moved { padding: var(--space-2) var(--space-4); background: var(--surface-raised); color: var(--ink-secondary); }

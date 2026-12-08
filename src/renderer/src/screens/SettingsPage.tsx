@@ -135,18 +135,18 @@ function WorldSettings({ world, onSaved }: { world: WorldInfo; onSaved: (w: Worl
         }}
       />
       <div className="wb-field">
-        <span className="wb-field-label text-label">{t('worldSettings.folderLabel')}</span>
+        <span className="wb-field-label text-label">{t(world.remote ? 'server.server' : 'worldSettings.folderLabel')}</span>
         <div className="form-path">
           <span className="form-path-text text-ui" title={world.path}>
-            {world.path}
+            {world.remote?.address ?? world.path}
           </span>
-          {window.wb && (
+          {window.wb && world.path && (
             <Button size="sm" onClick={() => window.wb?.showFolder(world.path)}>
               {t('worldSettings.showFolder')}
             </Button>
           )}
         </div>
-        <div className="wb-field-hint text-caption">{t('worldSettings.folderHint')}</div>
+        {world.path && <div className="wb-field-hint text-caption">{t('worldSettings.folderHint')}</div>}
       </div>
       {formError && <p className="form-error text-caption">{formError}</p>}
       <div className="settings-actions">

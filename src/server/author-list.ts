@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto';
+import { WorldError } from './world-store';
 import { transaction } from './db/transaction';
 import type { WorldDb } from './db/world-db';
 
@@ -56,5 +58,47 @@ export function registerLocalAuthor(db: WorldDb, author: LocalAuthor): void {
     }
 
     db.prepare('INSERT INTO author_list (id, name) VALUES (?, ?)').run(author.id, author.name);
+  });
+}
+
+export function listAuthors(db: WorldDb): { id: string; name: string }[] {
+  return db.prepare('SELECT id, name FROM author_list ORDER BY name, id').all() as { id: string; name: string }[];
+}
+
+/** Merge collisions in Favorites, then move every foreign key before removing a merged author. */
+export function assignAuthors(
+  db: WorldDb, assignments: ReadonlyMap<string, { id: string; writerName: string }>, keepAsName: readonly string[],
+): void {
+  transaction(db, () => {
+    for (const id of keepAsName) {
+      // A downloaded World can already contain Account IDs. Keeping one as a name must
+      // detach its existing contributions from that Account, including any future renames.
+      db.prepare('UPDATE author_list SET id = ? WHERE id = ?').run(`name:${randomUUID()}`, id);
+    }
+    const temporary = new Map<string, { id: string; writerName: string }>();
+    for (const [source, target] of assignments) {
+      if (source === target.id) continue;
+      const id = `transfer:${randomUUID()}`;
+      if (db.prepare('UPDATE author_list SET id = ? WHERE id = ?').run(id, source).changes !== 1) {
+        throw new WorldError('transfer_invalid');
+      }
+      temporary.set(id, target);
+    }
+    for (const [source, target] of temporary) {
+      accountWritingAuthor(target).register(db);
+      db.prepare(`INSERT INTO favorite (author, entry_id, created_at)
+        SELECT ?, entry_id, created_at FROM favorite WHERE author = ?
+        ON CONFLICT (author, entry_id) DO UPDATE SET created_at = min(favorite.created_at, excluded.created_at)`).run(target.id, source);
+      db.prepare('DELETE FROM favorite WHERE author = ?').run(source);
+      for (const [table, columns] of Object.entries({
+        world: ['created_by'], entry: ['created_by', 'updated_by', 'trashed_by'],
+        entry_revision: ['author'], relation: ['created_by', 'updated_by'],
+        image_file: ['created_by'], change_log: ['author_id'],
+      })) {
+        for (const column of columns) db.prepare(`UPDATE ${table} SET ${column} = ? WHERE ${column} = ?`).run(target.id, source);
+      }
+      db.prepare('DELETE FROM author_list WHERE id = ?').run(source);
+    }
+    for (const target of assignments.values()) accountWritingAuthor(target).register(db);
   });
 }
