@@ -33,6 +33,7 @@ import type {
   StructureDetails,
   StructureView,
   Timeline,
+  TrashedEntry,
   UpdateEntryInput,
   UpdateFieldInput,
   UpdateRelationInput,
@@ -118,6 +119,9 @@ export const api = {
     call<EntryDetail>('PUT', `/api/worlds/${world}/entries/${id}/text`, { text } satisfies SetTextInput),
   trashEntry: (world: string, id: string) => call<EntryDetail>('POST', `/api/worlds/${world}/entries/${id}/trash`),
   restoreEntry: (world: string, id: string) => call<EntryDetail>('POST', `/api/worlds/${world}/entries/${id}/restore`),
+  listTrash: (world: string) => call<TrashedEntry[]>('GET', `/api/worlds/${world}/trash`),
+  deleteForever: (world: string, id: string) => call<{ deleted: number }>('DELETE', `/api/worlds/${world}/trash/${id}`),
+  emptyTrash: (world: string) => call<{ deleted: number }>('DELETE', `/api/worlds/${world}/trash`),
   setFavorite: (world: string, id: string, favorite: boolean) =>
     call<EntryDetail>(favorite ? 'PUT' : 'DELETE', `/api/worlds/${world}/entries/${id}/favorite`),
 

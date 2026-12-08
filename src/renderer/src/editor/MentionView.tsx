@@ -13,12 +13,14 @@ export function MentionView({ node }: ReactNodeViewProps) {
   const id = typeof node.attrs.id === 'string' ? node.attrs.id : '';
   const target = mentionTarget(world, id);
 
-  if (!target)
+  if (!target) {
+    const deletedName = deletedNameOf(node);
     return (
-      <NodeViewWrapper as="span" className="mention is-missing" data-entry-id={id}>
-        {deletedNameOf(node) ?? t('editor.deletedEntry')}
+      <NodeViewWrapper as="span" className={`mention is-missing${deletedName === null ? '' : ' is-deleted'}`}>
+        {deletedName ?? t('editor.deletedEntry')}
       </NodeViewWrapper>
     );
+  }
 
   const open = (e: React.MouseEvent) => {
     e.preventDefault();

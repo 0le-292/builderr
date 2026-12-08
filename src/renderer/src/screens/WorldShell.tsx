@@ -4,7 +4,8 @@
 // The mouse's side buttons go Back/Forward through the pages opened before (navigation/history.ts).
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import type { EntryDetail, EntrySummary, EntryTypeInfo, LayoutPrefs, PlaceTreeEntry, RelationInfo, WorldInfo, WorldTypes } from '../../../shared/api';
+import { createPortal } from 'react-dom';
+import type { EntryDetail, EntrySummary, EntryTypeInfo, LayoutPrefs, PlaceTreeEntry, RelationInfo, TrashedEntry, WorldInfo, WorldTypes } from '../../../shared/api';
 import { isStructureType } from '../../../shared/api';
 import { saveBeforeClose } from '../api/before-close';
 import { api, codeOf } from '../api/client';
@@ -25,6 +26,7 @@ import { SettingsPage } from './SettingsPage';
 import { StructurePage } from './StructurePage';
 import { TimelinePage, newTimelineMemory } from './TimelinePage';
 import { TitleBar } from './TitleBar';
+import { TrashDialog, TrashedEntryPage, TrashPage, type TrashConfirmation } from './TrashPage';
 import { WorldMenu } from './WorldMenu';
 
 interface Props {
@@ -40,6 +42,7 @@ type UndoNotice =
   | { kind: 'relation'; relation: RelationInfo; name: string };
 
 type SpecialView = Extract<Place, { kind: 'family-tree' | 'structure' }>;
+type TrashView = Extract<Place, { kind: 'trash' | 'trashed-entry' }>;
 
 const TOAST_MS = 8000;
 
@@ -56,6 +59,15 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
   const [writing, setWriting] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [trashView, setTrashView] = useState<TrashView | null>(null);
+  const [trash, setTrash] = useState<TrashedEntry[] | null>(null);
+  const [trashRevision, setTrashRevision] = useState(0);
+  const [trashLoadError, setTrashLoadError] = useState<string | null>(null);
+  const [trashActionError, setTrashActionError] = useState<string | null>(null);
+  const [trashBusy, setTrashBusy] = useState(false);
+  const [trashConfirmation, setTrashConfirmation] = useState<TrashConfirmation | null>(null);
+  const [trashConfirmError, setTrashConfirmError] = useState<string | null>(null);
+  const trashTrigger = useRef<HTMLButtonElement | null>(null);
   const [newEntryOpen, setNewEntryOpen] = useState(false);
   /** Set while the "New entry" dialog was opened from the editor's suggestion list. */
   const [newEntryName, setNewEntryName] = useState<string | null>(null);
@@ -99,6 +111,17 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
       setEntries(en);
     });
   }, [world.id]);
+
+  const refreshTrash = () => setTrashRevision((n) => n + 1);
+  useEffect(() => {
+    let active = true;
+    setTrashLoadError(null);
+    void api.listTrash(world.id).then(
+      (list) => { if (active) setTrash(list); },
+      (err) => { if (active) setTrashLoadError(errorText(codeOf(err))); },
+    );
+    return () => { active = false; };
+  }, [world.id, trashRevision]);
 
   // Ctrl+K: the editor uses it first for links on selected text and then marks the key as handled.
   useEffect(() => {
@@ -175,6 +198,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
       setSelectedId(id);
       setEntryToReveal({ id });
       setSettingsOpen(false);
+      setTrashView(null);
       setSearchOpen(false);
       setNetworkId(null);
       setSpecialView(null);
@@ -195,18 +219,92 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
 
   /** Into the Trash, from its page or a right-click anywhere. Undo is offered for a while. */
   const moveToTrash = async (id: string) => {
-    if (!(await saveEntryText(world.id, id))) return;
-    const result = await api.trashEntry(world.id, id);
-    upsert(result);
-    if (selectedId === id) {
-      setSelectedId(null);
-      setWriting(false);
+    if (trashBusy || undoBusy) return;
+    setTrashBusy(true);
+    try {
+      if (!(await saveEntryText(world.id, id))) return;
+      const result = await api.trashEntry(world.id, id);
+      upsert(result);
+      if (result.trashedAt) {
+        const row = { id, typeId: result.typeId, name: result.name, trashedAt: result.trashedAt, trashedBy: authorName };
+        setTrash((list) => list && [row, ...list.filter((entry) => entry.id !== id)]);
+      }
+      setSelectedId((current) => current === id ? null : current);
+      if (selectedId === id) setWriting(false);
+      setNetworkId((current) => current === id ? null : current);
+      setSpecialView((current) => current?.id === id ? null : current);
+      setConnectionsRevision((n) => n + 1);
+      refreshTrash();
+      setUndoError(null);
+      setUndoNotice({ kind: 'entry', entry: result });
+    } finally {
+      setTrashBusy(false);
     }
-    if (networkId === id) setNetworkId(null);
-    setSpecialView((current) => current?.id === id ? null : current);
+  };
+
+  const removeFromTrash = (id: string | null) => {
+    setTrash((list) => list?.filter((entry) => id !== null && entry.id !== id) ?? null);
+    setTrashView((view) => view?.kind === 'trashed-entry' && (id === null || view.id === id) ? { kind: 'trash' } : view);
+    setUndoNotice((notice) => notice?.kind === 'entry' && (id === null || notice.entry.id === id) ? null : notice);
+  };
+
+  const restoreFromTrash = async (id: string) => {
+    const restored = await api.restoreEntry(world.id, id);
+    upsert(restored);
+    removeFromTrash(id);
     setConnectionsRevision((n) => n + 1);
-    setUndoError(null);
-    setUndoNotice({ kind: 'entry', entry: result });
+    refreshTrash();
+    return restored;
+  };
+
+  const restoreTrashEntry = async (id: string) => {
+    if (trashBusy || undoBusy) return;
+    setTrashBusy(true);
+    setTrashActionError(null);
+    try {
+      await restoreFromTrash(id);
+    } catch (err) {
+      setTrashActionError(errorText(codeOf(err)));
+    } finally {
+      setTrashBusy(false);
+    }
+  };
+
+  const askToDelete = (confirmation: TrashConfirmation, trigger: HTMLButtonElement) => {
+    trashTrigger.current = trigger;
+    setTrashActionError(null);
+    setTrashConfirmError(null);
+    setTrashConfirmation(confirmation);
+  };
+
+  const closeTrashConfirmation = useCallback(() => {
+    if (trashBusy) return;
+    setTrashConfirmation(null);
+    requestAnimationFrame(() => trashTrigger.current?.focus());
+  }, [trashBusy]);
+
+  const permanentlyDelete = async () => {
+    if (!trashConfirmation || trashBusy || undoBusy) return;
+    setTrashBusy(true);
+    setTrashConfirmError(null);
+    try {
+      // The server updates Mentions in stored texts. Flush editor drafts before
+      // that rewrite so a later save cannot overwrite the saved names.
+      if (!(await saveAllEditors())) {
+        setTrashConfirmError(t('editor.saveFailed'));
+        return;
+      }
+      const id = 'entry' in trashConfirmation ? trashConfirmation.entry.id : null;
+      if (id === null) await api.emptyTrash(world.id);
+      else await api.deleteForever(world.id, id);
+      removeFromTrash(id);
+      refreshTrash();
+      setTrashConfirmation(null);
+    } catch (err) {
+      setTrashConfirmError(errorText(codeOf(err)));
+    } finally {
+      setTrashBusy(false);
+    }
   };
 
   /** The kept state of an Entry's Network, made on first use. */
@@ -223,6 +321,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
     setSpecialView(null);
     setTimeline(null);
     setSettingsOpen(false);
+    setTrashView(null);
     setSearchOpen(false);
     setWriting(false);
   }, []);
@@ -232,6 +331,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
     setNetworkId(null);
     setTimeline(null);
     setSettingsOpen(false);
+    setTrashView(null);
     setSearchOpen(false);
     setSwitcherOpen(null);
     setWriting(false);
@@ -243,6 +343,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
     setNetworkId(null);
     setSpecialView(null);
     setSettingsOpen(false);
+    setTrashView(null);
     setSearchOpen(false);
     setWriting(false);
   }, []);
@@ -268,15 +369,13 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
   };
 
   const undo = async () => {
-    if (!undoNotice || undoBusy) return;
+    if (!undoNotice || undoBusy || trashBusy) return;
     setUndoBusy(true);
     setUndoError(null);
     try {
       if (undoNotice.kind === 'entry') {
-        const restored = await api.restoreEntry(world.id, undoNotice.entry.id);
-        upsert(restored);
+        const restored = await restoreFromTrash(undoNotice.entry.id);
         openEntry(restored.id, restored.typeId);
-        setConnectionsRevision((n) => n + 1);
       } else {
         await api.restoreRelation(world.id, undoNotice.relation);
         connectionsChanged();
@@ -291,7 +390,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
 
   // The page shown right now, as the history sees it. Every change the author makes is a step;
   // Back/Forward move the history first, so the page they show is no new step.
-  const place: Place = settingsOpen
+  const place: Place = trashView ?? (settingsOpen
     ? { kind: 'settings' }
     : searchOpen
       ? { kind: 'search', query: searchQuery }
@@ -303,13 +402,15 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
         ? { kind: 'timeline', highlight: timeline.highlight }
         : selectedId
         ? { kind: 'entry', id: selectedId }
-        : { kind: 'home' };
+        : { kind: 'home' });
   const placeKey = JSON.stringify(place);
 
-  /** An Entry page that cannot be shown any more: in the Trash or deleted. */
+  /** Skip pages whose Entry is no longer available in that view. */
   const gone = useCallback(
-    (p: Place) => (p.kind === 'entry' || p.kind === 'network' || p.kind === 'family-tree' || p.kind === 'structure') && !!entries && !entries.some((e) => e.id === p.id),
-    [entries],
+    (p: Place) => p.kind === 'trashed-entry'
+      ? !!trash && !trash.some((e) => e.id === p.id)
+      : (p.kind === 'entry' || p.kind === 'network' || p.kind === 'family-tree' || p.kind === 'structure') && !!entries && !entries.some((e) => e.id === p.id),
+    [entries, trash],
   );
 
   useLayoutEffect(() => {
@@ -326,6 +427,8 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
         return;
       }
       setSwitcherOpen(null);
+      setTrashView(p.kind === 'trash' || p.kind === 'trashed-entry' ? p : null);
+      setTrashActionError(null);
       setSettingsOpen(p.kind === 'settings');
       setSearchOpen(p.kind === 'search');
       if (p.kind === 'search') setSearchQuery(p.query);
@@ -382,6 +485,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
   // Right-click on an Entry anywhere (sidebar, Favorites, search hits, Quick Switcher, a Mention
   // in the text, recent edits) and on empty space. Text and Web Links have their own menus.
   const onContextMenu = (e: React.MouseEvent) => {
+    if (trashConfirmation) return;
     const row = (e.target as Element).closest('[data-entry-id]');
     const id = row?.getAttribute('data-entry-id');
     if (id) return requestContextMenu(e, () => entryMenu(id));
@@ -415,13 +519,20 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
   const panelOpen = layout.panelOpen && !writing;
   const networkEntry = networkId ? (entries?.find((e) => e.id === networkId) ?? null) : null;
   const specialViewEntry = specialView ? entries?.find((e) => e.id === specialView.id) : undefined;
-  const entryShown = selected && !settingsOpen && !searchOpen && !networkEntry && !specialViewEntry && !timeline;
+  const entryShown = selected && !trashView && !settingsOpen && !searchOpen && !networkEntry && !specialViewEntry && !timeline;
+  const inspectedTrashEntry = trashView?.kind === 'trashed-entry' ? trash?.find((entry) => entry.id === trashView.id) : undefined;
+  const trashActions = {
+    busy: trashBusy || undoBusy,
+    onRestore: (id: string) => void restoreTrashEntry(id),
+    onDelete: (entry: TrashedEntry, trigger: HTMLButtonElement) => askToDelete({ entry }, trigger),
+  };
 
   const openSearch = (query: string) => {
     setSwitcherOpen(null);
     setSearchQuery(query);
     setSearchOpen(true);
     setSettingsOpen(false);
+    setTrashView(null);
     setNetworkId(null);
     setSpecialView(null);
     setTimeline(null);
@@ -466,7 +577,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
   };
 
   return (
-    <div className={`shell world-shell${writing ? ' is-writing' : ''}`} onContextMenu={onContextMenu} inert={switchingWorld}>
+    <div className={`shell world-shell${writing ? ' is-writing' : ''}`} onContextMenu={onContextMenu} inert={switchingWorld || !!trashConfirmation}>
       {writing ? (
         <TitleBar>
           <Button variant="ghost" size="sm" icon="x" onClick={() => setWriting(false)}>
@@ -484,10 +595,13 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
                 onClose={() => setMenuOpen(false)}
                 onSettings={() => {
                   setSettingsOpen(true);
+                  setTrashView(null);
                   setNetworkId(null);
                   setSpecialView(null);
                   setTimeline(null);
                 }}
+                trashCount={trash?.length}
+                onTrash={() => show({ kind: 'trash' })}
                 onSwitchWorld={() => void switchWorld()}
               />
               <Button variant="ghost" size="sm" iconOnly icon="panel-left"
@@ -561,7 +675,29 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
           </div>
         )}
         <div className="shell-content wb-scroll" ref={contentRef}>
-          {settingsOpen && entries ? (
+          {inspectedTrashEntry ? (
+            <TrashedEntryPage
+              key={inspectedTrashEntry.id}
+              worldId={world.id}
+              entry={inspectedTrashEntry}
+              entries={entries ?? []}
+              types={typeById}
+              error={trashActionError}
+              onOpenEntry={openEntry}
+              {...trashActions}
+            />
+          ) : trashView ? (
+            <TrashPage
+              entries={trash}
+              types={typeById}
+              loadError={trashLoadError}
+              actionError={trashActionError}
+              onRetry={refreshTrash}
+              onOpen={(id) => show({ kind: 'trashed-entry', id })}
+              onEmpty={(trigger) => askToDelete({ count: trash?.length ?? 0 }, trigger)}
+              {...trashActions}
+            />
+          ) : settingsOpen && entries ? (
             <SettingsPage
               world={world}
               catalog={catalog}
@@ -654,7 +790,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
               ? t('entry.trashed', { name: undoNotice.entry.name })
               : t('connections.removed', { name: undoNotice.name }))}
           </span>
-          <Button variant="ghost" size="sm" disabled={undoBusy} onClick={() => void undo()}>
+          <Button variant="ghost" size="sm" disabled={undoBusy || trashBusy} onClick={() => void undo()}>
             {t('entry.undo')}
           </Button>
           <Button variant="ghost" size="sm" iconOnly icon="x" onClick={() => setUndoNotice(null)}>
@@ -694,6 +830,16 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
         />
       )}
 
+      {trashConfirmation && createPortal(
+        <TrashDialog
+          confirmation={trashConfirmation}
+          busy={trashBusy}
+          error={trashConfirmError}
+          onClose={closeTrashConfirmation}
+          onConfirm={() => void permanentlyDelete()}
+        />,
+        document.body,
+      )}
     </div>
   );
 }

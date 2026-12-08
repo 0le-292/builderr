@@ -73,6 +73,28 @@
     "showFolder": "Show folder",
     "switchWorld": "Switch world"
   },
+  "trash": {
+    "title": "Trash",
+    "menu": "Trash ({count})",
+    "entry": "Entry",
+    "deleted": "Deleted",
+    "deletedBy": "Deleted by",
+    "unknownAuthor": "Unknown",
+    "actions": "Actions",
+    "restore": "Restore",
+    "deleteForever": "Delete forever",
+    "emptyTrash": "Empty trash",
+    "empty": "Trash is empty",
+    "readOnly": "In trash · Read only",
+    "deleteTitle": "Delete forever?",
+    "emptyTitle": "Empty trash?",
+    "deleteBody": "Permanently delete {name} and its relations?",
+    "emptyOne": "Permanently delete the 1 entry in the trash and its relations?",
+    "emptyMany": "Permanently delete all {count} entries in the trash and their relations?",
+    "irreversible": "This cannot be undone.",
+    "cancel": "Cancel",
+    "retry": "Retry"
+  },
   "titleBar": {
     "label": "Title bar",
     "windowControls": "Window controls",

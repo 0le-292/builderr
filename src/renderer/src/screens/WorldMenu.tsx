@@ -10,10 +10,12 @@ interface WorldMenuProps {
   onToggle: () => void;
   onClose: () => void;
   onSettings: () => void;
+  trashCount: number | undefined;
+  onTrash: () => void;
   onSwitchWorld: () => void;
 }
 
-export function WorldMenu({ world, open, onToggle, onClose, onSettings, onSwitchWorld }: WorldMenuProps) {
+export function WorldMenu({ world, open, onToggle, onClose, onSettings, trashCount, onTrash, onSwitchWorld }: WorldMenuProps) {
   const ref = useRef<HTMLDivElement>(null);
   useDismiss(ref, open, onClose);
 
@@ -33,6 +35,9 @@ export function WorldMenu({ world, open, onToggle, onClose, onSettings, onSwitch
           <div role="menu" aria-label={world.name}>
             <MenuItem icon="settings" onSelect={pick(onSettings)}>
               {t('worldMenu.settings')}
+            </MenuItem>
+            <MenuItem icon="trash" onSelect={pick(onTrash)}>
+              {trashCount === undefined ? t('trash.title') : t('trash.menu', { count: trashCount })}
             </MenuItem>
             {window.wb && (
               <MenuItem icon="world" onSelect={pick(() => window.wb?.showFolder(world.path))}>
