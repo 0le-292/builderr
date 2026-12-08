@@ -1976,6 +1976,23 @@ try {
   await page.locator('.shell-world-title').waitFor();
   await forward.click();
   await titleIs('Kethra IV');
+  // Verify the actual shipped ZIP, including the image files after extraction.
+  const acceptanceImages = page.locator('.inline-image-block img');
+  await acceptanceImages.nth(2).waitFor({ state: 'attached' });
+  check(await acceptanceImages.count() === 3, 'acceptance ZIP contains three Inline Images');
+  for (const image of await acceptanceImages.all()) await image.evaluate((img) => img.decode());
+  await page.locator('.entry-image-open img').evaluate((img) => img.decode());
+  check(await page.locator('.inline-image-block figcaption').first().textContent() === 'Kethra IV from orbit', 'acceptance caption survives ZIP handover');
+  await shot(page, 'm5.7-acceptance-images');
+  const acceptanceTrash = await fixtureApi('GET', `${fixtureBase}/trash`);
+  check(acceptanceTrash.length === 2, 'acceptance ZIP contains two trashed Entries');
+  // Later scenarios start with their own clean image and trash fixtures.
+  await fixtureApi('DELETE', `${fixtureBase}/trash`);
+  for (const name of ['Kethra IV', 'Ilya Corrin']) await fixtureApi('PUT', `${fixtureBase}/entries/${ids.get(name)}/image`, { imageId: null });
+  const acceptancePlanet = await fixtureApi('GET', `${fixtureBase}/entries/${ids.get('Kethra IV')}`);
+  await fixtureApi('PUT', `${fixtureBase}/entries/${ids.get('Kethra IV')}/text`, {
+    text: { ...acceptancePlanet.text, content: acceptancePlanet.text.content.filter((node) => node.type !== 'inlineImage') },
+  });
   await worldTitleBar.getByRole('button', { name: 'Toggle sidebar' }).click();
   check(await worldTitleBar.locator('.wb-world').isVisible() && await worldTitleBar.getByRole('button', { name: 'Search', exact: true }).isVisible(),
     'World menu and search stay available with the sidebar folded');
