@@ -411,6 +411,8 @@ export interface RelationInfo {
   timeSpan: TimeSpan | null;
   createdAt: string;
   createdBy: string;
+  /** Keeps the original Author when undoing deletion, even after a name change. */
+  createdById: string;
   updatedAt: string;
   updatedBy: string;
 }

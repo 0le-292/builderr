@@ -6,6 +6,9 @@ import { join, resolve } from 'node:path';
 import type { ApiErrorDetails, CreateWorldInput, ErrorCode, UpdateWorldInput, WorldInfo } from '../shared/api';
 import { parsePresentDate, type WorldDate } from '../shared/calendar';
 import { checkEraSuffix, checkWorldName, worldFolderName } from '../shared/validation';
+import { registerLocalAuthor, type LocalAuthor } from './author-list';
+import { now, recordChange } from './change-log';
+import { transaction } from './db/transaction';
 import { NotAWorldError, openWorldDb, WORLD_FILE_NAME, WorldNewerThanAppError, type WorldDb } from './db/world-db';
 
 /** An expected problem the interface can explain to the author. */
@@ -32,10 +35,6 @@ interface WorldRow {
   present_granularity: WorldDate['granularity'];
 }
 
-// Timestamps of the computer (created_at, updated_at) are bookkeeping, not
-// World Dates, so JavaScript's clock is fine here (ADR 0003 is about World Dates).
-export const now = () => new Date().toISOString();
-
 export class WorldStore {
   private readonly open = new Map<string, OpenWorld>();
 
@@ -45,7 +44,9 @@ export class WorldStore {
     return existsSync(file) && statSync(file).isFile();
   }
 
-  create(input: CreateWorldInput, author: string): WorldInfo {
+  constructor(private readonly author: () => LocalAuthor) {}
+
+  create(input: CreateWorldInput): WorldInfo {
     const name = input.name.trim();
     const eraSuffix = input.eraSuffix.trim();
     const problem = checkWorldName(name) ?? checkEraSuffix(eraSuffix);
@@ -60,18 +61,25 @@ export class WorldStore {
     if (existsSync(path)) throw new WorldError('world_folder_exists');
 
     mkdirSync(path);
+    let db: WorldDb | undefined;
     try {
-      const db = openWorldDb(join(path, WORLD_FILE_NAME), { create: true });
+      const opened = openWorldDb(join(path, WORLD_FILE_NAME), { create: true });
+      db = opened;
       const id = randomUUID();
       const t = now();
-      db.prepare(
-        `INSERT INTO world (singleton, id, name, era_suffix, present_value, present_granularity, created_by, created_at, updated_at)
-         VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      ).run(id, name, eraSuffix, present.value, present.granularity, author, t, t);
-      this.open.set(id, { db, path });
+      const author = this.author();
+      transaction(opened, () => {
+        registerLocalAuthor(opened, author);
+        opened.prepare(
+          `INSERT INTO world (singleton, id, name, era_suffix, present_value, present_granularity, created_by, created_at, updated_at)
+           VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        ).run(id, name, eraSuffix, present.value, present.granularity, author.id, t, t);
+        recordChange(opened, author.id, 'create', null, t);
+      });
+      this.open.set(id, { db: opened, path });
       return this.info(id);
     } catch (err) {
-      // Leave nothing half-made behind.
+      db?.close();
       rmSync(path, { recursive: true, force: true });
       throw err;
     }
@@ -79,25 +87,31 @@ export class WorldStore {
 
   openFolder(folder: string): WorldInfo {
     const path = resolve(folder);
-    for (const [id, w] of this.open) if (w.path === path) return this.info(id);
+    for (const [id, w] of this.open) if (w.path === path) {
+      registerLocalAuthor(w.db, this.author());
+      return this.info(id);
+    }
     if (!WorldStore.looksLikeWorld(path)) throw new WorldError('not_a_world');
 
-    let db: WorldDb;
+    let db: WorldDb | undefined;
     try {
       db = openWorldDb(join(path, WORLD_FILE_NAME), { create: false });
+      const row = db.prepare('SELECT id FROM world WHERE singleton = 1').get() as { id: string } | undefined;
+      if (!row) throw new NotAWorldError();
+      registerLocalAuthor(db, this.author());
+      this.open.get(row.id)?.db.close();
+      this.open.set(row.id, { db, path });
+      return this.info(row.id);
     } catch (err) {
+      db?.close();
       if (err instanceof WorldNewerThanAppError) throw new WorldError('world_newer_than_app');
-      if (err instanceof NotAWorldError) throw new WorldError('not_a_world');
-      // Anything else here means the file is not a usable SQLite database.
       throw new WorldError('not_a_world');
     }
-    const row = db.prepare('SELECT id FROM world WHERE singleton = 1').get() as { id: string } | undefined;
-    if (!row) {
-      db.close();
-      throw new WorldError('not_a_world');
-    }
-    this.open.set(row.id, { db, path });
-    return this.info(row.id);
+  }
+
+  refreshAuthor(): void {
+    const author = this.author();
+    for (const { db } of this.open.values()) registerLocalAuthor(db, author);
   }
 
   info(id: string): WorldInfo {
@@ -126,9 +140,14 @@ export class WorldStore {
     const present = date.value;
     // Renaming a World does not rename its folder: the other Author may have it
     // saved under that path, and the folder name does not matter to the app.
-    w.db
-      .prepare('UPDATE world SET name = ?, era_suffix = ?, present_value = ?, present_granularity = ?, updated_at = ? WHERE singleton = 1')
-      .run(name, eraSuffix, present.value, present.granularity, now());
+    if (name === current.name && eraSuffix === current.eraSuffix
+      && present.value === current.present.value && present.granularity === current.present.granularity) return current;
+    transaction(w.db, () => {
+      const t = now();
+      w.db.prepare('UPDATE world SET name = ?, era_suffix = ?, present_value = ?, present_granularity = ?, updated_at = ? WHERE singleton = 1')
+        .run(name, eraSuffix, present.value, present.granularity, t);
+      recordChange(w.db, this.author().id, 'settings', null, t);
+    });
     return this.info(id);
   }
 

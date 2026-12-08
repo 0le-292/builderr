@@ -82,7 +82,7 @@ describe('saving the text of an entry', () => {
     const s = await worldServer('Mara');
     const ilya = await s.create('Ilya Corrin');
     const kethra = await s.create('Kethra IV', 'place');
-    await s.call('PUT', '/api/app/author', { name: 'Jonas' });
+    await s.switchAuthor('Jonas');
     const text = doc(p(txt('Grew up on '), at(kethra.id), txt('.')));
     const res = await s.call('PUT', `${s.base}/entries/${ilya.id}/text`, { text });
     expect(res.status).toBe(200);
@@ -120,7 +120,7 @@ describe('saving the text of an entry', () => {
     const e = await s.create('Ilya Corrin');
     const text = doc(p(txt('Same')));
     await s.call('PUT', `${s.base}/entries/${e.id}/text`, { text });
-    await s.call('PUT', '/api/app/author', { name: 'Jonas' });
+    await s.switchAuthor('Jonas');
     const res = await s.call('PUT', `${s.base}/entries/${e.id}/text`, { text });
     expect(res.body.updatedBy).toBe('Mara');
   });
@@ -149,7 +149,7 @@ describe('revisions', () => {
   const revisions = (s: S, id: string) =>
     s.worlds
       .db(s.world.id)
-      .prepare('SELECT author, doc FROM entry_revision WHERE entry_id = ? ORDER BY id')
+      .prepare('SELECT a.name AS author, r.doc FROM entry_revision r JOIN author_list a ON a.id = r.author WHERE r.entry_id = ? ORDER BY r.id')
       .all(id) as unknown as Array<{ author: string; doc: string }>;
   const save = (s: S, id: string, words: string) => s.call('PUT', `${s.base}/entries/${id}/text`, { text: doc(p(txt(words))) });
 
@@ -172,7 +172,7 @@ describe('revisions', () => {
     const old = new Date(Date.now() - REVISION_SESSION_MS - 1000).toISOString();
     s.worlds.db(s.world.id).prepare('UPDATE entry_revision SET saved_at = ?').run(old);
     await save(s, e.id, 'Second draft');
-    await s.call('PUT', '/api/app/author', { name: 'Jonas' });
+    await s.switchAuthor('Jonas');
     await save(s, e.id, 'Jonas was here');
     expect(revisions(s, e.id).map((r) => r.author)).toEqual(['Mara', 'Mara', 'Jonas']);
   });

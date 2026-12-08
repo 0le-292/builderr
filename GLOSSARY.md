@@ -324,7 +324,7 @@ Ein Installer aus einem Pull Request, gedacht für eine Abnahme. Installiert sic
 Eine Person, die an einer **World** schreibt. Hat eine feste Kennung. Jede Änderung merkt sich die Kennung, angezeigt wird der Name aus der **Author List** der **World** (ADR 0008).
 
 **Author List** (Autorenliste):
-Die Liste in jeder **World**, welcher Kennung welcher Name gehört. In einer **Server World** steht dort der **Writer Name**, in einer **Local World** der Name, den man beim ersten Start des Programms eingibt.
+Die Liste in jeder **World**, welcher Kennung welcher Name gehört. In einer **Server World** steht dort der **Writer Name**, in einer **Local World** der Name aus den Programmeinstellungen. „Change name“ ändert ihn auch bei bereits gespeicherten Angaben dieses Autors.
 _Avoid_: Benutzertabelle
 
 **Local World** (lokale Welt):
@@ -373,7 +373,7 @@ Anzeige unten links in einer **World** auf dem Server: „Saved“, „Saving…
 _Avoid_: Sync (es wird nichts abgeglichen, siehe ADR 0001)
 
 **Change Log** (Änderungsprotokoll):
-Die Liste aller Änderungen einer **World**: wer, wann, an welchem **Entry**, welche Art (Text, **Field**, **Relation**, **Trash**). Grundlage für „zuletzt bearbeitet“ und den Aktivitätskalender.
+Diese Liste hält für jede Änderung einer **World** fest, wer sie wann und gegebenenfalls an welchem **Entry** vorgenommen hat. Sie erfasst Anlegen, Umbenennen, Text, **Fields**, **Aliases**, Bilder, **Relations**, Verschieben in den **Trash**, Wiederherstellen, **Delete Forever** und Welt-Einstellungen. Sie ist die Grundlage für „zuletzt bearbeitet“ und den Aktivitätskalender.
 _Avoid_: History (das ist der Verlauf der geöffneten Seiten), Audit-Log
 
 **Revision** (Fassung):

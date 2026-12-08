@@ -31,7 +31,7 @@ describe('field values', () => {
   it('saves values of every kind and counts as an edit', async () => {
     const s = await worldServer('Mara');
     const planet = await s.create('Kethra IV', 'place');
-    await s.call('PUT', '/api/app/author', { name: 'Jonas' });
+    await s.switchAuthor('Jonas');
     const set = (field: string, value: unknown) => s.call('PUT', `${s.base}/entries/${planet.id}/fields/${field}`, { value });
     await set('place.climate', '  cold desert ');
     await set('place.gravity', 0.8);
@@ -73,7 +73,7 @@ describe('field values', () => {
     const s = await worldServer('Mara');
     const p = await s.create('Kethra IV', 'place');
     await s.call('PUT', `${s.base}/entries/${p.id}/fields/place.climate`, { value: 'wet' });
-    await s.call('PUT', '/api/app/author', { name: 'Jonas' });
+    await s.switchAuthor('Jonas');
     const res = await s.call('PUT', `${s.base}/entries/${p.id}/fields/place.climate`, { value: 'wet' });
     expect(res.body.updatedBy).toBe('Mara');
   });

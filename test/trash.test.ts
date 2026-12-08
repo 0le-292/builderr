@@ -42,7 +42,7 @@ describe('listing the Trash', () => {
     expect(await s.trashCount()).toBe(0);
 
     await s.trash(kira.id);
-    await s.call('PUT', '/api/app/author', { name: 'Jonas' });
+    await s.switchAuthor('Jonas');
     await s.trash(kethra.id);
 
     const list = await s.listTrash();
@@ -101,7 +101,7 @@ describe('Mentions of an Entry deleted forever', () => {
     await s.write(log.id, doc(p(txt('Captain '), at(kira.id), txt(' left.'))));
     await s.call('PATCH', s.entryPath(kira.id), { name: 'Kira Vos' });
     await s.trash(kira.id);
-    await s.call('PUT', '/api/app/author', { name: 'Jonas' });
+    await s.switchAuthor('Jonas');
     const before = await s.entry(log.id);
 
     await s.deleteForever(kira.id);
@@ -127,7 +127,7 @@ describe('Empty Trash', () => {
     await s.connect('parent-of', kira.id, aren.id);
     await s.trash(kira.id);
     await s.trash(aren.id);
-    await s.call('PUT', '/api/app/author', { name: 'Jonas' });
+    await s.switchAuthor('Jonas');
     const before = await s.entry(keep.id);
 
     const res = await s.emptyTrash();

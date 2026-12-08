@@ -24,7 +24,7 @@ const EXCERPT_BEFORE = 50;
 /** Full-text hits read before sorting by name/Alias/text. More than shown, so the sorting has room. */
 const CANDIDATES = SEARCH_LIMIT * 5;
 
-export function searchWorld(db: WorldDb, author: string, query: string): SearchResult {
+export function searchWorld(db: WorldDb, authorId: string, query: string): SearchResult {
   const words = searchWords(query);
   if (words.length === 0) return { query, hits: [], more: false, textSearched: false };
   const long = words.filter((w) => [...w].length >= SEARCH_MIN_TEXT_CHARS);
@@ -39,8 +39,8 @@ export function searchWorld(db: WorldDb, author: string, query: string): SearchR
             `${SELECT} WHERE entry_search MATCH ? AND e.trashed_at IS NULL
              ORDER BY bm25(entry_search, 10.0, 5.0, 3.0, 1.0) LIMIT ${CANDIDATES}`,
           )
-          .all(author, long.map(phrase).join(' AND '))
-      : db.prepare(`${SELECT} WHERE e.trashed_at IS NULL`).all(author)
+          .all(authorId, long.map(phrase).join(' AND '))
+      : db.prepare(`${SELECT} WHERE e.trashed_at IS NULL`).all(authorId)
   ) as unknown as Row[];
 
   const hits: Array<{ hit: SearchHit; tier: number; order: number }> = [];

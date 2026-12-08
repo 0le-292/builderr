@@ -146,7 +146,7 @@ describe('creating a Relation', () => {
     const s = await cast('Mara');
     const a = await s.create('Ilya');
     const b = await s.create('Aren');
-    await s.call('PUT', '/api/app/author', { name: 'Jonas' });
+    await s.switchAuthor('Jonas');
     await s.connect('friend-of', a.id, b.id);
     expect((await s.entry(a.id)).updatedBy).toBe('Jonas');
     expect((await s.entry(b.id)).updatedBy).toBe('Jonas');
@@ -313,7 +313,7 @@ describe('changing and deleting a Relation', () => {
     const mara = await s.create('Mara');
     const kira = await s.create('Kira');
     const rel = (await s.connect('parent-of', mara.id, kira.id)).body;
-    await s.call('PUT', '/api/app/author', { name: 'Jonas' });
+    await s.switchAuthor('Jonas');
     const res = await s.call('PATCH', `${s.base}/relations/${rel.id}`, { certainty: 'disputed', role: 'Guardian', parentage: 'foster' });
     expect(res.body).toMatchObject({ id: rel.id, certainty: 'disputed', role: 'Guardian', parentage: 'foster', createdBy: 'Mara', updatedBy: 'Jonas' });
     expect((await s.entry(mara.id)).updatedBy).toBe('Jonas');
@@ -325,7 +325,7 @@ describe('changing and deleting a Relation', () => {
     const a = await s.create('Ilya');
     const b = await s.create('Aren');
     const rel = (await s.connect('friend-of', a.id, b.id, { role: 'Pilot' })).body;
-    await s.call('PUT', '/api/app/author', { name: 'Jonas' });
+    await s.switchAuthor('Jonas');
     expect((await s.call('PATCH', `${s.base}/relations/${rel.id}`, { role: ' Pilot ' })).body.updatedBy).toBe('Mara');
     expect((await s.entry(a.id)).updatedBy).toBe('Mara');
   });
@@ -346,7 +346,7 @@ describe('changing and deleting a Relation', () => {
     const kira = await s.create('Kira');
     const rebellion = await s.create('Rebellion', 'organization');
     const rel = (await s.connect('member-of', kira.id, rebellion.id, { role: 'Commander', certainty: 'rumor' })).body;
-    await s.call('PUT', '/api/app/author', { name: 'Jonas' });
+    await s.switchAuthor('Jonas');
     const gone = await s.call('DELETE', `${s.base}/relations/${rel.id}`);
     expect(gone.body).toEqual(rel);
     expect(await s.relationsOf(kira.id)).toEqual([]);
@@ -542,7 +542,7 @@ describe('changing a Relation Type that is in use', () => {
     const [a, b, c] = [await s.create('Ilya'), await s.create('Aren'), await s.create('Cy')];
     await s.connect('rival-of', a.id, b.id);
     await s.connect('rival-of', a.id, c.id);
-    await s.call('PUT', '/api/app/author', { name: 'Jonas' });
+    await s.switchAuthor('Jonas');
     const asked = await s.call('DELETE', `${s.base}/relation-types/${s.id('rival-of')}`);
     expect(asked).toEqual({ status: 409, body: { error: { code: 'relation_type_in_use', count: 2 } } });
     const done = await s.call('DELETE', `${s.base}/relation-types/${s.id('rival-of')}?force=1`);

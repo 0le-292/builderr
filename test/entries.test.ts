@@ -45,7 +45,7 @@ describe('changing entries', () => {
   it('renames and records the author who changed it last', async () => {
     const s = await worldServer('Mara');
     const e = await s.create('Ilya');
-    await s.call('PUT', '/api/app/author', { name: 'Jonas' });
+    await s.switchAuthor('Jonas');
     const res = await s.call('PATCH', `${s.base}/entries/${e.id}`, { name: 'Ilya Corrin' });
     expect(res.body).toMatchObject({ name: 'Ilya Corrin', createdBy: 'Mara', updatedBy: 'Jonas' });
     expect(res.body.updatedAt >= e.updatedAt).toBe(true);
@@ -54,7 +54,7 @@ describe('changing entries', () => {
   it('saving without a real change does not claim the entry', async () => {
     const s = await worldServer('Mara');
     const e = await s.create('Ilya');
-    await s.call('PUT', '/api/app/author', { name: 'Jonas' });
+    await s.switchAuthor('Jonas');
     const res = await s.call('PATCH', `${s.base}/entries/${e.id}`, { name: ' Ilya ', aliases: [] });
     expect(res.body).toMatchObject({ updatedBy: 'Mara', updatedAt: e.updatedAt });
   });
@@ -119,10 +119,10 @@ describe('favorites', () => {
     expect(fav.body).toMatchObject({ favorite: true, updatedAt: e.updatedAt });
     expect((await s.call('GET', `${s.base}/entries`)).body[0].favorite).toBe(true);
 
-    await s.call('PUT', '/api/app/author', { name: 'Jonas' });
+    await s.switchAuthor('Jonas');
     expect((await s.call('GET', `${s.base}/entries`)).body[0].favorite).toBe(false);
 
-    await s.call('PUT', '/api/app/author', { name: 'Mara' });
+    await s.switchAuthor('Mara');
     await s.call('DELETE', `${s.base}/entries/${e.id}/favorite`);
     expect((await s.call('GET', `${s.base}/entries`)).body[0].favorite).toBe(false);
   });

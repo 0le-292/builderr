@@ -125,6 +125,6 @@ describe('Image Files and Entry Images', () => {
     });
     expect((await s.call('POST', '/api/worlds/open', { path: folder })).status).toBe(200);
     expect((await s.call('GET', '/api/worlds/old/entries/entry')).body).toMatchObject({ name: 'Mara', entryImageId: null });
-    expect(s.worlds.db('old').prepare('PRAGMA user_version').get()).toEqual({ user_version: 11 });
+    expect(s.worlds.db('old').prepare('PRAGMA user_version').get()).toEqual({ user_version: 12 });
   });
 });

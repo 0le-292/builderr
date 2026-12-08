@@ -6,6 +6,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
 
 const outDir = join(process.cwd(), process.env.WB_SHOTS_DIR ?? 'screenshots');
@@ -1931,6 +1932,11 @@ try {
   const extracted = join(worldsDir, 'acceptance');
   execFileSync('unzip', ['-q', archive, '-d', extracted]);
   const worldFolder = join(extracted, 'Kethra Reach');
+  // Capture the shipped M5 names before Builderr opens and migrates its copy.
+  const legacyDb = new DatabaseSync(join(worldFolder, 'world.sqlite'), { readOnly: true });
+  const legacyPlanet = legacyDb.prepare("SELECT updated_by FROM entry WHERE name = 'Kethra IV'").get();
+  const legacyTrash = legacyDb.prepare('SELECT name, trashed_by FROM entry WHERE trashed_at IS NOT NULL').all();
+  legacyDb.close();
 
   // Supply the folder selection in place of interacting with the native dialog under Xvfb.
   await app.evaluate(({ dialog }, folder) => {
@@ -1945,6 +1951,10 @@ try {
   await page.getByRole('button', { name: 'Open world folder', exact: true }).click();
   const response = await opened;
   check(response.ok(), 'Open world folder accepts the extracted Kethra Reach folder');
+  const backup = new DatabaseSync(join(worldFolder, 'world.sqlite.before-v11'), { readOnly: true });
+  const backupVersion = backup.prepare('PRAGMA user_version').get().user_version;
+  backup.close();
+  check(backupVersion === 11, 'Opening Kethra Reach kept an SQLite snapshot at schema version 11');
   const world = await response.json();
   await page.locator('.shell-world-title', { hasText: 'Kethra Reach' }).waitFor();
   await page.getByText('Present 50260 GZ', { exact: true }).waitFor();
@@ -1984,8 +1994,22 @@ try {
   await page.locator('.entry-image-open img').evaluate((img) => img.decode());
   check(await page.locator('.inline-image-block figcaption').first().textContent() === 'Kethra IV from orbit', 'acceptance caption survives ZIP handover');
   await shot(page, 'm5.7-acceptance-images');
+  await page.locator('.wb-entry-meta').filter({ hasText: `Last edited by ${legacyPlanet.updated_by},` }).waitFor();
+  await shot(page, 'm6.1-kethra-entry');
   const acceptanceTrash = await fixtureApi('GET', `${fixtureBase}/trash`);
   check(acceptanceTrash.length === 2, 'acceptance ZIP contains two trashed Entries');
+  await worldTitleBar.locator('.wb-world').click();
+  await page.getByRole('menuitem', { name: 'Trash (2)', exact: true }).click();
+  const acceptanceTrashHeading = page.getByRole('heading', { name: 'Trash', exact: true });
+  await acceptanceTrashHeading.waitFor();
+  for (const { name, trashed_by } of legacyTrash) {
+    const row = page.getByRole('row').filter({ has: page.getByRole('button', { name, exact: true }) });
+    await row.getByRole('cell', { name: trashed_by, exact: true }).waitFor();
+  }
+  await acceptanceTrashHeading.hover();
+  await shot(page, 'm6.1-kethra-trash');
+  await back.click();
+  await titleIs('Kethra IV');
   // Later scenarios start with their own clean image and trash fixtures.
   await fixtureApi('DELETE', `${fixtureBase}/trash`);
   for (const name of ['Kethra IV', 'Ilya Corrin']) await fixtureApi('PUT', `${fixtureBase}/entries/${ids.get(name)}/image`, { imageId: null });
