@@ -321,16 +321,60 @@ Ein Installer aus einem Pull Request, gedacht für eine Abnahme. Installiert sic
 ## Zusammenarbeit
 
 **Author** (Autor):
-Eine Person, die an einer **World** schreibt.
+Eine Person, die an einer **World** schreibt. Hat eine feste Kennung. Jede Änderung merkt sich die Kennung, angezeigt wird der Name aus der **Author List** der **World** (ADR 0008).
+
+**Author List** (Autorenliste):
+Die Liste in jeder **World**, welcher Kennung welcher Name gehört. In einer **Server World** steht dort der **Writer Name**, in einer **Local World** der Name, den man beim ersten Start des Programms eingibt.
+_Avoid_: Benutzertabelle
+
+**Local World** (lokale Welt):
+Eine **World** als Ordner auf dem eigenen Rechner. Es gilt der **Handover**. Nach „Upload to server“ öffnet sie sich nur noch zum Lesen, mit dem Hinweis, auf welchem Server sie jetzt liegt.
+
+**Server World** (Server-Welt):
+Eine **World** auf einem Server im **Server Mode**, mit einem **Owner** und **Members**. „Download as ZIP“ ergibt eine **Local World** als Kopie, das Original bleibt auf dem Server.
+
+**Test Server** (Test-Server):
+Ein zweiter Server nur für Abnahmen, mit eigenen Daten. Nur ein **Test Build** verbindet sich dorthin, und ein **Test Build** nie zu einem echten Server.
 
 **Handover** (Staffelstab):
 Die Regel vor dem **Server Mode**: Es schreibt immer nur der **Author**, der gerade den Welt-Ordner hat.
 
 **Server Mode** (Server-Modus):
-Die **World** liegt auf einem Server, und alle **Authors** arbeiten gleichzeitig darauf.
+Die **World** liegt auf einem Server, und alle **Authors** arbeiten gleichzeitig darauf. Ohne Verbindung zum Server kann man an ihr nicht weiterarbeiten.
+
+**Account** (Konto):
+Die Anmeldung eines **Author** auf einem Server, mit **Writer Name**, E-Mail und Passwort. Die E-Mail dient nur zum Anmelden.
+_Avoid_: User, Benutzer, Login (als Ding)
+
+**Writer Name** (Autorenname):
+Der Name, unter dem ein **Account** überall angezeigt wird, z. B. bei „zuletzt geändert von“. Ändert man ihn, ändern sich alle Angaben mit.
+_Avoid_: Username, Anzeigename
+
+**Server Admin** (Server-Admin):
+Der **Account**, der als erster auf einem frischen Server angelegt wurde. Darf alles auf diesem Server.
+_Avoid_: Superuser, Root
+
+**Owner** (Besitzer):
+Der **Account**, der eine **World** auf dem Server angelegt oder hochgeladen hat. Nur der **Owner** und der **Server Admin** verwalten ihre **Members**.
+
+**Member** (Mitglied):
+Ein **Account**, der eine **World** auf dem Server öffnen und darin schreiben darf.
+_Avoid_: Teilnehmer, Gast
 
 **Edit Lock** (Bearbeitungssperre):
-Im **Server Mode** sperrt der **Author**, der einen **Entry** bearbeitet, ihn für die anderen.
+Im **Server Mode** sperrt ein **Author** einen **Entry**, sobald er daran etwas ändert (Text, **Fields**, **Aliases**, **Entry Image**), bis er die Seite verlässt. Lesen sperrt nie. **Relations** und Einstellungen werden nicht gesperrt. Hat sein Programm 2 Minuten lang keine Verbindung zum Server, endet die Sperre von selbst.
+
+**Take Over** (Übernehmen):
+Ein anderer **Member** beendet eine fremde **Edit Lock** und sperrt den **Entry** selbst. Was der bisherige **Author** geschrieben hat, bleibt gespeichert; seine Seite wechselt auf nur lesen.
+_Avoid_: Sperre aufbrechen, Kick
+
+**Sync Status** (Speicherstatus):
+Anzeige unten links in einer **World** auf dem Server: „Saved“, „Saving…“ oder „No connection“.
+_Avoid_: Sync (es wird nichts abgeglichen, siehe ADR 0001)
+
+**Change Log** (Änderungsprotokoll):
+Die Liste aller Änderungen einer **World**: wer, wann, an welchem **Entry**, welche Art (Text, **Field**, **Relation**, **Trash**). Grundlage für „zuletzt bearbeitet“ und den Aktivitätskalender.
+_Avoid_: History (das ist der Verlauf der geöffneten Seiten), Audit-Log
 
 **Revision** (Fassung):
 Ein gespeicherter früherer Stand des Textes eines **Entry**. Entsteht still beim Speichern, eine pro **Writing Session**.
