@@ -8,7 +8,7 @@ import { StartScreenUpdates } from './AppUpdates';
 import { AuthorDialog } from './AuthorScreens';
 import { CreateWorldDialog } from './CreateWorldDialog';
 import { ConnectServerDialog, MembersDialog, ServerAccountDialog, type MembersTarget } from './ServerDialogs';
-import { UploadWorldDialog } from './UploadWorldDialog';
+import { CancelMoveDialog, UploadWorldDialog } from './UploadWorldDialog';
 
 interface Props {
   state: AppState;
@@ -20,6 +20,7 @@ interface Props {
 export function StartScreen({ state, initialError, onState, onOpened }: Props) {
   const [dialog, setDialog] = useState<'create' | 'rename' | 'connect' | 'account' | null>(null);
   const [upload, setUpload] = useState<RecentWorld | null>(null);
+  const [cancelling, setCancelling] = useState<RecentWorld | null>(null);
   const [members, setMembers] = useState<MembersTarget | null>(null);
   const [servers, setServers] = useState<ServerListing[]>([]);
   const [error, setError] = useState<string | null>(initialError);
@@ -96,11 +97,14 @@ export function StartScreen({ state, initialError, onState, onOpened }: Props) {
               const movable = world.available && (!world.moved ? usable.length > 0
                 : world.moved.pending && usable.some((server) => server.address === world.moved?.address));
               return <WorldRow key={world.path} name={world.name} available={world.available} open={() => open(() => api.openWorld(world.path))}
-                detail={world.moved ? t('server.movedTo', { server: world.moved.address })
+                detail={world.moved ? t(world.moved.pending ? 'server.movePending' : 'server.movedTo', { server: world.moved.address })
                   : world.available ? world.path : `${t('start.folderMissing')} · ${world.path}`}
                 actions={(close) => <>
                   {movable && <MenuItem onSelect={() => { close(); setUpload(world); }}>
                     {t(world.moved ? 'server.resume' : 'server.upload')}
+                  </MenuItem>}
+                  {world.available && world.moved?.pending && <MenuItem onSelect={() => { close(); setCancelling(world); }}>
+                    {t('server.cancelMove')}
                   </MenuItem>}
                   <MenuItem onSelect={() => {
                     close();
@@ -136,6 +140,11 @@ export function StartScreen({ state, initialError, onState, onOpened }: Props) {
       onClose={() => setDialog(null)} onUpdated={onServerChanged} />}
     {upload && <UploadWorldDialog world={upload} servers={servers}
       onClose={() => setUpload(null)} onOpen={onOpened} onUploaded={() => {
+        setRefresh((n) => n + 1);
+        void api.appState().then(onState);
+      }} />}
+    {cancelling && <CancelMoveDialog world={cancelling} onClose={() => setCancelling(null)}
+      onChanged={() => {
         setRefresh((n) => n + 1);
         void api.appState().then(onState);
       }} />}

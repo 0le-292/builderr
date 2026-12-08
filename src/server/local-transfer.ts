@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { open } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import type { Context } from 'hono';
 import { streamSSE } from 'hono/streaming';
 import { DatabaseSync } from 'node:sqlite';
-import { TRANSFER_CHUNK_BYTES, type AuthorAssignment } from '../shared/server-api';
+import { TRANSFER_CHUNK_BYTES, type AuthorAssignment, type MovedWorldLocation } from '../shared/server-api';
 import type { LocalAuthor } from './author-list';
 import { listAuthors, localWritingAuthor } from './author-list';
 import type { ConnectedServers } from './connected-servers';
@@ -15,13 +15,10 @@ import { transferFiles } from './transfer-files';
 import { markMoved, movedLocation } from './world-move';
 import { WorldError, type WorldStore } from './world-store';
 
-function destinationId(installationId: string, worldId: string): string {
-  const hex = createHash('sha256').update(JSON.stringify([installationId, worldId])).digest('hex');
-  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20, 32)}`;
-}
-
 export class LocalTransfer {
   private readonly sending = new Set<string>();
+  /** Uploads that broke off before their last step. A retry continues them instead of leaving a half copy on the server. */
+  private readonly unfinished = new Map<string, string>();
 
   constructor(private readonly worlds: WorldStore, private readonly servers: ConnectedServers) {}
 
@@ -34,6 +31,43 @@ export class LocalTransfer {
     return listAuthors(this.worlds.db(world.id));
   }
 
+  /**
+   * Gives up a move the server has not confirmed. If the server turns out to have the World,
+   * the move is completed instead, so that two editable copies do not arise unnoticed.
+   */
+  async cancel(path: string, author: LocalAuthor): Promise<{ published: boolean }> {
+    const world = this.worlds.openFolder(path, localWritingAuthor(author));
+    const db = this.worlds.db(world.id);
+    const location = movedLocation(db);
+    if (!location) return { published: false };
+    if (!location.pending) throw new WorldError('world_moved');
+    if (this.sending.has(world.id)) throw new WorldError('transfer_conflict');
+    this.sending.add(world.id);
+    try {
+      const published = await this.isPublished(location);
+      if (published) markMoved(db, { address: location.address, worldId: location.worldId });
+      else db.exec('DROP TABLE moved_world');
+      return { published };
+    } finally {
+      this.sending.delete(world.id);
+    }
+  }
+
+  /** False also when the server cannot be asked: the Author decides then. */
+  private async isPublished({ address, worldId }: MovedWorldLocation): Promise<boolean> {
+    try {
+      const { server, token } = this.servers.sessionAt(address);
+      const status = await this.servers.json<{ published: boolean }>(
+        server.address, `/api/uploads/${worldId}`, 'GET', undefined, token,
+      );
+      return status.published;
+    } catch (error) {
+      if (!(error instanceof WorldError)) throw error;
+      // The server answers this when the World is there but belongs to another Account.
+      return error.code === 'transfer_conflict';
+    }
+  }
+
   async upload(c: Context, path: string, serverId: string, assignments: AuthorAssignment[], author: LocalAuthor) {
     const { server, token } = this.servers.session(serverId);
     await this.servers.probe(server.address);
@@ -42,7 +76,10 @@ export class LocalTransfer {
     const previous = movedLocation(db);
     if (previous && (!previous.pending || previous.address !== server.address)) throw new WorldError('world_moved');
     if (this.sending.has(world.id)) throw new WorldError('transfer_conflict');
-    const id = previous?.worldId ?? destinationId(author.id, world.id);
+    // Never derived from the World: a copy of its folder must not pass for an upload that already happened.
+    const key = JSON.stringify([server.address, world.path]);
+    const id = previous?.worldId ?? this.unfinished.get(key) ?? randomUUID();
+    if (!previous) this.unfinished.set(key, id);
 
     const uploaded = {
       ...world, id: `${server.id}~${id}`, path: '', moved: undefined,
@@ -101,6 +138,8 @@ export class LocalTransfer {
           }
         }
         if (stream.aborted) return;
+        // From here on the id may be published; only the marker in the World may bring it back.
+        this.unfinished.delete(key);
         // A lost reply after publication must never leave the old copy editable.
         markMoved(db, { address: server.address, worldId: id, pending: true });
         try {

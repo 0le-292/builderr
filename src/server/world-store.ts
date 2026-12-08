@@ -110,9 +110,13 @@ export class WorldStore {
     try {
       const file = join(path, WORLD_FILE_NAME);
       const moved = movedLocationAt(path);
-      db = moved && !moved.pending
-        ? new DatabaseSync(file, { readOnly: true })
-        : openWorldDb(file, { create: false });
+      if (moved && !moved.pending) {
+        // As for any World, an older file is upgraded and a newer one refused. Only then read-only.
+        openWorldDb(file, { create: false }).close();
+        db = new DatabaseSync(file, { readOnly: true });
+      } else {
+        db = openWorldDb(file, { create: false });
+      }
       const row = db.prepare('SELECT id FROM world WHERE singleton = 1').get() as { id: string } | undefined;
       if (!row || (expectedId !== undefined && row.id !== expectedId)) throw new NotAWorldError();
       if (expectedId !== undefined && moved) throw new NotAWorldError();

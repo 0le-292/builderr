@@ -123,3 +123,45 @@ export function UploadWorldDialog({ world, servers, onClose, onUploaded, onOpen 
     </div>
   </Dialog>;
 }
+
+/** For a move the server never confirmed. */
+export function CancelMoveDialog({ world, onClose, onChanged }: {
+  world: RecentWorld; onClose: () => void; onChanged: () => void;
+}) {
+  const [finished, setFinished] = useState(false);
+  const [error, setError] = useState<ErrorCode | null>(null);
+  const [busy, setBusy] = useState(false);
+  const values = { world: world.name, server: world.moved?.address ?? '' };
+
+  const cancel = async () => {
+    if (busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const { published } = await api.cancelMove(world.path);
+      onChanged();
+      if (published) setFinished(true);
+      else onClose();
+    } catch (err) {
+      setError(codeOf(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (finished) return <Dialog title={t('server.uploadFinished')} onClose={onClose}
+    actions={<Button variant="primary" onClick={onClose}>{t('server.close')}</Button>}>
+    <p>{t('server.uploadedBody', values)}</p>
+  </Dialog>;
+
+  return <Dialog title={t('server.cancelMoveTitle')} onClose={busy ? () => undefined : onClose} onSubmit={cancel}
+    actions={<>
+      <Button variant="ghost" disabled={busy} onClick={onClose}>{t('server.back')}</Button>
+      <Button variant="primary" type="submit" disabled={busy}>{t('server.cancelMoveAction')}</Button>
+    </>}>
+    <div className="form-stack">
+      <p>{t('server.cancelMoveBody', values)}</p>
+      <ServerError code={error} />
+    </div>
+  </Dialog>;
+}

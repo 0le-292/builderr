@@ -1,15 +1,19 @@
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
-import { cpSync, readFileSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import sharp from 'sharp';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../src/server/app';
-import { checkServer, serverAddress } from '../src/server/connected-servers';
+import { ConnectedServers, checkServer, serverAddress } from '../src/server/connected-servers';
+import { MIGRATIONS } from '../src/server/db/migrations';
+import { schemaVersion } from '../src/server/db/world-db';
+import { markMoved } from '../src/server/world-move';
 import { startStandaloneServer } from '../src/server/standalone/serve';
 import type { EntryDetail, ImageFile, WorldInfo } from '../src/shared/api';
 import { INTERFACE_VERSION, type ConnectedServer } from '../src/shared/server-api';
-import { TOKEN, tempDir, track, worldServer } from './helpers';
+import { TOKEN, tempDir, testServer, track, worldServer, writeLegacyWorld } from './helpers';
 
 const password = 'correct horse';
 const register = (writerName: string) => ({ writerName, email: `${writerName.toLowerCase()}@world.example`, password });
@@ -172,6 +176,201 @@ describe('desktop Server Mode', () => {
       expect(restoredWorld.body.moved).toBeUndefined();
       expect((await other.call('PATCH', `${local.base.replace(local.world.id, restoredWorld.body.id)}/entries/${entry.id}`,
         { name: 'Editable copy' })).status).toBe(200);
+    } finally {
+      await remote.stop();
+    }
+  });
+});
+
+/** A local World next to a running server with a signed-in Account. */
+async function connectedWorld() {
+  const dataDir = tempDir();
+  const remote = await startStandaloneServer({ host: '127.0.0.1', port: 0, dataDir });
+  const local = await worldServer('Mara');
+  const { body: server } = await local.call('POST', '/api/servers', { address: remote.url, ...register('Mara') });
+  const upload = async (path: string = local.world.path) => {
+    const authors = (await local.call('POST', '/api/local-transfer/authors', { path })).body as { id: string }[];
+    const response = await request(local.app, 'POST', '/api/local-transfer/upload', {
+      path, serverId: server.id,
+      assignments: authors.map(({ id }) => ({ authorId: id, accountId: server.account.id })),
+    });
+    return response.text();
+  };
+  return { remote, dataDir, local, server: server as ConnectedServer, upload };
+}
+
+const remoteIdIn = (events: string): string =>
+  JSON.parse(events.split('event: finished\ndata: ')[1]!.split('\n')[0]!).id;
+
+/** Replaces the network for requests whose address matches; everything else goes through. */
+function interceptFetch(match: RegExp, answer: (real: () => Promise<Response>) => Promise<Response>) {
+  const real = globalThis.fetch;
+  vi.stubGlobal('fetch', (url: string | URL, init?: RequestInit) =>
+    match.test(String(url)) ? answer(() => real(url, init)) : real(url, init));
+}
+
+describe('Server Mode when something goes wrong', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it('uploads a second copy of a World as a World of its own', async () => {
+    const { remote, local, upload } = await connectedWorld();
+    try {
+      await local.create('Old entry');
+      const copy = join(tempDir(), 'older-copy');
+      cpSync(local.world.path, copy, { recursive: true });
+      const first = remoteIdIn(await upload(copy));
+      await local.call('POST', '/api/worlds/open', { path: local.world.path });
+      await local.create('Written after the copy');
+      const second = remoteIdIn(await upload());
+      expect(second).not.toBe(first);
+      const names = (await local.call('GET', `/api/worlds/${second}/entries`)).body.map((e: EntryDetail) => e.name);
+      expect(names).toContain('Written after the copy');
+    } finally {
+      await remote.stop();
+    }
+  });
+
+  it('continues the same upload on a retry, so the server keeps no half copy', async () => {
+    const { remote, dataDir, server, upload } = await connectedWorld();
+    try {
+      let lost = false;
+      interceptFetch(/\/chunk\?/, async (real) => {
+        const response = await real();
+        if (lost) return response;
+        lost = true;
+        throw new Error('connection lost');
+      });
+      expect(await upload()).toContain('event: failed');
+      expect(await upload()).toContain('event: finished');
+      expect(readdirSync(join(dataDir, 'transfers', server.account.id))).toEqual([]);
+    } finally {
+      await remote.stop();
+    }
+  });
+
+  it('forgets the upload after a resumed move, even for a folder restored to the same place', async () => {
+    const { remote, local, upload } = await connectedWorld();
+    try {
+      const backup = join(tempDir(), 'backup');
+      cpSync(local.world.path, backup, { recursive: true });
+      let lost = false;
+      interceptFetch(/\/finish$/, async (real) => {
+        const response = await real();
+        if (lost) return response;
+        lost = true;
+        throw new Error('reply lost');
+      });
+      expect(await upload()).toContain('event: failed');
+      const first = remoteIdIn(await upload());
+      await local.call('POST', `${local.base}/close`);
+      local.worlds.closeAll();
+      rmSync(local.world.path, { recursive: true });
+      cpSync(backup, local.world.path, { recursive: true });
+      expect(remoteIdIn(await upload())).not.toBe(first);
+    } finally {
+      await remote.stop();
+    }
+  });
+
+  it('gives images, downloads and the last upload step far longer than other requests', async () => {
+    const slow = createServer((_request, reply) => setTimeout(() => reply.end('{}'), 150));
+    await new Promise<void>((resolve) => slow.listen(0, '127.0.0.1', resolve));
+    const address = `http://127.0.0.1:${(slow.address() as { port: number }).port}`;
+    const original = AbortSignal.timeout.bind(AbortSignal);
+    // Shrinks time: limits under ten minutes run out before the slow server answers.
+    vi.spyOn(AbortSignal, 'timeout').mockImplementation((ms) => original(ms < 10 * 60_000 ? 20 : 5_000));
+    const servers = new ConnectedServers({} as never, false);
+    const outcome = (path: string) => servers.request(address, path, { method: 'GET' })
+      .then(() => 'answered', () => 'cut off');
+    try {
+      expect(await outcome('/api/worlds/w/images')).toBe('answered');
+      expect(await outcome('/api/worlds/w/images/i')).toBe('answered');
+      expect(await outcome('/api/worlds/w/download')).toBe('answered');
+      expect(await outcome('/api/uploads/u/finish')).toBe('answered');
+      expect(await outcome('/api/worlds/w/entries')).toBe('cut off');
+    } finally {
+      slow.closeAllConnections();
+      slow.close();
+    }
+  });
+
+  it('lets the Author cancel a move the server never confirmed', async () => {
+    const { remote, local, server, upload } = await connectedWorld();
+    interceptFetch(/\/finish$/, () => Promise.reject(new Error('connection lost')));
+    expect(await upload()).toContain('event: failed');
+    await remote.stop();
+    expect((await local.call('DELETE', `/api/servers/${server.id}`)).status).toBe(204);
+    const cancelled = await local.call('POST', '/api/local-transfer/cancel', { path: local.world.path });
+    expect(cancelled.body).toEqual({ published: false });
+    const opened = await local.call('POST', '/api/worlds/open', { path: local.world.path });
+    expect(opened.body.moved).toBeUndefined();
+    expect((await local.call('POST', `${local.base}/entries`, { typeId: 'note', name: 'Back' })).status).toBe(201);
+  });
+
+  it('completes the move instead of cancelling it when the server already has the World', async () => {
+    const { remote, local, upload } = await connectedWorld();
+    try {
+      interceptFetch(/\/finish$/, async (real) => {
+        await real();
+        throw new Error('reply lost');
+      });
+      expect(await upload()).toContain('event: failed');
+      const cancelled = await local.call('POST', '/api/local-transfer/cancel', { path: local.world.path });
+      expect(cancelled.body).toEqual({ published: true });
+      const opened = await local.call('POST', '/api/worlds/open', { path: local.world.path });
+      expect(opened.body.moved).toBeDefined();
+      expect(opened.body.moved.pending).toBeUndefined();
+      const again = await local.call('POST', '/api/local-transfer/cancel', { path: local.world.path });
+      expect(again.body.error.code).toBe('world_moved');
+    } finally {
+      await remote.stop();
+    }
+  });
+
+  it('refuses a Moved World written by a newer Builderr', async () => {
+    const { remote, local, upload } = await connectedWorld();
+    try {
+      await upload();
+      await local.call('POST', `${local.base}/close`);
+      const db = new DatabaseSync(join(local.world.path, 'world.sqlite'));
+      db.exec(`PRAGMA user_version = ${MIGRATIONS.length + 1}`);
+      db.close();
+      const opened = await local.call('POST', '/api/worlds/open', { path: local.world.path });
+      expect(opened.body.error?.code).toBe('world_newer_than_app');
+    } finally {
+      await remote.stop();
+    }
+  });
+
+  it('brings a Moved World with an older structure up to date and keeps it read-only', async () => {
+    const s = testServer();
+    await s.call('PUT', '/api/app/author', { name: 'Mara' });
+    const path = join(s.worldsDir, 'old');
+    mkdirSync(path);
+    writeLegacyWorld(join(path, 'world.sqlite'), 11, (db) => {
+      db.exec(`INSERT INTO world (singleton, id, name, era_suffix, present_value, created_by, created_at, updated_at)
+        VALUES (1, 'old', 'Kethra', 'GZ', 0, 'Mara', 'now', 'now')`);
+      markMoved(db, { address: 'http://100.64.0.1:4100', worldId: 'remote' });
+    });
+    const opened = await s.call('POST', '/api/worlds/open', { path });
+    expect(opened.body.moved).toMatchObject({ address: 'http://100.64.0.1:4100' });
+    expect(schemaVersion(s.worlds.db('old'))).toBe(MIGRATIONS.length);
+    const write = await s.call('POST', '/api/worlds/old/entries', { typeId: 'note', name: 'No' });
+    expect(write.body.error.code).toBe('world_moved');
+  });
+
+  it('signs out of a server whose version no longer matches', async () => {
+    const { remote, local, server } = await connectedWorld();
+    try {
+      interceptFetch(/\/api\/sessions\/current$/, async () => new Response(
+        JSON.stringify({ error: { code: 'app_needs_update' } }),
+        { status: 409, headers: { 'content-type': 'application/json' } },
+      ));
+      expect((await local.call('DELETE', `/api/servers/${server.id}`)).status).toBe(204);
+      expect((await local.call('GET', '/api/servers')).body).toEqual([]);
     } finally {
       await remote.stop();
     }

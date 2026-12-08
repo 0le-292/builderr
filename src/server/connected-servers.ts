@@ -13,6 +13,9 @@ export interface SessionProtection {
   decrypt: (encrypted: string) => string | null;
 }
 
+/** Large bodies: images (up to 100 MB each), the World ZIP and the server's last step of an upload. */
+const LARGE_TRANSFER = /^\/api\/(?:worlds\/[^/]+\/(?:images(?:\/[^/]+)?|download)|uploads\/[^/]+\/finish)$/;
+
 export function serverAddress(input: string): string {
   let url: URL;
   try {
@@ -81,6 +84,12 @@ export class ConnectedServers {
     return { server, token };
   }
 
+  sessionAt(address: string): { server: ConnectedServer; token: string } {
+    const saved = this.settings.get().servers.find((server) => server.address === address);
+    if (!saved) throw new WorldError('server_unreachable');
+    return this.session(saved.id);
+  }
+
   async list(): Promise<ServerListing[]> {
     return Promise.all(this.settings.get().servers.map(async ({ id, address, account: savedAccount, cachedWorlds, protectedToken }) => {
       const server = { id, address, account: savedAccount };
@@ -102,13 +111,14 @@ export class ConnectedServers {
     }));
   }
 
+  /** Always removes the server from this installation, also if the server cannot be told. */
   async signOut(id: string): Promise<void> {
     try {
       const { server, token } = this.session(id);
       await this.json(server.address, '/api/sessions/current', 'DELETE', undefined, token);
     } catch (error) {
-      // A revoked or unavailable session can still be removed from this installation.
-      if (!(error instanceof WorldError) || !['unauthorized', 'server_unreachable'].includes(error.code)) throw error;
+      // Revoked, unreachable or of another version: nothing that should keep the entry here.
+      if (!(error instanceof WorldError)) throw error;
     }
     this.settings.forgetServer(id);
     this.liveTokens.delete(id);
@@ -162,7 +172,7 @@ export class ConnectedServers {
     headers.set('x-builderr-installation', this.settings.author().id);
     const body = method === 'GET' || method === 'HEAD' ? undefined : c.req.raw.body ?? undefined;
     const response = await this.request(server.address, path + query,
-      { method, headers, body, signal: c.req.raw.signal, ...(body ? { duplex: 'half' } : {}) } as RequestInit, token, suffix === '/download');
+      { method, headers, body, signal: c.req.raw.signal, ...(body ? { duplex: 'half' } : {}) } as RequestInit, token);
     if (!suffix && method === 'PATCH' && response.ok) {
       await response.body?.cancel();
       return c.json(await this.open(serverId, worldId));
@@ -197,7 +207,7 @@ export class ConnectedServers {
     return data as T;
   }
 
-  async request(address: string, path: string, init: RequestInit, token?: string, download = false): Promise<Response> {
+  async request(address: string, path: string, init: RequestInit, token?: string): Promise<Response> {
     // Normalize neither credentials nor API paths across redirects.
     const url = new URL(address + path);
     if (url.origin !== address || !url.pathname.startsWith('/api/')) throw new WorldError('invalid_input');
@@ -207,7 +217,7 @@ export class ConnectedServers {
       headers.set('x-builderr-test', String(this.testBuild));
       headers.set('x-builderr-interface', String(INTERFACE_VERSION));
     }
-    const timeout = AbortSignal.timeout(download ? 30 * 60_000 : 25_000);
+    const timeout = AbortSignal.timeout(LARGE_TRANSFER.test(url.pathname) ? 30 * 60_000 : 25_000);
     const signal = init.signal ? AbortSignal.any([init.signal, timeout]) : timeout;
     try {
       const response = await fetch(url, { ...init, headers, signal, redirect: 'manual' });

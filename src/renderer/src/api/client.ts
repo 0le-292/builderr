@@ -99,6 +99,7 @@ export const api = {
   changeMember: (world: string, account: string, add: boolean) =>
     call<WorldMembers>(add ? 'PUT' : 'DELETE', `/api/worlds/${world}/members/${account}`),
   uploadAuthors: (path: string) => call<{ id: string; name: string }[]>('POST', '/api/local-transfer/authors', { path }),
+  cancelMove: (path: string) => call<{ published: boolean }>('POST', '/api/local-transfer/cancel', { path }),
   appState: () => call<AppState>('GET', '/api/app'),
   appUpdates: () => call<AppUpdateState>('GET', '/api/app/updates'),
   checkForUpdates: () => call<void>('POST', '/api/app/updates/check'),

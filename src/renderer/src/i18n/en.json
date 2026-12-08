@@ -373,6 +373,11 @@
     "moreWorld": "Actions for {name}",
     "upload": "Upload to server…",
     "resume": "Finish moving to server…",
+    "cancelMove": "Cancel move…",
+    "cancelMoveTitle": "Cancel the move?",
+    "cancelMoveBody": "{world} can be edited on this computer again. If a copy still appears on {server}, keep writing in only one of the two.",
+    "cancelMoveAction": "Cancel move",
+    "movePending": "Move to {server} not confirmed",
     "download": "Download as ZIP",
     "downloadFailed": "Could not save the world as ZIP. Check your connection and try again.",
     "members": "Members…",
@@ -403,7 +408,7 @@
     "movedTo": "Moved to {server}",
     "movedNotice": "{world} moved to {server}.",
     "readOnly": "This local world is read-only.",
-    "pendingNotice": "The move to {server} is awaiting confirmation. Finish it from My worlds."
+    "pendingNotice": "The move to {server} is awaiting confirmation. Finish or cancel it from My worlds."
   },
   "errors": {
     "server_unreachable": "Could not reach this server. Check the address and your connection, then try again.",

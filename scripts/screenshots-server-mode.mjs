@@ -381,6 +381,43 @@ export async function serverModeScreenshots({ launch, quit, shot, check, worldsD
     await button('Open server world').click();
     await page.locator('.shell-world-title', { hasText: 'Kethra Reach' }).waitFor();
     check(await button('New entry').isVisible(), 'Open server world returns to the editable copy');
+
+    // A move the server never confirmed: the Author can cancel it.
+    await switchWorld();
+    await button('Create world').click();
+    const form = dialog('Create world');
+    await form.getByLabel('Name', { exact: true }).fill('Drift Notes');
+    await form.getByLabel('Present', { exact: true }).fill('50240');
+    await button('Create world', form).click();
+    await page.locator('.shell-world-title', { hasText: 'Drift Notes' }).waitFor();
+    await switchWorld();
+    const drift = (await api('/api/app')).recentWorlds.find(({ name }) => name === 'Drift Notes');
+    const pending = new DatabaseSync(join(drift.path, 'world.sqlite'));
+    try {
+      pending.exec('CREATE TABLE moved_world (singleton INTEGER PRIMARY KEY, address TEXT, world_id TEXT, pending INTEGER) STRICT');
+      pending.prepare('INSERT INTO moved_world VALUES (1, ?, ?, 1)').run(server.url, '00000000-0000-4000-8000-000000000000');
+    } finally {
+      pending.close();
+    }
+    await button('Open Drift Notes').click();
+    await page.getByText('awaiting confirmation', { exact: false }).waitFor();
+    await shotState('pending-world');
+    await switchWorld();
+    const driftRow = page.locator('.start-world', { hasText: 'Drift Notes' });
+    await driftRow.getByText('not confirmed', { exact: false }).waitFor();
+    await button('Actions for Drift Notes', driftRow).click();
+    await menuItem('Cancel move…').waitFor();
+    await shotState('menu-pending');
+    await menuItem('Cancel move…').click();
+    const cancel = dialog('Cancel the move?');
+    await cancel.waitFor();
+    await shotState('cancel-move');
+    await button('Cancel move', cancel).click();
+    await cancel.waitFor({ state: 'hidden' });
+    await driftRow.getByText(drift.path, { exact: true }).waitFor();
+    await button('Open Drift Notes').click();
+    await page.locator('.shell-world-title', { hasText: 'Drift Notes' }).waitFor();
+    check(await button('New entry').first().isVisible(), 'a cancelled move leaves the local World editable');
   } finally {
     if (app) await quit(app);
     for (const server of cleanup.reverse()) await server.stop();

@@ -164,6 +164,11 @@ export function createApp(options: ServerOptions) {
     return typeof b?.path === 'string' && b.path
       ? c.json(transfer.authors(b.path, settings.author())) : fail(c, 'invalid_input');
   });
+  app.post('/api/local-transfer/cancel', async (c) => {
+    const b = await readJson(c);
+    return typeof b?.path === 'string' && b.path
+      ? c.json(await transfer.cancel(b.path, settings.author())) : fail(c, 'invalid_input');
+  });
   app.post('/api/local-transfer/upload', async (c) => {
     const b = await readJson(c);
     const assignments = parseAssignments(b?.assignments);
