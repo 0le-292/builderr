@@ -40,6 +40,7 @@ Nur in dieses Repo schreiben, nie in `mattpocock/skills`.
 
 - Arbeit auf Branches. PR anlegen: `gh api $R/pulls -f title='…' -f head=<branch> -f base=main -f body="$(cat pr.md)"`. Den PR-Text mit dem `pr`-Skill schreiben.
 - **Der Nutzer merged**, nie selbst mergen.
+- **Konflikte prüfen, bevor ein PR geprüft oder zum Merge empfohlen wird.** Codex arbeitet ohne GitHub-Zugang und kann den Basis-Branch nicht nachziehen; Codex-PRs, die parallel laufen, bekommen deshalb oft Konflikte, sobald ein anderer PR gemerged ist. Bei jedem offenen PR `gh api $R/pulls/<nr> --jq .mergeable` prüfen (bei `null` kurz warten und wiederholen). Ist es `false`: Basis-Branch per Merge (kein Rebase) in den PR-Branch holen, Konflikte so lösen, dass beide Seiten erhalten bleiben, dann `npm run typecheck`, `npm test`, **`npm run build`** und `bash scripts/xvfb.sh npm run screenshots` laufen lassen und auf den PR-Branch pushen. Ohne frischen Build prüft das Screenshot-Skript den alten Stand. Beim Lauf neu erzeugte Screenshots nicht mitcommitten. Nach dem Merge eines PRs auch die übrigen offenen PRs auf denselben Basis-Branch prüfen.
 - Issues und PRs teilen sich die Nummern. Ob `#42` ein PR ist: `gh api $R/issues/42 --jq '.pull_request != null'`.
 
 ## Wenn ein Skill sagt „im Issue-Tracker veröffentlichen“
