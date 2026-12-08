@@ -6,18 +6,20 @@ import { useDiagramView } from '../api/diagram-view';
 import { layoutTree, treeMeasures, type TreeStroke } from '../family-tree/layout';
 import { t } from '../i18n/i18n';
 import { formatTimeBoundary, formatTimeSpan, formatTimeSpanStart } from '../i18n/time-span';
-import { DepthControl, DiagramLegend, useDiagramCenter, useDiagramPan } from '../ui/DiagramControls';
+import { DepthControl, DiagramLegend, DiagramStage, useDiagramViewport } from '../ui/DiagramControls';
+import type { DiagramViewport } from '../ui/diagram-zoom';
 import { Button, CertaintyLine, Icon, Toggle, TypeIcon, useScrollingClass } from '../ui/components';
 
 interface Props {
   world: WorldInfo;
   root: EntrySummary;
   revision: number;
+  memory: Map<string, DiagramViewport>;
   onOpenEntry: (id: string) => void;
   onChooseCenter: () => void;
 }
 
-export function FamilyTreePage({ world, root, revision, onOpenEntry, onChooseCenter }: Props) {
+export function FamilyTreePage({ world, root, revision, memory, onOpenEntry, onChooseCenter }: Props) {
   const { data: tree, error, loading, change, retry } = useDiagramView(
     'family-tree', world.id, root.id, revision, api.familyTree, api.setFamilyTree,
   );
@@ -26,7 +28,6 @@ export function FamilyTreePage({ world, root, revision, onOpenEntry, onChooseCen
   const canvas = useScrollingClass<HTMLDivElement>();
   const stage = useRef<HTMLDivElement>(null);
   const [measures] = useState(() => treeMeasures(getComputedStyle(document.documentElement)));
-  const { dragging, handlers } = useDiagramPan(measures.labelOffset);
   const [labelWidths, setLabelWidths] = useState<ReadonlyMap<string, number>>(() => new Map());
   const drawing = useMemo(() => tree && layoutTree(tree, measures, labelWidths), [tree, measures, labelWidths]);
   // Measure the actual captions, including localized dates and certainty, at their intrinsic width.
@@ -34,7 +35,7 @@ export function FamilyTreePage({ world, root, revision, onOpenEntry, onChooseCen
     if (!stage.current) return;
     const captions = stage.current.querySelectorAll<HTMLElement>('[data-line-caption]');
     const measure = () => {
-      const widths = new Map([...captions].map((caption) => [caption.dataset.lineCaption!, Math.ceil(caption.getBoundingClientRect().width)]));
+      const widths = new Map([...captions].map((caption) => [caption.dataset.lineCaption!, Math.ceil(caption.getBoundingClientRect().width / caption.currentCSSZoom)]));
       setLabelWidths((previous) => previous.size === widths.size
         && [...widths].every(([id, width]) => previous.get(id) === width) ? previous : widths);
     };
@@ -44,7 +45,10 @@ export function FamilyTreePage({ world, root, revision, onOpenEntry, onChooseCen
     return () => observer.disconnect();
   }, [tree, world.eraSuffix]);
 
-  useDiagramCenter({ canvas, stage, center: drawing?.cards.get(root.id), cardHeight: measures.cardHeight });
+  const { dragging, handlers } = useDiagramViewport({
+    canvas, stage, center: drawing?.cards.get(root.id), cardHeight: measures.cardHeight,
+    memory, memoryKey: `family-tree:${root.id}`, threshold: measures.labelOffset,
+  });
 
   const title = t('familyTree.title', { name: root.name });
   return (
@@ -80,7 +84,7 @@ export function FamilyTreePage({ world, root, revision, onOpenEntry, onChooseCen
         {...handlers}
       >
         {tree && drawing && (
-          <div className="family-stage" ref={stage} style={{ width: drawing.width, height: drawing.height }}>
+          <DiagramStage stage={stage} width={drawing.width} height={drawing.height}>
             <svg className="family-lines" width={drawing.width} height={drawing.height} aria-hidden="true">
               {drawing.strokes.map((line) => (
                 <FamilyLine key={line.id} line={line} active={isActive(line, hovered, focused)} />
@@ -112,7 +116,7 @@ export function FamilyTreePage({ world, root, revision, onOpenEntry, onChooseCen
               );
             })}
             {!tree.hasFamilyRelations && <p className="family-empty text-caption">{t('familyTree.empty')}</p>}
-          </div>
+          </DiagramStage>
         )}
       </div>
     </section>

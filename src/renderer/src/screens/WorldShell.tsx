@@ -13,6 +13,7 @@ import { saveEntryText } from '../editor/EntryEditor';
 import { hasClosedSaveFailure, saveAllEditors, subscribeToClosedSaveFailures } from '../editor/saver';
 import { errorText, formatRelative, formatWorldDateWithEra, t, typeLabel } from '../i18n/i18n';
 import { NavHistory, type Place } from '../navigation/history';
+import type { DiagramViewport } from '../ui/diagram-zoom';
 import { Button, TypeIcon, useScrollingClass } from '../ui/components';
 import { isTextTarget, requestContextMenu, type MenuEntry } from '../ui/ContextMenu';
 import { EntryPage } from './EntryPage';
@@ -89,6 +90,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
   const [specialView, setSpecialView] = useState<SpecialView | null>(null);
   /** Unfolded nodes, filters and arrangement per Network, so Back returns to it as it was. Not stored. */
   const networkMemory = useRef(new Map<string, NetworkMemory>());
+  const diagramMemory = useRef(new Map<string, DiagramViewport>());
   /** The Timeline is shown while this is set, with the Entry to highlight (or null). */
   const [timeline, setTimeline] = useState<{ highlight: string | null } | null>(null);
   /** Collapsed groups and zoom of the Timeline, so Back returns to it as it was. Not stored. */
@@ -727,6 +729,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
               world={world}
               root={specialViewEntry}
               revision={connectionsRevision}
+              memory={diagramMemory.current}
               onOpenEntry={openEntry}
               onChooseCenter={() => setSwitcherOpen('family-tree')}
             />
@@ -737,6 +740,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
               root={specialViewEntry}
               types={typeById}
               revision={connectionsRevision}
+              memory={diagramMemory.current}
               onOpenEntry={openEntry}
               onChooseCenter={() => setSwitcherOpen('structure')}
               prepareNetwork={(id) => prepareStructureNetwork(world.id, id, networkMemory.current.get(id))}

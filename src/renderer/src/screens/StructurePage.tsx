@@ -7,7 +7,8 @@ import { optionLabel, t, typeLabel } from '../i18n/i18n';
 import { formatTimeSpan } from '../i18n/time-span';
 import { layoutStructure, structureMeasures, type StructureLabelSize } from '../structure/layout';
 import { Button, Toggle, TypeIcon, TypeTag, useScrollingClass } from '../ui/components';
-import { DepthControl, DiagramLegend, useDiagramCenter, useDiagramPan } from '../ui/DiagramControls';
+import { DepthControl, DiagramLegend, DiagramStage, useDiagramViewport } from '../ui/DiagramControls';
+import type { DiagramViewport } from '../ui/diagram-zoom';
 import { StructurePanel } from './StructurePanel';
 
 interface Props {
@@ -15,6 +16,7 @@ interface Props {
   root: Pick<StructureEntry, 'id' | 'name' | 'typeId'>;
   types: ReadonlyMap<string, EntryTypeInfo>;
   revision: number;
+  memory: Map<string, DiagramViewport>;
   onOpenEntry: (id: string) => void;
   onChooseCenter: () => void;
   prepareNetwork: (id: string) => Promise<void>;
@@ -24,7 +26,7 @@ interface Props {
 // Give a double-click time to arrive before opening a panel that moves the cards.
 const SELECT_DELAY_MS = 500;
 
-export function StructurePage({ world, root, types, revision, onOpenEntry, onChooseCenter, prepareNetwork, onOpenNetwork }: Props) {
+export function StructurePage({ world, root, types, revision, memory, onOpenEntry, onChooseCenter, prepareNetwork, onOpenNetwork }: Props) {
   const { data, error, loading, retry, change } = useDiagramView('structure', world.id, root.id, revision, api.structure, api.setStructure);
   const view = data?.view ?? STRUCTURE_DEFAULT_VIEW;
   const [selected, setSelected] = useState<string | null>(null);
@@ -37,7 +39,6 @@ export function StructurePage({ world, root, types, revision, onOpenEntry, onCho
   const [labelSizes, setLabelSizes] = useState<ReadonlyMap<string, StructureLabelSize>>(() => new Map());
   const drawing = useMemo(() => data && layoutStructure(data, size, labelSizes), [data, size, labelSizes]);
   const ended = useMemo(() => new Set(data?.entries.filter((entry) => entry.ended).map(({ id }) => id)), [data]);
-  const { dragging, handlers } = useDiagramPan(size.dragThreshold);
   const selectedEntry = data?.entries.find(({ id }) => id === selected);
 
   useEffect(() => () => window.clearTimeout(selectionTimer.current), []);
@@ -51,7 +52,7 @@ export function StructurePage({ world, root, types, revision, onOpenEntry, onCho
     const measure = () => {
       const current = new Map([...labels].map((label) => {
         const { width, height } = label.getBoundingClientRect();
-        return [label.dataset.relationId!, { width: Math.ceil(width), height: Math.ceil(height) }];
+        return [label.dataset.relationId!, { width: Math.ceil(width / label.currentCSSZoom), height: Math.ceil(height / label.currentCSSZoom) }];
       }));
       setLabelSizes((previous) => previous.size === current.size && [...current].every(([id, { width, height }]) => {
         const known = previous.get(id);
@@ -64,8 +65,9 @@ export function StructurePage({ world, root, types, revision, onOpenEntry, onCho
     return () => observer.disconnect();
   }, [data]);
 
-  useDiagramCenter({
-    canvas, stage, center: drawing?.center, cardHeight: size.height, includeStageTop: false,
+  const { dragging, handlers } = useDiagramViewport({
+    canvas, stage, center: drawing?.center, cardHeight: size.height,
+    memory, memoryKey: `structure:${root.id}`, threshold: size.dragThreshold,
     // Opening or closing the panel changes the width of the canvas.
     layoutKey: selectedEntry?.id,
   });
@@ -113,7 +115,7 @@ export function StructurePage({ world, root, types, revision, onOpenEntry, onCho
           onKeyDown={(event) => { if (event.key === 'Escape') select(null); }}
         >
           {data && drawing && (
-            <div className="family-stage" ref={stage} style={{ width: drawing.width, height: drawing.height }}>
+            <DiagramStage stage={stage} width={drawing.width} height={drawing.height}>
               <svg className="family-lines" width={drawing.width} height={drawing.height} aria-hidden="true">
                 {drawing.strokes.map((line) => {
                   const active = [line.sourceId, line.targetId].some((id) => id === hovered || id === focused);
@@ -168,7 +170,7 @@ export function StructurePage({ world, root, types, revision, onOpenEntry, onCho
                   </button>
                 );
               })}
-            </div>
+            </DiagramStage>
           )}
         </div>
         {selectedEntry && (
