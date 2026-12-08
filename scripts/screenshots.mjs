@@ -236,7 +236,7 @@ try {
   await successful.getByText('Installed version 0.5.17').waitFor();
   check(await successful.getByRole('listitem').count() === 2, 'Update successful shows the Release note');
   await shot(page, 'm5.1-update-successful');
-  await successful.getByRole('button', { name: 'Done' }).click();
+  await successful.getByRole('button', { name: 'Close', exact: true }).click();
   await successful.waitFor({ state: 'hidden' });
   await page.unrouteAll({ behavior: 'wait' });
 

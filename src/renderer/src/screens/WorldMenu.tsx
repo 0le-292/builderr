@@ -37,7 +37,9 @@ export function WorldMenu({ world, open, onToggle, onClose, onSettings, trashCou
               {t('worldMenu.settings')}
             </MenuItem>
             <MenuItem icon="trash" onSelect={pick(onTrash)}>
-              {trashCount === undefined ? t('trash.title') : t('trash.menu', { count: trashCount })}
+              {trashCount === undefined ? t('trash.title') : (
+                <span className="wb-number">{t('trash.menu', { count: trashCount })}</span>
+              )}
             </MenuItem>
             {window.wb && (
               <MenuItem icon="world" onSelect={pick(() => window.wb?.showFolder(world.path))}>
