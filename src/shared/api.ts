@@ -824,6 +824,15 @@ export const ERROR_CODES = [
   'relation_type_has_field',
   'relation_direction_locked',
   'role_too_long',
+  // Standalone server (M6.2): Accounts and rights.
+  'email_invalid',
+  'email_taken',
+  'password_too_short',
+  'password_too_long',
+  'login_failed',
+  'account_not_found',
+  'world_not_found',
+  'forbidden',
   'unauthorized',
   'internal',
 ] as const;
@@ -858,6 +867,9 @@ export interface ReferenceFieldConflict {
 export const LIMITS = {
   nameMaxLength: 120,
   authorNameMaxLength: 60,
+  emailMaxLength: 254,
+  passwordMinLength: 8,
+  passwordMaxLength: 200,
   eraSuffixMaxLength: 12,
   aliasesMax: 50,
   /** Type, Field and option names: short enough for the label column. */
