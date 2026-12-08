@@ -506,9 +506,9 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
       { label: t('contextMenu.open'), icon: 'enter', disabled: !entry, onSelect: () => openEntry(id) },
       { label: t('contextMenu.showInNetwork'), icon: 'network', disabled: !entry, onSelect: () => openNetwork(id) },
       ...(baseType === 'character'
-        ? [{ label: t('contextMenu.showFamilyTree'), onSelect: () => openSpecialView({ kind: 'family-tree', id }) }]
+        ? [{ label: t('contextMenu.showFamilyTree'), icon: 'family-tree' as const, onSelect: () => openSpecialView({ kind: 'family-tree', id }) }]
         : []),
-      ...(isStructureType(baseType) ? [{ label: t('contextMenu.showStructure'), onSelect: () => openSpecialView({ kind: 'structure', id }) }] : []),
+      ...(isStructureType(baseType) ? [{ label: t('contextMenu.showStructure'), icon: 'structure' as const, onSelect: () => openSpecialView({ kind: 'structure', id }) }] : []),
       { label: t('contextMenu.showOnTimeline'), icon: 'timeline', disabled: !entry, onSelect: () => openTimeline(id) },
       entry?.favorite
         ? { label: t('contextMenu.favoriteRemove'), icon: 'star-filled', onSelect: () => void setFavorite(id, false) }

@@ -829,7 +829,9 @@ try {
   await navy.click({ button: 'right' });
   await menu.waitFor();
   check((await menu.locator('.menu-item-label').allTextContents()).join('|') === 'Open|Show in network|Show structure|Show on timeline|Add to favorites|Move to trash', 'entry menu');
+  check(await item('Show structure').locator('svg rect').count() === 3, 'Structure menu has its hierarchy icon');
   await shot(page, '48-context-entry');
+  await shot(page, 'issue-16-structure-menu');
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('ArrowDown');
@@ -2013,7 +2015,16 @@ try {
   const uncertain = () => page.getByRole('button', { name: 'Hide uncertain', exact: true });
   const openIlyaFamily = async () => {
     await page.locator('.wb-side-fav', { hasText: 'Ilya Corrin' }).click();
-    await page.getByRole('button', { name: 'Family tree', exact: true }).click();
+    await titleIs('Ilya Corrin');
+    const familyButton = page.getByRole('button', { name: 'Family tree', exact: true });
+    check(await familyButton.locator('svg circle').count() === 3, 'Family tree button has its branching icon');
+    await shot(page, 'issue-16-character');
+    await page.locator('.wb-side-fav', { hasText: 'Ilya Corrin' }).click({ button: 'right' });
+    await page.getByRole('menuitem', { name: 'Show family tree' }).waitFor();
+    check(await page.getByRole('menuitem', { name: 'Show family tree' }).locator('svg circle').count() === 3, 'Family tree menu has its branching icon');
+    await shot(page, 'issue-16-character-menu');
+    await page.keyboard.press('Escape');
+    await familyButton.click();
     await page.getByRole('heading', { name: 'Family tree of Ilya Corrin' }).waitFor();
     await familyReady('Ilya Corrin');
   };
@@ -2358,7 +2369,10 @@ try {
     await page.setViewportSize({ width: 1440, height: 880 });
     await openByName('Kethran Republic');
     await titleIs('Kethran Republic');
-    await page.getByRole('button', { name: 'Structure', exact: true }).click();
+    const structureButton = page.getByRole('button', { name: 'Structure', exact: true });
+    check(await structureButton.locator('svg rect').count() === 3, 'Structure button has its hierarchy icon');
+    await shot(page, 'issue-16-state');
+    await structureButton.click();
     const structure = () => page.locator('.structure-canvas');
     const structureCard = (name) => structure().getByRole('button', { name, exact: true });
     const structureHeading = (name) => page.getByRole('heading', { name: `Structure of ${name}`, exact: true });

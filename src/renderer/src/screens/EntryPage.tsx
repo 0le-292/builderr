@@ -131,10 +131,10 @@ export function EntryPage(props: Props) {
               {t('entry.network')}
             </Button>
             {type?.baseType === 'character' && (
-              <Button variant="ghost" size="sm" onClick={onFamilyTree}>{t('entry.familyTree')}</Button>
+              <Button variant="ghost" size="sm" icon="family-tree" onClick={onFamilyTree}>{t('entry.familyTree')}</Button>
             )}
             {isStructureType(type?.baseType) && (
-              <Button variant="ghost" size="sm" onClick={onStructure}>{t('entry.structure')}</Button>
+              <Button variant="ghost" size="sm" icon="structure" onClick={onStructure}>{t('entry.structure')}</Button>
             )}
             <Button variant="ghost" size="sm" icon="timeline" onClick={onTimeline}>
               {t('entry.timeline')}
