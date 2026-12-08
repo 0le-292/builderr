@@ -665,4 +665,74 @@ export const MIGRATIONS: ReadonlyArray<(db: WorldDb) => void> = [
       ALTER TABLE entry ADD COLUMN entry_image_id TEXT REFERENCES image_file(id);
     `);
   },
+  // 12: Replace stored Author names with references without changing any other world data.
+  (db) => {
+    const authorColumns = {
+      world: ['created_by'],
+      entry: ['created_by', 'updated_by', 'trashed_by'],
+      favorite: ['author'],
+      entry_revision: ['author'],
+      relation: ['created_by', 'updated_by'],
+      image_file: ['created_by'],
+    };
+    db.exec(`
+      CREATE TABLE author_list (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL
+      ) STRICT;
+      CREATE INDEX author_list_by_name ON author_list(name);
+      CREATE TABLE change_log (
+        id INTEGER PRIMARY KEY,
+        changed_at TEXT NOT NULL,
+        author_id TEXT NOT NULL REFERENCES author_list(id) ON UPDATE CASCADE,
+        -- Keep the Entry's ID even after Delete Forever.
+        entry_id TEXT,
+        kind TEXT NOT NULL CHECK (kind IN (
+          'text', 'field', 'alias', 'image', 'relation', 'trash', 'restore',
+          'delete_forever', 'settings', 'create', 'rename'
+        )),
+        revision_id INTEGER UNIQUE REFERENCES entry_revision(id) ON DELETE SET NULL
+      ) STRICT;
+    `);
+    const names = Object.entries(authorColumns).flatMap(([table, columns]) =>
+      columns.map((column) => `SELECT ${column} AS name FROM ${table}`)).join(' UNION ');
+    db.exec(`
+      INSERT INTO author_list (id, name)
+      SELECT 'legacy:' || lower(hex(randomblob(16))), name FROM (${names}) WHERE name IS NOT NULL;
+    `);
+
+    // Rebuild these tables to add foreign keys. Copy their rowids so existing sort
+    // order survives, and recreate their explicit indexes and triggers after the copy.
+    // Other tables and views keep referring to the original table names.
+    db.exec('PRAGMA legacy_alter_table = ON');
+    try {
+      for (const [table, authors] of Object.entries(authorColumns)) {
+        const schema = db.prepare(`
+          SELECT type, sql FROM sqlite_schema WHERE tbl_name = ? AND sql IS NOT NULL ORDER BY type = 'table' DESC
+        `).all(table) as { type: string; sql: string }[];
+        const [definition, ...objects] = schema;
+        const copy = `${table}_with_authors`;
+        const definitionSql = definition!.sql;
+        const body = definitionSql.slice(definitionSql.indexOf('('));
+        const sql = `CREATE TABLE ${copy} ${body}`
+          .replace(/\) STRICT$/, `, ${authors.map((column) =>
+            `FOREIGN KEY (${column}) REFERENCES author_list(id) ON UPDATE CASCADE`).join(', ')}) STRICT`);
+        const columns = (db.prepare(`PRAGMA table_info(${table})`).all() as { name: string; type: string; pk: number }[]);
+        const keepRowid = !columns.some((column) => column.type === 'INTEGER' && column.pk === 1);
+        const names = columns.map((column) => column.name);
+        const values = names.map((column) => authors.includes(column)
+          ? `(SELECT id FROM author_list WHERE name = old.${column})` : `old.${column}`);
+        db.exec(`
+          ${sql};
+          INSERT INTO ${copy} (${keepRowid ? 'rowid, ' : ''}${names.join(', ')})
+          SELECT ${keepRowid ? 'old.rowid, ' : ''}${values.join(', ')} FROM ${table} old;
+          DROP TABLE ${table};
+          ALTER TABLE ${copy} RENAME TO ${table};
+        `);
+        for (const object of objects) db.exec(object.sql);
+      }
+    } finally {
+      db.exec('PRAGMA legacy_alter_table = OFF');
+    }
+  },
 ];

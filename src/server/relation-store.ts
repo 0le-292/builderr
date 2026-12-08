@@ -40,7 +40,8 @@ import en from '../renderer/src/i18n/en.json';
 import { TIME_SPAN_COLUMNS, optionalTimeSpanFromRow, timeSpanValues, type TimeSpanRow } from './db/time-span-columns';
 import { transaction } from './db/transaction';
 import type { WorldDb } from './db/world-db';
-import { now, WorldError } from './world-store';
+import { editEntry, now } from './change-log';
+import { WorldError } from './world-store';
 
 interface GroupRow {
   id: string;
@@ -78,7 +79,12 @@ interface RelationRow extends TimeSpanRow {
   updated_by: string;
 }
 
-interface NamedRelationRow extends RelationRow {
+interface AuthoredRelationRow extends RelationRow {
+  creator_name: string;
+  editor_name: string;
+}
+
+interface NamedRelationRow extends AuthoredRelationRow {
   source_name: string;
   target_name: string;
 }
@@ -91,6 +97,9 @@ interface ReferenceBinding {
 
 const RELATION_COLUMNS = ['id', 'type_id', 'source_id', 'target_id', 'certainty', 'role', 'parentage',
   'created_at', 'created_by', 'updated_at', 'updated_by', ...TIME_SPAN_COLUMNS];
+
+const RELATION_AUTHORS = `JOIN author_list creator ON creator.id = r.created_by
+  JOIN author_list editor ON editor.id = r.updated_by`;
 
 /** A Relation Type as the rules need it. */
 interface TypeRules {
@@ -119,7 +128,9 @@ export class RelationStore {
   private activeRows(entryId: string): NamedRelationRow[] {
     return this.db
       .prepare(
-        `SELECT r.*, s.name AS source_name, t.name AS target_name FROM relation r
+        `SELECT r.*, creator.name AS creator_name, editor.name AS editor_name,
+                s.name AS source_name, t.name AS target_name FROM relation r
+         ${RELATION_AUTHORS}
          JOIN entry s ON s.id = r.source_id JOIN entry t ON t.id = r.target_id
          WHERE (r.source_id = ? OR r.target_id = ?) AND s.trashed_at IS NULL AND t.trashed_at IS NULL
          ORDER BY r.created_at, r.id`,
@@ -129,8 +140,8 @@ export class RelationStore {
 
   /** The entry page shows a Relation in a matching Reference Field or in Connections. */
   connections(entryId: string, present: WorldDate): EntryConnections {
-    const current = this.db.prepare(`SELECT e.trashed_at, e.updated_at, e.updated_by, t.base_type
-      FROM entry e JOIN entry_type t ON t.id = e.type_id WHERE e.id = ?`).get(entryId) as
+    const current = this.db.prepare(`SELECT e.trashed_at, e.updated_at, a.name AS updated_by, t.base_type
+      FROM entry e JOIN entry_type t ON t.id = e.type_id JOIN author_list a ON a.id = e.updated_by WHERE e.id = ?`).get(entryId) as
       { trashed_at: string | null; updated_at: string; updated_by: string; base_type: BaseType } | undefined;
     if (!current) throw new WorldError('entry_not_found');
     const result: EntryConnections = { references: {}, groups: [], mentionedIn: [], updatedAt: current.updated_at, updatedBy: current.updated_by };
@@ -268,12 +279,12 @@ export class RelationStore {
       const values = timeSpanValues(timeSpan);
       const spanChanged = !timeSpanValues(current.timeSpan).every((value, i) => value === values[i]);
       if (!spanChanged && certainty === current.certainty && role === current.role && parentage === current.parentage) return current;
-      if (spanChanged) this.checkOverlaps(type, current.sourceId, current.targetId, timeSpan, patch.replace, id);
+      const replaced = spanChanged ? this.checkOverlaps(type, current.sourceId, current.targetId, timeSpan, patch.replace, id) : [];
       this.db
         .prepare(`UPDATE relation SET certainty = ?, role = ?, parentage = ?, updated_at = ?, updated_by = ?,
           ${TIME_SPAN_COLUMNS.map((column) => `${column} = ?`).join(', ')} WHERE id = ?`)
         .run(certainty, role, parentage, now(), this.author, ...values, id);
-      this.touch([current.sourceId, current.targetId]);
+      this.touch([current.sourceId, current.targetId, ...replaced]);
       return this.relation(id);
     });
   }
@@ -300,7 +311,8 @@ export class RelationStore {
       timeSpan: old.timeSpan,
       ...(old.parentage ? { parentage: old.parentage } : {}),
     };
-    return this.insert(input, { id: old.id, createdAt: old.createdAt, createdBy: old.createdBy });
+    if (!this.db.prepare('SELECT 1 FROM author_list WHERE id = ?').get(old.createdById)) throw new WorldError('invalid_input');
+    return this.insert(input, { id: old.id, createdAt: old.createdAt, createdBy: old.createdById });
   }
 
   /** A Relation whose Entries are both out of the Trash. Others are not handed out, so they cannot be changed either. */
@@ -332,19 +344,19 @@ export class RelationStore {
       const parentage = this.checkParentage(type, input.parentage);
       const timeSpan = input.timeSpan ?? null;
 
-      this.checkOverlaps(type, sourceId, targetId, timeSpan, input.replace);
+      const replaced = this.checkOverlaps(type, sourceId, targetId, timeSpan, input.replace);
       if (rules.noCycles && this.reaches(type.id, targetId, sourceId)) throw new WorldError('relation_cycle');
       const t = now();
       this.db
         .prepare(`INSERT INTO relation (${RELATION_COLUMNS.join(', ')}) VALUES (${RELATION_COLUMNS.map(() => '?').join(', ')})`)
         .run(origin.id, type.id, sourceId, targetId, certainty, role, parentage, origin.createdAt, origin.createdBy, t, this.author, ...timeSpanValues(timeSpan));
-      this.touch([sourceId, targetId]);
+      this.touch([sourceId, targetId, ...replaced]);
       return this.relation(origin.id);
     });
   }
 
   /** Checks the pair and single-target rules inside the same transaction as the write. */
-  private checkOverlaps(type: TypeRow, sourceId: string, targetId: string, timeSpan: TimeSpan | null, replace?: boolean, exceptId?: string): void {
+  private checkOverlaps(type: TypeRow, sourceId: string, targetId: string, timeSpan: TimeSpan | null, replace?: boolean, exceptId?: string): string[] {
     // Relations in the Trash count because they come back on restore.
     const rows = this.db.prepare('SELECT * FROM relation WHERE type_id = ? AND source_id = ? ORDER BY created_at, id')
       .all(type.id, sourceId) as unknown as RelationRow[];
@@ -355,18 +367,21 @@ export class RelationStore {
       if (!timeSpan && samePair.start_kind === null) throw new WorldError('relation_duplicate');
       throw new WorldError('relation_overlap', { existing: this.ref(samePair) });
     }
-    if (conflicts.length === 0) return;
+    if (conflicts.length === 0) return [];
     if (!replace) {
       const refs = conflicts.map((row) => this.ref(row));
       throw new WorldError('relation_single_target', { existing: refs[0], ...(refs.length > 1 ? { conflicts: refs } : {}) });
     }
     const remove = this.db.prepare('DELETE FROM relation WHERE id = ?');
     for (const row of conflicts) remove.run(row.id);
-    this.touch(conflicts.map((row) => row.target_id));
+    return conflicts.map((row) => row.target_id);
   }
 
   private relation(id: string): RelationInfo {
-    const row = this.db.prepare('SELECT * FROM relation WHERE id = ?').get(id) as unknown as RelationRow | undefined;
+    const row = this.db.prepare(`
+      SELECT r.*, creator.name AS creator_name, editor.name AS editor_name
+      FROM relation r ${RELATION_AUTHORS} WHERE r.id = ?
+    `).get(id) as unknown as AuthoredRelationRow | undefined;
     if (!row) throw new WorldError('relation_not_found');
     return relationInfo(row);
   }
@@ -414,9 +429,8 @@ export class RelationStore {
 
   /** Marks Entries as edited by this Author, now. */
   private touch(ids: string[]): void {
-    const update = this.db.prepare('UPDATE entry SET updated_at = ?, updated_by = ? WHERE id = ?');
     const t = now();
-    for (const id of new Set(ids)) update.run(t, this.author, id);
+    for (const id of new Set(ids)) editEntry(this.db, this.author, id, ['relation'], t);
   }
 
   // --- Relation Types and Groups -------------------------------------------------------------
@@ -443,7 +457,7 @@ export class RelationStore {
     const trimmed = this.checkGroupName(name, id);
     // A start group named like it came keeps taking its name from the language file.
     const stored = trimmed === builtinName('relation-group', group.key) ? null : trimmed;
-    this.db.prepare('UPDATE relation_group SET name = ? WHERE id = ?').run(stored, id);
+    if (stored !== group.name) this.db.prepare('UPDATE relation_group SET name = ? WHERE id = ?').run(stored, id);
   }
 
   /** Only empty groups can be deleted. */
@@ -542,23 +556,14 @@ export class RelationStore {
     // Labels of start types named like they came keep coming from the language file.
     const stored = (name: string | null, kind: 'relation-forward' | 'relation-backward') =>
       name !== null && name === builtinName(kind, row.key) ? null : name;
-    this.db
-      .prepare(
-        `UPDATE relation_type SET group_id = ?, position = ?, directed = ?, forward_name = ?, backward_name = ?,
-                                  source_types = ?, target_types = ?, no_cycles = ?, single_target = ? WHERE id = ?`,
-      )
-      .run(
-        groupId,
-        position,
-        Number(next.directed),
-        stored(next.forwardName, 'relation-forward'),
-        stored(next.backwardName, 'relation-backward'),
-        JSON.stringify(next.sourceTypes),
-        JSON.stringify(next.targetTypes),
-        Number(next.noCycles),
-        Number(next.singleTarget),
-        id,
-      );
+    const columns = ['group_id', 'position', 'directed', 'forward_name', 'backward_name',
+      'source_types', 'target_types', 'no_cycles', 'single_target'] as const;
+    const values = [groupId, position, Number(next.directed), stored(next.forwardName, 'relation-forward'),
+      stored(next.backwardName, 'relation-backward'), JSON.stringify(next.sourceTypes), JSON.stringify(next.targetTypes),
+      Number(next.noCycles), Number(next.singleTarget)];
+    if (columns.every((column, i) => row[column] === values[i])) return;
+    this.db.prepare(`UPDATE relation_type SET ${columns.map((column) => `${column} = ?`).join(', ')} WHERE id = ?`)
+      .run(...values, id);
   }
 
   /**
@@ -695,8 +700,8 @@ export class RelationStore {
     const same = ids.length === current.length && new Set(ids).size === ids.length && ids.every((id) => current.includes(id));
     if (!same) throw new WorldError('invalid_input');
     transaction(this.db, () => {
-      const update = this.db.prepare(`UPDATE ${table} SET position = ? WHERE id = ?`);
-      ids.forEach((id, i) => update.run(i, id));
+      const update = this.db.prepare(`UPDATE ${table} SET position = ? WHERE id = ? AND position <> ?`);
+      ids.forEach((id, i) => update.run(i, id, i));
     });
   }
 
@@ -757,7 +762,7 @@ function rulesOf(r: TypeRow): TypeRules {
   };
 }
 
-function relationInfo(r: RelationRow): RelationInfo {
+function relationInfo(r: AuthoredRelationRow): RelationInfo {
   return {
     id: r.id,
     typeId: r.type_id,
@@ -768,9 +773,10 @@ function relationInfo(r: RelationRow): RelationInfo {
     parentage: r.parentage as Parentage | null,
     timeSpan: optionalTimeSpanFromRow(r),
     createdAt: r.created_at,
-    createdBy: r.created_by,
+    createdBy: r.creator_name,
+    createdById: r.created_by,
     updatedAt: r.updated_at,
-    updatedBy: r.updated_by,
+    updatedBy: r.editor_name,
   };
 }
 

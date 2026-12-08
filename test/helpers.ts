@@ -48,8 +48,7 @@ export function writeLegacyWorld(file: string, version: number, seed: (db: World
 export const TOKEN = 'test-token';
 
 /** A server with its own empty settings and worlds folder, called without network. */
-export function testServer() {
-  const appDataDir = tempDir();
+export function testServer(appDataDir = tempDir()) {
   const worldsDir = tempDir();
   const server = track(createApp({ appDataDir, defaultWorldsDir: worldsDir, token: TOKEN }));
   const call = async (method: string, path: string, body?: unknown, headers: Record<string, string> = {}) => {
@@ -75,6 +74,20 @@ export async function worldServer(author = 'Mara') {
   await s.call('PUT', '/api/app/author', { name: author });
   const world = (await s.call('POST', '/api/worlds', { parentDir: s.worldsDir, name: 'Andara', eraSuffix: 'GZ', present: '50214' })).body;
   const base = `/api/worlds/${world.id}`;
-  const create = async (name: string, typeId = 'character') => (await s.call('POST', `${base}/entries`, { typeId, name })).body;
-  return { ...s, world, base, create };
+  const authors = new Map([[author, s]]);
+  let active = s;
+  const switchAuthor = async (name: string) => {
+    let installation = authors.get(name);
+    if (!installation) {
+      installation = testServer();
+      await installation.call('PUT', '/api/app/author', { name });
+      const opened = await installation.call('POST', '/api/worlds/open', { path: world.path });
+      if (opened.status !== 200) throw new Error(`Could not open the test World as ${name}`);
+      authors.set(name, installation);
+    }
+    active = installation;
+  };
+  const call: typeof s.call = (...args) => active.call(...args);
+  const create = async (name: string, typeId = 'character') => (await call('POST', `${base}/entries`, { typeId, name })).body;
+  return { ...s, call, world, base, create, switchAuthor };
 }

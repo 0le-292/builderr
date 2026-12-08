@@ -66,7 +66,7 @@ describe('Time Spans on Relations', () => {
     const source = await s.create('Mara');
     const target = await s.create('Navy', 'organization');
     const relation = (await s.connect('member-of', source.id, target.id, null)).body;
-    await s.call('PUT', '/api/app/author', { name: 'Jonas' });
+    await s.switchAuthor('Jonas');
     const timeSpan: TimeSpan = { start: { ...at('3.50170'), precision: 'between', date2: at(50174).date }, end: open };
     expect(await s.update(relation.id, timeSpan)).toMatchObject({ status: 200, body: { timeSpan, updatedBy: 'Jonas' } });
     for (const id of [source.id, target.id]) {

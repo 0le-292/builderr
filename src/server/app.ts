@@ -43,6 +43,8 @@ import { readTimeSpan, type TimeSpan } from '../shared/time-span';
 import { checkAuthorName } from '../shared/validation';
 import { AppSettingsStore, placeTreeExpansion } from './app-settings';
 import type { AppUpdates } from './app-updates';
+import { changeSettings } from './change-log';
+import type { WorldDb } from './db/world-db';
 import { EntryStore } from './entry-store';
 import { EntryViewStore } from './entry-views';
 import { asFamilyTreeView, familyTree } from './family-tree';
@@ -77,7 +79,7 @@ export function createApp(options: ServerOptions) {
   const networkViews = new NetworkViewStore(resolve(options.appDataDir, 'network-views'));
   const familyTreeViews = new EntryViewStore(resolve(options.appDataDir, 'family-tree-views'), asFamilyTreeView);
   const structureViews = new EntryViewStore(resolve(options.appDataDir, 'structure-views'), asStructureView);
-  const worlds = new WorldStore();
+  const worlds = new WorldStore(() => settings.author());
   const app = new Hono();
 
   const fail = (c: Context, code: ErrorCode, status: 400 | 401 | 404 | 409 | 413 | 500 = 400) =>
@@ -161,6 +163,7 @@ export function createApp(options: ServerOptions) {
     const problem = checkAuthorName(name);
     if (problem) return fail(c, problem);
     settings.setAuthorName(name);
+    worlds.refreshAuthor();
     return c.json(appState());
   });
 
@@ -183,7 +186,7 @@ export function createApp(options: ServerOptions) {
   });
 
   // --- Worlds --------------------------------------------------------------------
-  const author = () => settings.get().authorName ?? '';
+  const author = () => settings.author().id;
 
   app.post('/api/worlds', async (c) => {
     const body = await readJson(c);
@@ -191,7 +194,7 @@ export function createApp(options: ServerOptions) {
     if (!input) return fail(c, 'invalid_input');
     // The suggested folder (Documents/Builderr) is created on first use.
     if (resolve(input.parentDir) === resolve(options.defaultWorldsDir)) mkdirSync(options.defaultWorldsDir, { recursive: true });
-    const world = worlds.create(input, author());
+    const world = worlds.create(input);
     settings.rememberOpened(world.path, world.name);
     return c.json(world, 201);
   });
@@ -226,12 +229,19 @@ export function createApp(options: ServerOptions) {
   const entries = (c: Context) => new EntryStore(worlds.db(c.req.param('id')!), author());
 
   const templates = (c: Context) => new TemplateStore(worlds.db(c.req.param('id')!));
-  /** Every change to types, Templates or lists answers with the complete new state. */
-  const typesAfter = (c: Context, change: (t: TemplateStore) => void) => {
-    const store = templates(c);
-    change(store);
-    return c.json(store.all());
+  const changeWorldSettings = <T>(c: Context, change: (db: WorldDb, authorId: string) => T): T => {
+    const db = worlds.db(c.req.param('id')!);
+    const authorId = author();
+    return changeSettings(db, authorId, () => change(db, authorId));
   };
+
+  /** Every change to types, Templates or lists answers with the complete new state. */
+  const typesAfter = (c: Context, change: (t: TemplateStore) => unknown, status: 200 | 201 = 200) =>
+    changeWorldSettings(c, (db) => {
+      const store = new TemplateStore(db);
+      change(store);
+      return c.json(store.all(), status);
+    });
 
   app.get('/api/worlds/:id/types', (c) => c.json(templates(c).all()));
   app.get('/api/worlds/:id/types/:typeId/extra-reference-fields', (c) =>
@@ -358,9 +368,8 @@ export function createApp(options: ServerOptions) {
   app.post('/api/worlds/:id/types', async (c) => {
     const body = await readJson(c);
     if (typeof body?.name !== 'string' || !(BASE_TYPES as readonly unknown[]).includes(body?.baseType)) return fail(c, 'invalid_input');
-    const store = templates(c);
-    store.createType({ name: body.name, baseType: body.baseType as BaseType });
-    return c.json(store.all(), 201);
+    const { name, baseType } = body;
+    return typesAfter(c, (t) => t.createType({ name, baseType: baseType as BaseType }), 201);
   });
   app.patch('/api/worlds/:id/types/:typeId', async (c) => {
     const body = await readJson(c);
@@ -372,9 +381,7 @@ export function createApp(options: ServerOptions) {
   app.post('/api/worlds/:id/types/:typeId/fields', async (c) => {
     const input = asNewField(await readJson(c));
     if (!input) return fail(c, 'invalid_input');
-    const store = templates(c);
-    store.addTemplateField(c.req.param('typeId'), input);
-    return c.json(store.all(), 201);
+    return typesAfter(c, (t) => t.addTemplateField(c.req.param('typeId'), input), 201);
   });
   app.put('/api/worlds/:id/types/:typeId/field-order', async (c) => {
     const ids = asIdList(await readJson(c));
@@ -395,9 +402,8 @@ export function createApp(options: ServerOptions) {
   app.post('/api/worlds/:id/lists/:listId/options', async (c) => {
     const body = await readJson(c);
     if (typeof body?.name !== 'string') return fail(c, 'invalid_input');
-    const store = templates(c);
-    store.addOption(c.req.param('listId'), body.name);
-    return c.json(store.all(), 201);
+    const { name } = body;
+    return typesAfter(c, (t) => t.addOption(c.req.param('listId'), name), 201);
   });
   app.patch('/api/worlds/:id/lists/:listId/options/:optionId', async (c) => {
     const body = await readJson(c);
@@ -417,11 +423,12 @@ export function createApp(options: ServerOptions) {
   const relations = (c: Context) => new RelationStore(worlds.db(c.req.param('id')!), author());
 
   /** Every change to Relation Types or Groups answers with the complete new state. */
-  const relationTypesAfter = (c: Context, change: (r: RelationStore) => void, status: 200 | 201 = 200) => {
-    const store = relations(c);
-    change(store);
-    return c.json(store.all(), status);
-  };
+  const relationTypesAfter = (c: Context, change: (r: RelationStore) => void, status: 200 | 201 = 200) =>
+    changeWorldSettings(c, (db, authorId) => {
+      const store = new RelationStore(db, authorId);
+      change(store);
+      return c.json(store.all(), status);
+    });
 
   app.get('/api/worlds/:id/relation-types', (c) => c.json(relations(c).all()));
   app.post('/api/worlds/:id/relation-groups', async (c) => {
@@ -692,7 +699,7 @@ function asRelationTypePatch(b: Record<string, unknown> | null): UpdateRelationT
 function asRelationInfo(b: unknown): RelationInfo | null {
   if (!b || typeof b !== 'object' || Array.isArray(b)) return null;
   const r = b as Record<string, unknown>;
-  const texts = ['id', 'typeId', 'sourceId', 'targetId', 'role', 'createdAt', 'createdBy', 'updatedAt', 'updatedBy'];
+  const texts = ['id', 'typeId', 'sourceId', 'targetId', 'role', 'createdAt', 'createdBy', 'createdById', 'updatedAt', 'updatedBy'];
   if (!texts.every((k) => typeof r[k] === 'string')) return null;
   if (!(CERTAINTIES as readonly unknown[]).includes(r.certainty)) return null;
   if (r.parentage !== null && !(PARENTAGES as readonly unknown[]).includes(r.parentage)) return null;

@@ -5,7 +5,9 @@ import { Readable } from 'node:stream';
 import sharp from 'sharp';
 import type { ImageFile, ImageMediaType } from '../shared/api';
 import type { WorldDb } from './db/world-db';
-import { now, WorldError, type WorldStore } from './world-store';
+import { now, recordChange } from './change-log';
+import { transaction } from './db/transaction';
+import { WorldError, type WorldStore } from './world-store';
 
 const mediaTypes = new Map<string, ImageMediaType>([
   ['png', 'image/png'],
@@ -59,15 +61,19 @@ export async function saveImageFile(
     await writeFile(previewPath, preview, { flag: 'wx' });
     // The World may have closed (or another copy may have opened) during processing.
     if (worlds.db(worldId) !== db) throw new WorldError('world_not_open');
-    db.prepare(`
-      INSERT INTO image_file (id, filename, original_name, media_type, size, width, height, created_by, created_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `).run(id, id, originalName, mediaType, bytes.length, width, height, author, createdAt);
+    const createdBy = transaction(db, () => {
+      db.prepare(`
+        INSERT INTO image_file (id, filename, original_name, media_type, size, width, height, created_by, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `).run(id, id, originalName, mediaType, bytes.length, width, height, author, createdAt);
+      recordChange(db, author, 'image', null, createdAt);
+      return (db.prepare('SELECT name FROM author_list WHERE id = ?').get(author) as { name: string }).name;
+    });
+    return { id, originalName, mediaType, size: bytes.length, width, height, createdBy, createdAt };
   } catch (error) {
     await Promise.allSettled([rm(originalPath, { force: true }), rm(previewPath, { force: true })]);
     throw error;
   }
-  return { id, originalName, mediaType, size: bytes.length, width, height, createdBy: author, createdAt };
 }
 
 export async function readImageFile(worlds: WorldStore, worldId: string, id: string, preview: boolean) {
