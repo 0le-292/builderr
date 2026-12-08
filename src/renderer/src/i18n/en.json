@@ -326,6 +326,10 @@
     "open": "Open image",
     "close": "Close image",
     "viewer": "Image viewer",
+    "size": "Image size",
+    "sizes": { "small": "Small", "medium": "Medium", "full": "Full width" },
+    "caption": "Caption",
+    "addCaption": "Add a caption",
     "escape": "Esc"
   },
   "errors": {
@@ -641,6 +645,7 @@
       "quote": "Quote",
       "divider": "Divider",
       "table": "Table",
+      "image": "Image",
       "addRow": "Add row below",
       "addColumn": "Add column right",
       "deleteRow": "Delete row",

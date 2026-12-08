@@ -132,7 +132,7 @@ export function TrashedEntryPage({ worldId, entry, entries, types, error, onOpen
       {error && <p className="trash-error text-ui" role="alert">{error}</p>}
       {loadError && <TrashError message={loadError} onRetry={() => setRetry((n) => n + 1)} />}
       {detail?.text && (
-        <EntryReader entry={detail} world={{
+        <EntryReader worldId={worldId} entry={detail} world={{
           entryId: entry.id, entries, types, mentioned: detail.mentioned,
           openEntry: onOpenEntry, createEntry: async () => null,
         }} />
@@ -141,12 +141,12 @@ export function TrashedEntryPage({ worldId, entry, entries, types, error, onOpen
   );
 }
 
-function EntryReader({ entry, world }: { entry: EntryDetail; world: EditorWorld }) {
+function EntryReader({ worldId, entry, world }: { worldId: string; entry: EntryDetail; world: EditorWorld }) {
   const worldRef = useRef(world);
   worldRef.current = world;
   const [options] = useState(() => ({
     editable: false,
-    extensions: editorExtensions({ world: worldRef, entryName: entry.name }),
+    extensions: editorExtensions({ world: worldRef, worldId, entryName: entry.name }),
     content: entry.text ?? undefined,
     editorProps: { attributes: { class: 'wb-prose text-prose' } },
   }));
