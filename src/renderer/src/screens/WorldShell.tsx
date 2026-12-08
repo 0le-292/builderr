@@ -343,8 +343,6 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
 
   const nav = useMemo(
     () => ({
-      canBack: () => history.current.canGoBack(gone),
-      canForward: () => history.current.canGoForward(gone),
       back: () => {
         const p = history.current.back(gone);
         if (p) show(p);
@@ -389,8 +387,8 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
     if (id) return requestContextMenu(e, () => entryMenu(id));
     if (!isTextTarget(e.target))
       requestContextMenu(e, () => [
-        { label: t('contextMenu.back'), disabled: !nav.canBack(), onSelect: nav.back },
-        { label: t('contextMenu.forward'), disabled: !nav.canForward(), onSelect: nav.forward },
+        { label: t('contextMenu.back'), disabled: !canBack, onSelect: nav.back },
+        { label: t('contextMenu.forward'), disabled: !canForward, onSelect: nav.forward },
       ]);
   };
 
@@ -477,34 +475,36 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
         </TitleBar>
       ) : (
         <TitleBar
-          leading={<>
-            <WorldMenu
-              world={world}
-              open={menuOpen}
-              onToggle={() => setMenuOpen(!menuOpen)}
-              onClose={() => setMenuOpen(false)}
-              onSettings={() => {
-                setSettingsOpen(true);
-                setNetworkId(null);
-                setSpecialView(null);
-                setTimeline(null);
-              }}
-              onSwitchWorld={() => void switchWorld()}
-            />
-            <Button variant="ghost" size="sm" iconOnly icon="panel-left"
-              className={layout.sidebarOpen ? 'is-on' : undefined}
-              aria-pressed={layout.sidebarOpen}
-              onClick={() => changeLayout({ sidebarOpen: !layout.sidebarOpen })}>
-              {t('shell.toggleSidebar')}
-            </Button>
-            <nav className="title-history" aria-label={t('titleBar.history')}>
-              <Button variant="ghost" size="sm" iconOnly icon="up" className="title-back"
-                disabled={!canBack} onClick={nav.back}>{t('contextMenu.back')}</Button>
-              <Button variant="ghost" size="sm" iconOnly icon="up" className="title-forward"
-                disabled={!canForward} onClick={nav.forward}>{t('contextMenu.forward')}</Button>
-            </nav>
-          </>}
-          onSearch={entries ? () => setSwitcherOpen('search') : undefined}
+          worldControls={{
+            navigation: <>
+              <WorldMenu
+                world={world}
+                open={menuOpen}
+                onToggle={() => setMenuOpen(!menuOpen)}
+                onClose={() => setMenuOpen(false)}
+                onSettings={() => {
+                  setSettingsOpen(true);
+                  setNetworkId(null);
+                  setSpecialView(null);
+                  setTimeline(null);
+                }}
+                onSwitchWorld={() => void switchWorld()}
+              />
+              <Button variant="ghost" size="sm" iconOnly icon="panel-left"
+                className={layout.sidebarOpen ? 'is-on' : undefined}
+                aria-pressed={layout.sidebarOpen}
+                onClick={() => changeLayout({ sidebarOpen: !layout.sidebarOpen })}>
+                {t('shell.toggleSidebar')}
+              </Button>
+              <nav className="title-history" aria-label={t('titleBar.history')}>
+                <Button variant="ghost" size="sm" iconOnly icon="up" className="title-back"
+                  disabled={!canBack} onClick={nav.back}>{t('contextMenu.back')}</Button>
+                <Button variant="ghost" size="sm" iconOnly icon="up" className="title-forward"
+                  disabled={!canForward} onClick={nav.forward}>{t('contextMenu.forward')}</Button>
+              </nav>
+            </>,
+            onSearch: entries ? () => setSwitcherOpen('search') : undefined,
+          }}
         >
           {entryShown && (
             <Button variant="ghost" size="sm" icon="feather" className="title-writing"
