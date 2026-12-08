@@ -6,6 +6,7 @@ import { createApp } from '../src/server/app';
 import { MIGRATIONS } from '../src/server/db/migrations';
 import { calendarStart, formatWorldDate, SECONDS_PER_DAY } from '../src/shared/calendar';
 import { TOKEN, tempDir, testServer, track, writeLegacyWorld } from './helpers';
+import { localWritingAuthor } from '../src/server/author-list';
 
 const FIXTURE_YEAR = 50214;
 
@@ -72,7 +73,7 @@ describe('creating a world', () => {
   it('rejects an invalid Present in the WorldStore before creating a folder', () => {
     const s = testServer();
     const input = { ...newWorld(s.worldsDir), present: '31.2.50214 GZ' };
-    expect(() => s.worlds.create(input)).toThrow(expect.objectContaining({ code: 'present_date_invalid' }));
+    expect(() => s.worlds.create(input, localWritingAuthor(s.settings.author()))).toThrow(expect.objectContaining({ code: 'present_date_invalid' }));
     expect(existsSync(join(s.worldsDir, input.name))).toBe(false);
   });
 
@@ -245,8 +246,8 @@ describe('world settings', () => {
 
   it('uses the saved era suffix if the update supplies only the Present', () => {
     const s = testServer();
-    const created = s.worlds.create(newWorld(s.worldsDir));
-    const updated = s.worlds.update(created.id, { present: '3.50214 GZ' });
+    const created = s.worlds.create(newWorld(s.worldsDir), localWritingAuthor(s.settings.author()));
+    const updated = s.worlds.update(created.id, { present: '3.50214 GZ' }, s.settings.author().id);
     expect(updated.present).toEqual({ value: calendarStart(50214, 3), granularity: 'month' });
   });
 
@@ -255,7 +256,7 @@ describe('world settings', () => {
     const created = await s.call('POST', '/api/worlds', newWorld(s.worldsDir));
     const url = `/api/worlds/${created.body.id}`;
     const patch = { name: 'Andara', present: '12.3.50214 00:00 GZ' };
-    expect(() => s.worlds.update(created.body.id, patch)).toThrow(expect.objectContaining({ code: 'present_date_invalid' }));
+    expect(() => s.worlds.update(created.body.id, patch, s.settings.author().id)).toThrow(expect.objectContaining({ code: 'present_date_invalid' }));
     const res = await s.call('PATCH', url, patch);
     expect(res).toEqual({ status: 400, body: { error: { code: 'present_date_invalid' } } });
     expect((await s.call('GET', url)).body).toEqual(created.body);

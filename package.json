@@ -14,7 +14,8 @@
   "scripts": {
     "tokens": "node scripts/build-tokens.mjs",
     "dev": "electron-vite dev",
-    "build": "npm run tokens && electron-vite build",
+    "build": "npm run tokens && electron-vite build && npm run build:server",
+    "build:server": "vite build --config vite.server.config.ts",
     "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",
     "test": "vitest run",
     "seed:kethra-reach": "node scripts/seed-kethra-reach.mjs",
