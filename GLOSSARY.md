@@ -350,6 +350,9 @@ _Avoid_: Version (das ist die Programmversion eines **Release**)
 Die Anmeldung eines **Author** auf einem Server, mit **Writer Name**, E-Mail und Passwort. Die E-Mail dient nur zum Anmelden.
 _Avoid_: User, Benutzer, Login (als Ding)
 
+**Sign-in** (Anmeldung):
+Ein angemeldetes Programm eines **Account**. Gilt, bis man sich abmeldet oder das Passwort zurückgesetzt wird. Im Code `session`, nicht zu verwechseln mit der **Writing Session**.
+
 **Writer Name** (Autorenname):
 Der Name, unter dem ein **Account** überall angezeigt wird, z. B. bei „zuletzt geändert von“. Ändert man ihn, ändern sich alle Angaben mit.
 _Avoid_: Username, Anzeigename

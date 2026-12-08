@@ -1,7 +1,7 @@
-import { existsSync } from 'node:fs';
+import { copyFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import sharp from 'sharp';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { standaloneServer } from './server-helpers';
 
 const NEW_WORLD = { name: 'Andara', eraSuffix: 'GZ', present: '50214' };
@@ -165,5 +165,47 @@ describe('remembered views', () => {
     expect((await s.tarin.call('PUT', `${s.base}/entries/${entry.id}/network-view`, view)).status).toBe(204);
     expect((await s.tarin.call('GET', `${s.base}/entries/${entry.id}/network-view`)).body).toEqual(view);
     expect((await s.sera.call('GET', `${s.base}/entries/${entry.id}/network-view`)).body).toBeNull();
+  });
+});
+
+describe('a World file that cannot be written', () => {
+  it('does not stop a Writer Name change from reaching the other Worlds', async () => {
+    const s = await serverWithWorld();
+    const other = (await s.tarin.call('POST', '/api/worlds', { ...NEW_WORLD, name: 'Boreal' })).body;
+    s.worlds.db(s.world.id).exec("CREATE TRIGGER broken BEFORE UPDATE ON author_list BEGIN SELECT RAISE(ABORT, 'disk full'); END");
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      expect((await s.tarin.call('PATCH', '/api/account', { writerName: 'Tarin Sol' })).status).toBe(200);
+      expect(errors).toHaveBeenCalledOnce();
+    } finally {
+      errors.mockRestore();
+    }
+    expect(s.worlds.db(other.id).prepare('SELECT name FROM author_list').all()).toEqual([{ name: 'Tarin Sol' }]);
+  });
+});
+
+describe('a World file in the wrong folder', () => {
+  it('is not opened, so it cannot take the place of the World it was copied from', async () => {
+    const s = await serverWithWorld();
+    const other = (await s.sera.call('POST', '/api/worlds', { ...NEW_WORLD, name: 'Boreal' })).body;
+    s.close();
+    const file = (id: string) => join(s.dataDir, 'worlds', id, 'world.sqlite');
+    copyFileSync(file(s.world.id), file(other.id));
+
+    const restarted = standaloneServer({ dataDir: s.dataDir });
+    const tarin = restarted.callAs(s.tarin.token);
+    const sera = restarted.callAs(s.sera.token);
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      await tarin('POST', `${s.base}/entries`, { typeId: 'character', name: 'Ilya' });
+      expect((await sera('GET', '/api/worlds')).body).toEqual([]);
+      expect((await sera('GET', `/api/worlds/${other.id}/entries`)).status).toBe(400);
+    } finally {
+      errors.mockRestore();
+    }
+    await tarin('POST', `${s.base}/entries`, { typeId: 'character', name: 'Aren' });
+    restarted.close();
+    const again = standaloneServer({ dataDir: s.dataDir });
+    expect((await again.callAs(s.tarin.token)('GET', `${s.base}/entries`)).body).toHaveLength(2);
   });
 });

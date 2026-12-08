@@ -17,6 +17,10 @@ interface AccountRow {
   is_server_admin: number;
 }
 
+type RefRow = Pick<AccountRow, 'id' | 'writer_name'>;
+
+const toRef = (row: RefRow): AccountRef => ({ id: row.id, writerName: row.writer_name });
+
 const COLUMNS = 'account.id, account.writer_name, account.email, account.is_server_admin';
 
 const toAccount = (row: AccountRow): Account => ({
@@ -69,6 +73,10 @@ export class Accounts {
     const password = input.password.slice(0, LIMITS.passwordMaxLength + 1);
     const matches = await verifyPassword(password, row?.password_hash ?? await this.unusedHash);
     if (!row || !matches) throw new WorldError('login_failed');
+    // The password may have been reset while this one was being checked.
+    if (!this.db.prepare('SELECT 1 FROM account WHERE id = ? AND password_hash = ?').get(row.id, row.password_hash)) {
+      throw new WorldError('login_failed');
+    }
     return this.startSession(toAccount(row));
   }
 
@@ -102,17 +110,14 @@ export class Accounts {
 
   /** Throws account_not_found. */
   ref(id: string): AccountRef {
-    const row = this.db.prepare('SELECT id, writer_name FROM account WHERE id = ?').get(id) as
-      | { id: string; writer_name: string }
-      | undefined;
+    const row = this.db.prepare('SELECT id, writer_name FROM account WHERE id = ?').get(id) as RefRow | undefined;
     if (!row) throw new WorldError('account_not_found');
-    return { id: row.id, writerName: row.writer_name };
+    return toRef(row);
   }
 
   all(): AccountRef[] {
-    const rows = this.db.prepare('SELECT id, writer_name FROM account ORDER BY writer_name').all() as unknown as
-      Array<{ id: string; writer_name: string }>;
-    return rows.map((r) => ({ id: r.id, writerName: r.writer_name }));
+    const rows = this.db.prepare('SELECT id, writer_name FROM account ORDER BY writer_name').all() as unknown as RefRow[];
+    return rows.map(toRef);
   }
 
   /** By part of the Writer Name, or by the whole email: nobody can browse other people's addresses. */

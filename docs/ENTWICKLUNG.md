@@ -6,7 +6,7 @@ Kurzer Überblick für Coding-Agenten und Neugierige. Begriffe siehe [GLOSSARY.m
 
 | Ordner | Was drin ist |
 |---|---|
-| `src/server/` | Der interne Server (ADR 0001). Kein Electron-Code, läuft auch in reinem Node und später auf dem VPS. |
+| `src/server/` | Der Server (ADR 0001): im Programm der interne, auf dem VPS der eigenständige (`standalone/`). Kein Electron-Code, läuft auch in reinem Node. |
 | `src/server/standalone/` | Der eigenständige Server (M6.2): Server-Datenbank (`db.ts`), Konten und Anmeldungen (`accounts.ts`, `password.ts`), Welten, Rechte und Members (`worlds.ts`), Routen (`app.ts`), Befehle (`cli.ts`). |
 | `src/server/world-routes.ts` | Alles, was in einer geöffneten Welt liest und schreibt. Programm und eigenständiger Server nutzen dieselben Routen. |
 | `src/server/db/` | Welt-Datei öffnen, Struktur-Versionen (`migrations.ts`). |

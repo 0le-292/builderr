@@ -91,8 +91,11 @@ export class WorldStore {
     }
   }
 
-  /** `author` enters the Author List right away; without one (standalone server) that happens on the first change. */
-  openFolder(folder: string, author?: WritingAuthor): WorldInfo {
+  /**
+   * `author` enters the Author List right away; without one (standalone server) that happens on the first change.
+   * With `expectedId`, a file holding another World is refused instead of taking that World's place.
+   */
+  openFolder(folder: string, author?: WritingAuthor, expectedId?: string): WorldInfo {
     const path = resolve(folder);
     for (const [id, w] of this.open) if (w.path === path) {
       author?.register(w.db);
@@ -104,7 +107,7 @@ export class WorldStore {
     try {
       db = openWorldDb(join(path, WORLD_FILE_NAME), { create: false });
       const row = db.prepare('SELECT id FROM world WHERE singleton = 1').get() as { id: string } | undefined;
-      if (!row) throw new NotAWorldError();
+      if (!row || (expectedId !== undefined && row.id !== expectedId)) throw new NotAWorldError();
       author?.register(db);
       this.open.get(row.id)?.db.close();
       this.open.set(row.id, { db, path });
@@ -117,7 +120,7 @@ export class WorldStore {
   }
 
   /** Enters the author into the Author List of every open World, e.g. after a name change. */
-  register(author: WritingAuthor): void {
+  registerInOpenWorlds(author: WritingAuthor): void {
     for (const { db } of this.open.values()) author.register(db);
   }
 

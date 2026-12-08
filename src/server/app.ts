@@ -97,7 +97,7 @@ export function createApp(options: ServerOptions) {
     const problem = checkAuthorName(name);
     if (problem) return fail(c, problem);
     settings.setAuthorName(name);
-    worlds.register(author());
+    worlds.registerInOpenWorlds(author());
     return c.json(appState());
   });
 

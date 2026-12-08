@@ -413,7 +413,7 @@
     "login_failed": "Email or password is incorrect. Check both and try again.",
     "account_not_found": "This account no longer exists",
     "world_not_found": "This world is not on the server, or you no longer have access to it",
-    "forbidden": "Only the owner can do this"
+    "forbidden": "Only the owner or the server admin can do this"
   },
   "fields": {
     "gender": "Gender",

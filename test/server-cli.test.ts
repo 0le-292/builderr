@@ -1,7 +1,10 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { Accounts } from '../src/server/standalone/accounts';
 import { runCli } from '../src/server/standalone/cli';
+import { openServerDb } from '../src/server/standalone/db';
+import { hashPassword } from '../src/server/standalone/password';
 import { tempDir } from './helpers';
 import { standaloneServer } from './server-helpers';
 
@@ -69,5 +72,23 @@ describe('serve', () => {
     const result = await cli(['serve'], { BUILDERR_DATA_DIR: tempDir(), BUILDERR_PORT: port });
     expect(result.exitCode).toBe(1);
     expect(result.output).toContain('BUILDERR_PORT');
+  });
+});
+
+describe('a sign-in that overlaps a password reset', () => {
+  it('does not survive it', async () => {
+    const s = standaloneServer();
+    await s.register('Mara');
+    const db = openServerDb(join(s.dataDir, 'server.sqlite'));
+    try {
+      const accounts = new Accounts(db);
+      const newHash = await hashPassword('a new password');
+      // The old password is still being checked when the reset replaces it.
+      const signIn = accounts.signIn({ email: 'mara@kethra.example', password: 'correct horse' });
+      db.prepare('UPDATE account SET password_hash = ?').run(newHash);
+      await expect(signIn).rejects.toMatchObject({ code: 'login_failed' });
+    } finally {
+      db.close();
+    }
   });
 });

@@ -130,5 +130,5 @@ export function createServerApp(options: ServerAppOptions) {
 async function readStrings<K extends string>(c: Context, keys: readonly K[]): Promise<Record<K, string> | null> {
   const body = await readJson(c);
   if (!body || !keys.every((k) => typeof body[k] === 'string')) return null;
-  return body as Record<K, string>;
+  return Object.fromEntries(keys.map((k) => [k, body[k]])) as Record<K, string>;
 }

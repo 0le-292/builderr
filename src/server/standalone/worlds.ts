@@ -38,25 +38,25 @@ export class ServerWorlds {
 
   /** Worlds the Account owns or is a Member of; the Server Admin gets all. */
   list(account: Account): ServerWorld[] {
-    const rows = this.rows().filter((row) => this.mayUse(row, account));
-    const list = rows.flatMap((row) => {
+    const list: ServerWorld[] = [];
+    for (const row of this.rows().filter((r) => this.mayUse(r, account))) {
       // One damaged World file must not hide all the others.
-      if (!this.tryOpen(row)) return [];
-      return [{
-        id: row.id,
-        name: this.worlds.info(row.id).name,
-        owner: this.accounts.ref(row.owner_id),
-        canManageMembers: this.mayManage(row, account),
-      }];
-    });
+      this.attempt(row, () => {
+        this.open(row);
+        list.push({
+          id: row.id,
+          name: this.worlds.info(row.id).name,
+          owner: this.accounts.ref(row.owner_id),
+          canManageMembers: this.mayManage(row, account),
+        });
+      });
+    }
     return list.sort((a, b) => a.name.localeCompare(b.name));
   }
 
   /** Opens the World for a request. To a foreign Account it does not exist. */
   openFor(worldId: string, account: Account): void {
-    const row = this.row(worldId);
-    if (!row || !this.mayUse(row, account)) throw new WorldError('world_not_found');
-    this.open(row);
+    this.open(this.usableRow(worldId, account));
   }
 
   /** Only the Owner and the Server Admin see and change who is a Member. */
@@ -92,8 +92,10 @@ export class ServerWorlds {
    */
   refreshWriterNames(): void {
     for (const row of this.rows()) {
-      if (this.worlds.isOpen(row.id)) this.writeNames(row.id);
-      else this.tryOpen(row);
+      this.attempt(row, () => {
+        if (this.worlds.isOpen(row.id)) this.writeNames(row.id);
+        else this.open(row);
+      });
     }
   }
 
@@ -106,9 +108,14 @@ export class ServerWorlds {
       || !!this.db.prepare("SELECT 1 FROM member WHERE world_id = ? AND account_id = ? AND role = 'write'").get(row.id, account.id);
   }
 
-  private managedRow(worldId: string, account: Account): WorldRow {
+  private usableRow(worldId: string, account: Account): WorldRow {
     const row = this.row(worldId);
     if (!row || !this.mayUse(row, account)) throw new WorldError('world_not_found');
+    return row;
+  }
+
+  private managedRow(worldId: string, account: Account): WorldRow {
+    const row = this.usableRow(worldId, account);
     if (!this.mayManage(row, account)) throw new WorldError('forbidden');
     return row;
   }
@@ -123,17 +130,16 @@ export class ServerWorlds {
 
   private open(row: WorldRow): void {
     if (this.worlds.isOpen(row.id)) return;
-    this.worlds.openFolder(join(this.dir, row.folder));
+    this.worlds.openFolder(join(this.dir, row.folder), undefined, row.id);
     this.writeNames(row.id);
   }
 
-  private tryOpen(row: WorldRow): boolean {
+  /** For work across several Worlds: a failing one is logged and the others go on. */
+  private attempt(row: WorldRow, work: () => void): void {
     try {
-      this.open(row);
-      return true;
+      work();
     } catch (err) {
-      console.error(`Could not open the World in ${row.folder}`, err);
-      return false;
+      console.error(`Could not use the World in ${row.folder}`, err);
     }
   }
 
