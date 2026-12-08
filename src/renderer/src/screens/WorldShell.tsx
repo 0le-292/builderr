@@ -13,6 +13,7 @@ import { saveEntryText } from '../editor/EntryEditor';
 import { hasClosedSaveFailure, saveAllEditors, subscribeToClosedSaveFailures } from '../editor/saver';
 import { errorText, formatRelative, formatWorldDateWithEra, t, typeLabel } from '../i18n/i18n';
 import { NavHistory, type Place } from '../navigation/history';
+import type { DiagramViewport } from '../ui/diagram-zoom';
 import { Button, TypeIcon, useScrollingClass } from '../ui/components';
 import { isTextTarget, requestContextMenu, type MenuEntry } from '../ui/ContextMenu';
 import { EntryPage } from './EntryPage';
@@ -96,6 +97,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
   const [specialView, setSpecialView] = useState<SpecialView | null>(null);
   /** Unfolded nodes, filters and arrangement per Network, so Back returns to it as it was. Not stored. */
   const networkMemory = useRef(new Map<string, NetworkMemory>());
+  const diagramMemory = useRef(new Map<string, DiagramViewport>());
   /** The Timeline is shown while this is set, with the Entry to highlight (or null). */
   const [timeline, setTimeline] = useState<{ highlight: string | null } | null>(null);
   /** Collapsed groups and zoom of the Timeline, so Back returns to it as it was. Not stored. */
@@ -550,9 +552,9 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
       { label: t('contextMenu.open'), icon: 'enter', disabled: !entry, onSelect: () => openEntry(id) },
       { label: t('contextMenu.showInNetwork'), icon: 'network', disabled: !entry, onSelect: () => openNetwork(id) },
       ...(baseType === 'character'
-        ? [{ label: t('contextMenu.showFamilyTree'), onSelect: () => openSpecialView({ kind: 'family-tree', id }) }]
+        ? [{ label: t('contextMenu.showFamilyTree'), icon: 'family-tree' as const, onSelect: () => openSpecialView({ kind: 'family-tree', id }) }]
         : []),
-      ...(isStructureType(baseType) ? [{ label: t('contextMenu.showStructure'), onSelect: () => openSpecialView({ kind: 'structure', id }) }] : []),
+      ...(isStructureType(baseType) ? [{ label: t('contextMenu.showStructure'), icon: 'structure' as const, onSelect: () => openSpecialView({ kind: 'structure', id }) }] : []),
       { label: t('contextMenu.showOnTimeline'), icon: 'timeline', disabled: !entry, onSelect: () => openTimeline(id) },
       ...(entry ? [{
         label: t(entry.entryImageId ? 'images.replaceImage' : 'images.add'),
@@ -796,6 +798,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
               world={world}
               root={specialViewEntry}
               revision={connectionsRevision}
+              memory={diagramMemory.current}
               onOpenEntry={openEntry}
               onChooseCenter={() => setSwitcherOpen('family-tree')}
             />
@@ -806,6 +809,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
               root={specialViewEntry}
               types={typeById}
               revision={connectionsRevision}
+              memory={diagramMemory.current}
               onOpenEntry={openEntry}
               onChooseCenter={() => setSwitcherOpen('structure')}
               prepareNetwork={(id) => prepareStructureNetwork(world.id, id, networkMemory.current.get(id))}

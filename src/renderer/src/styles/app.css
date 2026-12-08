@@ -631,6 +631,14 @@ body:has(.undo-toast) .update-toast { bottom: calc(var(--space-6) + var(--size-c
 }
 .family-canvas.is-dragging { cursor: grabbing; }
 .family-canvas.is-dragging .family-card { cursor: inherit; }
+.family-canvas { container-type: size; }
+.family-sheet { width: max-content; min-width: 100%; }
+.family-canvas[data-diagram-zoomed] { overflow-anchor: none; }
+/* Leave room to keep the pointer anchored even when the drawing fits inside the canvas. */
+.family-canvas[data-diagram-zoomed] .family-sheet {
+  box-sizing: content-box;
+  padding: 100cqh 100cqw;
+}
 .family-stage { position: relative; margin-inline: auto; }
 .family-lines { position: absolute; inset: 0; pointer-events: none; }
 .family-relation .network-line { stroke: var(--certainty-confirmed); }

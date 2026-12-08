@@ -829,7 +829,9 @@ try {
   await navy.click({ button: 'right' });
   await menu.waitFor();
   check((await menu.locator('.menu-item-label').allTextContents()).join('|') === 'Open|Show in network|Show structure|Show on timeline|Add image|Add to favorites|Move to trash', 'entry menu');
+  check(await item('Show structure').locator('svg rect').count() === 3, 'Structure menu has its hierarchy icon');
   await shot(page, '48-context-entry');
+  await shot(page, 'issue-16-structure-menu');
   for (const label of ['Open', 'Show in network', 'Show structure', 'Show on timeline', 'Add image', 'Add to favorites']) {
     await page.keyboard.press('ArrowDown');
     check((await menu.locator('.menu-item.is-active').textContent())?.trim() === label, `keyboard highlights ${label}`);
@@ -2012,7 +2014,16 @@ try {
   const uncertain = () => page.getByRole('button', { name: 'Hide uncertain', exact: true });
   const openIlyaFamily = async () => {
     await page.locator('.wb-side-fav', { hasText: 'Ilya Corrin' }).click();
-    await page.getByRole('button', { name: 'Family tree', exact: true }).click();
+    await titleIs('Ilya Corrin');
+    const familyButton = page.getByRole('button', { name: 'Family tree', exact: true });
+    check(await familyButton.locator('svg circle').count() === 3, 'Family tree button has its branching icon');
+    await shot(page, 'issue-16-character');
+    await page.locator('.wb-side-fav', { hasText: 'Ilya Corrin' }).click({ button: 'right' });
+    await page.getByRole('menuitem', { name: 'Show family tree' }).waitFor();
+    check(await page.getByRole('menuitem', { name: 'Show family tree' }).locator('svg circle').count() === 3, 'Family tree menu has its branching icon');
+    await shot(page, 'issue-16-character-menu');
+    await page.keyboard.press('Escape');
+    await familyButton.click();
     await page.getByRole('heading', { name: 'Family tree of Ilya Corrin' }).waitFor();
     await familyReady('Ilya Corrin');
   };
@@ -2357,7 +2368,10 @@ try {
     await page.setViewportSize({ width: 1440, height: 880 });
     await openByName('Kethran Republic');
     await titleIs('Kethran Republic');
-    await page.getByRole('button', { name: 'Structure', exact: true }).click();
+    const structureButton = page.getByRole('button', { name: 'Structure', exact: true });
+    check(await structureButton.locator('svg rect').count() === 3, 'Structure button has its hierarchy icon');
+    await shot(page, 'issue-16-state');
+    await structureButton.click();
     const structure = () => page.locator('.structure-canvas');
     const structureCard = (name) => structure().getByRole('button', { name, exact: true });
     const structureHeading = (name) => page.getByRole('heading', { name: `Structure of ${name}`, exact: true });
@@ -2736,6 +2750,74 @@ try {
   await page.locator('.wb-world').click();
   await trashMenu(0).waitFor();
   check((await fixtureApi('GET', `${fixtureBase}/trash`)).length === 0, 'Empty trash persists');
+
+  // M5 #15: exercise the native wheel event, pointer dragging and navigation in both diagrams.
+  await page.keyboard.press('Escape');
+  await page.setViewportSize({ width: 1440, height: 880 });
+  for (const { button, entry, slug } of [
+    { button: 'Family tree', entry: 'Ilya Corrin', slug: 'family-tree' },
+    { button: 'Structure', entry: 'Kethran Republic', slug: 'structure' },
+  ]) {
+    await openByName(entry);
+    await page.getByRole('button', { name: button, exact: true }).click();
+    const canvas = page.locator('.family-canvas');
+    const card = canvas.locator('.family-card.is-root');
+    await card.waitFor();
+    await card.scrollIntoViewIfNeeded();
+    const baseline = await card.boundingBox();
+    const pointer = { x: baseline.x + baseline.width * 0.4, y: baseline.y + baseline.height * 0.6 };
+    const closeTo = (actual, expected) => Math.abs(actual - expected) < 1.5;
+    const anchored = (box) => closeTo(box.x + box.width * 0.4, pointer.x) &&
+      closeTo(box.y + box.height * 0.6, pointer.y);
+    const wheel = async (delta) => {
+      await page.mouse.move(pointer.x, pointer.y);
+      await page.keyboard.down('Control');
+      await page.mouse.wheel(0, delta);
+      await page.keyboard.up('Control');
+    };
+    const waitForScale = (scale) => page.waitForFunction((scale) =>
+      Math.abs(document.querySelector('.family-stage')?.currentCSSZoom - scale) < 0.001, scale);
+    const normalWindowZoom = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].webContents.getZoomFactor());
+
+    await wheel(320);
+    await waitForScale(Math.exp(-320 * 0.0015));
+    const smaller = await card.boundingBox();
+    check(smaller.width < baseline.width && anchored(smaller), `${button} zooms out around the pointer`);
+    await page.locator('.network-title').hover();
+    await shot(page, `issue-15-${slug}-zoom-out`);
+
+    await wheel(-620);
+    const enlargedScale = Math.exp(300 * 0.0015);
+    await waitForScale(enlargedScale);
+    const larger = await card.boundingBox();
+    check(larger.width > baseline.width && anchored(larger), `${button} zooms in around the pointer`);
+    check(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].webContents.getZoomFactor()) === normalWindowZoom,
+      `${button} keeps the window zoom unchanged`);
+    await page.locator('.network-title').hover();
+    await shot(page, `issue-15-${slug}-zoom-in`);
+
+    // Drag from the card itself to check movement and that dragging does not open it.
+    await page.mouse.move(pointer.x, pointer.y);
+    await page.mouse.down();
+    await page.mouse.move(pointer.x - 45, pointer.y - 30, { steps: 6 });
+    await page.mouse.up();
+    const dragged = await card.boundingBox();
+    check(closeTo(dragged.x, larger.x - 45) && closeTo(dragged.y, larger.y - 30), `${button} pans while zoomed`);
+
+    const top = await canvas.evaluate((el) => el.scrollTop);
+    await page.mouse.wheel(0, 40);
+    await page.waitForFunction((top) => document.querySelector('.family-canvas').scrollTop > top, top);
+    await waitForScale(enlargedScale);
+    const beforeEntry = await card.boundingBox();
+    if (slug === 'structure') await card.dblclick();
+    else await card.click();
+    await titleIs(entry);
+    await trashBack.click();
+    await waitForScale(enlargedScale);
+    const restored = await card.boundingBox();
+    check(closeTo(restored.x, beforeEntry.x) && closeTo(restored.y, beforeEntry.y),
+      `${button} opens the entry while zoomed and restores the zoom and position on Back`);
+  }
 
   // M5.5: upload through the real file picker and drop zone, view, remove and undo.
   await page.keyboard.press('Escape');
