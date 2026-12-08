@@ -46,7 +46,7 @@ export function AppUpdateProvider({ children }: { children: ReactNode }) {
       {children}
       {ready && ready !== dismissedReady && !success && (
         <div className="toast update-toast text-ui">
-          <span role="status">{t('updates.readyVersion', { version: ready })}</span>
+          <span className="wb-number" role="status">{t('updates.readyVersion', { version: ready })}</span>
           <RestartButton />
           <Button variant="ghost" size="sm" iconOnly icon="x" onClick={() => setDismissedReady(ready)}>
             {t('updates.dismiss')}
@@ -130,7 +130,7 @@ function UpdateControls({ state, startScreen = false }: { state: AppUpdateState;
             {t('updates.check')}
           </Button>
         )}
-        <span className="update-status text-caption" role="status">
+        <span className="update-status text-caption wb-number" role="status">
           {failure ? t(failure) : showStatus ? statusText(status) : ''}
         </span>
       </div>
@@ -143,7 +143,7 @@ export function AppUpdateSettings() {
   if (!state) return null;
   return (
     <section className="settings-narrow form-stack update-settings">
-      <p className="text-ui">{t('updates.installedVersion', { version: state.version })}</p>
+      <p className="text-ui wb-number">{t('updates.installedVersion', { version: state.version })}</p>
       <UpdateControls state={state} />
     </section>
   );
@@ -185,8 +185,8 @@ function UpdateSuccess({ update, onClose }: { update: AppUpdate; onClose: () => 
   const text = template.content.textContent?.trim();
   return (
     <Dialog title={t('updates.success')} onClose={onClose} onSubmit={onClose}
-      actions={<Button variant="primary" type="submit">{t('updates.done')}</Button>}>
-      <p>{t('updates.installedVersion', { version: update.version })}</p>
+      actions={<Button variant="primary" type="submit">{t('updates.close')}</Button>}>
+      <p className="wb-number">{t('updates.installedVersion', { version: update.version })}</p>
       {(items.length > 0 || text) && (
         <div className="update-notes wb-scroll" ref={notesRef}>
           {items.length > 0

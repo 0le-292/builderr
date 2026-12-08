@@ -82,6 +82,7 @@ Spec: [docs/specs/m5-abschluss.md](specs/m5-abschluss.md) (Befragung vom 07.12.2
 ### M6 Server-Modus
 - Derselbe Server läuft auf einem VPS, Login für die Autoren, das Programm und der Browser verbinden sich dorthin.
 - Bearbeitungssperre: Wer einen Eintrag bearbeitet, sperrt ihn für die anderen.
+- Den Bildfehler beim Kopieren eines Inline Image aus einer anderen Welt prüfen (Randfall aus M5).
 
 ### Später (ungeordnet)
 - Design-Durchgang mit `/unslop-ui` (nach M6, Vorschläge zum Vergleichen), weitere Design-Presets (hell, Sci-Fi), deutsche Oberfläche
