@@ -28,7 +28,8 @@ describe('Image Files and Entry Images', () => {
 
     const folder = join(s.world.path, 'images');
     expect(readFileSync(join(folder, file.id))).toEqual(bytes);
-    expect(await sharp(join(folder, 'preview', file.id)).metadata()).toMatchObject({ width: 1600, height: 800, format: 'webp' });
+    // From memory, not by path: sharp keeps opened files cached, and Windows cannot delete open files.
+    expect(await sharp(readFileSync(join(folder, 'preview', file.id))).metadata()).toMatchObject({ width: 1600, height: 800, format: 'webp' });
 
     const url = `${s.base}/images/${file.id}`;
     const original = await s.app.request(url, { headers });
