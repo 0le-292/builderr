@@ -22,6 +22,14 @@ export interface TextDoc extends TextNode {
 /** Name of the editor node that holds a Mention. Its `id` attribute is the Entry id. */
 export const MENTION_NODE = 'mention';
 
+export const INLINE_IMAGE_NODE = 'inlineImage';
+export const INLINE_IMAGE_SIZES = ['small', 'medium', 'full'] as const;
+export type InlineImageSize = (typeof INLINE_IMAGE_SIZES)[number];
+
+export function isInlineImageSize(value: unknown): value is InlineImageSize {
+  return INLINE_IMAGE_SIZES.some((size) => size === value);
+}
+
 /**
  * Attribute a Mention gets when its Entry is deleted forever: the Entry's last name.
  * The Mention then shows this name, greyed out and without a link.
@@ -54,6 +62,12 @@ function isNode(value: unknown, depth: number): value is TextNode {
   if (typeof n.type !== 'string' || n.type.length === 0) return false;
   if (n.text !== undefined && typeof n.text !== 'string') return false;
   if (n.attrs !== undefined && (typeof n.attrs !== 'object' || n.attrs === null || Array.isArray(n.attrs))) return false;
+  if (n.type === INLINE_IMAGE_NODE) {
+    const attrs = n.attrs as TextNode['attrs'];
+    return typeof attrs?.imageId === 'string' && attrs.imageId.length > 0
+      && isInlineImageSize(attrs.size) && typeof attrs.caption === 'string'
+      && n.text === undefined && n.content === undefined && n.marks === undefined;
+  }
   if (n.marks !== undefined && !Array.isArray(n.marks)) return false;
   if (n.content !== undefined) {
     if (!Array.isArray(n.content)) return false;
@@ -106,6 +120,8 @@ export function plainText(doc: TextNode, nameOf: (id: string) => string | null):
     else if (n.type === MENTION_NODE) {
       const id = n.attrs?.id;
       out.push((typeof id === 'string' ? nameOf(id) : null) ?? deletedNameOf(n) ?? '');
+    } else if (n.type === INLINE_IMAGE_NODE) {
+      out.push('\n', typeof n.attrs?.caption === 'string' ? n.attrs.caption : '', '\n');
     } else if (n.type === 'hardBreak') out.push('\n');
     if (CELLS.has(n.type) && out.length > 0 && !out[out.length - 1]!.endsWith('\n')) out.push(' ');
     n.content?.forEach(visit);

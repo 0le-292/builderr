@@ -2928,6 +2928,132 @@ try {
     && getComputedStyle(img).objectFit === 'contain'), 'portrait remains whole and centered within a square');
   await shot(page, 'm5.5-portrait');
 
+  // M5.6: all three ways to add an Inline Image, followed by editing and reopening the entry.
+  await openByName('Kethra IV');
+  await page.setViewportSize({ width: 1440, height: 1260 });
+  const prose = page.locator('.entry-editor');
+  await prose.click();
+  await page.keyboard.press('Control+a');
+  for (const [index, paragraph] of [
+    'Kethra IV is a cold desert world in the Kethra System. Vessels approach over the southern ice cap.',
+    '',
+    'Halcyon Gate relays traffic to the surface.',
+    'The coastal route ends at Port Vale.',
+  ].entries()) {
+    if (index) await page.keyboard.press('Enter');
+    await page.keyboard.insertText(paragraph);
+  }
+  const paragraphs = prose.locator(':scope > p');
+  await paragraphs.nth(1).click();
+  await page.keyboard.type('/');
+  const imageOption = page.getByRole('option', { name: 'Image', exact: true });
+  await imageOption.hover();
+  await shot(page, 'm5.6-slash-menu');
+  const uploadGate = Promise.withResolvers();
+  await page.route('**/api/worlds/*/images?name=*', async (route) => {
+    await uploadGate.promise;
+    await route.continue();
+  }, { times: 1 });
+  const [inlineChooser] = await Promise.all([page.waitForEvent('filechooser'), imageOption.click()]);
+  try {
+    await inlineChooser.setFiles(imageAsset('kethra-iv'));
+    await prose.getByRole('status').filter({ hasText: 'Adding image…' }).waitFor();
+    await shot(page, 'm5.6-adding');
+  } finally {
+    uploadGate.resolve();
+  }
+  const inlineImages = prose.locator('.inline-image-block');
+  await waitImage(inlineImages.first().locator('img'));
+  await inlineImages.first().getByRole('button', { name: 'Small', exact: true }).click();
+
+  const imageTransfer = async (name) => page.evaluateHandle(({ bytes, name }) => {
+    const data = new DataTransfer();
+    data.items.add(new File([new Uint8Array(bytes)], name, { type: 'image/webp' }));
+    return data;
+  }, { bytes: [...readFileSync(imageAsset(name))], name: `${name}.webp` });
+  await page.context().grantPermissions(['clipboard-write']);
+  await page.evaluate(async (bytes) => {
+    const bitmap = await createImageBitmap(new Blob([new Uint8Array(bytes)], { type: 'image/webp' }));
+    const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+    canvas.getContext('2d').drawImage(bitmap, 0, 0);
+    await navigator.clipboard.write([new ClipboardItem({ 'image/png': await canvas.convertToBlob() })]);
+  }, [...readFileSync(imageAsset('halcyon-gate'))]);
+  await paragraphs.filter({ hasText: 'Halcyon Gate' }).click();
+  await page.keyboard.press('End');
+  await page.keyboard.press('Control+v');
+  const mediumImage = inlineImages.nth(1);
+  await waitImage(mediumImage.locator('img'));
+  const mediumCaption = 'Halcyon Gate on the outer approach to Kethra IV';
+  await mediumImage.getByRole('textbox', { name: 'Caption' }).fill(mediumCaption);
+
+  const transfer = await imageTransfer('port-vale');
+  const coast = paragraphs.filter({ hasText: 'The coastal route' });
+  const coastBox = await coast.boundingBox();
+  const dropPoint = { clientX: coastBox.x + 30, clientY: coastBox.y + coastBox.height - 2 };
+  await prose.dispatchEvent('dragover', { dataTransfer: transfer, ...dropPoint });
+  await prose.getByText('Drop image here').waitFor();
+  await shot(page, 'm5.6-drop');
+  await prose.dispatchEvent('drop', { dataTransfer: transfer, ...dropPoint });
+  await transfer.dispose();
+  const fullImage = inlineImages.nth(2);
+  await waitImage(fullImage.locator('img'));
+  const caption = 'Port Vale cargo quays below the cliff road';
+  await fullImage.getByRole('button', { name: 'Open image' }).click();
+  const emptyViewer = page.getByRole('dialog', { name: 'Image viewer' });
+  await waitImage(emptyViewer.locator('img'));
+  await page.keyboard.press('Escape');
+  await emptyViewer.waitFor({ state: 'detached' });
+  await fullImage.getByRole('button', { name: 'Full width' }).click();
+  await fullImage.getByRole('textbox', { name: 'Caption' }).fill(caption);
+  await fullImage.getByRole('button', { name: 'Open image' }).click();
+  const inlineViewer = page.getByRole('dialog', { name: caption });
+  await waitImage(inlineViewer.locator('img'));
+  check(await inlineViewer.locator('img').getAttribute('src') ===
+    (await fullImage.locator('img').getAttribute('src')).split('?')[0], 'Inline Image viewer loads the original and shows its caption');
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await scrollEntry(0);
+  await shot(page, 'm5.6-viewer');
+  await page.keyboard.press('Escape');
+  await inlineViewer.waitFor({ state: 'detached' });
+  await page.waitForFunction(() => document.activeElement?.classList.contains('entry-editor'));
+  await page.keyboard.press('Delete');
+  await fullImage.waitFor({ state: 'detached' });
+  await page.keyboard.press('Control+z');
+  await waitImage(fullImage.locator('img'));
+  check(await inlineImages.count() === 3, 'Undo restores an Inline Image after Delete');
+
+  await page.setViewportSize({ width: 1440, height: 1260 });
+  await scrollEntry(0);
+  const originalOrder = await inlineImages.locator('img').evaluateAll((images) => images.map((img) => img.src).join('|'));
+  await fullImage.locator('img').dragTo(paragraphs.first(), {
+    targetPosition: { x: 30, y: 1 },
+  });
+  await page.waitForFunction((previous) => {
+    const current = [...document.querySelectorAll('.entry-editor .inline-image-block img')].map((img) => img.src).join('|');
+    return current !== previous && current.split('|').length === 3;
+  }, originalOrder);
+  console.log('ok dragging moves the Inline Image within the text');
+  await page.keyboard.press('Control+z');
+  check(await inlineImages.locator('img').evaluateAll((images) => images.map((img) => img.src).join('|')) === originalOrder,
+    'Undo restores the position of the moved Inline Image');
+
+  await openByName('Ilya Corrin');
+  await openByName('Kethra IV');
+  await waitImage(inlineImages.nth(2).locator('img'));
+  check(await inlineImages.locator('figure').evaluateAll((figures) => figures.map((figure) =>
+    Math.round(100 * figure.getBoundingClientRect().width / figure.parentElement.getBoundingClientRect().width)).join('|')) === '33|67|100',
+    'all three sizes persist when the entry is reopened');
+  check(await inlineImages.nth(2).locator('figcaption').textContent() === caption, 'the caption persists when the entry is reopened');
+  await page.locator('.entry-title-button').hover();
+  await scrollEntry(0);
+  await shot(page, 'm5.6-three-sizes');
+  await inlineImages.nth(1).getByRole('button', { name: 'Open image' }).click();
+  await page.getByRole('dialog', { name: mediumCaption }).waitFor();
+  await page.keyboard.press('Escape');
+  await inlineImages.nth(1).getByRole('textbox', { name: 'Caption' }).waitFor();
+  await scrollEntry(0);
+  await shot(page, 'm5.6-selected');
+
   await quit(app);
   console.log('all checks passed');
 } finally {

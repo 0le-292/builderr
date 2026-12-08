@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { LIMITS } from '../src/shared/api';
 import { findEntries, matchRange } from '../src/shared/find-entries';
-import { checkTextDoc, mentionIds, plainText, type TextDoc, type TextNode } from '../src/shared/text';
+import { INLINE_IMAGE_NODE, checkTextDoc, mentionIds, plainText, type TextDoc, type TextNode } from '../src/shared/text';
 import { REVISION_SESSION_MS } from '../src/server/entry-store';
 import { worldServer } from './helpers';
 
@@ -21,6 +21,18 @@ describe('text helpers', () => {
 
   it('finds every mentioned entry once', () => {
     expect(mentionIds(doc(p(at('a'), txt(' and '), at('b')), p(at('a'))))).toEqual(['a', 'b']);
+  });
+
+  it('validates Inline Image attributes and includes the caption as its own search line', () => {
+    const attrs = { imageId: 'image-id', size: 'medium', caption: 'Cargo quays' };
+    const image = { type: INLINE_IMAGE_NODE, attrs };
+    const text = doc(p(txt('Before')), image, p(txt('After')));
+    expect(checkTextDoc(text)).toEqual(text);
+    expect(plainText(text, () => null)).toBe('Before\nCargo quays\nAfter');
+    expect(plainText(doc({ ...image, attrs: { ...attrs, caption: '' } }), () => null)).toBe('');
+    for (const invalid of [{ imageId: '' }, { size: 'huge' }, { caption: 42 }]) {
+      expect(checkTextDoc(doc({ ...image, attrs: { ...attrs, ...invalid } }))).toBeNull();
+    }
   });
 
   it('builds the search text with the current names, one line per block', () => {

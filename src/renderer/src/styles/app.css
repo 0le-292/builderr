@@ -759,7 +759,8 @@ body:has(.undo-toast) .update-toast { bottom: calc(var(--space-6) + var(--size-c
 .structure-panel-error { margin: 0; color: var(--ink-muted); }
 
 .entry-image { position: relative; container-type: inline-size; }
-.entry-image-open {
+.entry-image-open,
+.inline-image-open {
   display: block;
   width: 100%;
   border: 0;
@@ -768,14 +769,14 @@ body:has(.undo-toast) .update-toast { bottom: calc(var(--space-6) + var(--size-c
   background: var(--surface-sunken);
   cursor: zoom-in;
 }
-.entry-image-open img {
+.entry-image-open img,
+.inline-image-open img {
   display: block;
   width: 100%;
   height: auto;
-  max-height: 100cqi;
-  object-fit: contain;
   border-radius: inherit;
 }
+.entry-image-open img { max-height: 100cqi; object-fit: contain; }
 .entry-image-actions {
   position: absolute;
   inset-block-start: var(--space-2);
@@ -818,6 +819,39 @@ body:has(.undo-toast) .update-toast { bottom: calc(var(--space-6) + var(--size-c
   color: var(--ink-secondary);
 }
 .entry-image-error { margin: var(--space-2) 0 0; color: var(--danger); }
+
+.inline-image-block { margin-block-end: var(--space-6); }
+.inline-image-figure { margin: 0; }
+.inline-image-figure.is-small { width: calc(100% / 3); }
+.inline-image-figure.is-medium,
+.inline-image-placeholder { width: calc(2 * 100% / 3); }
+.inline-image-figure figcaption { margin-top: var(--space-2); color: var(--ink-muted); overflow-wrap: anywhere; }
+.inline-image-open:focus-visible,
+.ProseMirror-selectednode > .inline-image-block .inline-image-open {
+  outline: var(--focus-ring-width) solid var(--focus-ring);
+  outline-offset: var(--focus-ring-width);
+}
+.inline-image-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+  width: fit-content;
+  margin-bottom: var(--space-3);
+  padding: var(--space-1);
+  border-radius: var(--radius-lg);
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-popover);
+}
+.inline-image-tools [aria-pressed="true"] { background: var(--surface-active); color: var(--ink); }
+.inline-image-size-label { padding-inline: var(--space-2); color: var(--ink-muted); }
+.inline-image-placeholder { margin-bottom: var(--space-6); aspect-ratio: 2 / 1; }
+.inline-image-drop {
+  margin-bottom: var(--space-2);
+  padding-block-end: var(--space-2);
+  border-block-end: var(--focus-ring-width) solid var(--focus-ring);
+  color: var(--accent-text);
+}
 
 /* Shared by Entry Images and Inline Images. */
 .image-viewer {
