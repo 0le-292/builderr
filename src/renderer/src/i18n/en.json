@@ -1,4 +1,12 @@
 {
+  "serverCli": {
+    "listening": "Builderr server listening on {url}, data in {dataDir}",
+    "usage": "Usage: builderr [serve] | builderr reset-password <email>",
+    "badPort": "BUILDERR_PORT must be a number from 0 to 65535, not {port}",
+    "noServer": "There is no server database in {dataDir}. Set BUILDERR_DATA_DIR to the server's data folder.",
+    "unknownEmail": "No account uses the email {email}",
+    "newPassword": "New password for {email}: {password}"
+  },
   "closeWindow": {
     "notSaved": "Your latest changes are not saved",
     "saveFailed": "Saving failed. If you close now, the changes since the last save are lost.",

@@ -10,6 +10,7 @@ import type { AppState, CreateWorldInput, RecentWorld } from '../shared/api';
 import { checkAuthorName } from '../shared/validation';
 import { AppSettingsStore, placeTreeExpansion } from './app-settings';
 import type { AppUpdates } from './app-updates';
+import { localWritingAuthor } from './author-list';
 import { asUpdateInput, fail, onError, readJson } from './http';
 import { WorldStore } from './world-store';
 import { viewStores, worldContentRoutes } from './world-routes';
@@ -32,7 +33,8 @@ export function createApp(options: ServerOptions) {
   const settings = new AppSettingsStore(options.appDataDir);
   const updates = options.appUpdates?.(settings);
   const views = viewStores(options.appDataDir);
-  const worlds = new WorldStore(() => settings.author());
+  const worlds = new WorldStore();
+  const author = () => localWritingAuthor(settings.author());
   const app = new Hono();
 
   // --- Access: only the app itself may talk to this server ---------------------
@@ -95,7 +97,7 @@ export function createApp(options: ServerOptions) {
     const problem = checkAuthorName(name);
     if (problem) return fail(c, problem);
     settings.setAuthorName(name);
-    worlds.refreshAuthor();
+    worlds.register(author());
     return c.json(appState());
   });
 
@@ -124,7 +126,7 @@ export function createApp(options: ServerOptions) {
     if (!input) return fail(c, 'invalid_input');
     // The suggested folder (Documents/Builderr) is created on first use.
     if (resolve(input.parentDir) === resolve(options.defaultWorldsDir)) mkdirSync(options.defaultWorldsDir, { recursive: true });
-    const world = worlds.create(input);
+    const world = worlds.create(input, author());
     settings.rememberOpened(world.path, world.name);
     return c.json(world, 201);
   });
@@ -132,7 +134,7 @@ export function createApp(options: ServerOptions) {
   app.post('/api/worlds/open', async (c) => {
     const body = await readJson(c);
     if (typeof body?.path !== 'string' || !body.path) return fail(c, 'invalid_input');
-    const world = worlds.openFolder(body.path);
+    const world = worlds.openFolder(body.path, author());
     settings.rememberOpened(world.path, world.name);
     return c.json(world);
   });
@@ -143,7 +145,7 @@ export function createApp(options: ServerOptions) {
     const body = await readJson(c);
     const patch = asUpdateInput(body);
     if (!patch) return fail(c, 'invalid_input');
-    const world = worlds.update(c.req.param('id'), patch);
+    const world = worlds.update(c.req.param('id'), patch, author().id);
     settings.renameRecent(world.path, world.name);
     return c.json(world);
   });
@@ -155,7 +157,7 @@ export function createApp(options: ServerOptions) {
     return c.body(null, 204);
   });
 
-  app.route('/', worldContentRoutes({ worlds, authorId: () => settings.author().id, views: () => views }));
+  app.route('/', worldContentRoutes({ worlds, authorId: () => author().id, views: () => views }));
 
   // --- Interface -------------------------------------------------------------------
   if (options.rendererDir) {

@@ -1,0 +1,134 @@
+// The standalone server (Server Mode, ADR 0001): the same World routes as inside the app,
+// plus Accounts and rights. It keeps everything in one data folder and has no Electron code.
+
+import { Hono, type Context } from 'hono';
+import { bodyLimit } from 'hono/body-limit';
+import { mkdirSync } from 'node:fs';
+import { join } from 'node:path';
+import type { WorldInfo } from '../../shared/api';
+import { INTERFACE_VERSION, type Account, type ServerInfo } from '../../shared/server-api';
+import { accountWritingAuthor } from '../author-list';
+import { asUpdateInput, fail, onError, readJson } from '../http';
+import { viewStores, worldContentRoutes } from '../world-routes';
+import { WorldStore } from '../world-store';
+import { Accounts } from './accounts';
+import { openServerDb, SERVER_DB_FILE_NAME } from './db';
+import { ServerWorlds } from './worlds';
+
+export interface ServerAppOptions {
+  /** Server database and Worlds live here. */
+  dataDir: string;
+  testServer?: boolean;
+}
+
+type Env = { Variables: { account: Account; token: string } };
+
+export function createServerApp(options: ServerAppOptions) {
+  mkdirSync(options.dataDir, { recursive: true });
+  const db = openServerDb(join(options.dataDir, SERVER_DB_FILE_NAME));
+  const accounts = new Accounts(db);
+  const worlds = new WorldStore();
+  const serverWorlds = new ServerWorlds(db, accounts, worlds, join(options.dataDir, 'worlds'));
+  const app = new Hono<Env>();
+  app.onError(onError);
+
+  const info: ServerInfo = { interfaceVersion: INTERFACE_VERSION, testServer: options.testServer === true };
+  app.get('/api/version', (c) => c.json(info));
+
+  // Registering and signing in are open to anyone who can reach the server, so their bodies stay small.
+  const small = bodyLimit({ maxSize: 16 * 1024, onError: (c) => fail(c, 'invalid_input', 413) });
+  app.post('/api/accounts', small, async (c) => {
+    const input = await readStrings(c, ['writerName', 'email', 'password']);
+    return input ? c.json(await accounts.register(input), 201) : fail(c, 'invalid_input');
+  });
+
+  app.post('/api/sessions', small, async (c) => {
+    const input = await readStrings(c, ['email', 'password']);
+    return input ? c.json(await accounts.signIn(input), 201) : fail(c, 'invalid_input');
+  });
+
+  // --- Everything below needs a sign-in ------------------------------------------
+  app.use('/api/*', async (c, next) => {
+    const token = /^Bearer (.+)$/.exec(c.req.header('authorization') ?? '')?.[1];
+    const account = token ? accounts.bySession(token) : null;
+    if (!account) return fail(c, 'unauthorized', 401);
+    c.set('account', account);
+    c.set('token', token!);
+    await next();
+  });
+
+  app.get('/api/account', (c) => c.json(c.get('account')));
+  app.delete('/api/sessions/current', (c) => {
+    accounts.signOut(c.get('token'));
+    return c.body(null, 204);
+  });
+
+  app.patch('/api/account', async (c) => {
+    const input = await readStrings(c, ['writerName']);
+    if (!input) return fail(c, 'invalid_input');
+    const account = accounts.rename(c.get('account'), input.writerName);
+    serverWorlds.refreshWriterNames();
+    return c.json(account);
+  });
+  app.get('/api/accounts', (c) => c.json(accounts.search(c.req.query('q') ?? '')));
+
+  // --- Worlds --------------------------------------------------------------------
+  /** Where a World lies on the server is nobody's business. */
+  const withoutPath = (world: WorldInfo): WorldInfo => ({ ...world, path: '' });
+
+  app.get('/api/worlds', (c) => c.json(serverWorlds.list(c.get('account'))));
+  app.post('/api/worlds', async (c) => {
+    const input = await readStrings(c, ['name', 'eraSuffix', 'present']);
+    if (!input) return fail(c, 'invalid_input');
+    return c.json(withoutPath(serverWorlds.create(c.get('account'), input)), 201);
+  });
+
+  // Every request about one World passes here first (this also matches /api/worlds/:id itself).
+  app.use('/api/worlds/:id/*', async (c, next) => {
+    const worldId = c.req.param('id');
+    const account = c.get('account');
+    serverWorlds.openFor(worldId, account);
+    // A change is stored under the Account's id, which the World's Author List has to know.
+    if (c.req.method !== 'GET' && c.req.method !== 'HEAD') accountWritingAuthor(account).register(worlds.db(worldId));
+    await next();
+  });
+
+  app.get('/api/worlds/:id', (c) => c.json(withoutPath(worlds.info(c.req.param('id')))));
+  app.patch('/api/worlds/:id', async (c) => {
+    const patch = asUpdateInput(await readJson(c));
+    if (!patch) return fail(c, 'invalid_input');
+    return c.json(withoutPath(worlds.update(c.req.param('id'), patch, c.get('account').id)));
+  });
+
+  app.get('/api/worlds/:id/members', (c) => c.json(serverWorlds.members(c.req.param('id'), c.get('account'))));
+  app.put('/api/worlds/:id/members/:accountId', (c) =>
+    c.json(serverWorlds.addMember(c.req.param('id'), c.get('account'), c.req.param('accountId'))),
+  );
+  app.delete('/api/worlds/:id/members/:accountId', (c) =>
+    c.json(serverWorlds.removeMember(c.req.param('id'), c.get('account'), c.req.param('accountId'))),
+  );
+
+  const accountOf = (c: Context) => c.get('account') as Account;
+  app.route('/', worldContentRoutes({
+    worlds,
+    authorId: (c) => accountOf(c).id,
+    // Each Account has its own Network, Family Tree and Structure views.
+    views: (c) => viewStores(join(options.dataDir, 'views', accountOf(c).id)),
+  }));
+
+  return {
+    app,
+    worlds,
+    close: () => {
+      worlds.closeAll();
+      if (db.isOpen) db.close();
+    },
+  };
+}
+
+/** The body's values for `keys`, if every one of them is text. */
+async function readStrings<K extends string>(c: Context, keys: readonly K[]): Promise<Record<K, string> | null> {
+  const body = await readJson(c);
+  if (!body || !keys.every((k) => typeof body[k] === 'string')) return null;
+  return body as Record<K, string>;
+}

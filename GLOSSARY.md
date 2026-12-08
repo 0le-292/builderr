@@ -342,6 +342,10 @@ Die Regel vor dem **Server Mode**: Es schreibt immer nur der **Author**, der ger
 **Server Mode** (Server-Modus):
 Die **World** liegt auf einem Server, und alle **Authors** arbeiten gleichzeitig darauf. Ohne Verbindung zum Server kann man an ihr nicht weiterarbeiten.
 
+**Interface Version** (Schnittstellen-Nummer):
+Eine Zahl, die der Server ohne Anmeldung nennt. Sie ändert sich nur, wenn Programm und Server nicht mehr zusammenpassen.
+_Avoid_: Version (das ist die Programmversion eines **Release**)
+
 **Account** (Konto):
 Die Anmeldung eines **Author** auf einem Server, mit **Writer Name**, E-Mail und Passwort. Die E-Mail dient nur zum Anmelden.
 _Avoid_: User, Benutzer, Login (als Ding)

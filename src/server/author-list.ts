@@ -10,6 +10,32 @@ export interface LocalAuthor {
   previousNames: readonly string[];
 }
 
+/** Who is writing, and how they get into a World's Author List. */
+export interface WritingAuthor {
+  id: string;
+  register: (db: WorldDb) => void;
+}
+
+/** The author of this installation, writing in a Local World. */
+export function localWritingAuthor(author: LocalAuthor): WritingAuthor {
+  return { id: author.id, register: (db) => registerLocalAuthor(db, author) };
+}
+
+/**
+ * An Account writing in a Server World. Its id is the author's id (ADR 0008). It never takes
+ * over a name from before Accounts: those are assigned when the World is uploaded.
+ */
+export function accountWritingAuthor(account: { id: string; writerName: string }): WritingAuthor {
+  return {
+    id: account.id,
+    register: (db) => {
+      db.prepare(`INSERT INTO author_list (id, name) VALUES (?, ?)
+                  ON CONFLICT (id) DO UPDATE SET name = excluded.name WHERE name <> excluded.name`)
+        .run(account.id, account.writerName);
+    },
+  };
+}
+
 /** Attach an installation to a World, claiming its old name if the migration supplied one. */
 export function registerLocalAuthor(db: WorldDb, author: LocalAuthor): void {
   transaction(db, () => {
