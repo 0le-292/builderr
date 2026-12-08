@@ -92,7 +92,7 @@ Ab M6.3 hat jeder Pull Request zusätzlich ein **Test-Image** des Servers. Der N
 33. Als Autor möchte ich bei einem Verbindungsabbruch im offenen Text weitertippen können. Gespeichert wird, sobald die Verbindung zurück ist.
 34. Als Autor möchte ich, dass bei „No connection“ alles andere (neue Einträge, Verbindungen, Felder anderer Einträge) gesperrt ist, mit einem Hinweis warum.
 35. Als Autor möchte ich beim Schließen mit ungespeichertem Text wie in M3 „Close anyway / Keep open“ gefragt werden.
-36. Als Autor möchte ich, dass Text, den ich ohne Verbindung geschrieben habe, nie den Text des anderen überschreibt (siehe „Offen“ unten).
+36. Als Autor möchte ich, dass Text, den ich ohne Verbindung geschrieben habe, nie den Text des anderen überschreibt (Regel siehe „Implementation Decisions“, Abschnitt „Gleichzeitig arbeiten“).
 
 **Versionen**
 
@@ -140,21 +140,19 @@ Ab M6.3 hat jeder Pull Request zusätzlich ein **Test-Image** des Servers. Der N
 - Das Programm hält zum Server eine dauerhafte Verbindung, über die der Server Änderungen meldet (z. B. Server-Sent Events oder WebSocket, Wahl bei der Umsetzung). Über dieselbe Verbindung erkennt der Server, ob ein Programm noch da ist (2 Minuten ohne Lebenszeichen = Sperre frei).
 - Gesperrt wird pro Eintrag: Text, Felder, Zweitnamen, Entry Image. Änderungen an Verbindungen, Einstellungen, Vorlagen, Beziehungsarten und am Papierkorb sperren nicht. Wird ein Eintrag fremd gesperrt in den Papierkorb gelegt, verliert der Schreibende die Sperre und sieht den Hinweis.
 - Bei „Take over“ speichert der Server den letzten bei ihm angekommenen Stand, das Programm des bisherigen Autors schickt noch nicht gesendeten Text als eigene Fassung hinterher.
+- **Text ohne Verbindung trifft auf eine Änderung des anderen** (vom Nutzer am 08.12.2026 bestätigt). Ein Beispiel: Dein WLAN fällt aus, du tippst 10 Minuten weiter. Nach 2 Minuten ist deine Sperre weg, Mara ändert denselben Eintrag. Dann kommt deine Verbindung zurück.
+  - Hat in der Zwischenzeit niemand den Eintrag geändert, wird dein Text normal gespeichert, und du hast die Sperre wieder.
+  - Hat ihn jemand geändert, wird dein Text **nicht** darübergeschrieben, sondern als eigene Fassung gespeichert, und du siehst „<Name> changed this entry while you were offline. Your text was saved as a revision.“ Bis die Ansicht früherer Fassungen kommt, holt man den Text per „Copy“ im Hinweis.
 
 **Programm (M6.4)**
 - Die Liste der verbundenen Server und die Anmeldeschlüssel liegen in den Programm-Einstellungen der Installation. „Builderr Test“ hat seine eigene Liste.
 - Hochladen schickt den Welt-Ordner (Welt-Datei und Bilder, bis zu mehreren hundert MB) in Teilen, damit große Welten nicht an Größengrenzen scheitern. Der Server baut die Welt-Datei bei Bedarf auf seine Version um.
 - Die Markierung „auf den Server umgezogen“ steht in der lokalen Welt-Datei selbst, damit sie auch gilt, wenn der Ordner kopiert wurde.
 
-## Offen (bitte bestätigen)
-
-**Text ohne Verbindung trifft auf eine Änderung des anderen.** Ein Beispiel: Dein WLAN fällt aus, du tippst 10 Minuten weiter. Nach 2 Minuten ist deine Sperre weg, Mara ändert denselben Eintrag. Dann kommt deine Verbindung zurück.
-**Vorschlag:** Hat in der Zwischenzeit niemand den Eintrag geändert, wird dein Text normal gespeichert, und du hast die Sperre wieder. Hat ihn jemand geändert, wird dein Text **nicht** darübergeschrieben, sondern als eigene Fassung gespeichert, und du siehst „<Name> changed this entry while you were offline. Your text was saved as a revision.“ Bis die Ansicht früherer Fassungen kommt, kann man den Text daraus per „Copy“ im Hinweis holen.
-
 ## Testing Decisions
 
 - Wie bisher: Tests nur in der Cloud, schnelle Tests für Logik, Screenshots für die Oberfläche.
-- Schnelle Tests für: Umbau der Welt-Datei auf Kennungen (alte Welt mit Namen → Author List, nichts verloren), Change Log bei jeder Art Änderung, Rechte (fremdes Konto bekommt keine Welt), Passwort-Hash und Anmeldung, Sperren (Beginn bei Änderung, Ende beim Verlassen, Ende nach 2 Minuten ohne Lebenszeichen, Take Over, Papierkorb), offline geschriebener Text (beide Fälle aus „Offen“), Sicherung (stimmige Kopie während Schreibzugriffen, Aufräumen nach Anzahl, Sicherung vor Umbau), Schnittstellen-Nummer.
+- Schnelle Tests für: Umbau der Welt-Datei auf Kennungen (alte Welt mit Namen → Author List, nichts verloren), Change Log bei jeder Art Änderung, Rechte (fremdes Konto bekommt keine Welt), Passwort-Hash und Anmeldung, Sperren (Beginn bei Änderung, Ende beim Verlassen, Ende nach 2 Minuten ohne Lebenszeichen, Take Over, Papierkorb), offline geschriebener Text (beide Fälle „Text ohne Verbindung“), Sicherung (stimmige Kopie während Schreibzugriffen, Aufräumen nach Anzahl, Sicherung vor Umbau), Schnittstellen-Nummer.
 - Ein Test mit zwei nachgemachten Programmen am selben Server für Live-Aktualisierung und Sperren.
 - Das Docker-Image wird in GitHub Actions gebaut und einmal gestartet (antwortet der Server?). Den echten Stack testet der Nutzer in Portainer anhand der Klick-Liste.
 
