@@ -14,9 +14,10 @@ import StarterKit from '@tiptap/starter-kit';
 import Suggestion, { findSuggestionMatch, type SuggestionOptions, type SuggestionProps } from '@tiptap/suggestion';
 import type { ComponentType, RefAttributes, RefObject } from 'react';
 import { findEntries, fold } from '../../../shared/find-entries';
-import { MENTION_NODE } from '../../../shared/text';
+import { deletedNameOf, MENTION_DELETED_NAME, MENTION_NODE } from '../../../shared/text';
 import { normalizeWebAddress } from '../../../shared/web-address';
 import { t, type TextKey } from '../i18n/i18n';
+import { InlineImage } from './inline-images';
 import { MentionView } from './MentionView';
 import { BlockMenu, CLOSE_BRACKETS, EntrySuggestList, suggestEntries, type BlockChoice, type EntryChoice, type KeyHandler } from './SuggestionMenus';
 import type { EditorWorld } from './world';
@@ -27,9 +28,12 @@ interface Options {
   world: RefObject<EditorWorld>;
   /** Name of the Entry, for the empty-text hint. */
   entryName: string;
+  worldId: string;
+  chooseImage?: () => void;
+  onImageError?: (message: string | null) => void;
 }
 
-export function editorExtensions({ world, entryName }: Options) {
+export function editorExtensions({ world, entryName, worldId, chooseImage, onImageError }: Options) {
   return [
     StarterKit.configure({
       // The Entry's name is the only first-level title; the text starts at level 2.
@@ -56,13 +60,26 @@ export function editorExtensions({ world, entryName }: Options) {
     Mention.extend({
       name: MENTION_NODE,
       addNodeView: () => ReactNodeViewRenderer(MentionView, { as: 'span' }),
+      // The last name of an Entry deleted forever (set by the server). Kept, or the next save would drop it.
+      addAttributes() {
+        return {
+          ...this.parent?.(),
+          [MENTION_DELETED_NAME]: {
+            default: null,
+            parseHTML: (el: HTMLElement) => el.getAttribute('data-deleted-name'),
+            renderHTML: (attrs: Record<string, unknown>) =>
+              typeof attrs[MENTION_DELETED_NAME] === 'string' ? { 'data-deleted-name': attrs[MENTION_DELETED_NAME] } : {},
+          },
+        };
+      },
     }).configure({
       // Plain text (copy, search) shows the current name, never the trigger character.
-      renderText: ({ node }) => nameFor(world.current, node.attrs.id),
+      renderText: ({ node }) => nameFor(world.current, node.attrs.id) || (deletedNameOf(node) ?? ''),
       // Our list items are richer than the extension's default ({ id, label }); the command handles them.
       suggestions: [mentionTrigger(world, '[['), mentionTrigger(world, '@')] as unknown as MentionOptions['suggestions'],
     }),
-    BlockCommands,
+    InlineImage.configure({ worldId, onError: onImageError }),
+    BlockCommands.configure({ chooseImage }),
     TightPunctuation,
   ];
 }
@@ -179,7 +196,7 @@ const TightPunctuation = Extension.create({
 interface Block extends BlockChoice {
   /** Only offered when this is true, e.g. table actions inside a table. */
   when?: (editor: Editor) => boolean;
-  run: (editor: Editor) => void;
+  run: (editor: Editor, chooseImage?: () => void) => void;
 }
 
 const inTable = (e: Editor) => e.isActive('table');
@@ -201,6 +218,7 @@ const BLOCKS: Block[] = [
     when: outsideTable,
     run: (e) => e.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run(),
   },
+  { id: 'image', label: 'editor.blocks.image', icon: 'image', run: (_editor, chooseImage) => chooseImage?.() },
   { id: 'addRow', label: 'editor.blocks.addRow', icon: 'rows-3', when: inTable, run: (e) => e.chain().focus().addRowAfter().run() },
   { id: 'addColumn', label: 'editor.blocks.addColumn', icon: 'columns-3', when: inTable, run: (e) => e.chain().focus().addColumnAfter().run() },
   { id: 'deleteRow', label: 'editor.blocks.deleteRow', icon: 'trash', when: inTable, run: (e) => e.chain().focus().deleteRow().run() },
@@ -208,7 +226,7 @@ const BLOCKS: Block[] = [
   { id: 'deleteTable', label: 'editor.blocks.deleteTable', icon: 'trash', when: inTable, run: (e) => e.chain().focus().deleteTable().run() },
 ];
 
-const BlockCommands = Extension.create({
+const BlockCommands = Extension.create<{ chooseImage?: () => void }>({
   name: 'blockCommands',
   addProseMirrorPlugins() {
     return [
@@ -224,7 +242,7 @@ const BlockCommands = Extension.create({
         },
         command: ({ editor, range, props }) => {
           editor.chain().focus().deleteRange(range).run();
-          BLOCKS.find((b) => b.id === props.id)?.run(editor);
+          BLOCKS.find((b) => b.id === props.id)?.run(editor, this.options.chooseImage);
         },
         render: popup(BlockMenu),
       }),

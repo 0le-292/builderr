@@ -6,6 +6,8 @@
 export type Place =
   | { kind: 'home' }
   | { kind: 'entry'; id: string }
+  | { kind: 'trash' }
+  | { kind: 'trashed-entry'; id: string }
   /** The Network around an Entry (M2.4). */
   | { kind: 'network'; id: string }
   | { kind: 'family-tree'; id: string }
@@ -83,7 +85,7 @@ export class NavHistory {
 
 export function samePlace(a: Place, b: Place): boolean {
   if (a.kind !== b.kind) return false;
-  if (a.kind === 'entry' || a.kind === 'network' || a.kind === 'family-tree' || a.kind === 'structure') return a.id === (b as typeof a).id;
+  if (a.kind === 'entry' || a.kind === 'trashed-entry' || a.kind === 'network' || a.kind === 'family-tree' || a.kind === 'structure') return a.id === (b as typeof a).id;
   if (a.kind === 'search') return a.query === (b as typeof a).query;
   if (a.kind === 'timeline') return a.highlight === (b as typeof a).highlight;
   return true;

@@ -4,13 +4,14 @@
 
 import { EditorContent, useEditor } from '@tiptap/react';
 import { useEffect, useRef, useState } from 'react';
-import type { EntryDetail } from '../../../shared/api';
+import { IMAGE_MEDIA_TYPES, type EntryDetail } from '../../../shared/api';
 import type { TextDoc } from '../../../shared/text';
 import { api } from '../api/client';
 import { t } from '../i18n/i18n';
 import { Button } from '../ui/components';
 import { requestContextMenu } from '../ui/ContextMenu';
 import { editorExtensions, requestLinkCard } from './extensions';
+import { insertInlineImage } from './inline-images';
 import { LinkCard, openWebLink } from './LinkCard';
 import { Saver } from './saver';
 import { EditorWorldContext, type EditorWorld } from './world';
@@ -70,10 +71,18 @@ export function EntryEditor({ worldId, entry, world, onSaved, onEntryChanged }: 
   });
   const { saver } = session;
   const [failed, setFailed] = useState(saver.failed);
+  const [imageError, setImageError] = useState<string | null>(null);
+  const imageInput = useRef<HTMLInputElement>(null);
 
   // Built once per opened Entry: new objects on every render would make the editor reload its settings.
   const [options] = useState(() => ({
-    extensions: editorExtensions({ world: worldRef, entryName: entry.name }),
+    extensions: editorExtensions({
+      world: worldRef,
+      worldId,
+      entryName: entry.name,
+      chooseImage: () => imageInput.current?.click(),
+      onImageError: setImageError,
+    }),
     content: saver.draft ?? entry.text ?? undefined,
     editorProps: {
       attributes: {
@@ -144,9 +153,16 @@ export function EntryEditor({ worldId, entry, world, onSaved, onEntryChanged }: 
           ]);
         }}
       >
+        <input ref={imageInput} type="file" accept={IMAGE_MEDIA_TYPES.join(',')} hidden
+          onChange={(event) => {
+            const file = event.currentTarget.files?.[0];
+            event.currentTarget.value = '';
+            if (editor && file) insertInlineImage(editor, file);
+          }} />
         <EditorContent editor={editor} />
         {editor && <LinkCard editor={editor} frame={frame} />}
       </div>
+      {imageError && <p className="entry-image-error text-ui" role="alert">{imageError}</p>}
       {failed && (
         <div className="editor-status text-ui" role="alert">
           <span>{t('editor.saveFailed')}</span>

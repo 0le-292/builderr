@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState, ty
 import type { AppUpdate, AppUpdateState, UpdateStatus } from '../../../shared/app-updates';
 import { api } from '../api/client';
 import { t } from '../i18n/i18n';
-import { Button, Dialog, MenuItem, useScrollingClass } from '../ui/components';
+import { Button, Dialog, useScrollingClass } from '../ui/components';
 
 const UpdateContext = createContext<AppUpdateState | null>(null);
 
@@ -46,7 +46,7 @@ export function AppUpdateProvider({ children }: { children: ReactNode }) {
       {children}
       {ready && ready !== dismissedReady && !success && (
         <div className="toast update-toast text-ui">
-          <span role="status">{t('updates.readyVersion', { version: ready })}</span>
+          <span className="wb-number" role="status">{t('updates.readyVersion', { version: ready })}</span>
           <RestartButton />
           <Button variant="ghost" size="sm" iconOnly icon="x" onClick={() => setDismissedReady(ready)}>
             {t('updates.dismiss')}
@@ -84,7 +84,7 @@ function restart() {
 
 function RestartButton({ startScreen = false }: { startScreen?: boolean }) {
   return (
-    <Button size="sm" variant="ghost" onClick={restart}>
+    <Button size="sm" variant={startScreen ? 'secondary' : 'ghost'} onClick={restart}>
       {t(startScreen ? 'updates.restartToUpdate' : 'updates.restartNow')}
     </Button>
   );
@@ -130,7 +130,7 @@ function UpdateControls({ state, startScreen = false }: { state: AppUpdateState;
             {t('updates.check')}
           </Button>
         )}
-        <span className="update-status text-caption" role="status">
+        <span className="update-status text-caption wb-number" role="status">
           {failure ? t(failure) : showStatus ? statusText(status) : ''}
         </span>
       </div>
@@ -143,7 +143,7 @@ export function AppUpdateSettings() {
   if (!state) return null;
   return (
     <section className="settings-narrow form-stack update-settings">
-      <p className="text-ui">{t('updates.installedVersion', { version: state.version })}</p>
+      <p className="text-ui wb-number">{t('updates.installedVersion', { version: state.version })}</p>
       <UpdateControls state={state} />
     </section>
   );
@@ -153,8 +153,8 @@ export function StartScreenUpdates() {
   const state = useContext(UpdateContext);
   if (!state) return null;
   return (
-    <footer className="start-updates text-caption">
-      <span>{t('updates.version', { version: state.version })}</span>
+    <footer className={state.status.kind === 'ready' ? 'start-updates is-ready text-caption' : 'start-updates text-caption'}>
+      <span className="wb-number">{t('updates.version', { version: state.version })}</span>
       <UpdateControls state={state} startScreen />
     </footer>
   );
@@ -163,9 +163,16 @@ export function StartScreenUpdates() {
 export function WorldMenuUpdate({ onClose }: { onClose: () => void }) {
   const ready = readyVersion(useContext(UpdateContext));
   return ready && (
-    <MenuItem icon="up" onSelect={() => { onClose(); restart(); }}>
-      {t('updates.menuReady', { action: t('updates.restartNow') })}
-    </MenuItem>
+    <>
+      <div className="menu-sep" />
+      <div className="world-menu-update">
+        <div className="world-menu-update-copy">
+          <span className="text-ui-strong">{t('updates.menuReady')}</span>
+          <span className="text-caption wb-number">{t('updates.version', { version: ready })}</span>
+        </div>
+        <Button size="sm" onClick={() => { onClose(); restart(); }}>{t('updates.restartNow')}</Button>
+      </div>
+    </>
   );
 }
 
@@ -178,8 +185,8 @@ function UpdateSuccess({ update, onClose }: { update: AppUpdate; onClose: () => 
   const text = template.content.textContent?.trim();
   return (
     <Dialog title={t('updates.success')} onClose={onClose} onSubmit={onClose}
-      actions={<Button variant="primary" type="submit">{t('updates.done')}</Button>}>
-      <p>{t('updates.installedVersion', { version: update.version })}</p>
+      actions={<Button variant="primary" type="submit">{t('updates.close')}</Button>}>
+      <p className="wb-number">{t('updates.installedVersion', { version: update.version })}</p>
       {(items.length > 0 || text) && (
         <div className="update-notes wb-scroll" ref={notesRef}>
           {items.length > 0

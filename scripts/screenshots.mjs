@@ -2,8 +2,8 @@
 // saves screenshots to screenshots/. Runs in the cloud with a virtual display
 // (Xvfb), never on the author's PC. Usage: bash scripts/xvfb.sh npm run screenshots
 import { _electron as electron } from 'playwright-core';
-import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -39,10 +39,10 @@ const quit = async (app) => {
   await Promise.race([exited, timeout]);
 };
 /** Closes the window like a click on its X, then waits until the app has ended. */
-const closeWindow = async (app) => {
+const closeWindow = async (app, page) => {
   const proc = app.process();
   const exited = new Promise((resolve) => proc.once('exit', resolve));
-  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.close());
+  await page.getByRole('group', { name: 'Window controls' }).getByRole('button', { name: 'Close', exact: true }).click();
   const timeout = new Promise((_, reject) => setTimeout(() => reject(new Error('app did not exit within 15 s')), 15000));
   await Promise.race([exited, timeout]);
 };
@@ -156,9 +156,29 @@ try {
   }), { times: 1 });
   await createWorld.click();
   await presentError.waitFor();
+  const entriesLoaded = Promise.withResolvers();
+  await page.route('**/api/worlds/*/entries', async (route) => {
+    await entriesLoaded.promise;
+    await route.continue();
+  }, { times: 1 });
   await createWorld.click();
 
   // 4. World open
+  const titleSearch = page.locator('.title-search');
+  await titleSearch.hover();
+  check(await titleSearch.evaluate((button) => {
+    const sample = document.createElement('span');
+    sample.style.color = 'var(--ink-faint)';
+    sample.style.borderColor = 'var(--line)';
+    button.append(sample);
+    const faint = getComputedStyle(sample).color;
+    const line = getComputedStyle(sample).borderTopColor;
+    sample.remove();
+    const style = getComputedStyle(button);
+    return button.disabled && style.cursor === 'default' && style.color === faint && style.borderTopColor === line;
+  }), 'the disabled search stays dim on hover while entries load');
+  await shot(page, 'm5.3-search-loading');
+  entriesLoaded.resolve();
   await page.locator('.shell-world-title', { hasText: 'Andara Reach' }).waitFor();
   check((await page.locator('.shell-world-meta').textContent()) === 'Present 3.50214 GZ', 'Present shows the month and era suffix');
   check((await page.title()) === 'Andara Reach – Builderr', 'window title shows world');
@@ -196,14 +216,18 @@ try {
   await page.getByText('Present 12.3.50220 GZ').waitFor();
   check(true, 'the Present changed to a day in world settings');
   updates.status = { kind: 'ready', version: nextVersion };
-  await page.getByRole('button', { name: 'Restart now' }).waitFor();
+  const readyToast = page.locator('.update-toast');
+  const menuUpdate = page.locator('.world-menu-update');
+  await readyToast.getByRole('button', { name: 'Restart now' }).waitFor();
   await page.locator('.wb-world').click();
-  await page.getByRole('menuitem', { name: 'Update ready · Restart now' }).waitFor();
+  await menuUpdate.getByRole('button', { name: 'Restart now' }).waitFor();
+  check(await menuUpdate.getByText('Version 0.5.17').isVisible(), 'the World menu shows which update is ready');
   await shot(page, 'm5.1-update-ready');
-  await page.getByRole('button', { name: 'Dismiss update notice' }).click();
-  await page.getByRole('button', { name: 'Restart now' }).waitFor({ state: 'hidden' });
+  await readyToast.getByRole('button', { name: 'Dismiss update notice' }).click();
+  await readyToast.waitFor({ state: 'hidden' });
   await page.locator('.wb-world').click();
-  await page.getByRole('menuitem', { name: 'Update ready · Restart now' }).waitFor();
+  await menuUpdate.getByRole('button', { name: 'Restart now' }).waitFor();
+  await shot(page, 'm5.3-world-menu-update');
   await page.keyboard.press('Escape');
   updates.version = nextVersion;
   updates.status = { kind: 'current' };
@@ -212,7 +236,7 @@ try {
   await successful.getByText('Installed version 0.5.17').waitFor();
   check(await successful.getByRole('listitem').count() === 2, 'Update successful shows the Release note');
   await shot(page, 'm5.1-update-successful');
-  await successful.getByRole('button', { name: 'Done' }).click();
+  await successful.getByRole('button', { name: 'Close', exact: true }).click();
   await successful.waitFor({ state: 'hidden' });
   await page.unrouteAll({ behavior: 'wait' });
 
@@ -231,7 +255,7 @@ try {
   check((await page.locator('.shell-world-meta').textContent()) === 'Present 12.3.50220 GZ', 'world reopened after restart with saved settings');
 
   // --- M1.2: entries, types, aliases, favorites, trash, panels, writing mode ---
-  const bar = page.locator('.shell-bar');
+  const bar = page.locator('.title-bar');
   const newEntry = async (name, type) => {
     await bar.getByRole('button', { name: 'New entry' }).click();
     await page.getByLabel('Name').fill(name);
@@ -296,7 +320,9 @@ try {
   await shot(page, '17-sidebar-closed');
   await page.getByRole('button', { name: 'Writing mode' }).click();
   await page.getByRole('button', { name: 'Exit writing mode' }).waitFor();
-  check((await page.locator('.wb-sidebar').count()) === 0 && (await page.locator('.shell-bar header, header.shell-bar').count()) === 0, 'writing mode shows only the text');
+  check(await page.locator('.wb-sidebar, .title-search, .wb-world').count() === 0
+    && await bar.getByRole('group', { name: 'Window controls' }).isVisible(),
+  'writing mode hides the World controls and keeps the window controls');
   await shot(page, '18-writing-mode');
   await page.getByRole('button', { name: 'Exit writing mode' }).click();
 
@@ -304,10 +330,10 @@ try {
   ({ app, page } = await launch({ testUpdates: true }));
   await page.locator('.shell-world-title', { hasText: 'Andara Reach' }).waitFor();
   check((await page.locator('.wb-sidebar').count()) === 0, 'closed sidebar remembered after restart');
-  await page.locator('.shell-bar').getByRole('button', { name: 'Toggle sidebar' }).click();
+  await page.locator('.title-bar').getByRole('button', { name: 'Toggle sidebar' }).click();
   await page.locator('.wb-side-fav', { hasText: 'Ilya Corrin' }).click();
   check((await page.locator('.entry-panel').count()) === 0, 'closed fields column remembered after restart');
-  await page.locator('.shell-bar').getByRole('button', { name: 'Toggle fields' }).click();
+  await page.locator('.title-bar').getByRole('button', { name: 'Toggle fields' }).click();
   check((await page.locator('.wb-entry-aliases').textContent()).includes('The Ashen Pilot, Corrin-7'), 'aliases still there after restart');
 
   // Trash with undo
@@ -433,7 +459,7 @@ try {
   await page.locator('.wb-side-fav', { hasText: 'Kethra IV' }).click();
   await row('Gravity').waitFor();
   check((await row('Gravity').locator('dd').textContent()).trim() === '0,8 g', 'value of a deleted template field kept as extra field');
-  await page.locator('.shell-bar').getByRole('button', { name: 'New entry' }).click();
+  await page.locator('.title-bar').getByRole('button', { name: 'New entry' }).click();
   await page.getByLabel('Name').fill('Vigilant');
   await page.getByRole('radio', { name: 'Starship class' }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Create entry' }).click();
@@ -580,24 +606,28 @@ try {
   await switchSave;
   await page.waitForFunction(() => document.querySelector('.shell')?.inert === false);
   check(await page.locator('.wb-world').count() === 1, 'a failed closed editor prevents switching worlds');
-  // The real Restart now button must ask the same question as the window close button.
-  await app.evaluate(({ dialog, ipcMain }) => {
-    globalThis.updateCloseAnswer = new Promise((resolve) => {
-      const original = dialog.showMessageBox;
-      let saved;
-      ipcMain.prependOnceListener('wb:ready-to-close', (_event, value) => { saved = value; });
-      dialog.showMessageBox = async (_win, options) => {
-        dialog.showMessageBox = original;
-        resolve({ saved, buttons: options.buttons });
-        return { response: 1, checkboxChecked: false };
-      };
+  // Both entry points must ask the same question and honor Keep open.
+  const expectFailedClose = async (button) => {
+    await app.evaluate(({ dialog, ipcMain }) => {
+      globalThis.closeAnswer = new Promise((resolve) => {
+        const original = dialog.showMessageBox;
+        let saved;
+        ipcMain.prependOnceListener('wb:ready-to-close', (_event, value) => { saved = value; });
+        dialog.showMessageBox = async (_win, options) => {
+          dialog.showMessageBox = original;
+          resolve({ saved, buttons: options.buttons });
+          return { response: 1, checkboxChecked: false };
+        };
+      });
     });
-  });
-  await restartNow.click();
-  const closeAnswer = await app.evaluate(() => globalThis.updateCloseAnswer);
-  check(closeAnswer.saved === false && closeAnswer.buttons.join('|') === 'Close anyway|Keep open',
-    'Restart now asks whether to close anyway after a failed save');
-  check(!page.isClosed() && await restartNow.isVisible(), 'Keep open leaves the World and the ready update open');
+    await button.click();
+    const closeAnswer = await app.evaluate(() => globalThis.closeAnswer);
+    check(closeAnswer.saved === false && closeAnswer.buttons.join('|') === 'Close anyway|Keep open',
+      'the close action asks whether to close anyway after a failed save');
+    check(!page.isClosed() && await restartNow.isVisible(), 'Keep open leaves the World and the ready update open');
+  };
+  await expectFailedClose(page.getByRole('group', { name: 'Window controls' }).getByRole('button', { name: 'Close', exact: true }));
+  await expectFailedClose(restartNow);
 
   await page.unroute(saveTextPath);
   await saveNotice.getByRole('button', { name: 'Try again' }).click();
@@ -640,7 +670,7 @@ try {
   check((await row('Population').locator('dd').textContent()).trim() === '1.200.000', 'field values still there after restart');
 
   // --- M1.5: quick switcher and search ---
-  await page.locator('.side-search').click();
+  await page.locator('.title-search').click();
   const switcher = page.locator('.switcher');
   await switcher.waitFor();
   await shot(page, '40-switcher-recent');
@@ -668,27 +698,27 @@ try {
   await hit('Ilya Corrin').waitFor();
   check((await hit('Ilya Corrin').locator('.search-hit-excerpt').textContent()).includes('dockyards of Kethra Prime'), 'text hit shows a piece of the text with the current names');
   // Several types: grouped, in sidebar order; parts of words count
-  await page.getByLabel('Search', { exact: true }).fill('kethra');
+  await page.getByRole('textbox', { name: 'Search', exact: true }).fill('kethra');
   await hit('Kethran Navy').waitFor();
   const heads = (await page.locator('.search-group-name').allTextContents()).join('|');
   check(heads === 'Places|Organizations|Characters', `hits grouped by type, best hit first (${heads})`);
   await shot(page, '43-search');
-  await page.getByLabel('Search', { exact: true }).fill('ka');
+  await page.getByRole('textbox', { name: 'Search', exact: true }).fill('ka');
   await page.getByText('Texts are searched from 3 letters on').waitFor();
   check(true, 'short words search names only and say so');
-  await page.getByLabel('Search', { exact: true }).fill('corrin halcyon');
+  await page.getByRole('textbox', { name: 'Search', exact: true }).fill('corrin halcyon');
   // Since M1.6 Kethra Prime is found: "Corrin" in its text, "Halcyon" in its field "Discovered by".
   await page.locator('.search-hit-name', { hasText: 'Kethra Prime' }).waitFor();
-  await page.getByLabel('Search', { exact: true }).fill('corrin zephyr');
+  await page.getByRole('textbox', { name: 'Search', exact: true }).fill('corrin zephyr');
   await page.getByText('Nothing found for “corrin zephyr”.').waitFor();
   await shot(page, '44-search-nothing');
-  await page.getByLabel('Search', { exact: true }).fill('pilot');
+  await page.getByRole('textbox', { name: 'Search', exact: true }).fill('pilot');
   await hit('Ilya Corrin').click();
   await page.locator('.entry-title-button', { hasText: 'Ilya Corrin' }).waitFor();
   check(true, 'click on a hit opens the entry');
 
   // --- M1.6: field values in the search, Back/Forward, right-click menu ---
-  await page.locator('.side-search').click();
+  await page.locator('.title-search').click();
   await type('thin air');
   await page.keyboard.press('ArrowUp');
   await page.keyboard.press('Enter');
@@ -729,8 +759,8 @@ try {
   await sideButton(3);
   await sideButton(3);
   await sideButton(3);
-  await page.getByLabel('Search', { exact: true }).waitFor();
-  check((await page.getByLabel('Search', { exact: true }).inputValue()) === 'thin air', 'back to the search page keeps the search words');
+  await page.getByRole('textbox', { name: 'Search', exact: true }).waitFor();
+  check((await page.getByRole('textbox', { name: 'Search', exact: true }).inputValue()) === 'thin air', 'back to the search page keeps the search words');
   await hit('Kethra Prime').waitFor();
   check(true, 'back to the search page shows the hits again');
   await sideButton(4);
@@ -798,24 +828,25 @@ try {
   const navy = page.locator('.wb-side-entry', { hasText: 'Kethran Navy' });
   await navy.click({ button: 'right' });
   await menu.waitFor();
-  check((await menu.locator('.menu-item-label').allTextContents()).join('|') === 'Open|Show in network|Show structure|Show on timeline|Add to favorites|Move to trash', 'entry menu');
+  check((await menu.locator('.menu-item-label').allTextContents()).join('|') === 'Open|Show in network|Show structure|Show on timeline|Add image|Add to favorites|Move to trash', 'entry menu');
+  check(await item('Show structure').locator('svg rect').count() === 3, 'Structure menu has its hierarchy icon');
   await shot(page, '48-context-entry');
-  await page.keyboard.press('ArrowDown');
-  await page.keyboard.press('ArrowDown');
-  await page.keyboard.press('ArrowDown');
-  await page.keyboard.press('ArrowDown');
-  await page.keyboard.press('ArrowDown');
+  await shot(page, 'issue-16-structure-menu');
+  for (const label of ['Open', 'Show in network', 'Show structure', 'Show on timeline', 'Add image', 'Add to favorites']) {
+    await page.keyboard.press('ArrowDown');
+    check((await menu.locator('.menu-item.is-active').textContent())?.trim() === label, `keyboard highlights ${label}`);
+  }
   await page.keyboard.press('Enter');
   await page.locator('.wb-side-fav', { hasText: 'Kethran Navy' }).waitFor();
   check(true, 'Add to favorites from the right-click menu');
   await ed().locator('.mention', { hasText: 'Kethran Navy' }).first().click({ button: 'right' });
   await menu.waitFor();
-  check((await menu.locator('.menu-item-label').allTextContents()).join('|') === 'Open|Show in network|Show structure|Show on timeline|Remove from favorites|Move to trash', 'a Mention gets the entry menu');
+  check((await menu.locator('.menu-item-label').allTextContents()).join('|') === 'Open|Show in network|Show structure|Show on timeline|Add image|Remove from favorites|Move to trash', 'a Mention gets the entry menu');
   await item('Open').click();
   await titleIs('Kethran Navy');
 
   // On empty space: Back / Forward
-  await page.locator('.shell-bar').click({ button: 'right', position: { x: 400, y: 20 } });
+  await page.locator('.shell-content').click({ button: 'right', position: { x: 8, y: 16 } });
   await menu.waitFor();
   check((await menu.locator('.menu-item-label').allTextContents()).join('|') === 'Back|Forward', 'empty space has Back and Forward');
   check(await disabled('Forward'), 'Forward greyed out at the newest page');
@@ -825,7 +856,7 @@ try {
   check(true, 'Back in the menu goes back');
 
   // Right-click in an input field
-  await page.locator('.side-search').click();
+  await page.locator('.title-search').click();
   await type('abc');
   await page.locator('.switcher input').click({ button: 'right' });
   await menu.waitFor();
@@ -938,13 +969,13 @@ try {
   // --- M2.2: connections on the entry page ---
   const connectionDialog = () => page.getByRole('dialog');
   const openByName = async (name) => {
-    await page.locator('.side-search').click();
+    await page.locator('.title-search').click();
     await page.locator('.switcher input').fill(name);
     await page.keyboard.press('Enter');
     await titleIs(name);
   };
   const makeEntry = async (name, entryType) => {
-    await page.locator('.shell-bar').getByRole('button', { name: 'New entry' }).click();
+    await page.locator('.title-bar').getByRole('button', { name: 'New entry' }).click();
     await connectionDialog().getByLabel('Name').fill(name);
     await connectionDialog().getByRole('radio', { name: entryType, exact: true }).click();
     await connectionDialog().getByRole('button', { name: 'Create entry' }).click();
@@ -964,7 +995,7 @@ try {
   const addReference = (field) => row(field).getByRole('button', { name: `Add to ${field}` }).click();
   const editConnection = async (name) => connection(name).getByRole('button', { name: `Edit relation to ${name}` }).click();
   const editWithKeyboard = async (entryLink, editButton) => {
-    await page.locator('.shell-bar').hover();
+    await page.locator('.title-bar').hover();
     await entryLink.focus();
     await page.keyboard.press('Tab');
     const button = await editButton.elementHandle();
@@ -1070,12 +1101,29 @@ try {
   await ed().locator('.mention', { hasText: 'Kira' }).click();
   await titleIs('Kira');
   await connection('Neri').getByText('via parents').waitFor();
-  const mentioned = page.locator('.mentioned-in');
-  await mentioned.getByText('Mentioned in (1)', { exact: true }).waitFor();
+  await openByName('Mara');
+  await ed().click();
+  await type(' @Kira');
+  await page.locator('.wb-suggest').waitFor();
+  await page.keyboard.press('Enter');
+  await ed().locator('.mention', { hasText: 'Kira' }).click();
+  await titleIs('Kira');
+  const mentioned = page.locator('.mention-group');
+  await mentioned.getByText('Mentioned in (2)', { exact: true }).waitFor();
   check(!(await mentioned.getByRole('button', { name: 'Neri' }).isVisible()), 'Mentioned in starts collapsed');
-  await mentioned.getByText('Mentioned in (1)', { exact: true }).click();
+  await mentioned.locator('summary').scrollIntoViewIfNeeded();
+  await shot(page, '61-mentioned-in-collapsed');
+  await mentioned.locator('summary').press('Enter');
   await mentioned.getByRole('button', { name: 'Neri' }).waitFor();
-  await shot(page, '61-mentioned-in');
+  await mentioned.getByRole('button', { name: 'Mara' }).waitFor();
+  check(await mentioned.locator('.wb-rel-item .wb-type-icon').count() === 2, 'Mention rows show entry type icons');
+  check(await mentioned.locator('.wb-rel-item .wb-btn').count() === 0, 'Mention rows have no edit action');
+  await mentioned.getByRole('button', { name: 'Neri' }).scrollIntoViewIfNeeded();
+  await mentioned.locator('summary').evaluate((element) => element.blur());
+  await shot(page, '61-mentioned-in-open');
+  await mentioned.locator('summary').press('Enter');
+  check(!(await mentioned.getByRole('button', { name: 'Neri' }).isVisible()), 'Mentioned in collapses with keyboard');
+  await mentioned.locator('summary').press('Enter');
   await mentioned.getByRole('button', { name: 'Neri' }).click();
   await titleIs('Neri');
 
@@ -1090,6 +1138,10 @@ try {
   check((await connection('Kira').count()) === 0, 'Kira disappears from Mara while in the trash');
   await openByName('Rebellion');
   await page.getByText('Mentioned in (0)', { exact: true }).waitFor();
+  await page.locator('.mention-group summary').click();
+  check(await page.locator('.mention-group .wb-rel-items').count() === 0, 'No empty mention list is rendered');
+  await page.locator('.mention-group summary').scrollIntoViewIfNeeded();
+  await shot(page, '61-mentioned-in-empty');
   check((await connection('Kira').count()) === 0, 'Kira disappears from Rebellion while in the trash');
   await trashNotice.getByRole('button', { name: 'Undo' }).click();
   await titleIs('Kira');
@@ -1366,7 +1418,7 @@ try {
   await openByName('Kira');
 
   // --- M3.1: fixed Time Spans on the entry page ---
-  const entryBar = page.locator('header.shell-bar');
+  const entryBar = page.locator('header.title-bar');
   const timeBlock = page.getByRole('region', { name: /^(Lifespan|Existence|Date)$/ });
   const timeRow = (label) => timeBlock.locator('.wb-field-row').filter({
     has: page.getByText(label, { exact: true }),
@@ -1785,7 +1837,7 @@ try {
   const tovanId = await netBox('Tovan').getAttribute('data-entry-id');
 
   // Close the window right away (the last save happens while closing) and start again.
-  await closeWindow(app);
+  await closeWindow(app, page);
   ({ app, page } = await launch());
   await page.locator('.shell-world-title').waitFor();
   await openByName('Kira');
@@ -1816,6 +1868,14 @@ try {
   await openByName('Kira');
 
   // 6. Switch world: start screen with recent list
+  const startState = await page.evaluate(async () => (await fetch('/api/app')).json());
+  const exampleWorld = startState.recentWorlds[0];
+  const recentWorlds = [exampleWorld, ...Array.from({ length: 9 }, (_, i) => ({
+    ...exampleWorld, name: `Example World ${i + 2}`, path: `Worlds/Example World ${i + 2}`,
+  }))];
+  await page.route('**/api/app', (route) => route.fulfill({
+    json: { ...startState, lastWorldPath: null, recentWorlds },
+  }), { times: 1 });
   await page.locator('.wb-world').click();
   await page.getByRole('menuitem', { name: 'Switch world' }).click();
   await page.getByText('Recent worlds').waitFor();
@@ -1827,9 +1887,40 @@ try {
   await shot(page, '08-create-world-exists');
   await page.getByRole('button', { name: 'Cancel' }).click();
   await shot(page, '09-start-recent');
+  const startTitleBar = page.getByRole('banner', { name: 'Title bar' });
+  await startTitleBar.getByRole('button', { name: 'Maximize', exact: true }).waitFor();
+  check(await startTitleBar.locator('.wb-world, .title-search, .title-history').count() === 0,
+    'the Start screen title bar has only window controls');
+  await page.route(updateRoute, (route) => route.fulfill({
+    json: { version: currentVersion, availability: 'enabled', autoUpdate: true, status: { kind: 'ready', version: nextVersion }, success: null },
+  }));
+  await page.locator('.start-updates').getByRole('button', { name: 'Restart to update' }).waitFor();
+  await page.locator('.update-toast').getByRole('button', { name: 'Dismiss update notice' }).click();
+  await page.setViewportSize({ width: 900, height: 560 });
+  const recentList = page.locator('.start-list');
+  const updateFooter = page.locator('.start-updates');
+  check(await recentList.locator('li').count() === 10, 'the Start screen lists ten recent Worlds');
+  check(await updateFooter.getByText('Version 0.5.0').evaluate((label) => getComputedStyle(label).fontVariantNumeric === 'tabular-nums'),
+    'the Start screen version uses tabular numbers');
+  const footerBefore = await updateFooter.boundingBox();
+  check(footerBefore && footerBefore.y + footerBefore.height <= 560, 'the update footer fits in the minimum window height');
+  await shot(page, 'm5.3-start');
+  await recentList.locator('li').last().scrollIntoViewIfNeeded();
+  check(await updateFooter.evaluate((footer) => footer.getBoundingClientRect().bottom === window.innerHeight)
+    && (await updateFooter.boundingBox())?.y === footerBefore.y, 'the update footer stays in place while recent Worlds scroll');
+  await page.unroute(updateRoute);
 
   // 7. A world folder that disappeared
-  await quit(app);
+  await page.getByRole('button', { name: 'Create world', exact: true }).click();
+  await page.getByRole('dialog', { name: 'Create world' }).waitFor();
+  const windowControls = startTitleBar.getByRole('group', { name: 'Window controls' });
+  check(await windowControls.getByRole('button').evaluateAll((buttons) => buttons.every((button) => {
+    const { x, y, width, height } = button.getBoundingClientRect();
+    return button.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+  })), 'the open dialog leaves all three window controls clickable');
+  await shot(page, 'm5.3-window-controls-dialog');
+  await closeWindow(app, page);
+  check(app.process().exitCode === 0, 'Close exits Builderr while the Create world dialog is open');
   rmSync(join(worldsDir, 'Builderr', 'Andara Reach'), { recursive: true });
   ({ app, page } = await launch());
   await page.getByText('Folder not found').waitFor();
@@ -1873,6 +1964,87 @@ try {
   const worldEntries = await fixtureApi('GET', `${fixtureBase}/entries`);
   const ids = new Map(worldEntries.map(({ name, id }) => [name, id]));
 
+  // M5.3: navigate with the title bar and compare the normal, maximized and narrow layouts.
+  const worldTitleBar = page.getByRole('banner', { name: 'Title bar' });
+  const titleHistory = worldTitleBar.getByRole('navigation', { name: 'Page history' });
+  const back = titleHistory.getByRole('button', { name: 'Back' });
+  const forward = titleHistory.getByRole('button', { name: 'Forward' });
+  check(await back.isDisabled() && await forward.isDisabled(), 'a newly opened World starts with empty page history');
+  await openByName('Kethra IV');
+  await titleIs('Kethra IV');
+  await back.click();
+  await page.locator('.shell-world-title').waitFor();
+  await forward.click();
+  await titleIs('Kethra IV');
+  // Verify the actual shipped ZIP, including the image files after extraction.
+  const acceptanceImages = page.locator('.inline-image-block img');
+  await acceptanceImages.nth(2).waitFor({ state: 'attached' });
+  check(await acceptanceImages.count() === 3, 'acceptance ZIP contains three Inline Images');
+  for (const image of await acceptanceImages.all()) await image.evaluate((img) => img.decode());
+  await page.locator('.entry-image-open img').evaluate((img) => img.decode());
+  check(await page.locator('.inline-image-block figcaption').first().textContent() === 'Kethra IV from orbit', 'acceptance caption survives ZIP handover');
+  await shot(page, 'm5.7-acceptance-images');
+  const acceptanceTrash = await fixtureApi('GET', `${fixtureBase}/trash`);
+  check(acceptanceTrash.length === 2, 'acceptance ZIP contains two trashed Entries');
+  // Later scenarios start with their own clean image and trash fixtures.
+  await fixtureApi('DELETE', `${fixtureBase}/trash`);
+  for (const name of ['Kethra IV', 'Ilya Corrin']) await fixtureApi('PUT', `${fixtureBase}/entries/${ids.get(name)}/image`, { imageId: null });
+  const acceptancePlanet = await fixtureApi('GET', `${fixtureBase}/entries/${ids.get('Kethra IV')}`);
+  await fixtureApi('PUT', `${fixtureBase}/entries/${ids.get('Kethra IV')}/text`, {
+    text: { ...acceptancePlanet.text, content: acceptancePlanet.text.content.filter((node) => node.type !== 'inlineImage') },
+  });
+  await worldTitleBar.getByRole('button', { name: 'Toggle sidebar' }).click();
+  check(await worldTitleBar.locator('.wb-world').isVisible() && await worldTitleBar.getByRole('button', { name: 'Search', exact: true }).isVisible(),
+    'World menu and search stay available with the sidebar folded');
+  await worldTitleBar.getByRole('button', { name: 'Toggle sidebar' }).click();
+  await page.setViewportSize({ width: 1440, height: 680 });
+  await page.locator('.entry-title-button').hover();
+  await shot(page, 'm5.3-world');
+  await page.getByRole('button', { name: 'Timeline', exact: true }).click();
+  await back.click();
+  await titleIs('Kethra IV');
+  check(await forward.isEnabled(), 'Forward remains available after going back from Timeline');
+  await page.setViewportSize({ width: 900, height: 576 });
+  const writingMode = worldTitleBar.getByRole('button', { name: 'Writing mode' });
+  check(await writingMode.isVisible() && !await writingMode.locator('span').isVisible(),
+    'at 900 px Writing mode uses an icon and a tooltip');
+  check(await worldTitleBar.evaluate((bar) => bar.scrollWidth <= bar.clientWidth
+    && getComputedStyle(bar).appRegion === 'drag'
+    && [...bar.querySelectorAll('button')].every((button) => getComputedStyle(button).appRegion === 'no-drag')),
+  'all title bar controls fit at 900 px and stay clickable within the drag region');
+  await shot(page, 'm5.3-compact');
+
+  // Native X11 window state needs a window manager. Bare Xvfb still checks the layouts above.
+  const nativeWindow = () => app.evaluate(({ BrowserWindow }) => {
+    const win = BrowserWindow.getAllWindows()[0];
+    return { maximized: win.isMaximized(), minimized: win.isMinimized(), bounds: win.getContentBounds() };
+  });
+  const x11Manager = spawnSync('xprop', ['-root', '_NET_SUPPORTING_WM_CHECK'], { encoding: 'utf8' });
+  if (x11Manager.stdout?.includes('window id #')) {
+    const maximize = worldTitleBar.getByRole('button', { name: 'Maximize', exact: true });
+    const restore = worldTitleBar.getByRole('button', { name: 'Restore window' });
+    await maximize.click();
+    await restore.waitFor();
+    const { maximized, bounds: { width, height } } = await nativeWindow();
+    check(maximized, 'Maximize changes the native window state');
+    await page.setViewportSize({ width, height });
+    await shot(page, 'm5.3-maximized');
+    await restore.click();
+    await maximize.waitFor();
+    check(!(await nativeWindow()).maximized, 'Restore returns the window to its normal state');
+
+    const minimized = app.evaluate(({ BrowserWindow }) => new Promise((resolve) => {
+      BrowserWindow.getAllWindows()[0].once('minimize', resolve);
+    }));
+    await worldTitleBar.getByRole('button', { name: 'Minimize', exact: true }).click();
+    await minimized;
+    check((await nativeWindow()).minimized, 'Minimize changes the native window state');
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].restore());
+  } else {
+    console.log('Native maximize and minimize checks require an X11 window manager');
+  }
+  await page.setViewportSize({ width: 1440, height: 900 });
+
   const familyBox = (name) => page.locator('.family-card').filter({ has: page.getByText(name, { exact: true }) });
   const familyCanvas = () => page.locator('.family-canvas');
   const familyReady = (name) => page.locator('.family-canvas[aria-busy="false"]').getByText(name, { exact: true }).waitFor();
@@ -1880,7 +2052,16 @@ try {
   const uncertain = () => page.getByRole('button', { name: 'Hide uncertain', exact: true });
   const openIlyaFamily = async () => {
     await page.locator('.wb-side-fav', { hasText: 'Ilya Corrin' }).click();
-    await page.getByRole('button', { name: 'Family tree', exact: true }).click();
+    await titleIs('Ilya Corrin');
+    const familyButton = page.getByRole('button', { name: 'Family tree', exact: true });
+    check(await familyButton.locator('svg circle').count() === 3, 'Family tree button has its branching icon');
+    await shot(page, 'issue-16-character');
+    await page.locator('.wb-side-fav', { hasText: 'Ilya Corrin' }).click({ button: 'right' });
+    await page.getByRole('menuitem', { name: 'Show family tree' }).waitFor();
+    check(await page.getByRole('menuitem', { name: 'Show family tree' }).locator('svg circle').count() === 3, 'Family tree menu has its branching icon');
+    await shot(page, 'issue-16-character-menu');
+    await page.keyboard.press('Escape');
+    await familyButton.click();
     await page.getByRole('heading', { name: 'Family tree of Ilya Corrin' }).waitFor();
     await familyReady('Ilya Corrin');
   };
@@ -2038,7 +2219,7 @@ try {
   await sideButton(3);
   await familyReady('Ilya Corrin');
 
-  await closeWindow(app);
+  await closeWindow(app, page);
   ({ app, page } = await launch());
   await openIlyaFamily();
   check(await depth('Ancestors').textContent() === '3' && await uncertain().getAttribute('aria-pressed') === 'true',
@@ -2212,7 +2393,7 @@ try {
   for (const { id } of extraControls) await fixtureApi('DELETE', `${relationsPath}/${id}`);
   await placeEntry('Collapse Ashfall Region').click();
   await placeEntry('Port Vale').waitFor({ state: 'detached' });
-  await closeWindow(app);
+  await closeWindow(app, page);
   ({ app, page } = await launch());
   await placeEntry('Expand Ashfall Region').waitFor();
   await placeEntry('Halcyon Gate').waitFor();
@@ -2225,7 +2406,10 @@ try {
     await page.setViewportSize({ width: 1440, height: 880 });
     await openByName('Kethran Republic');
     await titleIs('Kethran Republic');
-    await page.getByRole('button', { name: 'Structure', exact: true }).click();
+    const structureButton = page.getByRole('button', { name: 'Structure', exact: true });
+    check(await structureButton.locator('svg rect').count() === 3, 'Structure button has its hierarchy icon');
+    await shot(page, 'issue-16-state');
+    await structureButton.click();
     const structure = () => page.locator('.structure-canvas');
     const structureCard = (name) => structure().getByRole('button', { name, exact: true });
     const structureHeading = (name) => page.getByRole('heading', { name: `Structure of ${name}`, exact: true });
@@ -2342,7 +2526,7 @@ try {
     check(await depth('Above').innerText() === '0' && await depth('Below').innerText() === '1', 'Above and Below change independently');
     check(await lineTo('Joint Border Authority').count() === 2, 'the joint authority keeps both parents with Below set to 1');
 
-    await closeWindow(app);
+    await closeWindow(app, page);
     ({ app, page } = await launch());
     await openByName('Kethran Republic');
     await titleIs('Kethran Republic');
@@ -2498,6 +2682,394 @@ try {
   await parentageStage.getByText('Foster · Other parent unknown', { exact: true }).waitFor();
   await parentageStage.getByText('Step · Other parent unknown · Disputed', { exact: true }).waitFor();
   await checkDiagramCaptions(parentageStage, 'Foster and disputed Step captions clear the lines and cards');
+
+  // M5.4b: Trash uses the real server, including its rewrite of deleted Mentions.
+  const alternate = await fixtureApi('POST', `${fixtureBase}/entries`, { typeId: 'note', name: 'Act II: alternate ending' });
+  const rell = await fixtureApi('POST', `${fixtureBase}/entries`, { typeId: 'character', name: 'Dockmaster Rell' });
+  const depot = await fixtureApi('POST', `${fixtureBase}/entries`, { typeId: 'place', name: 'Greywater Depot' });
+  await fixtureApi('PUT', `${fixtureBase}/entries/${alternate.id}/text`, {
+    text: { type: 'doc', content: [{ type: 'paragraph', content: [
+      { type: 'text', text: 'Ilya reaches Port Vale after ' },
+      { type: 'mention', attrs: { id: rell.id } },
+      { type: 'text', text: ' has closed the harbor.' },
+    ] }] },
+  });
+  await fixtureApi('POST', `${fixtureBase}/entries/${rell.id}/trash`);
+  await fixtureApi('POST', `${fixtureBase}/entries/${depot.id}/trash`);
+  await quit(app);
+  ({ app, page } = await launch());
+  await page.setViewportSize({ width: 1440, height: 680 });
+  await openByName(alternate.name);
+  await page.getByRole('button', { name: 'More actions' }).click();
+  await page.getByRole('menuitem', { name: 'Move to trash' }).click();
+  const alternateNotice = page.getByRole('status').filter({ hasText: alternate.name });
+  await alternateNotice.getByRole('button', { name: 'Dismiss' }).click();
+  const trashMenu = (count) => page.getByRole('menuitem', { name: `Trash (${count})`, exact: true });
+  const trashHeading = page.getByRole('heading', { name: 'Trash', exact: true });
+  const trashRow = (name) => page.getByRole('row').filter({ has: page.getByRole('button', { name, exact: true }) });
+  const trashHistory = page.getByRole('navigation', { name: 'Page history' });
+  const trashBack = trashHistory.getByRole('button', { name: 'Back' });
+  const trashForward = trashHistory.getByRole('button', { name: 'Forward' });
+  await page.locator('.wb-world').click();
+  await trashMenu(3).waitFor();
+  await shot(page, 'm5.4b-world-menu');
+  await trashMenu(3).click();
+  await trashHeading.waitFor();
+  check((await page.locator('.trash-items tbody .wb-entry-link-name').allTextContents()).join('|') ===
+    [alternate.name, depot.name, rell.name].join('|'), 'Trash shows the newest deletion first');
+  check(await trashRow(alternate.name).getByRole('cell', { name: 'Mara', exact: true }).isVisible()
+    && !!await trashRow(alternate.name).locator('time').getAttribute('title')
+    && await trashRow(alternate.name).locator('.wb-type-icon').isVisible(), 'Trash shows the author, exact time tooltip and type icon');
+  check(await trashRow(alternate.name).locator('.trash-actions').evaluate((actions) => {
+    const [restore, remove] = actions.querySelectorAll('button');
+    return restore.getBoundingClientRect().top === remove.getBoundingClientRect().top;
+  }), 'Restore and Delete forever sit side by side');
+  await trashBack.click();
+  await page.locator('.shell-world-title').waitFor();
+  await trashForward.click();
+  await trashHeading.waitFor();
+  await trashHeading.hover();
+  await shot(page, 'm5.4b-trash');
+
+  const deleteForever = { name: 'Delete forever', exact: true };
+  await trashRow(rell.name).getByRole('button', { name: rell.name, exact: true }).click();
+  await page.getByText('In trash · Read only', { exact: true }).waitFor();
+  await trashBack.click();
+  await trashHeading.waitFor();
+  await trashRow(rell.name).getByRole('button', deleteForever).click();
+  const confirmDelete = page.getByRole('dialog', { name: 'Delete forever?' });
+  await confirmDelete.getByText('This cannot be undone.').waitFor();
+  await shot(page, 'm5.4b-delete-forever');
+  await page.keyboard.press('Escape');
+  await confirmDelete.waitFor({ state: 'detached' });
+  check(await trashRow(rell.name).isVisible(), 'Escape cancels permanent deletion');
+  await trashRow(rell.name).getByRole('button', deleteForever).click();
+  await confirmDelete.getByRole('button', deleteForever).click();
+  await trashRow(rell.name).waitFor({ state: 'detached' });
+  check(await trashForward.isDisabled(), 'history skips a read-only Entry after it is deleted forever');
+
+  await trashRow(alternate.name).getByRole('button', { name: alternate.name, exact: true }).click();
+  const readOnly = page.getByText('In trash · Read only', { exact: true });
+  const deletedMention = page.locator('.wb-prose .mention.is-deleted', { hasText: rell.name });
+  await deletedMention.waitFor();
+  check(await deletedMention.evaluate((span) => !span.matches('[role="link"], [data-entry-id]')
+    && !span.closest('[contenteditable="true"]')
+    && getComputedStyle(span).color !== getComputedStyle(span.closest('.wb-prose')).color),
+  'a permanently deleted Mention keeps its muted name without a link in the read-only text');
+  await readOnly.hover();
+  await shot(page, 'm5.4b-read-only');
+  await page.getByRole('button', deleteForever).click();
+  await confirmDelete.getByText(alternate.name, { exact: true }).waitFor();
+  await confirmDelete.getByRole('button', { name: 'Cancel' }).click();
+  await trashBack.click();
+  await trashHeading.waitFor();
+  await trashForward.click();
+  await readOnly.waitFor();
+  await trashBack.click();
+  await trashHeading.waitFor();
+
+  const emptyTrash = { name: 'Empty trash', exact: true };
+  await page.getByRole('button', emptyTrash).click();
+  const confirmEmpty = page.getByRole('dialog', { name: 'Empty trash?' });
+  await confirmEmpty.getByText('Permanently delete all 2 entries in the trash and their relations?').waitFor();
+  await shot(page, 'm5.4b-empty-confirmation');
+  await confirmEmpty.getByRole('button', { name: 'Cancel' }).click();
+  await trashRow(depot.name).getByRole('button', { name: 'Restore', exact: true }).click();
+  await trashRow(depot.name).waitFor({ state: 'detached' });
+  await openByName(depot.name);
+  await titleIs(depot.name);
+  await page.locator('.wb-world').click();
+  await trashMenu(1).click();
+  await page.getByRole('button', emptyTrash).click();
+  await confirmEmpty.getByText('Permanently delete the 1 entry in the trash and its relations?').waitFor();
+  await confirmEmpty.getByRole('button', emptyTrash).click();
+  await page.getByText('Trash is empty', { exact: true }).waitFor();
+  await shot(page, 'm5.4b-empty');
+  await page.locator('.wb-world').click();
+  await trashMenu(0).waitFor();
+  check((await fixtureApi('GET', `${fixtureBase}/trash`)).length === 0, 'Empty trash persists');
+
+  // M5 #15: exercise the native wheel event, pointer dragging and navigation in both diagrams.
+  await page.keyboard.press('Escape');
+  await page.setViewportSize({ width: 1440, height: 880 });
+  for (const { button, entry, slug } of [
+    { button: 'Family tree', entry: 'Ilya Corrin', slug: 'family-tree' },
+    { button: 'Structure', entry: 'Kethran Republic', slug: 'structure' },
+  ]) {
+    await openByName(entry);
+    await page.getByRole('button', { name: button, exact: true }).click();
+    const canvas = page.locator('.family-canvas');
+    const card = canvas.locator('.family-card.is-root');
+    await card.waitFor();
+    await card.scrollIntoViewIfNeeded();
+    const baseline = await card.boundingBox();
+    const pointer = { x: baseline.x + baseline.width * 0.4, y: baseline.y + baseline.height * 0.6 };
+    const closeTo = (actual, expected) => Math.abs(actual - expected) < 1.5;
+    const anchored = (box) => closeTo(box.x + box.width * 0.4, pointer.x) &&
+      closeTo(box.y + box.height * 0.6, pointer.y);
+    const wheel = async (delta) => {
+      await page.mouse.move(pointer.x, pointer.y);
+      await page.keyboard.down('Control');
+      await page.mouse.wheel(0, delta);
+      await page.keyboard.up('Control');
+    };
+    const waitForScale = (scale) => page.waitForFunction((scale) =>
+      Math.abs(document.querySelector('.family-stage')?.currentCSSZoom - scale) < 0.001, scale);
+    const normalWindowZoom = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].webContents.getZoomFactor());
+
+    await wheel(320);
+    await waitForScale(Math.exp(-320 * 0.0015));
+    const smaller = await card.boundingBox();
+    check(smaller.width < baseline.width && anchored(smaller), `${button} zooms out around the pointer`);
+    await page.locator('.network-title').hover();
+    await shot(page, `issue-15-${slug}-zoom-out`);
+
+    await wheel(-620);
+    const enlargedScale = Math.exp(300 * 0.0015);
+    await waitForScale(enlargedScale);
+    const larger = await card.boundingBox();
+    check(larger.width > baseline.width && anchored(larger), `${button} zooms in around the pointer`);
+    check(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].webContents.getZoomFactor()) === normalWindowZoom,
+      `${button} keeps the window zoom unchanged`);
+    await page.locator('.network-title').hover();
+    await shot(page, `issue-15-${slug}-zoom-in`);
+
+    // Drag from the card itself to check movement and that dragging does not open it.
+    await page.mouse.move(pointer.x, pointer.y);
+    await page.mouse.down();
+    await page.mouse.move(pointer.x - 45, pointer.y - 30, { steps: 6 });
+    await page.mouse.up();
+    const dragged = await card.boundingBox();
+    check(closeTo(dragged.x, larger.x - 45) && closeTo(dragged.y, larger.y - 30), `${button} pans while zoomed`);
+
+    const top = await canvas.evaluate((el) => el.scrollTop);
+    await page.mouse.wheel(0, 40);
+    await page.waitForFunction((top) => document.querySelector('.family-canvas').scrollTop > top, top);
+    await waitForScale(enlargedScale);
+    const beforeEntry = await card.boundingBox();
+    if (slug === 'structure') await card.dblclick();
+    else await card.click();
+    await titleIs(entry);
+    await trashBack.click();
+    await waitForScale(enlargedScale);
+    const restored = await card.boundingBox();
+    check(closeTo(restored.x, beforeEntry.x) && closeTo(restored.y, beforeEntry.y),
+      `${button} opens the entry while zoomed and restores the zoom and position on Back`);
+  }
+
+  // M5.5: upload through the real file picker and drop zone, view, remove and undo.
+  await page.keyboard.press('Escape');
+  await openByName('Kethra IV');
+  await titleIs('Kethra IV');
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const imagePanel = page.getByRole('complementary', { name: 'Entry details' });
+  const addImage = imagePanel.getByRole('button', { name: 'Add image', exact: true });
+  const openImage = imagePanel.getByRole('button', { name: 'Open image', exact: true });
+  const imageAsset = (name) => fileURLToPath(new URL(`../docs/entwuerfe/m5-bilder/${name}.webp`, import.meta.url));
+  const chooseImage = async (trigger, file) => {
+    const [chooser] = await Promise.all([page.waitForEvent('filechooser'), trigger.click()]);
+    await chooser.setFiles(file);
+  };
+  const waitImage = async (locator) => {
+    await locator.waitFor();
+    await locator.evaluate((img) => img.decode());
+  };
+  const scrollEntry = (top) => page.locator('.entry-title-button').evaluate((title, top) => {
+    let scroll = title.parentElement;
+    while (scroll && !['auto', 'scroll'].includes(getComputedStyle(scroll).overflowY)) scroll = scroll.parentElement;
+    scroll.scrollTop = top;
+  }, top);
+
+  await addImage.waitFor({ state: 'attached' });
+  await page.locator('.entry-title-button').click({ button: 'right' });
+  const addFromMenu = page.getByRole('menuitem', { name: 'Add image', exact: true });
+  await addFromMenu.waitFor();
+  await chooseImage(addFromMenu, imageAsset('kethra-iv'));
+  await waitImage(openImage.locator('img'));
+  const previewSrc = await openImage.locator('img').getAttribute('src');
+  check(previewSrc.endsWith('?preview=1'), 'the Entry Image uses its preview');
+  await page.locator('.entry-title-button').hover();
+  await shot(page, 'm5.5-entry-image');
+  await openImage.hover();
+  await shot(page, 'm5.5-entry-image-hover');
+  await openImage.click();
+  const viewer = page.getByRole('dialog', { name: 'Kethra IV' });
+  await waitImage(viewer.locator('img'));
+  check(await viewer.locator('img').getAttribute('src') === previewSrc.split('?')[0], 'the viewer loads the original');
+  await shot(page, 'm5.5-viewer');
+  await page.keyboard.press('Escape');
+  await viewer.waitFor({ state: 'detached' });
+  await openImage.click();
+  await viewer.locator('img').click();
+  await viewer.waitFor({ state: 'detached' });
+  await openImage.hover();
+
+  const replaceImage = imagePanel.getByRole('button', { name: 'Replace', exact: true });
+  await chooseImage(replaceImage, imageAsset('port-vale'));
+  await page.waitForFunction((previous) => {
+    const image = document.querySelector('.entry-image-open img');
+    return image?.complete && image.naturalWidth && image.getAttribute('src') !== previous;
+  }, previewSrc);
+  await openImage.hover();
+  await imagePanel.getByRole('button', { name: 'Remove', exact: true }).click();
+  const imageNotice = page.getByRole('status').filter({ hasText: 'Image removed' });
+  await imageNotice.getByRole('button', { name: 'Undo' }).click();
+  await waitImage(openImage.locator('img'));
+
+  await openByName('Ilya Corrin');
+  await titleIs('Ilya Corrin');
+  await page.setViewportSize({ width: 1440, height: 1400 });
+  await addImage.scrollIntoViewIfNeeded();
+  await page.locator('.entry-title-button').hover();
+  await shot(page, 'm5.5-no-image');
+  await chooseImage(addImage, { name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('not an image') });
+  const imageError = imagePanel.getByRole('alert').filter({ hasText: 'Choose a PNG, JPG, WebP or GIF up to 100 MB.' });
+  await imageError.scrollIntoViewIfNeeded();
+  await shot(page, 'm5.5-image-error');
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await scrollEntry(0);
+
+  const droppedFile = await page.evaluateHandle(async (data) => {
+    const transfer = new DataTransfer();
+    transfer.items.add(new File([new Uint8Array(data)], 'ilya-corrin.webp', { type: 'image/webp' }));
+    return transfer;
+  }, [...readFileSync(imageAsset('ilya-corrin'))]);
+  await imagePanel.dispatchEvent('dragover', { dataTransfer: droppedFile });
+  await imagePanel.getByText('Drop image here').waitFor();
+  await imagePanel.dispatchEvent('drop', { dataTransfer: droppedFile });
+  await droppedFile.dispose();
+  await waitImage(openImage.locator('img'));
+  await page.locator('.entry-title-button').hover();
+  check(await openImage.locator('img').evaluate((img) =>
+    img.naturalHeight > img.naturalWidth && img.clientHeight === img.clientWidth
+    && getComputedStyle(img).objectFit === 'contain'), 'portrait remains whole and centered within a square');
+  await shot(page, 'm5.5-portrait');
+
+  // M5.6: all three ways to add an Inline Image, followed by editing and reopening the entry.
+  await openByName('Kethra IV');
+  await page.setViewportSize({ width: 1440, height: 1260 });
+  const prose = page.locator('.entry-editor');
+  await prose.click();
+  await page.keyboard.press('Control+a');
+  for (const [index, paragraph] of [
+    'Kethra IV is a cold desert world in the Kethra System. Vessels approach over the southern ice cap.',
+    '',
+    'Halcyon Gate relays traffic to the surface.',
+    'The coastal route ends at Port Vale.',
+  ].entries()) {
+    if (index) await page.keyboard.press('Enter');
+    await page.keyboard.insertText(paragraph);
+  }
+  const paragraphs = prose.locator(':scope > p');
+  await paragraphs.nth(1).click();
+  await page.keyboard.type('/');
+  const imageOption = page.getByRole('option', { name: 'Image', exact: true });
+  await imageOption.hover();
+  await shot(page, 'm5.6-slash-menu');
+  const uploadGate = Promise.withResolvers();
+  await page.route('**/api/worlds/*/images?name=*', async (route) => {
+    await uploadGate.promise;
+    await route.continue();
+  }, { times: 1 });
+  const [inlineChooser] = await Promise.all([page.waitForEvent('filechooser'), imageOption.click()]);
+  try {
+    await inlineChooser.setFiles(imageAsset('kethra-iv'));
+    await prose.getByRole('status').filter({ hasText: 'Adding image…' }).waitFor();
+    await shot(page, 'm5.6-adding');
+  } finally {
+    uploadGate.resolve();
+  }
+  const inlineImages = prose.locator('.inline-image-block');
+  await waitImage(inlineImages.first().locator('img'));
+  await inlineImages.first().getByRole('button', { name: 'Small', exact: true }).click();
+
+  const imageTransfer = async (name) => page.evaluateHandle(({ bytes, name }) => {
+    const data = new DataTransfer();
+    data.items.add(new File([new Uint8Array(bytes)], name, { type: 'image/webp' }));
+    return data;
+  }, { bytes: [...readFileSync(imageAsset(name))], name: `${name}.webp` });
+  await page.context().grantPermissions(['clipboard-write']);
+  await page.evaluate(async (bytes) => {
+    const bitmap = await createImageBitmap(new Blob([new Uint8Array(bytes)], { type: 'image/webp' }));
+    const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+    canvas.getContext('2d').drawImage(bitmap, 0, 0);
+    await navigator.clipboard.write([new ClipboardItem({ 'image/png': await canvas.convertToBlob() })]);
+  }, [...readFileSync(imageAsset('halcyon-gate'))]);
+  await paragraphs.filter({ hasText: 'Halcyon Gate' }).click();
+  await page.keyboard.press('End');
+  await page.keyboard.press('Control+v');
+  const mediumImage = inlineImages.nth(1);
+  await waitImage(mediumImage.locator('img'));
+  const mediumCaption = 'Halcyon Gate on the outer approach to Kethra IV';
+  await mediumImage.getByRole('textbox', { name: 'Caption' }).fill(mediumCaption);
+
+  const transfer = await imageTransfer('port-vale');
+  const coast = paragraphs.filter({ hasText: 'The coastal route' });
+  const coastBox = await coast.boundingBox();
+  const dropPoint = { clientX: coastBox.x + 30, clientY: coastBox.y + coastBox.height - 2 };
+  await prose.dispatchEvent('dragover', { dataTransfer: transfer, ...dropPoint });
+  await prose.getByText('Drop image here').waitFor();
+  await shot(page, 'm5.6-drop');
+  await prose.dispatchEvent('drop', { dataTransfer: transfer, ...dropPoint });
+  await transfer.dispose();
+  const fullImage = inlineImages.nth(2);
+  await waitImage(fullImage.locator('img'));
+  const caption = 'Port Vale cargo quays below the cliff road';
+  await fullImage.getByRole('button', { name: 'Open image' }).click();
+  const emptyViewer = page.getByRole('dialog', { name: 'Image viewer' });
+  await waitImage(emptyViewer.locator('img'));
+  await page.keyboard.press('Escape');
+  await emptyViewer.waitFor({ state: 'detached' });
+  await fullImage.getByRole('button', { name: 'Full width' }).click();
+  await fullImage.getByRole('textbox', { name: 'Caption' }).fill(caption);
+  await fullImage.getByRole('button', { name: 'Open image' }).click();
+  const inlineViewer = page.getByRole('dialog', { name: caption });
+  await waitImage(inlineViewer.locator('img'));
+  check(await inlineViewer.locator('img').getAttribute('src') ===
+    (await fullImage.locator('img').getAttribute('src')).split('?')[0], 'Inline Image viewer loads the original and shows its caption');
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await scrollEntry(0);
+  await shot(page, 'm5.6-viewer');
+  await page.keyboard.press('Escape');
+  await inlineViewer.waitFor({ state: 'detached' });
+  await page.waitForFunction(() => document.activeElement?.classList.contains('entry-editor'));
+  await page.keyboard.press('Delete');
+  await fullImage.waitFor({ state: 'detached' });
+  await page.keyboard.press('Control+z');
+  await waitImage(fullImage.locator('img'));
+  check(await inlineImages.count() === 3, 'Undo restores an Inline Image after Delete');
+
+  await page.setViewportSize({ width: 1440, height: 1260 });
+  await scrollEntry(0);
+  const originalOrder = await inlineImages.locator('img').evaluateAll((images) => images.map((img) => img.src).join('|'));
+  await fullImage.locator('img').dragTo(paragraphs.first(), {
+    targetPosition: { x: 30, y: 1 },
+  });
+  await page.waitForFunction((previous) => {
+    const current = [...document.querySelectorAll('.entry-editor .inline-image-block img')].map((img) => img.src).join('|');
+    return current !== previous && current.split('|').length === 3;
+  }, originalOrder);
+  console.log('ok dragging moves the Inline Image within the text');
+  await page.keyboard.press('Control+z');
+  check(await inlineImages.locator('img').evaluateAll((images) => images.map((img) => img.src).join('|')) === originalOrder,
+    'Undo restores the position of the moved Inline Image');
+
+  await openByName('Ilya Corrin');
+  await openByName('Kethra IV');
+  await waitImage(inlineImages.nth(2).locator('img'));
+  check(await inlineImages.locator('figure').evaluateAll((figures) => figures.map((figure) =>
+    Math.round(100 * figure.getBoundingClientRect().width / figure.parentElement.getBoundingClientRect().width)).join('|')) === '33|67|100',
+    'all three sizes persist when the entry is reopened');
+  check(await inlineImages.nth(2).locator('figcaption').textContent() === caption, 'the caption persists when the entry is reopened');
+  await page.locator('.entry-title-button').hover();
+  await scrollEntry(0);
+  await shot(page, 'm5.6-three-sizes');
+  await inlineImages.nth(1).getByRole('button', { name: 'Open image' }).click();
+  await page.getByRole('dialog', { name: mediumCaption }).waitFor();
+  await page.keyboard.press('Escape');
+  await inlineImages.nth(1).getByRole('textbox', { name: 'Caption' }).waitFor();
+  await scrollEntry(0);
+  await shot(page, 'm5.6-selected');
 
   await quit(app);
   console.log('all checks passed');

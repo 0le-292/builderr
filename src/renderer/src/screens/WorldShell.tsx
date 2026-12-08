@@ -1,17 +1,19 @@
-// The window while a World is open: sidebar, top bar, the open Entry (or the
+// The window while a World is open: sidebar, Title Bar, the open Entry (or the
 // World's home page, settings, search, Network, Family Tree, Structure or Timeline), Writing Mode and the dialogs.
 // Ctrl+K anywhere opens the Quick Switcher (in the editor only without selected text, see WebLink).
 // The mouse's side buttons go Back/Forward through the pages opened before (navigation/history.ts).
 
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import type { EntryDetail, EntrySummary, EntryTypeInfo, LayoutPrefs, PlaceTreeEntry, RelationInfo, WorldInfo, WorldTypes } from '../../../shared/api';
-import { isStructureType } from '../../../shared/api';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { createPortal } from 'react-dom';
+import type { EntryDetail, EntrySummary, EntryTypeInfo, LayoutPrefs, PlaceTreeEntry, RelationInfo, TrashedEntry, WorldInfo, WorldTypes } from '../../../shared/api';
+import { IMAGE_MEDIA_TYPES, isStructureType } from '../../../shared/api';
 import { saveBeforeClose } from '../api/before-close';
 import { api, codeOf } from '../api/client';
 import { saveEntryText } from '../editor/EntryEditor';
 import { hasClosedSaveFailure, saveAllEditors, subscribeToClosedSaveFailures } from '../editor/saver';
 import { errorText, formatRelative, formatWorldDateWithEra, t, typeLabel } from '../i18n/i18n';
 import { NavHistory, type Place } from '../navigation/history';
+import type { DiagramViewport } from '../ui/diagram-zoom';
 import { Button, TypeIcon, useScrollingClass } from '../ui/components';
 import { isTextTarget, requestContextMenu, type MenuEntry } from '../ui/ContextMenu';
 import { EntryPage } from './EntryPage';
@@ -24,6 +26,9 @@ import { Sidebar } from './Sidebar';
 import { SettingsPage } from './SettingsPage';
 import { StructurePage } from './StructurePage';
 import { TimelinePage, newTimelineMemory } from './TimelinePage';
+import { TitleBar } from './TitleBar';
+import { TrashDialog, TrashedEntryPage, TrashPage, type TrashConfirmation } from './TrashPage';
+import { WorldMenu } from './WorldMenu';
 
 interface Props {
   world: WorldInfo;
@@ -35,9 +40,11 @@ interface Props {
 
 type UndoNotice =
   | { kind: 'entry'; entry: EntryDetail }
-  | { kind: 'relation'; relation: RelationInfo; name: string };
+  | { kind: 'relation'; relation: RelationInfo; name: string }
+  | { kind: 'image'; entryId: string; imageId: string };
 
 type SpecialView = Extract<Place, { kind: 'family-tree' | 'structure' }>;
+type TrashView = Extract<Place, { kind: 'trash' | 'trashed-entry' }>;
 
 const TOAST_MS = 8000;
 
@@ -54,6 +61,15 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
   const [writing, setWriting] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [trashView, setTrashView] = useState<TrashView | null>(null);
+  const [trash, setTrash] = useState<TrashedEntry[] | null>(null);
+  const [trashRevision, setTrashRevision] = useState(0);
+  const [trashLoadError, setTrashLoadError] = useState<string | null>(null);
+  const [trashActionError, setTrashActionError] = useState<string | null>(null);
+  const [trashBusy, setTrashBusy] = useState(false);
+  const [trashConfirmation, setTrashConfirmation] = useState<TrashConfirmation | null>(null);
+  const [trashConfirmError, setTrashConfirmError] = useState<string | null>(null);
+  const trashTrigger = useRef<HTMLButtonElement | null>(null);
   const [newEntryOpen, setNewEntryOpen] = useState(false);
   /** Set while the "New entry" dialog was opened from the editor's suggestion list. */
   const [newEntryName, setNewEntryName] = useState<string | null>(null);
@@ -64,6 +80,12 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
   const closedSaveFailed = useSyncExternalStore(subscribeToClosedSaveFailures, hasClosedSaveFailure);
   const [retryingSave, setRetryingSave] = useState(false);
   const [switchingWorld, setSwitchingWorld] = useState(false);
+  const imageInput = useRef<HTMLInputElement>(null);
+  const imageTarget = useRef<EntrySummary | null>(null);
+  const imageWork = useRef<Promise<void> | null>(null);
+  const [imageOperation, setImageOperation] = useState<{ id: string; uploading: boolean } | null>(null);
+  const [imageError, setImageError] = useState<{ id: string; text: string } | null>(null);
+  const [imageEdit, setImageEdit] = useState<Pick<EntryDetail, 'id' | 'updatedAt' | 'updatedBy'>>();
   const [connectionsRevision, setConnectionsRevision] = useState(0);
   const [switcherOpen, setSwitcherOpen] = useState<'search' | SpecialView['kind'] | null>(null);
   /** The search page is open while this is set. */
@@ -75,12 +97,15 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
   const [specialView, setSpecialView] = useState<SpecialView | null>(null);
   /** Unfolded nodes, filters and arrangement per Network, so Back returns to it as it was. Not stored. */
   const networkMemory = useRef(new Map<string, NetworkMemory>());
+  const diagramMemory = useRef(new Map<string, DiagramViewport>());
   /** The Timeline is shown while this is set, with the Entry to highlight (or null). */
   const [timeline, setTimeline] = useState<{ highlight: string | null } | null>(null);
   /** Collapsed groups and zoom of the Timeline, so Back returns to it as it was. Not stored. */
   const timelineMemory = useRef(newTimelineMemory());
   const contentRef = useScrollingClass<HTMLDivElement>();
   const history = useRef(new NavHistory());
+  const [canBack, setCanBack] = useState(false);
+  const [canForward, setCanForward] = useState(false);
 
   useEffect(() => {
     document.title = t('app.windowTitleWorld', { world: world.name });
@@ -95,6 +120,17 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
       setEntries(en);
     });
   }, [world.id]);
+
+  const refreshTrash = () => setTrashRevision((n) => n + 1);
+  useEffect(() => {
+    let active = true;
+    setTrashLoadError(null);
+    void api.listTrash(world.id).then(
+      (list) => { if (active) setTrash(list); },
+      (err) => { if (active) setTrashLoadError(errorText(codeOf(err))); },
+    );
+    return () => { active = false; };
+  }, [world.id, trashRevision]);
 
   // Ctrl+K: the editor uses it first for links on selected text and then marks the key as handled.
   useEffect(() => {
@@ -129,7 +165,9 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
     // Keep rapid toggles in order, even while the preceding write is still in flight.
     layoutWrite.current = layoutWrite.current.then(async () => { await api.setLayout(next); }).catch(() => undefined);
   }, []);
-  useEffect(() => saveBeforeClose(() => layoutWrite.current), []);
+  useEffect(() => saveBeforeClose(async () => {
+    await Promise.all([layoutWrite.current, imageWork.current]);
+  }), []);
 
   const placeEntriesKey = useMemo(() => JSON.stringify(
     (entries ?? []).filter((entry) => typeById.get(entry.typeId)?.baseType === 'place')
@@ -171,6 +209,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
       setSelectedId(id);
       setEntryToReveal({ id });
       setSettingsOpen(false);
+      setTrashView(null);
       setSearchOpen(false);
       setNetworkId(null);
       setSpecialView(null);
@@ -182,27 +221,136 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
   );
 
   const upsert = useCallback((e: EntryDetail) => {
-    const summary: EntrySummary = { id: e.id, typeId: e.typeId, name: e.name, aliases: e.aliases, updatedAt: e.updatedAt, favorite: e.favorite };
+    const summary: EntrySummary = { id: e.id, typeId: e.typeId, name: e.name, aliases: e.aliases, updatedAt: e.updatedAt, favorite: e.favorite, entryImageId: e.entryImageId };
     setEntries((list) => {
       const rest = (list ?? []).filter((x) => x.id !== e.id);
       return e.trashedAt ? rest : [...rest, summary];
     });
   }, []);
 
+  const applyImage = (entry: EntryDetail) => {
+    upsert(entry);
+    setImageEdit({ id: entry.id, updatedAt: entry.updatedAt, updatedBy: entry.updatedBy });
+  };
+
+  const changeImage = (entry: EntrySummary, file?: File) => {
+    if (imageWork.current || undoBusy) return;
+    const previous = entry.entryImageId ?? null;
+    setImageError(null);
+    setImageOperation({ id: entry.id, uploading: !!file });
+    imageWork.current = (async () => {
+      try {
+        const image = file ? await api.uploadImage(world.id, file) : null;
+        applyImage(await api.setEntryImage(world.id, entry.id, image?.id ?? null, previous));
+        if (!file && previous) {
+          setUndoError(null);
+          setUndoNotice({ kind: 'image', entryId: entry.id, imageId: previous });
+        } else {
+          setUndoNotice((notice) => notice?.kind === 'image' && notice.entryId === entry.id ? null : notice);
+        }
+      } catch (error) {
+        setImageError({ id: entry.id, text: errorText(codeOf(error)) });
+      } finally {
+        imageWork.current = null;
+        setImageOperation(null);
+      }
+    })();
+  };
+
+  const chooseImage = (entry: EntrySummary) => {
+    if (imageWork.current || undoBusy) return;
+    imageTarget.current = entry;
+    imageInput.current?.click();
+  };
+
   /** Into the Trash, from its page or a right-click anywhere. Undo is offered for a while. */
   const moveToTrash = async (id: string) => {
-    if (!(await saveEntryText(world.id, id))) return;
-    const result = await api.trashEntry(world.id, id);
-    upsert(result);
-    if (selectedId === id) {
-      setSelectedId(null);
-      setWriting(false);
+    if (trashBusy || undoBusy) return;
+    setTrashBusy(true);
+    try {
+      if (!(await saveEntryText(world.id, id))) return;
+      const result = await api.trashEntry(world.id, id);
+      upsert(result);
+      if (result.trashedAt) {
+        const row = { id, typeId: result.typeId, name: result.name, trashedAt: result.trashedAt, trashedBy: authorName };
+        setTrash((list) => list && [row, ...list.filter((entry) => entry.id !== id)]);
+      }
+      setSelectedId((current) => current === id ? null : current);
+      if (selectedId === id) setWriting(false);
+      setNetworkId((current) => current === id ? null : current);
+      setSpecialView((current) => current?.id === id ? null : current);
+      setConnectionsRevision((n) => n + 1);
+      refreshTrash();
+      setUndoError(null);
+      setUndoNotice({ kind: 'entry', entry: result });
+    } finally {
+      setTrashBusy(false);
     }
-    if (networkId === id) setNetworkId(null);
-    setSpecialView((current) => current?.id === id ? null : current);
+  };
+
+  const removeFromTrash = (id: string | null) => {
+    setTrash((list) => list?.filter((entry) => id !== null && entry.id !== id) ?? null);
+    setTrashView((view) => view?.kind === 'trashed-entry' && (id === null || view.id === id) ? { kind: 'trash' } : view);
+    setUndoNotice((notice) => notice?.kind === 'entry' && (id === null || notice.entry.id === id) ? null : notice);
+  };
+
+  const restoreFromTrash = async (id: string) => {
+    const restored = await api.restoreEntry(world.id, id);
+    upsert(restored);
+    removeFromTrash(id);
     setConnectionsRevision((n) => n + 1);
-    setUndoError(null);
-    setUndoNotice({ kind: 'entry', entry: result });
+    refreshTrash();
+    return restored;
+  };
+
+  const restoreTrashEntry = async (id: string) => {
+    if (trashBusy || undoBusy) return;
+    setTrashBusy(true);
+    setTrashActionError(null);
+    try {
+      await restoreFromTrash(id);
+    } catch (err) {
+      setTrashActionError(errorText(codeOf(err)));
+    } finally {
+      setTrashBusy(false);
+    }
+  };
+
+  const askToDelete = (confirmation: TrashConfirmation, trigger: HTMLButtonElement) => {
+    trashTrigger.current = trigger;
+    setTrashActionError(null);
+    setTrashConfirmError(null);
+    setTrashConfirmation(confirmation);
+  };
+
+  const closeTrashConfirmation = useCallback(() => {
+    if (trashBusy) return;
+    setTrashConfirmation(null);
+    requestAnimationFrame(() => trashTrigger.current?.focus());
+  }, [trashBusy]);
+
+  const permanentlyDelete = async () => {
+    if (!trashConfirmation || trashBusy || undoBusy) return;
+    setTrashBusy(true);
+    setTrashConfirmError(null);
+    try {
+      // The server updates Mentions in stored texts. Flush editor drafts before
+      // that rewrite so a later save cannot overwrite the saved names.
+      if (!(await saveAllEditors())) {
+        setTrashConfirmError(t('editor.saveFailed'));
+        return;
+      }
+      const id = 'entry' in trashConfirmation ? trashConfirmation.entry.id : null;
+      if (id === null) await api.emptyTrash(world.id);
+      else await api.deleteForever(world.id, id);
+      removeFromTrash(id);
+      refreshTrash();
+      setTrashConfirmation(null);
+    } catch (err) {
+      setTrashConfirmError(errorText(codeOf(err)));
+    } finally {
+      setTrashBusy(false);
+    }
   };
 
   /** The kept state of an Entry's Network, made on first use. */
@@ -219,6 +367,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
     setSpecialView(null);
     setTimeline(null);
     setSettingsOpen(false);
+    setTrashView(null);
     setSearchOpen(false);
     setWriting(false);
   }, []);
@@ -228,6 +377,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
     setNetworkId(null);
     setTimeline(null);
     setSettingsOpen(false);
+    setTrashView(null);
     setSearchOpen(false);
     setSwitcherOpen(null);
     setWriting(false);
@@ -239,6 +389,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
     setNetworkId(null);
     setSpecialView(null);
     setSettingsOpen(false);
+    setTrashView(null);
     setSearchOpen(false);
     setWriting(false);
   }, []);
@@ -264,15 +415,15 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
   };
 
   const undo = async () => {
-    if (!undoNotice || undoBusy) return;
+    if (!undoNotice || undoBusy || trashBusy || (undoNotice.kind === 'image' && imageWork.current)) return;
     setUndoBusy(true);
     setUndoError(null);
     try {
       if (undoNotice.kind === 'entry') {
-        const restored = await api.restoreEntry(world.id, undoNotice.entry.id);
-        upsert(restored);
+        const restored = await restoreFromTrash(undoNotice.entry.id);
         openEntry(restored.id, restored.typeId);
-        setConnectionsRevision((n) => n + 1);
+      } else if (undoNotice.kind === 'image') {
+        applyImage(await api.setEntryImage(world.id, undoNotice.entryId, undoNotice.imageId, null));
       } else {
         await api.restoreRelation(world.id, undoNotice.relation);
         connectionsChanged();
@@ -287,7 +438,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
 
   // The page shown right now, as the history sees it. Every change the author makes is a step;
   // Back/Forward move the history first, so the page they show is no new step.
-  const place: Place = settingsOpen
+  const place: Place = trashView ?? (settingsOpen
     ? { kind: 'settings' }
     : searchOpen
       ? { kind: 'search', query: searchQuery }
@@ -299,17 +450,22 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
         ? { kind: 'timeline', highlight: timeline.highlight }
         : selectedId
         ? { kind: 'entry', id: selectedId }
-        : { kind: 'home' };
+        : { kind: 'home' });
   const placeKey = JSON.stringify(place);
-  useEffect(() => {
-    history.current.visit(JSON.parse(placeKey) as Place);
-  }, [placeKey]);
 
-  /** An Entry page that cannot be shown any more: in the Trash or deleted. */
+  /** Skip pages whose Entry is no longer available in that view. */
   const gone = useCallback(
-    (p: Place) => (p.kind === 'entry' || p.kind === 'network' || p.kind === 'family-tree' || p.kind === 'structure') && !!entries && !entries.some((e) => e.id === p.id),
-    [entries],
+    (p: Place) => p.kind === 'trashed-entry'
+      ? !!trash && !trash.some((e) => e.id === p.id)
+      : (p.kind === 'entry' || p.kind === 'network' || p.kind === 'family-tree' || p.kind === 'structure') && !!entries && !entries.some((e) => e.id === p.id),
+    [entries, trash],
   );
+
+  useLayoutEffect(() => {
+    history.current.visit(JSON.parse(placeKey) as Place);
+    setCanBack(history.current.canGoBack(gone));
+    setCanForward(history.current.canGoForward(gone));
+  }, [placeKey, gone]);
 
   const show = useCallback(
     (p: Place) => {
@@ -319,6 +475,8 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
         return;
       }
       setSwitcherOpen(null);
+      setTrashView(p.kind === 'trash' || p.kind === 'trashed-entry' ? p : null);
+      setTrashActionError(null);
       setSettingsOpen(p.kind === 'settings');
       setSearchOpen(p.kind === 'search');
       if (p.kind === 'search') setSearchQuery(p.query);
@@ -336,8 +494,6 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
 
   const nav = useMemo(
     () => ({
-      canBack: () => history.current.canGoBack(gone),
-      canForward: () => history.current.canGoForward(gone),
       back: () => {
         const p = history.current.back(gone);
         if (p) show(p);
@@ -353,7 +509,6 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
   navRef.current = nav;
 
   // Mouse side buttons: back (button 3) and forward (button 4), like in a browser.
-  // No keyboard shortcut and no arrows in the top bar: the author decided so (Issue #22).
   useEffect(() => {
     const side = (e: MouseEvent) => e.button === 3 || e.button === 4;
     const onDown = (e: MouseEvent) => {
@@ -378,13 +533,14 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
   // Right-click on an Entry anywhere (sidebar, Favorites, search hits, Quick Switcher, a Mention
   // in the text, recent edits) and on empty space. Text and Web Links have their own menus.
   const onContextMenu = (e: React.MouseEvent) => {
+    if (trashConfirmation) return;
     const row = (e.target as Element).closest('[data-entry-id]');
     const id = row?.getAttribute('data-entry-id');
     if (id) return requestContextMenu(e, () => entryMenu(id));
     if (!isTextTarget(e.target))
       requestContextMenu(e, () => [
-        { label: t('contextMenu.back'), disabled: !nav.canBack(), onSelect: nav.back },
-        { label: t('contextMenu.forward'), disabled: !nav.canForward(), onSelect: nav.forward },
+        { label: t('contextMenu.back'), disabled: !canBack, onSelect: nav.back },
+        { label: t('contextMenu.forward'), disabled: !canForward, onSelect: nav.forward },
       ]);
   };
 
@@ -396,10 +552,16 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
       { label: t('contextMenu.open'), icon: 'enter', disabled: !entry, onSelect: () => openEntry(id) },
       { label: t('contextMenu.showInNetwork'), icon: 'network', disabled: !entry, onSelect: () => openNetwork(id) },
       ...(baseType === 'character'
-        ? [{ label: t('contextMenu.showFamilyTree'), onSelect: () => openSpecialView({ kind: 'family-tree', id }) }]
+        ? [{ label: t('contextMenu.showFamilyTree'), icon: 'family-tree' as const, onSelect: () => openSpecialView({ kind: 'family-tree', id }) }]
         : []),
-      ...(isStructureType(baseType) ? [{ label: t('contextMenu.showStructure'), onSelect: () => openSpecialView({ kind: 'structure', id }) }] : []),
+      ...(isStructureType(baseType) ? [{ label: t('contextMenu.showStructure'), icon: 'structure' as const, onSelect: () => openSpecialView({ kind: 'structure', id }) }] : []),
       { label: t('contextMenu.showOnTimeline'), icon: 'timeline', disabled: !entry, onSelect: () => openTimeline(id) },
+      ...(entry ? [{
+        label: t(entry.entryImageId ? 'images.replaceImage' : 'images.add'),
+        icon: 'image' as const,
+        disabled: !!imageOperation || undoBusy,
+        onSelect: () => chooseImage(entry),
+      }] : []),
       entry?.favorite
         ? { label: t('contextMenu.favoriteRemove'), icon: 'star-filled', onSelect: () => void setFavorite(id, false) }
         : { label: t('contextMenu.favoriteAdd'), icon: 'star', disabled: !entry, onSelect: () => void setFavorite(id, true) },
@@ -411,13 +573,20 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
   const panelOpen = layout.panelOpen && !writing;
   const networkEntry = networkId ? (entries?.find((e) => e.id === networkId) ?? null) : null;
   const specialViewEntry = specialView ? entries?.find((e) => e.id === specialView.id) : undefined;
-  const entryShown = selected && !settingsOpen && !searchOpen && !networkEntry && !specialViewEntry && !timeline;
+  const entryShown = selected && !trashView && !settingsOpen && !searchOpen && !networkEntry && !specialViewEntry && !timeline;
+  const inspectedTrashEntry = trashView?.kind === 'trashed-entry' ? trash?.find((entry) => entry.id === trashView.id) : undefined;
+  const trashActions = {
+    busy: trashBusy || undoBusy,
+    onRestore: (id: string) => void restoreTrashEntry(id),
+    onDelete: (entry: TrashedEntry, trigger: HTMLButtonElement) => askToDelete({ entry }, trigger),
+  };
 
   const openSearch = (query: string) => {
     setSwitcherOpen(null);
     setSearchQuery(query);
     setSearchOpen(true);
     setSettingsOpen(false);
+    setTrashView(null);
     setNetworkId(null);
     setSpecialView(null);
     setTimeline(null);
@@ -454,7 +623,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
   const switchWorld = async () => {
     setSwitchingWorld(true);
     try {
-      await layoutWrite.current;
+      await Promise.all([layoutWrite.current, imageWork.current]);
       await onSwitchWorld();
     } finally {
       setSwitchingWorld(false);
@@ -462,7 +631,86 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
   };
 
   return (
-    <div className={`shell${writing ? ' is-writing' : ''}`} onContextMenu={onContextMenu} inert={switchingWorld}>
+    <div className={`shell world-shell${writing ? ' is-writing' : ''}`} onContextMenu={onContextMenu} inert={switchingWorld || !!trashConfirmation}>
+      <input
+        ref={imageInput}
+        type="file"
+        accept={IMAGE_MEDIA_TYPES.join(',')}
+        hidden
+        onChange={(event) => {
+          const file = event.currentTarget.files?.[0];
+          const target = imageTarget.current;
+          event.currentTarget.value = '';
+          imageTarget.current = null;
+          if (!file || !target) return;
+          if (!entryShown || selectedId !== target.id) openEntry(target.id);
+          setWriting(false);
+          if (!layout.panelOpen) changeLayout({ panelOpen: true });
+          changeImage(target, file);
+        }}
+      />
+      {writing ? (
+        <TitleBar>
+          <Button variant="ghost" size="sm" icon="x" onClick={() => setWriting(false)}>
+            {t('shell.exitWritingMode')}
+          </Button>
+        </TitleBar>
+      ) : (
+        <TitleBar
+          worldControls={{
+            navigation: <>
+              <WorldMenu
+                world={world}
+                open={menuOpen}
+                onToggle={() => setMenuOpen(!menuOpen)}
+                onClose={() => setMenuOpen(false)}
+                onSettings={() => {
+                  setSettingsOpen(true);
+                  setTrashView(null);
+                  setNetworkId(null);
+                  setSpecialView(null);
+                  setTimeline(null);
+                }}
+                trashCount={trash?.length}
+                onTrash={() => show({ kind: 'trash' })}
+                onSwitchWorld={() => void switchWorld()}
+              />
+              <Button variant="ghost" size="sm" iconOnly icon="panel-left"
+                className={layout.sidebarOpen ? 'is-on' : undefined}
+                aria-pressed={layout.sidebarOpen}
+                onClick={() => changeLayout({ sidebarOpen: !layout.sidebarOpen })}>
+                {t('shell.toggleSidebar')}
+              </Button>
+              <nav className="title-history" aria-label={t('titleBar.history')}>
+                <Button variant="ghost" size="sm" iconOnly icon="up" className="title-back"
+                  disabled={!canBack} onClick={nav.back}>{t('contextMenu.back')}</Button>
+                <Button variant="ghost" size="sm" iconOnly icon="up" className="title-forward"
+                  disabled={!canForward} onClick={nav.forward}>{t('contextMenu.forward')}</Button>
+              </nav>
+            </>,
+            onSearch: entries ? () => setSwitcherOpen('search') : undefined,
+          }}
+        >
+          {entryShown && (
+            <Button variant="ghost" size="sm" icon="feather" className="title-writing"
+              title={t('shell.writingMode')} aria-label={t('shell.writingMode')} onClick={() => setWriting(true)}>
+              {t('shell.writingMode')}
+            </Button>
+          )}
+          <Button variant="secondary" size="sm" icon="plus" onClick={() => setNewEntryOpen(true)}>
+            {t('shell.newEntry')}
+          </Button>
+          {entryShown && (
+            <Button variant="ghost" size="sm" iconOnly icon="panel-right"
+              className={layout.panelOpen ? 'is-on' : undefined}
+              aria-pressed={layout.panelOpen}
+              onClick={() => changeLayout({ panelOpen: !layout.panelOpen })}>
+              {t('shell.togglePanel')}
+            </Button>
+          )}
+        </TitleBar>
+      )}
+
       {layout.sidebarOpen && !writing && entries && (
         <Sidebar
           world={world}
@@ -475,8 +723,6 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
           placeTree={placeTree}
           expandedPlaceTree={layout.expandedPlaceTree}
           onTogglePlaceBranch={togglePlaceBranch}
-          menuOpen={menuOpen}
-          onToggleMenu={setMenuOpen}
           onToggleSection={(id) =>
             setExpanded((s) => {
               const next = new Set(s);
@@ -485,69 +731,14 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
             })
           }
           onOpenEntry={(id) => openEntry(id)}
-          onSettings={() => {
-            setSettingsOpen(true);
-            setNetworkId(null);
-            setSpecialView(null);
-            setTimeline(null);
-          }}
           timelineOpen={!!timeline && !settingsOpen && !searchOpen}
           onTimeline={() => openTimeline(null)}
-          onSwitchWorld={() => void switchWorld()}
-          onSearch={() => setSwitcherOpen('search')}
         />
       )}
 
       <main className="shell-main">
-        {writing ? (
-          <div className="shell-bar shell-bar-writing">
-            <Button variant="ghost" size="sm" icon="x" onClick={() => setWriting(false)}>
-              {t('shell.exitWritingMode')}
-            </Button>
-          </div>
-        ) : (
-          <header className="shell-bar">
-            <div className="shell-bar-group">
-              <Button
-                variant="ghost"
-                size="sm"
-                iconOnly
-                icon="panel-left"
-                className={layout.sidebarOpen ? 'is-on' : undefined}
-                aria-pressed={layout.sidebarOpen}
-                onClick={() => changeLayout({ sidebarOpen: !layout.sidebarOpen })}
-              >
-                {t('shell.toggleSidebar')}
-              </Button>
-            </div>
-            <div className="shell-bar-group">
-              {entryShown && (
-                <Button variant="ghost" size="sm" icon="feather" onClick={() => setWriting(true)}>
-                  {t('shell.writingMode')}
-                </Button>
-              )}
-              <Button variant="secondary" size="sm" icon="plus" onClick={() => setNewEntryOpen(true)}>
-                {t('shell.newEntry')}
-              </Button>
-              {entryShown && (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  iconOnly
-                  icon="panel-right"
-                  className={layout.panelOpen ? 'is-on' : undefined}
-                  aria-pressed={layout.panelOpen}
-                  onClick={() => changeLayout({ panelOpen: !layout.panelOpen })}
-                >
-                  {t('shell.togglePanel')}
-                </Button>
-              )}
-            </div>
-          </header>
-        )}
-
         {closedSaveFailed && (
-          <div className="shell-bar editor-save-notice text-ui" role="alert">
+          <div className="editor-save-notice text-ui" role="alert">
             <span>{t('editor.saveFailed')}</span>
             <Button variant="ghost" size="sm" disabled={retryingSave} onClick={() => void retrySave()}>
               {t('editor.retry')}
@@ -555,7 +746,29 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
           </div>
         )}
         <div className="shell-content wb-scroll" ref={contentRef}>
-          {settingsOpen && entries ? (
+          {inspectedTrashEntry ? (
+            <TrashedEntryPage
+              key={inspectedTrashEntry.id}
+              worldId={world.id}
+              entry={inspectedTrashEntry}
+              entries={entries ?? []}
+              types={typeById}
+              error={trashActionError}
+              onOpenEntry={openEntry}
+              {...trashActions}
+            />
+          ) : trashView ? (
+            <TrashPage
+              entries={trash}
+              types={typeById}
+              loadError={trashLoadError}
+              actionError={trashActionError}
+              onRetry={refreshTrash}
+              onOpen={(id) => show({ kind: 'trashed-entry', id })}
+              onEmpty={(trigger) => askToDelete({ count: trash?.length ?? 0 }, trigger)}
+              {...trashActions}
+            />
+          ) : settingsOpen && entries ? (
             <SettingsPage
               world={world}
               catalog={catalog}
@@ -585,6 +798,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
               world={world}
               root={specialViewEntry}
               revision={connectionsRevision}
+              memory={diagramMemory.current}
               onOpenEntry={openEntry}
               onChooseCenter={() => setSwitcherOpen('family-tree')}
             />
@@ -595,6 +809,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
               root={specialViewEntry}
               types={typeById}
               revision={connectionsRevision}
+              memory={diagramMemory.current}
               onOpenEntry={openEntry}
               onChooseCenter={() => setSwitcherOpen('structure')}
               prepareNetwork={(id) => prepareStructureNetwork(world.id, id, networkMemory.current.get(id))}
@@ -621,6 +836,15 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
               entries={entries ?? []}
               types={typeById}
               panelOpen={panelOpen}
+              imageEdit={imageEdit?.id === selected.id ? imageEdit : undefined}
+              imageActions={{
+                uploading: imageOperation?.id === selected.id && imageOperation.uploading,
+                disabled: !!imageOperation || undoBusy,
+                error: imageError?.id === selected.id ? imageError.text : undefined,
+                choose: () => chooseImage(selected),
+                upload: (file) => changeImage(selected, file),
+                remove: () => changeImage(selected),
+              }}
               connectionsRevision={connectionsRevision}
               onConnectionsChanged={connectionsChanged}
               onConnectionRemoved={connectionRemoved}
@@ -646,9 +870,9 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
           <span>
             {undoError ?? (undoNotice.kind === 'entry'
               ? t('entry.trashed', { name: undoNotice.entry.name })
-              : t('connections.removed', { name: undoNotice.name }))}
+              : undoNotice.kind === 'relation' ? t('connections.removed', { name: undoNotice.name }) : t('images.removed'))}
           </span>
-          <Button variant="ghost" size="sm" disabled={undoBusy} onClick={() => void undo()}>
+          <Button variant="ghost" size="sm" disabled={undoBusy || trashBusy || (undoNotice.kind === 'image' && !!imageOperation)} onClick={() => void undo()}>
             {t('entry.undo')}
           </Button>
           <Button variant="ghost" size="sm" iconOnly icon="x" onClick={() => setUndoNotice(null)}>
@@ -688,6 +912,16 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
         />
       )}
 
+      {trashConfirmation && createPortal(
+        <TrashDialog
+          confirmation={trashConfirmation}
+          busy={trashBusy}
+          error={trashConfirmError}
+          onClose={closeTrashConfirmation}
+          onConfirm={() => void permanentlyDelete()}
+        />,
+        document.body,
+      )}
     </div>
   );
 }

@@ -12,6 +12,7 @@ import { EntryEditor, whenSaved } from '../editor/EntryEditor';
 import { errorText, formatRelative, t, typeLabel } from '../i18n/i18n';
 import { Button, Icon, Input, TypeTag, useDismiss } from '../ui/components';
 import { ConnectionsPanel } from './ConnectionsPanel';
+import { EntryImagePanel, type EntryImageActions } from './EntryImagePanel';
 import { EntryTimePanel } from './EntryTimePanel';
 import { FieldsPanel, visibleEntryFields } from './FieldsPanel';
 import { PlaceOverview } from './PlaceOverview';
@@ -26,6 +27,8 @@ interface Props {
   entries: EntrySummary[];
   types: Map<string, EntryTypeInfo>;
   panelOpen: boolean;
+  imageActions: EntryImageActions;
+  imageEdit?: Pick<EntryDetail, 'updatedAt' | 'updatedBy'>;
   connectionsRevision: number;
   onConnectionsChanged: () => void;
   onConnectionRemoved: (relation: RelationInfo, name: string) => void;
@@ -71,7 +74,8 @@ export function EntryPage(props: Props) {
   }, [worldId, entryId]);
 
   // The star can also change from a right-click elsewhere (sidebar, search): follow the list.
-  const listedFavorite = entries.find((e) => e.id === entryId)?.favorite;
+  const listedEntry = entries.find((e) => e.id === entryId);
+  const listedFavorite = listedEntry?.favorite;
   useEffect(() => {
     if (listedFavorite !== undefined) setEntry((e) => (e && e.favorite !== listedFavorite ? { ...e, favorite: listedFavorite } : e));
   }, [listedFavorite]);
@@ -111,7 +115,9 @@ export function EntryPage(props: Props) {
     }
   };
 
-  const lastEdit = connections && connections.updatedAt > entry.updatedAt ? connections : entry;
+  const connectionEdit = connections && connections.updatedAt > entry.updatedAt ? connections : entry;
+  const lastEdit = props.imageEdit && props.imageEdit.updatedAt >= connectionEdit.updatedAt ? props.imageEdit : connectionEdit;
+  const imageId = listedEntry ? listedEntry.entryImageId ?? null : entry.entryImageId;
   const timeRules = entryTimeRules(type?.baseType);
   const favLabel = entry.favorite ? t('entry.favoriteRemove') : t('entry.favoriteAdd');
   const connectionContext = {
@@ -131,10 +137,10 @@ export function EntryPage(props: Props) {
               {t('entry.network')}
             </Button>
             {type?.baseType === 'character' && (
-              <Button variant="ghost" size="sm" onClick={onFamilyTree}>{t('entry.familyTree')}</Button>
+              <Button variant="ghost" size="sm" icon="family-tree" onClick={onFamilyTree}>{t('entry.familyTree')}</Button>
             )}
             {isStructureType(type?.baseType) && (
-              <Button variant="ghost" size="sm" onClick={onStructure}>{t('entry.structure')}</Button>
+              <Button variant="ghost" size="sm" icon="structure" onClick={onStructure}>{t('entry.structure')}</Button>
             )}
             <Button variant="ghost" size="sm" icon="timeline" onClick={onTimeline}>
               {t('entry.timeline')}
@@ -177,7 +183,7 @@ export function EntryPage(props: Props) {
           />
         </div>
         {panelOpen && (
-          <aside className="entry-panel" aria-label={t('connections.panel')}>
+          <EntryImagePanel worldId={worldId} entryName={entry.name} imageId={imageId} actions={props.imageActions}>
             {timeRules && (
               <EntryTimePanel worldId={worldId} worldTime={props.worldTime} entry={entry} rules={timeRules} onSaved={apply} />
             )}
@@ -210,7 +216,7 @@ export function EntryPage(props: Props) {
               error={connectionsError}
               onRetry={() => setRetry((n) => n + 1)}
             />
-          </aside>
+          </EntryImagePanel>
         )}
       </div>
     </article>
@@ -257,7 +263,7 @@ function EntryTitle({ worldId, entry, editing, onEditing, onSaved }: TitleProps)
   if (!editing)
     return (
       <h1 className="wb-entry-title text-entry-title">
-        <button type="button" className="entry-title-button" title={t('entry.renameHint')} onClick={() => onEditing(true)}>
+        <button type="button" data-entry-id={entry.id} className="entry-title-button" title={t('entry.renameHint')} onClick={() => onEditing(true)}>
           {entry.name}
         </button>
       </h1>

@@ -1,5 +1,6 @@
 // Talks to the internal server. The secret is added by the desktop app, not here.
 
+import { IMAGE_MAX_BYTES } from '../../../shared/api';
 import type {
   ApiErrorBody,
   ApiErrorDetails,
@@ -18,6 +19,7 @@ import type {
   ExtraReferenceField,
   FieldValue,
   LayoutPrefs,
+  ImageFile,
   PlaceOverviewData,
   PlaceTreeEntry,
   NewEntryFieldInput,
@@ -33,6 +35,7 @@ import type {
   StructureDetails,
   StructureView,
   Timeline,
+  TrashedEntry,
   UpdateEntryInput,
   UpdateFieldInput,
   UpdateRelationInput,
@@ -58,12 +61,13 @@ export class ApiError extends Error {
 const base = window.wb?.serverUrl ?? '';
 
 async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const binary = body instanceof Blob;
   let res: Response;
   try {
     res = await fetch(base + path, {
       method,
-      headers: body === undefined ? undefined : { 'content-type': 'application/json' },
-      body: body === undefined ? undefined : JSON.stringify(body),
+      headers: body === undefined ? undefined : { 'content-type': binary ? 'application/octet-stream' : 'application/json' },
+      body: binary ? body : JSON.stringify(body),
     });
   } catch {
     throw new ApiError('internal');
@@ -107,6 +111,14 @@ export const api = {
   placeOverview: (world: string, id: string) => call<PlaceOverviewData>('GET', `/api/worlds/${world}/entries/${id}/place-overview`),
   search: (world: string, query: string) => call<SearchResult>('GET', `/api/worlds/${world}/search?q=${encodeURIComponent(query)}`),
   entry: (world: string, id: string) => call<EntryDetail>('GET', `/api/worlds/${world}/entries/${id}`),
+  uploadImage: async (world: string, file: File) => {
+    if (file.size > IMAGE_MAX_BYTES) throw new ApiError('image_too_large');
+    return call<ImageFile>('POST', `/api/worlds/${world}/images?name=${encodeURIComponent(file.name)}`, file);
+  },
+  imageUrl: (world: string, id: string, preview = false) =>
+    `${base}/api/worlds/${world}/images/${encodeURIComponent(id)}${preview ? '?preview=1' : ''}`,
+  setEntryImage: (world: string, entry: string, imageId: string | null, expected?: string | null) =>
+    call<EntryDetail>('PUT', `/api/worlds/${world}/entries/${entry}/image`, { imageId, expected }),
   createEntry: (world: string, input: CreateEntryInput) => call<EntryDetail>('POST', `/api/worlds/${world}/entries`, input),
   updateEntry: (world: string, id: string, patch: UpdateEntryInput) =>
     call<EntryDetail>('PATCH', `/api/worlds/${world}/entries/${id}`, patch),
@@ -118,6 +130,9 @@ export const api = {
     call<EntryDetail>('PUT', `/api/worlds/${world}/entries/${id}/text`, { text } satisfies SetTextInput),
   trashEntry: (world: string, id: string) => call<EntryDetail>('POST', `/api/worlds/${world}/entries/${id}/trash`),
   restoreEntry: (world: string, id: string) => call<EntryDetail>('POST', `/api/worlds/${world}/entries/${id}/restore`),
+  listTrash: (world: string) => call<TrashedEntry[]>('GET', `/api/worlds/${world}/trash`),
+  deleteForever: (world: string, id: string) => call<{ deleted: number }>('DELETE', `/api/worlds/${world}/trash/${id}`),
+  emptyTrash: (world: string) => call<{ deleted: number }>('DELETE', `/api/worlds/${world}/trash`),
   setFavorite: (world: string, id: string, favorite: boolean) =>
     call<EntryDetail>(favorite ? 'PUT' : 'DELETE', `/api/worlds/${world}/entries/${id}/favorite`),
 

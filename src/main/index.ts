@@ -79,6 +79,7 @@ async function start(): Promise<void> {
   });
 
   win = new BrowserWindow({
+    frame: false,
     width: 1280,
     height: 820,
     minWidth: 900,
@@ -94,6 +95,17 @@ async function start(): Promise<void> {
     },
   });
   win.once('ready-to-show', () => win?.show());
+  win.on('maximize', () => win?.webContents.send(IPC.windowMaximized, true));
+  win.on('unmaximize', () => win?.webContents.send(IPC.windowMaximized, false));
+  ipcMain.handle(IPC.windowMaximized, (event) => event.sender === win?.webContents && win.isMaximized());
+  ipcMain.handle(IPC.windowAction, (event, action: unknown) => {
+    if (event.sender !== win?.webContents) return;
+    if (action === 'minimize') win.minimize();
+    else if (action === 'toggle-maximized') {
+      if (win.isMaximized()) win.unmaximize();
+      else win.maximize();
+    } else if (action === 'close') win.close();
+  });
 
   // Closing (also through quitting): let the window save what is left first, e.g. the
   // last words typed. The browser's own "beforeunload" is not reliable for this.

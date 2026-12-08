@@ -1,7 +1,7 @@
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { SEARCH_LIMIT, type SearchResult } from '../src/shared/api';
-import type { TextDoc, TextNode } from '../src/shared/text';
+import { INLINE_IMAGE_NODE, type TextDoc, type TextNode } from '../src/shared/text';
 import { openWorldDb } from '../src/server/db/world-db';
 import { excerptOf, searchWorld } from '../src/server/search';
 import { tempDir, worldServer, writeLegacyWorld } from './helpers';
@@ -20,6 +20,17 @@ async function setup() {
 }
 
 describe('search', () => {
+  it('finds an entry by its Inline Image caption and updates the result when it is removed', async () => {
+    const s = await setup();
+    const port = await s.create('Port Vale', 'place');
+    const image = { type: INLINE_IMAGE_NODE, attrs: { imageId: 'image-id', size: 'full', caption: 'Cargo quays below the cliff road' } };
+    expect((await s.write(port.id, doc(p(txt('The coastal route.')), image))).status).toBe(200);
+    expect((await s.search('cargo quays')).hits.map((h) => [h.entry.id, h.excerpt]))
+      .toEqual([[port.id, image.attrs.caption]]);
+    await s.write(port.id, doc(p(txt('The coastal route.'))));
+    expect(await s.names('cargo quays')).toEqual([]);
+  });
+
   it('finds entries by name, alias and text, ignoring case, accents and word borders', async () => {
     const s = await setup();
     const kethra = await s.create('Kéthra IV', 'place');

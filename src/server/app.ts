@@ -3,6 +3,7 @@
 // (Server Mode); only the parts that use local folders will change there.
 
 import { Hono, type Context } from 'hono';
+import { bodyLimit } from 'hono/body-limit';
 import { serveStatic } from '@hono/node-server/serve-static';
 import { mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -12,6 +13,7 @@ import {
   FIELD_KINDS,
   PARENTAGES,
   LIMITS,
+  IMAGE_MAX_BYTES,
   type ApiErrorBody,
   type AppState,
   type BaseType,
@@ -44,6 +46,7 @@ import type { AppUpdates } from './app-updates';
 import { EntryStore } from './entry-store';
 import { EntryViewStore } from './entry-views';
 import { asFamilyTreeView, familyTree } from './family-tree';
+import { readImageFile, saveImageFile } from './image-files';
 import { neighborhood } from './network';
 import { asNetworkView, NetworkViewStore } from './network-views';
 import { placeOverview, placeTree } from './places';
@@ -77,7 +80,7 @@ export function createApp(options: ServerOptions) {
   const worlds = new WorldStore();
   const app = new Hono();
 
-  const fail = (c: Context, code: ErrorCode, status: 400 | 401 | 404 | 409 | 500 = 400) =>
+  const fail = (c: Context, code: ErrorCode, status: 400 | 401 | 404 | 409 | 413 | 500 = 400) =>
     c.json<ApiErrorBody>({ error: { code } }, status);
 
   // --- Access: only the app itself may talk to this server ---------------------
@@ -100,6 +103,7 @@ export function createApp(options: ServerOptions) {
       const notFound = [
         'world_not_open',
         'entry_not_found',
+        'image_not_found',
         'field_not_found',
         'option_not_found',
         'relation_not_found',
@@ -107,7 +111,7 @@ export function createApp(options: ServerOptions) {
         'relation_group_not_found',
       ].includes(err.code);
       // Conflicts the interface answers with a question ("Replace?", "Delete 40 connections?") or a list.
-      const conflict = ['world_folder_exists', 'relation_single_target', 'relation_overlap', 'relation_type_in_use', 'relation_rule_violated', 'field_name_conflict'].includes(err.code);
+      const conflict = ['entry_image_changed', 'world_folder_exists', 'relation_single_target', 'relation_overlap', 'relation_type_in_use', 'relation_rule_violated', 'field_name_conflict'].includes(err.code);
       return c.json<ApiErrorBody>({ error: { ...err.details, code: err.code } }, notFound ? 404 : conflict ? 409 : 400);
     }
     console.error(err);
@@ -255,6 +259,30 @@ export function createApp(options: ServerOptions) {
     return c.json(entries(c).create(input), 201);
   });
 
+  app.post('/api/worlds/:id/images', bodyLimit({
+    maxSize: IMAGE_MAX_BYTES,
+    onError: (c) => fail(c, 'image_too_large', 413),
+  }), async (c) => {
+    const id = c.req.param('id');
+    worlds.db(id);
+    const originalName = c.req.query('name');
+    if (!originalName || originalName.length > 255) return fail(c, 'invalid_input');
+    const bytes = Buffer.from(await c.req.arrayBuffer());
+    if (bytes.length > IMAGE_MAX_BYTES) return fail(c, 'image_too_large', 413);
+    return c.json(await saveImageFile(worlds, id, author(), originalName, bytes), 201);
+  });
+  app.get('/api/worlds/:id/images/:imageId', (c) =>
+    readImageFile(worlds, c.req.param('id'), c.req.param('imageId'), c.req.query('preview') === '1'),
+  );
+  app.put('/api/worlds/:id/entries/:entryId/image', async (c) => {
+    const body = await readJson(c);
+    const imageId = body?.imageId;
+    const expected = body?.expected;
+    if ((imageId !== null && typeof imageId !== 'string')
+      || (expected !== undefined && expected !== null && typeof expected !== 'string')) return fail(c, 'invalid_input');
+    return c.json(entries(c).setImage(c.req.param('entryId'), imageId, expected));
+  });
+
   app.get('/api/worlds/:id/entries/:entryId', (c) => c.json(entries(c).get(c.req.param('entryId'))));
 
   app.patch('/api/worlds/:id/entries/:entryId', async (c) => {
@@ -279,6 +307,13 @@ export function createApp(options: ServerOptions) {
   });
 
   app.post('/api/worlds/:id/entries/:entryId/trash', (c) => c.json(entries(c).trash(c.req.param('entryId'))));
+  app.get('/api/worlds/:id/trash', (c) => c.json(entries(c).listTrash()));
+  app.delete('/api/worlds/:id/trash', (c) => c.json({ deleted: entries(c).emptyTrash() }));
+  app.delete('/api/worlds/:id/trash/:entryId', (c) => {
+    entries(c).deleteForever(c.req.param('entryId'));
+    return c.json({ deleted: 1 });
+  });
+  app.get('/api/worlds/:id/trash/count', (c) => c.json({ count: entries(c).trashCount() }));
   app.post('/api/worlds/:id/entries/:entryId/restore', (c) => c.json(entries(c).restore(c.req.param('entryId'))));
   // Fields on the entry page
   app.put('/api/worlds/:id/entries/:entryId/fields/:fieldId', async (c) => {

@@ -13,7 +13,8 @@ const servers: Array<{ worlds: { closeAll: () => void } }> = [];
 afterEach(() => {
   // Windows cannot delete a folder while a world file in it is still open.
   for (const s of servers.splice(0)) s.worlds.closeAll();
-  for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
+  // Retries: a served image file closes shortly after its response was read.
+  for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 });
 
 /** Closes the server's worlds after the test, before its folders are removed. */

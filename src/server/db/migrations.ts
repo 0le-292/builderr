@@ -648,4 +648,21 @@ export const MIGRATIONS: ReadonlyArray<(db: WorldDb) => void> = [
       CREATE INDEX relation_by_type ON relation(type_id);
     `);
   },
+  // 11: Image Files live alongside the World file. Entries only store their reference.
+  (db) => {
+    db.exec(`
+      CREATE TABLE image_file (
+        id            TEXT PRIMARY KEY,
+        filename      TEXT NOT NULL UNIQUE,
+        original_name TEXT NOT NULL,
+        media_type    TEXT NOT NULL CHECK (media_type IN ('image/png', 'image/jpeg', 'image/webp', 'image/gif')),
+        size          INTEGER NOT NULL,
+        width         INTEGER NOT NULL,
+        height        INTEGER NOT NULL,
+        created_by    TEXT NOT NULL,
+        created_at    TEXT NOT NULL
+      ) STRICT;
+      ALTER TABLE entry ADD COLUMN entry_image_id TEXT REFERENCES image_file(id);
+    `);
+  },
 ];

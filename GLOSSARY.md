@@ -288,7 +288,7 @@ Die Seite, die Namen, **Aliases**, Feldwerte (Text- und Auswahlfelder) und den T
 _Avoid_: Filter, Volltextsuche (im Code)
 
 **History** (Verlauf):
-Die Folge der Seiten (**Entry**, Startseite der **World**, **Search** mit ihren Suchwörtern, Einstellungen, **Network**, **Timeline**, **Family Tree** und **Structure**), die nacheinander geöffnet wurden. **Back** und **Forward** gehen darin zurück und vor, über die Seitentasten der Maus oder das **Context Menu**. Gilt pro geöffneter **World** und beginnt beim Öffnen neu.
+Die Folge der Seiten (**Entry**, Startseite der **World**, **Search** mit ihren Suchwörtern, Einstellungen, **Trash**, **Network**, **Timeline**, **Family Tree** und **Structure**), die nacheinander geöffnet wurden. **Back** und **Forward** gehen darin zurück und vor, über die Knöpfe in der **Title Bar**, die Seitentasten der Maus oder das **Context Menu**. Gilt pro geöffneter **World** und beginnt beim Öffnen neu.
 _Avoid_: Navigation Stack, Browserverlauf
 
 **Context Menu** (Rechtsklick-Menü):
@@ -296,11 +296,11 @@ Das Menü, das ein Rechtsklick öffnet. Sein Inhalt hängt davon ab, worauf gekl
 _Avoid_: Popup, Kontextmenü (im Code)
 
 **Writing Mode** (Schreibmodus):
-Ansicht der Eintragsseite ohne Seitenleiste, rechte Spalte und Kopfzeile, nur mit dem Text. Wird über einen Knopf in der Kopfzeile ein- und ausgeschaltet.
+Ansicht der Eintragsseite ohne Seitenleiste und rechte Spalte. In der **Title Bar** bleiben nur der Knopf zum Verlassen des Schreibmodus und die Fensterknöpfe sichtbar.
 _Avoid_: Fokusmodus, Zen-Modus
 
 **Title Bar** (Titelleiste):
-Die oberste Zeile des Programmfensters mit eigenen Fensterknöpfen. Hat dieselben Farben wie die übrige Oberfläche und folgt dem Design-Preset.
+Die oberste Zeile des Programmfensters mit eigenen Fensterknöpfen. Bei geöffneter **World** enthält sie auch das Welt-Menü, die Suche und die Knöpfe für den Verlauf. Ihre Farben folgen dem Design-Preset.
 _Avoid_: Kopfzeile (das ist die Zeile über einer Seite)
 
 ## Programm
@@ -344,6 +344,9 @@ Wo gelöschte **Entries** liegen, bis man sie wiederherstellt oder endgültig l�
 
 **Delete Forever** (endgültig löschen):
 Entfernt einen **Entry** aus dem **Trash** samt seinen **Relations**. **Mentions** in anderen Texten bleiben als Name ohne Link stehen, seine **Image Files** bleiben im Welt-Ordner.
+
+**Empty Trash** (Papierkorb leeren):
+**Delete Forever** für alle **Entries** im **Trash** in einem Schritt.
 
 **Favorite** (Favorit):
 Ein **Entry**, den ein **Author** mit dem Stern markiert hat. Steht für diesen Autor oben in der Seitenleiste unter „Favorites“. Jeder Autor hat seine eigenen Favoriten.

@@ -22,6 +22,26 @@ export interface TextDoc extends TextNode {
 /** Name of the editor node that holds a Mention. Its `id` attribute is the Entry id. */
 export const MENTION_NODE = 'mention';
 
+export const INLINE_IMAGE_NODE = 'inlineImage';
+export const INLINE_IMAGE_SIZES = ['small', 'medium', 'full'] as const;
+export type InlineImageSize = (typeof INLINE_IMAGE_SIZES)[number];
+
+export function isInlineImageSize(value: unknown): value is InlineImageSize {
+  return INLINE_IMAGE_SIZES.some((size) => size === value);
+}
+
+/**
+ * Attribute a Mention gets when its Entry is deleted forever: the Entry's last name.
+ * The Mention then shows this name, greyed out and without a link.
+ */
+export const MENTION_DELETED_NAME = 'deletedName';
+
+/** The last name stored in a Mention of an Entry deleted forever, or null. */
+export function deletedNameOf(node: Pick<TextNode, 'attrs'>): string | null {
+  const name = node.attrs?.[MENTION_DELETED_NAME];
+  return typeof name === 'string' && name ? name : null;
+}
+
 /** Nodes that start a new line in the plain text. */
 const BLOCKS = new Set(['paragraph', 'heading', 'blockquote', 'listItem', 'bulletList', 'orderedList', 'tableRow', 'horizontalRule']);
 const CELLS = new Set(['tableCell', 'tableHeader']);
@@ -42,6 +62,12 @@ function isNode(value: unknown, depth: number): value is TextNode {
   if (typeof n.type !== 'string' || n.type.length === 0) return false;
   if (n.text !== undefined && typeof n.text !== 'string') return false;
   if (n.attrs !== undefined && (typeof n.attrs !== 'object' || n.attrs === null || Array.isArray(n.attrs))) return false;
+  if (n.type === INLINE_IMAGE_NODE) {
+    const attrs = n.attrs as TextNode['attrs'];
+    return typeof attrs?.imageId === 'string' && attrs.imageId.length > 0
+      && isInlineImageSize(attrs.size) && typeof attrs.caption === 'string'
+      && n.text === undefined && n.content === undefined && n.marks === undefined;
+  }
   if (n.marks !== undefined && !Array.isArray(n.marks)) return false;
   if (n.content !== undefined) {
     if (!Array.isArray(n.content)) return false;
@@ -70,8 +96,22 @@ export function mentionIds(doc: TextNode): string[] {
 }
 
 /**
+ * The text with every Mention of `id` carrying `name` as the deleted Entry's last name.
+ * Returns a new document; the given one is left as it is.
+ */
+export function withDeletedName(doc: TextDoc, id: string, name: string): TextDoc {
+  const copy = (n: TextNode): TextNode => {
+    const next: TextNode = { ...n };
+    if (n.type === MENTION_NODE && n.attrs?.id === id) next.attrs = { ...n.attrs, [MENTION_DELETED_NAME]: name };
+    if (n.content) next.content = n.content.map(copy);
+    return next;
+  };
+  return copy(doc) as TextDoc;
+}
+
+/**
  * The plain text for the search: one line per block, Mentions as the current
- * name of their Entry (or nothing if it no longer exists).
+ * name of their Entry, or the last name of an Entry deleted forever (nothing if neither).
  */
 export function plainText(doc: TextNode, nameOf: (id: string) => string | null): string {
   const out: string[] = [];
@@ -79,7 +119,9 @@ export function plainText(doc: TextNode, nameOf: (id: string) => string | null):
     if (n.type === 'text') out.push(n.text ?? '');
     else if (n.type === MENTION_NODE) {
       const id = n.attrs?.id;
-      out.push(typeof id === 'string' ? (nameOf(id) ?? '') : '');
+      out.push((typeof id === 'string' ? nameOf(id) : null) ?? deletedNameOf(n) ?? '');
+    } else if (n.type === INLINE_IMAGE_NODE) {
+      out.push('\n', typeof n.attrs?.caption === 'string' ? n.attrs.caption : '', '\n');
     } else if (n.type === 'hardBreak') out.push('\n');
     if (CELLS.has(n.type) && out.length > 0 && !out[out.length - 1]!.endsWith('\n')) out.push(' ');
     n.content?.forEach(visit);

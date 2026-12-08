@@ -1,11 +1,10 @@
-// Left sidebar of an open World: the World menu, the Author's Favorites and
+// Left sidebar of an open World: the Author's Favorites and
 // all Entries grouped by Entry Type (design "Entry page", Design System "Sidebar").
 
-import { useMemo, useRef } from 'react';
+import { useMemo } from 'react';
 import type { EntrySummary, EntryTypeInfo, PlaceTreeEntry, WorldInfo } from '../../../shared/api';
 import { t, typeLabel } from '../i18n/i18n';
-import { Icon, Keys, TypeIcon, useDismiss, useScrollingClass } from '../ui/components';
-import { WorldMenuUpdate } from './AppUpdates';
+import { Icon, TypeIcon, useScrollingClass } from '../ui/components';
 
 interface Props {
   world: WorldInfo;
@@ -17,14 +16,8 @@ interface Props {
   placeTree: PlaceTreeEntry[];
   expandedPlaceTree: string[];
   onTogglePlaceBranch: (id: string) => void;
-  menuOpen: boolean;
-  onToggleMenu: (open: boolean) => void;
   onToggleSection: (typeId: string) => void;
   onOpenEntry: (id: string) => void;
-  onSettings: () => void;
-  onSwitchWorld: () => void;
-  /** Opens the Quick Switcher. */
-  onSearch: () => void;
   /** The Timeline page is shown. */
   timelineOpen: boolean;
   onTimeline: () => void;
@@ -50,21 +43,6 @@ export function Sidebar(p: Props) {
   return (
     <nav className="wb-sidebar text-ui" aria-label={p.world.name}>
       <div className="wb-sidebar-top">
-        <WorldMenu
-          world={p.world}
-          open={p.menuOpen}
-          onToggle={() => p.onToggleMenu(!p.menuOpen)}
-          onClose={() => p.onToggleMenu(false)}
-          onSettings={p.onSettings}
-          onSwitchWorld={p.onSwitchWorld}
-        />
-        <button type="button" className="wb-input wb-input-sm side-search text-ui" onClick={p.onSearch}>
-          <span className="wb-input-icon">
-            <Icon name="search" />
-          </span>
-          <span className="side-search-label">{t('search.open')}</span>
-          <Keys keys={[t('search.keyCtrl'), t('search.keyK')]} />
-        </button>
         <button
           type="button"
           className={`wb-side-row side-timeline${p.timelineOpen ? ' is-selected' : ''}`}
@@ -211,53 +189,5 @@ function PlaceBranches(props: PlaceBranchesProps) {
         );
       })}
     </ul>
-  );
-}
-
-interface WorldMenuProps {
-  world: WorldInfo;
-  open: boolean;
-  onToggle: () => void;
-  onClose: () => void;
-  onSettings: () => void;
-  onSwitchWorld: () => void;
-}
-
-function WorldMenu({ world, open, onToggle, onClose, onSettings, onSwitchWorld }: WorldMenuProps) {
-  const ref = useRef<HTMLDivElement>(null);
-  useDismiss(ref, open, onClose);
-
-  const pick = (action: () => void) => () => {
-    onClose();
-    action();
-  };
-
-  return (
-    <div className="menu-anchor" ref={ref}>
-      <button type="button" className="wb-world text-ui-strong" aria-haspopup="menu" aria-expanded={open} onClick={onToggle}>
-        <span className="wb-world-name">{world.name}</span>
-        <Icon name="chevron-down" />
-      </button>
-      {open && (
-        <div className="menu" role="menu">
-          <WorldMenuUpdate onClose={onClose} />
-          <button type="button" role="menuitem" className="menu-item text-ui" onClick={pick(onSettings)}>
-            <Icon name="settings" />
-            {t('worldMenu.settings')}
-          </button>
-          {window.wb && (
-            <button type="button" role="menuitem" className="menu-item text-ui" onClick={pick(() => window.wb?.showFolder(world.path))}>
-              <Icon name="world" />
-              {t('worldMenu.showFolder')}
-            </button>
-          )}
-          <div className="menu-sep" />
-          <button type="button" role="menuitem" className="menu-item text-ui" onClick={pick(onSwitchWorld)}>
-            <Icon name="chevron-right" />
-            {t('worldMenu.switchWorld')}
-          </button>
-        </div>
-      )}
-    </div>
   );
 }

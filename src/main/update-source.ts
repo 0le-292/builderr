@@ -8,11 +8,13 @@ class WindowsUpdater extends updaterPackage.NsisUpdater {
   startInstaller(restart: boolean): Promise<boolean> {
     return new Promise((resolve) => {
       const finish = (started: boolean) => {
+        clearTimeout(timeout);
         this.removeListener('error', failed);
         this.installerStarted = undefined;
         resolve(started);
       };
       const failed = () => finish(false);
+      const timeout = setTimeout(failed, 30_000);
       this.installerStarted = () => finish(true);
       this.once('error', failed);
       if (!this.install(true, restart)) failed();
