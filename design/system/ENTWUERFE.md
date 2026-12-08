@@ -34,3 +34,7 @@ Die alten Entwürfe (`docs/entwuerfe/*.dc.html`) laufen nur in der Design-Fläch
 - **Beispieldaten aus der Welt „Kethra Reach“**, passend zu den bisherigen Entwürfen (Ilya Corrin, Kethra IV, Kethran Republic …). Die Daten müssen die schwierigen Fälle zeigen, die die Spec nennt (Gerücht, unbekanntes Ende, mehrere Ehen, mehrere Eltern …), nicht nur den Normalfall.
 - **Keine Reiter** oben (Entries / Timeline / Family tree / Network): Es gibt sie im Programm nicht.
 - Ein Entwurf ist **kein Programmcode**. Er muss nicht klickbar sein. Zustände (z. B. ausgewähltes Kästchen, aufgeklapptes Seitenteil) zeigst du lieber nebeneinander oder als zweites Bild (`<name>-2.html`).
+
+## Entwürfe für M6 Server-Modus
+
+[Ansichten und Zustände aus Issue #48](../../docs/entwuerfe/README.md#m60-server-modus) mit je einer HTML-Seite und einem Bild. Die Entwürfe übernehmen den Startbildschirm und die Eintragsseite aus M5. Die Übersicht enthält die neuen Muster und offenen Prüfungen.

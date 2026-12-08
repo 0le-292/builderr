@@ -28,6 +28,84 @@ Zu jedem Entwurf gibt es ein Bild im Farbthema Graphite, 1440 px breit. Bei den 
 
 Die `*.dc.html` stammen aus der Design-Fläche. Die Seiten ab M4.1 lassen sich direkt im Browser öffnen und verwenden die Bausteine aus `design/system/` und die Stile des Programms. Die Bilder zeigen die Beispielzustände für die Freigabe.
 
+## M6.0 Server-Modus
+
+Entwürfe für [Issue #48](https://github.com/0le-292/builderr/issues/48) nach der [M6-Spec](../specs/m6-server-modus.md). Jedes Bild zeigt einen Zustand mit Beispieldaten im Thema Graphite.
+
+### Startbildschirm und Welt-Menüs
+
+| Zustand | Bild | HTML |
+|---|---|---|
+| My worlds ohne verbundenen Server | [PNG](m6-my-worlds-local.png) | [HTML](m6-my-worlds-local.html) |
+| My worlds mit lokalen und Server-Welten | [PNG](m6-my-worlds-server.png) | [HTML](m6-my-worlds-server.html) |
+| Startbildschirm bei nicht erreichbarem Server | [PNG](m6-my-worlds-unreachable.png) | [HTML](m6-my-worlds-unreachable.html) |
+| Verschobene lokale Welt und ihr Server-Original | [PNG](m6-my-worlds-moved.png) | [HTML](m6-my-worlds-moved.html) |
+| Menü der lokalen Welt mit „Upload to server…“ | [PNG](m6-menu-local.png) | [HTML](m6-menu-local.html) |
+| Menü der Server-Welt für den Owner | [PNG](m6-menu-owner.png) | [HTML](m6-menu-owner.html) |
+| Menü der Server-Welt für ein Member | [PNG](m6-menu-member.png) | [HTML](m6-menu-member.html) |
+
+### Verbinden und Serverkonto
+
+| Zustand | Bild | HTML |
+|---|---|---|
+| Server-Adresse eingeben | [PNG](m6-connect-address.png) | [HTML](m6-connect-address.html) |
+| Fehlermeldung im Adressschritt | [PNG](m6-connect-unreachable.png) | [HTML](m6-connect-unreachable.html) |
+| Anmelden mit E-Mail und Passwort | [PNG](m6-sign-in.png) | [HTML](m6-sign-in.html) |
+| Falsche E-Mail oder falsches Passwort | [PNG](m6-sign-in-error.png) | [HTML](m6-sign-in-error.html) |
+| Registrierung mit vorgeschlagenem Writer Name | [PNG](m6-register.png) | [HTML](m6-register.html) |
+| Registrierung mit bereits verwendeter E-Mail | [PNG](m6-register-email.png) | [HTML](m6-register-email.html) |
+| Writer Name ändern oder vom Server abmelden | [PNG](m6-server-account.png) | [HTML](m6-server-account.html) |
+| Versionshinweis für einen zu alten Server | [PNG](m6-server-needs-update.png) | [HTML](m6-server-needs-update.html) |
+| Versionshinweis für eine zu alte Builderr-Version | [PNG](m6-please-update-builderr.png) | [HTML](m6-please-update-builderr.html) |
+
+### Welten anlegen und hochladen
+
+| Zustand | Bild | HTML |
+|---|---|---|
+| Welt anlegen ohne verbundenen Server | [PNG](m6-create-no-server.png) | [HTML](m6-create-no-server.html) |
+| Welt lokal anlegen mit verbundenem Server | [PNG](m6-create-local.png) | [HTML](m6-create-local.html) |
+| Welt auf dem Server anlegen | [PNG](m6-create-on-server.png) | [HTML](m6-create-on-server.html) |
+| Zwei Namen zuordnen und einen Namen stehen lassen | [PNG](m6-upload-map.png) | [HTML](m6-upload-map.html) |
+| Fortschritt beim Hochladen | [PNG](m6-upload-progress.png) | [HTML](m6-upload-progress.html) |
+| Ergebnis mit Wechsel zur Server-Welt | [PNG](m6-upload-finished.png) | [HTML](m6-upload-finished.html) |
+| Fehler beim Hochladen mit erneutem Versuch | [PNG](m6-upload-failed.png) | [HTML](m6-upload-failed.html) |
+
+### Members
+
+| Zustand | Bild | HTML |
+|---|---|---|
+| Owner, vorhandene Members und Suche | [PNG](m6-members.png) | [HTML](m6-members.html) |
+| Gefundenes Konto hinzufügen | [PNG](m6-members-search.png) | [HTML](m6-members-search.html) |
+| Entfernen eines Members bestätigen | [PNG](m6-members-remove.png) | [HTML](m6-members-remove.html) |
+| Aktualisierte Liste nach dem Entfernen | [PNG](m6-members-removed.png) | [HTML](m6-members-removed.html) |
+
+### Bearbeitungssperre und Verbindung
+
+| Zustand | Bild | HTML |
+|---|---|---|
+| Fremd gesperrter Eintrag mit „Take over“ | [PNG](m6-entry-locked.png) | [HTML](m6-entry-locked.html) |
+| Eintrag nach der Übernahme durch den anderen Autor | [PNG](m6-entry-taken-over.png) | [HTML](m6-entry-taken-over.html) |
+| Geöffnete lokale Welt nach dem Verschieben | [PNG](m6-entry-moved.png) | [HTML](m6-entry-moved.html) |
+| Sync Status „Saved“ | [PNG](m6-sync-saved.png) | [HTML](m6-sync-saved.html) |
+| Sync Status „Saving…“ | [PNG](m6-sync-saving.png) | [HTML](m6-sync-saving.html) |
+| Sync Status „No connection“ und weiterhin offener Text | [PNG](m6-sync-offline.png) | [HTML](m6-sync-offline.html) |
+| Nachfrage beim Schließen mit ungespeichertem Text | [PNG](m6-sync-close.png) | [HTML](m6-sync-close.html) |
+| Konflikt nach Wiederverbindung mit „Copy“ für die eigene Fassung | [PNG](m6-sync-revision.png) | [HTML](m6-sync-revision.html) |
+
+### Neue Muster
+
+- **My worlds.** Eine Welt öffnet sich über ihren Namen. Das Menü rechts hat einen eigenen Knopf. Lokale Welten behalten den Ordnerpfad. Server-Welten zeigen Server und Owner. Die verschobene lokale Welt bleibt in der Liste, zeigt ihren neuen Ort und öffnet sich zum Lesen. Das Server-Original steht als eigener Eintrag daneben.
+- **Serverkonto.** Nach der Adresse öffnet sich „Sign in“ mit einem Wechsel zu „Create account“. Nach dem Verbinden ist „Server account“ am Startbildschirm der Ort für Writer Name und Abmelden. „Writing as Mara“ am Start bleibt der lokale Name. In der Server-Welt steht „Writing as Mara Vale“.
+- **Ziel und Autorenzuordnung.** „Location“ im Anlegen-Dialog wechselt zwischen Rechner und Server. Beim Hochladen steht für jeden bisherigen Namen die Zuordnung in derselben Zeile. „Keep as name“ bleibt ausdrücklich auswählbar.
+- **Members.** Ein gefundener Account erscheint mit „Add member“ direkt unter der Suche. Die bestehende Liste bleibt sichtbar. Entfernen braucht eine Bestätigung, weil der Account danach den Zugriff verliert.
+- **Edit Lock und Sync Status.** Der Hinweis unter dem Eintragskopf hält den Text sichtbar und nennt den anderen Autor. „Take over“ ist rot umrandet. Bei einer Bearbeitungssperre bleibt „Add relation“ verfügbar. Der Sync Status sitzt unter dem Autorennamen in der Seitenleiste. Ohne Verbindung steht dort, welche Änderungen warten müssen.
+- **Wiederverbindung.** Wenn der andere Autor den Eintrag inzwischen geändert hat, zeigt die Seite dessen aktuellen Stand und bietet „Copy“ für den eigenen, als Fassung geretteten Text an. Wenn sich der Eintrag zwischenzeitlich nicht geändert hat, führt das normale Speichern zurück zu „Saved“. Die beiden Zustände nutzen dieselbe Position unten links.
+
+### Abweichungen und offene Prüfungen
+
+- Die Nachfrage beim Schließen zeigt den bestehenden Wortlaut der beiden Aktionen in einem Builderr-Dialog. Das echte Programm nutzt dafür bisher einen Systemdialog. M6.5 kann den Systemdialog weiterverwenden und den Grund „No connection“ im Hinweistext nennen.
+- Die Platzierung von „Server account“ und der Wiederverbindungs-Hinweis mit „Copy“ stehen zur Freigabe. Der Widerspruchs-Check durch Claude und die Freigabe des Nutzers folgen vor dem Bau.
+
 ## Neue Muster in M5.2
 
 - **Titelleiste.** Die Zeile nutzt die Seitenfläche des Presets. Welt-Menü und Verlauf stehen links, die Suche in der Mitte, Seitenaktionen und Fensterknöpfe rechts. Unter 1152 px erscheint „Writing mode“ als Symbol mit Tooltip, auch die Suche wird schmaler. Gestrichelte Rahmen markieren nur im Entwurf die Zugflächen bei 900 px. Auf dem Startbildschirm erscheinen die Fensterknöpfe in der Leiste. „Settings“ wandert von der Seitenleiste ins Welt-Menü.

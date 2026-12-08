@@ -63,7 +63,7 @@ function WindowControls({ maximized }) {
     h(IconButton, { label: 'Close', icon: 'x' }));
 }
 
-function TitleBar({ start, menu, entry, dragGuides, maximized = !start, back = true, forward = false }) {
+function TitleBar({ start, menu, entry, dragGuides, maximized = !start, back = true, forward = false, newEntryDisabled }) {
   if (start) {
     return h('header', { className: 'm5-title-bar is-start', 'aria-label': 'Title bar' },
       h(WindowControls, { maximized }));
@@ -93,7 +93,7 @@ function TitleBar({ start, menu, entry, dragGuides, maximized = !start, back = t
       entry && h(Fragment, null,
         h(W.Button, { variant: 'ghost', size: 'sm', icon: 'feather', className: 'm5-writing-full' }, 'Writing mode'),
         h(IconButton, { icon: 'feather', label: 'Writing mode', className: 'm5-writing-short' })),
-      h(W.Button, { size: 'sm', icon: 'plus' }, 'New entry'),
+      h(W.Button, { size: 'sm', icon: 'plus', disabled: newEntryDisabled }, 'New entry'),
       entry && h(IconButton, { icon: 'panel-right', label: 'Toggle right column', className: 'is-on', 'aria-pressed': true }),
       h(WindowControls, { maximized })));
 }
@@ -105,7 +105,7 @@ const sections = [
   ['culture', 'Cultures', 0], ['concept', 'Concepts', 0], ['note', 'Notes', 1]
 ].map(([type, label, count]) => ({ type, label, count }));
 
-function DraftSidebar({ current }) {
+function DraftSidebar({ current, footer }) {
   const favorites = [
     { type: 'note', name: 'Act II: the betrayal' },
     { type: 'character', name: 'Ilya Corrin' },
@@ -117,14 +117,14 @@ function DraftSidebar({ current }) {
       h('button', { className: 'wb-side-row', type: 'button' },
         h('span', { className: 'wb-side-icon' }, h(DraftIcon, { name: 'timeline' })), 'Timeline')),
     h(W.Sidebar, { world: { label: 'Entries' }, favorites: { label: 'Favorites', items: favorites }, sections }),
-    h('span', { className: 'm5-sidebar-author m5-muted text-caption' }, 'Writing as Mara'));
+    footer ?? h('span', { className: 'm5-sidebar-author m5-muted text-caption' }, 'Writing as Mara'));
 }
 
-function WorldWindow({ children, overlay, current, className = '', ...title }) {
+function WorldWindow({ children, overlay, current, sidebarFooter, className = '', ...title }) {
   return h('div', { className: 'm5-window ' + className },
     h(TitleBar, title),
     h('div', { className: 'shell' },
-      h(DraftSidebar, { current }),
+      h(DraftSidebar, { current, footer: sidebarFooter }),
       h('main', { className: 'shell-main wb-scroll' }, children)),
     overlay && h('div', { className: 'm5-overlay' }, overlay));
 }
@@ -194,7 +194,7 @@ function PlanetProse() {
     h('p', null, 'The settlements of Blackglass Reach trade through Port Vale. Halcyon Gate moved from Kethra System to orbit Kethra IV in 50232 GZ.'));
 }
 
-function DraftEntry({ header, children, panel }) {
+function DraftEntry({ header, children, panel, notice }) {
   return h('article', { className: 'entry-page' },
     h(W.EntryHeader, {
       aliasesLabel: 'Also known as', ...header,
@@ -204,6 +204,7 @@ function DraftEntry({ header, children, panel }) {
         h(IconButton, { icon: 'star-filled', label: 'Remove from favorites', className: 'is-on' }),
         h(IconButton, { icon: 'more', label: 'More actions' }))
     }),
+    notice,
     h('div', { className: 'entry-body' },
       h('div', { className: 'entry-text wb-prose text-prose' }, children),
       h('aside', { className: 'entry-panel', 'aria-label': 'Entry details' }, panel)));
