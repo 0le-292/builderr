@@ -1,4 +1,4 @@
-import { backupServer, type BackupOptions } from './server-backup';
+import { backupServer, type BackupOptions } from './backup';
 
 function parseField(field: string, min: number, max: number): Set<number> {
   const values = new Set<number>();

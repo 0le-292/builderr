@@ -11,6 +11,8 @@ import { now } from '../change-log';
 import { WorldError, type WorldStore } from '../world-store';
 import type { Accounts } from './accounts';
 
+export const WORLDS_DIR_NAME = 'worlds';
+
 interface WorldRow {
   id: string;
   folder: string;

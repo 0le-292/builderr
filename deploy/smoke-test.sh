@@ -12,11 +12,11 @@ for attempt in {1..15}; do
     async function check() {
       const url = "http://127.0.0.1:8787";
       const response = await fetch(url + "/api/version", { signal: AbortSignal.timeout(2000) });
-      const { apiVersion, testServer } = await response.json();
-      const desktop = await fetch(url + "/api/app", { signal: AbortSignal.timeout(2000) });
-      if (!response.ok || !Number.isInteger(apiVersion) || apiVersion < 1
-        || testServer !== (process.argv[1] === "true") || desktop.status !== 401) process.exit(1);
-      console.log(JSON.stringify({ apiVersion, testServer, desktopStatus: desktop.status }));
+      const { interfaceVersion, testServer } = await response.json();
+      const account = await fetch(url + "/api/account", { signal: AbortSignal.timeout(2000) });
+      if (!response.ok || !Number.isInteger(interfaceVersion) || interfaceVersion < 1
+        || testServer !== (process.argv[1] === "true") || account.status !== 401) process.exit(1);
+      console.log(JSON.stringify({ interfaceVersion, testServer, accountStatus: account.status }));
     }
     check().catch(() => process.exit(1));
   ' "$test_server"; then

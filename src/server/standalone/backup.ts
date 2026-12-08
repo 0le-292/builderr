@@ -2,10 +2,10 @@ import { randomUUID } from 'node:crypto';
 import { copyFile, lstat, mkdir, mkdtemp, readdir, rename, rm } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { backup, DatabaseSync } from 'node:sqlite';
-import { WORLD_FILE_NAME } from './db/world-db';
+import { WORLD_FILE_NAME } from '../db/world-db';
 
-export const SERVER_DB_NAME = 'server.sqlite';
-export const WORLDS_DIR_NAME = 'worlds';
+import { SERVER_DB_FILE_NAME } from './db';
+import { WORLDS_DIR_NAME } from './worlds';
 const snapshotName = /^\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}\.\d{3}Z-[\da-f-]{36}$/;
 
 export interface BackupOptions {
@@ -82,10 +82,10 @@ export async function backupServer(options: BackupOptions, at = new Date()): Pro
     if (!Number.isSafeInteger(keep) || keep < 1) throw new Error('Backup retention must be a positive integer');
     const staging = await mkdtemp(join(backupDir, '.backup-'));
     try {
-      const serverDb = join(dataDir, SERVER_DB_NAME);
-      // The server database will be created by the account module.
+      const serverDb = join(dataDir, SERVER_DB_FILE_NAME);
+      // An existing data folder may predate the introduction of Accounts.
       if (await isRegularFile(serverDb)) {
-        await backupSqlite(serverDb, join(staging, SERVER_DB_NAME));
+        await backupSqlite(serverDb, join(staging, SERVER_DB_FILE_NAME));
       }
       for (const world of await serverWorldFolders(dataDir)) {
         await backupWorld(world, join(staging, WORLDS_DIR_NAME, basename(world)));

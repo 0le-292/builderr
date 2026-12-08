@@ -2,11 +2,15 @@ import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'nod
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { describe, expect, it } from 'vitest';
-import { parseBackupSchedule } from '../src/server/backup-schedule';
+import { parseBackupSchedule } from '../src/server/standalone/backup-schedule';
 import { schemaVersion, WORLD_FILE_NAME } from '../src/server/db/world-db';
-import { backupServer, SERVER_DB_NAME, WORLDS_DIR_NAME } from '../src/server/server-backup';
-import { prepareServerData } from '../src/server/standalone-startup';
+import { backupServer } from '../src/server/standalone/backup';
+import { runCli } from '../src/server/standalone/cli';
+import { SERVER_DB_FILE_NAME } from '../src/server/standalone/db';
+import { prepareServerData } from '../src/server/standalone/prepare-data';
+import { WORLDS_DIR_NAME } from '../src/server/standalone/worlds';
 import { tempDir, writeLegacyWorld } from './helpers';
+import { standaloneServer } from './server-helpers';
 
 function backupDirs(backupDir: string): string[] {
   return readdirSync(backupDir).filter((name) => /^\d{4}-/.test(name)).sort();
@@ -24,7 +28,7 @@ describe('Server backups', () => {
   it('keeps a consistent SQLite copy while a write transaction is open and includes images and the server database', async () => {
     const options = fixture();
     const worldFile = new DatabaseSync(join(options.world, WORLD_FILE_NAME));
-    const serverFile = new DatabaseSync(join(options.dataDir, SERVER_DB_NAME));
+    const serverFile = new DatabaseSync(join(options.dataDir, SERVER_DB_FILE_NAME));
     try {
       worldFile.exec(`
         PRAGMA journal_mode = WAL;
@@ -47,7 +51,7 @@ describe('Server backups', () => {
 
       const copiedWorld = join(snapshot, WORLDS_DIR_NAME, 'kethra');
       const restored = new DatabaseSync(join(copiedWorld, WORLD_FILE_NAME), { readOnly: true });
-      const restoredServer = new DatabaseSync(join(snapshot, SERVER_DB_NAME), { readOnly: true });
+      const restoredServer = new DatabaseSync(join(snapshot, SERVER_DB_FILE_NAME), { readOnly: true });
       try {
         expect(restored.prepare('PRAGMA integrity_check').get()).toEqual({ integrity_check: 'ok' });
         expect(restored.prepare('SELECT value FROM changes').all()).toEqual([{ value: 1 }, { value: 1 }]);
@@ -73,27 +77,58 @@ describe('Server backups', () => {
     expect(readdirSync(options.backupDir)).toContain('manual');
   });
 
-  it('backs up the original schema before a version change and skips a backup at the same version', async () => {
-    const options = fixture();
-    await prepareServerData(options, '0.5.0');
-    expect(backupDirs(options.backupDir)).toEqual([]);
-    const file = join(options.world, WORLD_FILE_NAME);
-    writeLegacyWorld(file, 11, () => undefined);
+  it('backs up before the CLI starts a new version and keeps the backup at the same version', async () => {
+    const { dataDir, backupDir } = fixture();
+    const env = { BUILDERR_DATA_DIR: dataDir, BUILDERR_BACKUP_DIR: backupDir, BUILDERR_PORT: '0' };
+    const first = await runCli([], { ...env, BUILDERR_VERSION: '0.5.0' }, () => {});
+    await first.stop!();
+    expect(backupDirs(backupDir)).toEqual([]);
 
-    await prepareServerData(options, '0.6.0');
-    const [snapshot] = backupDirs(options.backupDir);
-    expect(snapshot).toBeDefined();
-    const old = new DatabaseSync(join(options.backupDir, snapshot!, WORLDS_DIR_NAME, 'kethra', WORLD_FILE_NAME), { readOnly: true });
-    const upgraded = new DatabaseSync(file, { readOnly: true });
+    const seed = standaloneServer({ dataDir });
+    const mara = await seed.register('Mara');
+    const created = await mara.call('POST', '/api/worlds', { name: 'Kethra', eraSuffix: 'GZ', present: '50214' });
+    expect(created.status).toBe(201);
+    const id = created.body.id as string;
+    seed.close();
+    const file = join(dataDir, WORLDS_DIR_NAME, id, WORLD_FILE_NAME);
+    rmSync(file);
+    writeLegacyWorld(file, 11, (db) => {
+      db.prepare(`INSERT INTO world (singleton, id, name, era_suffix, present_value, created_by, created_at, updated_at)
+        VALUES (1, ?, 'Kethra', 'GZ', 0, 'Mara', 'now', 'now')`).run(id);
+    });
+
+    let url = '';
+    const upgrade = { ...env, BUILDERR_VERSION: '0.6.0' };
+    const server = await runCli([], upgrade, (line) => { url = /http:\/\/127\.0\.0\.1:\d+/.exec(line)?.[0] ?? ''; });
+    const [snapshot] = backupDirs(backupDir);
     try {
-      expect(schemaVersion(old)).toBe(11);
-      expect(schemaVersion(upgraded)).toBeGreaterThan(11);
+      expect(snapshot).toBeDefined();
+      const saved = new DatabaseSync(join(backupDir, snapshot!, WORLDS_DIR_NAME, id, WORLD_FILE_NAME), { readOnly: true });
+      const savedServer = new DatabaseSync(join(backupDir, snapshot!, SERVER_DB_FILE_NAME), { readOnly: true });
+      try {
+        expect(schemaVersion(saved)).toBe(11);
+        expect(savedServer.prepare('SELECT id FROM account').get()).toEqual({ id: mara.id });
+      } finally {
+        saved.close();
+        savedServer.close();
+      }
+      const response = await fetch(`${url}/api/worlds`, { headers: { authorization: `Bearer ${mara.token}` } });
+      expect(await response.json()).toMatchObject([{ id, name: 'Kethra' }]);
+      const upgraded = new DatabaseSync(file, { readOnly: true });
+      try {
+        expect(schemaVersion(upgraded)).toBeGreaterThan(11);
+      } finally {
+        upgraded.close();
+      }
     } finally {
-      old.close();
-      upgraded.close();
+      await server.stop!();
     }
-    await prepareServerData(options, '0.6.0');
-    expect(backupDirs(options.backupDir)).toEqual([snapshot]);
+    const restarted = await runCli([], upgrade, () => {});
+    try {
+      expect(backupDirs(backupDir)).toEqual([snapshot]);
+    } finally {
+      await restarted.stop!();
+    }
   });
 
   it('blocks migration if a backup fails and retries on the next start', async () => {
