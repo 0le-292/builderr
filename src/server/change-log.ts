@@ -7,14 +7,14 @@ export const now = () => new Date().toISOString();
 type ChangeKind = 'text' | 'field' | 'alias' | 'image' | 'relation' | 'trash' | 'restore'
   | 'delete_forever' | 'settings' | 'create' | 'rename';
 
-/** Called within the same transaction as the change. A text save updates its Revision's log row. */
+/** Called within the same transaction as the change. A text save updates its Revision's log row for each affected kind. */
 export function recordChange(
   db: WorldDb, authorId: string, kind: ChangeKind, entryId: string | null = null, at = now(), revisionId: number | null = null,
 ): void {
   db.prepare(`
     INSERT INTO change_log (changed_at, author_id, entry_id, kind, revision_id)
     VALUES (?, ?, ?, ?, ?)
-    ON CONFLICT (revision_id) DO UPDATE SET changed_at = excluded.changed_at
+    ON CONFLICT (revision_id, kind) DO UPDATE SET changed_at = excluded.changed_at
   `).run(at, authorId, entryId, kind, revisionId);
 }
 

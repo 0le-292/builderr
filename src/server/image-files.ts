@@ -5,8 +5,7 @@ import { Readable } from 'node:stream';
 import sharp from 'sharp';
 import type { ImageFile, ImageMediaType } from '../shared/api';
 import type { WorldDb } from './db/world-db';
-import { now, recordChange } from './change-log';
-import { transaction } from './db/transaction';
+import { now } from './change-log';
 import { WorldError, type WorldStore } from './world-store';
 
 const mediaTypes = new Map<string, ImageMediaType>([
@@ -26,7 +25,7 @@ export function requireImageFile(db: WorldDb, id: string): ImageMediaType {
 }
 
 export async function saveImageFile(
-  worlds: WorldStore, worldId: string, author: string, originalName: string, bytes: Buffer,
+  worlds: WorldStore, worldId: string, authorId: string, originalName: string, bytes: Buffer,
 ): Promise<ImageFile> {
   const db = worlds.db(worldId);
   const dir = join(worlds.info(worldId).path, 'images');
@@ -61,14 +60,11 @@ export async function saveImageFile(
     await writeFile(previewPath, preview, { flag: 'wx' });
     // The World may have closed (or another copy may have opened) during processing.
     if (worlds.db(worldId) !== db) throw new WorldError('world_not_open');
-    const createdBy = transaction(db, () => {
-      db.prepare(`
-        INSERT INTO image_file (id, filename, original_name, media_type, size, width, height, created_by, created_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-      `).run(id, id, originalName, mediaType, bytes.length, width, height, author, createdAt);
-      recordChange(db, author, 'image', null, createdAt);
-      return (db.prepare('SELECT name FROM author_list WHERE id = ?').get(author) as { name: string }).name;
-    });
+    const { name: createdBy } = db.prepare('SELECT name FROM author_list WHERE id = ?').get(authorId) as { name: string };
+    db.prepare(`
+      INSERT INTO image_file (id, filename, original_name, media_type, size, width, height, created_by, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(id, id, originalName, mediaType, bytes.length, width, height, authorId, createdAt);
     return { id, originalName, mediaType, size: bytes.length, width, height, createdBy, createdAt };
   } catch (error) {
     await Promise.allSettled([rm(originalPath, { force: true }), rm(previewPath, { force: true })]);

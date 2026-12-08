@@ -18,7 +18,7 @@ import {
   type UpdateEntryInput,
   type UpdateFieldInput,
 } from '../shared/api';
-import { isTextTooLong, mentionIds, plainText, withDeletedName, type TextDoc } from '../shared/text';
+import { inlineImageIds, isTextTooLong, mentionIds, plainText, withDeletedName, type TextDoc } from '../shared/text';
 import { entryTimeRules, readTimeSpan } from '../shared/time-span';
 import { checkAliases, checkEntryName, normalizeFieldValue } from '../shared/validation';
 import { TIME_SPAN_COLUMNS, timeSpanFromRow, timeSpanValues, type TimeSpanRow } from './db/time-span-columns';
@@ -62,14 +62,14 @@ export class EntryStore {
   constructor(
     private readonly db: WorldDb,
     /** The Author of this installation. Written into every change. */
-    private readonly author: string,
+    private readonly authorId: string,
   ) {
     this.templates = new TemplateStore(db);
   }
 
   /** All Entries that are not in the Trash. */
   list(): EntrySummary[] {
-    const rows = this.db.prepare(`${SELECT_ENTRY} WHERE e.trashed_at IS NULL`).all(this.author) as unknown as EntryRow[];
+    const rows = this.db.prepare(`${SELECT_ENTRY} WHERE e.trashed_at IS NULL`).all(this.authorId) as unknown as EntryRow[];
     const aliases = new Map<string, string[]>();
     const all = this.db.prepare('SELECT entry_id, name FROM entry_alias ORDER BY entry_id, position').all() as unknown as Array<{
       entry_id: string;
@@ -80,7 +80,7 @@ export class EntryStore {
   }
 
   get(id: string): EntryDetail {
-    const row = this.db.prepare(`${SELECT_ENTRY} WHERE e.id = ?`).get(this.author, id) as unknown as EntryRow | undefined;
+    const row = this.db.prepare(`${SELECT_ENTRY} WHERE e.id = ?`).get(this.authorId, id) as unknown as EntryRow | undefined;
     if (!row) throw new WorldError('entry_not_found');
     const aliases = this.db.prepare('SELECT name FROM entry_alias WHERE entry_id = ? ORDER BY position').all(id) as unknown as Array<{
       name: string;
@@ -115,7 +115,7 @@ export class EntryStore {
     if (row.entry_image_id !== imageId) {
       transaction(this.db, () => {
         this.db.prepare('UPDATE entry SET entry_image_id = ? WHERE id = ?').run(imageId, id);
-        editEntry(this.db, this.author, id, ['image']);
+        editEntry(this.db, this.authorId, id, ['image']);
       });
     }
     return this.get(id);
@@ -132,8 +132,8 @@ export class EntryStore {
       this.db.prepare(
         `INSERT INTO entry (id, type_id, name, created_at, created_by, updated_at, updated_by)
          VALUES (?, ?, ?, ?, ?, ?, ?)`,
-      ).run(id, input.typeId, name, t, this.author, t, this.author);
-      recordChange(this.db, this.author, 'create', id, t);
+      ).run(id, input.typeId, name, t, this.authorId, t, this.authorId);
+      recordChange(this.db, this.authorId, 'create', id, t);
     });
     return this.get(id);
   }
@@ -160,7 +160,7 @@ export class EntryStore {
       // Texts that mention this Entry are searched by its current name.
       if (nameChanged) this.refreshPlainTextsMentioning(id);
       const kinds = nameChanged ? (aliasesChanged ? ['rename', 'alias'] as const : ['rename'] as const) : ['alias'] as const;
-      editEntry(this.db, this.author, id, kinds);
+      editEntry(this.db, this.authorId, id, kinds);
     });
     return this.get(id);
   }
@@ -170,8 +170,8 @@ export class EntryStore {
     return transaction(this.db, () => {
       this.getActive(id);
       const at = now();
-      this.db.prepare('UPDATE entry SET trashed_at = ?, trashed_by = ? WHERE id = ?').run(at, this.author, id);
-      recordChange(this.db, this.author, 'trash', id, at);
+      this.db.prepare('UPDATE entry SET trashed_at = ?, trashed_by = ? WHERE id = ?').run(at, this.authorId, id);
+      recordChange(this.db, this.authorId, 'trash', id, at);
       return this.get(id);
     });
   }
@@ -183,7 +183,7 @@ export class EntryStore {
       if (entry.trashedAt === null) return entry;
       this.templates.reconcileRestoredFields(entry, this.extraFields(id));
       this.db.prepare('UPDATE entry SET trashed_at = NULL, trashed_by = NULL WHERE id = ?').run(id);
-      recordChange(this.db, this.author, 'restore', id);
+      recordChange(this.db, this.authorId, 'restore', id);
       return this.get(id);
     });
   }
@@ -237,7 +237,7 @@ export class EntryStore {
       this.rewriteTextsMentioning(id, (doc) => withDeletedName(doc, id, name), gone);
       const extraFieldListIds = this.extraFields(id).flatMap((f) => (f.list_id ? [f.list_id] : []));
       remove.run(id);
-      recordChange(this.db, this.author, 'delete_forever', id);
+      recordChange(this.db, this.authorId, 'delete_forever', id);
       // Choice lists belong to Fields, not Entries; an Extra Field's own list would be left behind.
       for (const list of extraFieldListIds) this.templates.dropListIfUnused(list);
     }
@@ -246,9 +246,9 @@ export class EntryStore {
   setFavorite(id: string, favorite: boolean): EntryDetail {
     this.getActive(id);
     if (favorite) {
-      this.db.prepare('INSERT OR IGNORE INTO favorite (author, entry_id, created_at) VALUES (?, ?, ?)').run(this.author, id, now());
+      this.db.prepare('INSERT OR IGNORE INTO favorite (author, entry_id, created_at) VALUES (?, ?, ?)').run(this.authorId, id, now());
     } else {
-      this.db.prepare('DELETE FROM favorite WHERE author = ? AND entry_id = ?').run(this.author, id);
+      this.db.prepare('DELETE FROM favorite WHERE author = ? AND entry_id = ?').run(this.authorId, id);
     }
     return this.get(id);
   }
@@ -277,7 +277,7 @@ export class EntryStore {
            ON CONFLICT (entry_id) DO UPDATE SET (${columns}) = (${TIME_SPAN_COLUMNS.map((c) => `excluded.${c}`).join(', ')})`,
         ).run(id, ...values);
       }
-      editEntry(this.db, this.author, id, ['field']);
+      editEntry(this.db, this.authorId, id, ['field']);
       return this.get(id);
     });
   }
@@ -296,6 +296,9 @@ export class EntryStore {
     if (before?.doc === json) return this.get(id);
 
     const targets = mentionIds(doc);
+    const previousImages = before ? inlineImageIds(JSON.parse(before.doc) as TextDoc) : [];
+    const images = inlineImageIds(doc);
+    const imagesChanged = previousImages.length !== images.length || images.some((imageId, i) => imageId !== previousImages[i]);
     const t = now();
     transaction(this.db, () => {
       this.db
@@ -305,7 +308,7 @@ export class EntryStore {
       const insert = this.db.prepare('INSERT INTO mention (entry_id, target_id) VALUES (?, ?)');
       for (const target of targets) insert.run(id, target);
       const revisionId = this.keepRevision(id, json, t);
-      editEntry(this.db, this.author, id, ['text'], t, revisionId);
+      editEntry(this.db, this.authorId, id, imagesChanged ? ['text', 'image'] : ['text'], t, revisionId);
     });
     return this.get(id);
   }
@@ -352,14 +355,14 @@ export class EntryStore {
     const last = this.db
       .prepare('SELECT id, author, saved_at FROM entry_revision WHERE entry_id = ? ORDER BY id DESC LIMIT 1')
       .get(id) as { id: number; author: string; saved_at: string } | undefined;
-    const sameSession = last && last.author === this.author && Date.parse(t) - Date.parse(last.saved_at) < REVISION_SESSION_MS;
+    const sameSession = last && last.author === this.authorId && Date.parse(t) - Date.parse(last.saved_at) < REVISION_SESSION_MS;
     if (sameSession) {
       this.db.prepare('UPDATE entry_revision SET doc = ?, saved_at = ? WHERE id = ?').run(json, t, last.id);
       return last.id;
     }
     const row = this.db.prepare(
       'INSERT INTO entry_revision (entry_id, doc, author, started_at, saved_at) VALUES (?, ?, ?, ?, ?) RETURNING id',
-    ).get(id, json, this.author, t, t) as { id: number };
+    ).get(id, json, this.authorId, t, t) as { id: number };
     return row.id;
   }
 
@@ -379,7 +382,7 @@ export class EntryStore {
         this.db
           .prepare('INSERT INTO field_value (entry_id, field_id, value) VALUES (?, ?, ?) ON CONFLICT DO UPDATE SET value = excluded.value')
           .run(id, fieldId, JSON.stringify(result.value));
-      editEntry(this.db, this.author, id, ['field']);
+      editEntry(this.db, this.authorId, id, ['field']);
     });
     return this.get(id);
   }
@@ -390,7 +393,7 @@ export class EntryStore {
     if (input.onAllOfType) {
       transaction(this.db, () => {
         this.templates.addTemplateField(entry.typeId, input);
-        recordChange(this.db, this.author, 'field', id);
+        recordChange(this.db, this.authorId, 'field', id);
       });
       return { entry: this.get(id), types: this.templates.all() };
     }
@@ -403,7 +406,7 @@ export class EntryStore {
       const listId = draft.kind === 'choice' ? this.templates.createList(input.options ?? []) : null;
       const position = entry.extraFields.length === 0 ? 0 : Math.max(...this.extraFields(id).map((f) => f.position)) + 1;
       this.templates.insertField({ ...draft, id: randomUUID(), type_id: null, entry_id: id, list_id: listId, position });
-      editEntry(this.db, this.author, id, ['field']);
+      editEntry(this.db, this.authorId, id, ['field']);
     });
     return { entry: this.get(id), types: this.templates.all() };
   }
@@ -415,7 +418,7 @@ export class EntryStore {
     transaction(this.db, () => {
       this.templates.updateField(field.id, patch, this.visibleFields(entry));
       const after = this.templates.field(fieldId);
-      if (after.name !== field.name || after.unit !== field.unit) editEntry(this.db, this.author, id, ['field']);
+      if (after.name !== field.name || after.unit !== field.unit) editEntry(this.db, this.authorId, id, ['field']);
     });
     return this.get(id);
   }
@@ -427,7 +430,7 @@ export class EntryStore {
     transaction(this.db, () => {
       this.db.prepare('DELETE FROM field WHERE id = ?').run(field.id);
       if (field.list_id) this.templates.dropListIfUnused(field.list_id);
-      editEntry(this.db, this.author, id, ['field']);
+      editEntry(this.db, this.authorId, id, ['field']);
     });
     return this.get(id);
   }
@@ -438,7 +441,7 @@ export class EntryStore {
     this.extraFieldOf(entry, fieldId);
     transaction(this.db, () => {
       this.templates.promoteExtraField(fieldId);
-      recordChange(this.db, this.author, 'field', id);
+      recordChange(this.db, this.authorId, 'field', id);
     });
     return { entry: this.get(id), types: this.templates.all() };
   }

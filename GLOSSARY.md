@@ -373,7 +373,7 @@ Anzeige unten links in einer **World** auf dem Server: „Saved“, „Saving…
 _Avoid_: Sync (es wird nichts abgeglichen, siehe ADR 0001)
 
 **Change Log** (Änderungsprotokoll):
-Die Liste aller Änderungen einer **World**: wer, wann, an welchem **Entry**, welche Art (Text, **Field**, **Relation**, **Trash**). Grundlage für „zuletzt bearbeitet“ und den Aktivitätskalender.
+Diese Liste hält für jede Änderung einer **World** fest, wer sie wann und gegebenenfalls an welchem **Entry** vorgenommen hat. Sie erfasst Anlegen, Umbenennen, Text, **Fields**, **Aliases**, Bilder, **Relations**, Verschieben in den **Trash**, Wiederherstellen, **Delete Forever** und Welt-Einstellungen. Sie ist die Grundlage für „zuletzt bearbeitet“ und den Aktivitätskalender.
 _Avoid_: History (das ist der Verlauf der geöffneten Seiten), Audit-Log
 
 **Revision** (Fassung):

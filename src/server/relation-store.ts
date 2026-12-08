@@ -114,7 +114,7 @@ export class RelationStore {
   constructor(
     private readonly db: WorldDb,
     /** The Author of this installation. Written into every change. */
-    private readonly author: string,
+    private readonly authorId: string,
   ) {}
 
   // --- Relations -------------------------------------------------------------------------------
@@ -251,7 +251,7 @@ export class RelationStore {
 
   create(input: NewRelationInput): RelationInfo {
     const t = now();
-    return this.insert(input, { id: randomUUID(), createdAt: t, createdBy: this.author });
+    return this.insert(input, { id: randomUUID(), createdAt: t, createdById: this.authorId });
   }
 
   addReference(entryId: string, fieldId: string, { otherEntryId, timeSpan, replace }: NewReferenceInput): RelationInfo {
@@ -283,7 +283,7 @@ export class RelationStore {
       this.db
         .prepare(`UPDATE relation SET certainty = ?, role = ?, parentage = ?, updated_at = ?, updated_by = ?,
           ${TIME_SPAN_COLUMNS.map((column) => `${column} = ?`).join(', ')} WHERE id = ?`)
-        .run(certainty, role, parentage, now(), this.author, ...values, id);
+        .run(certainty, role, parentage, now(), this.authorId, ...values, id);
       this.touch([current.sourceId, current.targetId, ...replaced]);
       return this.relation(id);
     });
@@ -312,7 +312,7 @@ export class RelationStore {
       ...(old.parentage ? { parentage: old.parentage } : {}),
     };
     if (!this.db.prepare('SELECT 1 FROM author_list WHERE id = ?').get(old.createdById)) throw new WorldError('invalid_input');
-    return this.insert(input, { id: old.id, createdAt: old.createdAt, createdBy: old.createdById });
+    return this.insert(input, { id: old.id, createdAt: old.createdAt, createdById: old.createdById });
   }
 
   /** A Relation whose Entries are both out of the Trash. Others are not handed out, so they cannot be changed either. */
@@ -328,7 +328,7 @@ export class RelationStore {
   }
 
   /** Checks every rule and stores the Relation. Shared by creating and Undo. */
-  private insert(input: NewRelationInput, origin: { id: string; createdAt: string; createdBy: string }): RelationInfo {
+  private insert(input: NewRelationInput, origin: { id: string; createdAt: string; createdById: string }): RelationInfo {
     return transaction(this.db, () => {
       const type = this.typeRow(input.typeId);
       const rules = rulesOf(type);
@@ -349,7 +349,7 @@ export class RelationStore {
       const t = now();
       this.db
         .prepare(`INSERT INTO relation (${RELATION_COLUMNS.join(', ')}) VALUES (${RELATION_COLUMNS.map(() => '?').join(', ')})`)
-        .run(origin.id, type.id, sourceId, targetId, certainty, role, parentage, origin.createdAt, origin.createdBy, t, this.author, ...timeSpanValues(timeSpan));
+        .run(origin.id, type.id, sourceId, targetId, certainty, role, parentage, origin.createdAt, origin.createdById, t, this.authorId, ...timeSpanValues(timeSpan));
       this.touch([sourceId, targetId, ...replaced]);
       return this.relation(origin.id);
     });
@@ -430,7 +430,7 @@ export class RelationStore {
   /** Marks Entries as edited by this Author, now. */
   private touch(ids: string[]): void {
     const t = now();
-    for (const id of new Set(ids)) editEntry(this.db, this.author, id, ['relation'], t);
+    for (const id of new Set(ids)) editEntry(this.db, this.authorId, id, ['relation'], t);
   }
 
   // --- Relation Types and Groups -------------------------------------------------------------

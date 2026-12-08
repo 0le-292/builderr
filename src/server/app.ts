@@ -186,7 +186,7 @@ export function createApp(options: ServerOptions) {
   });
 
   // --- Worlds --------------------------------------------------------------------
-  const author = () => settings.author().id;
+  const authorId = () => settings.author().id;
 
   app.post('/api/worlds', async (c) => {
     const body = await readJson(c);
@@ -226,13 +226,13 @@ export function createApp(options: ServerOptions) {
   });
 
   // --- Entries ---------------------------------------------------------------------
-  const entries = (c: Context) => new EntryStore(worlds.db(c.req.param('id')!), author());
+  const entries = (c: Context) => new EntryStore(worlds.db(c.req.param('id')!), authorId());
 
   const templates = (c: Context) => new TemplateStore(worlds.db(c.req.param('id')!));
   const changeWorldSettings = <T>(c: Context, change: (db: WorldDb, authorId: string) => T): T => {
     const db = worlds.db(c.req.param('id')!);
-    const authorId = author();
-    return changeSettings(db, authorId, () => change(db, authorId));
+    const id = authorId();
+    return changeSettings(db, id, () => change(db, id));
   };
 
   /** Every change to types, Templates or lists answers with the complete new state. */
@@ -259,7 +259,7 @@ export function createApp(options: ServerOptions) {
   app.get('/api/worlds/:id/search', (c) => {
     const q = c.req.query('q') ?? '';
     if (q.length > LIMITS.nameMaxLength * 4) return fail(c, 'invalid_input');
-    return c.json(searchWorld(worlds.db(c.req.param('id')), author(), q));
+    return c.json(searchWorld(worlds.db(c.req.param('id')), authorId(), q));
   });
 
   app.post('/api/worlds/:id/entries', async (c) => {
@@ -279,7 +279,7 @@ export function createApp(options: ServerOptions) {
     if (!originalName || originalName.length > 255) return fail(c, 'invalid_input');
     const bytes = Buffer.from(await c.req.arrayBuffer());
     if (bytes.length > IMAGE_MAX_BYTES) return fail(c, 'image_too_large', 413);
-    return c.json(await saveImageFile(worlds, id, author(), originalName, bytes), 201);
+    return c.json(await saveImageFile(worlds, id, authorId(), originalName, bytes), 201);
   });
   app.get('/api/worlds/:id/images/:imageId', (c) =>
     readImageFile(worlds, c.req.param('id'), c.req.param('imageId'), c.req.query('preview') === '1'),
@@ -420,7 +420,7 @@ export function createApp(options: ServerOptions) {
   });
 
   // --- Relations (M2.1) -----------------------------------------------------------------
-  const relations = (c: Context) => new RelationStore(worlds.db(c.req.param('id')!), author());
+  const relations = (c: Context) => new RelationStore(worlds.db(c.req.param('id')!), authorId());
 
   /** Every change to Relation Types or Groups answers with the complete new state. */
   const relationTypesAfter = (c: Context, change: (r: RelationStore) => void, status: 200 | 201 = 200) =>

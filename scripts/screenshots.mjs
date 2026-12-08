@@ -1951,6 +1951,10 @@ try {
   await page.getByRole('button', { name: 'Open world folder', exact: true }).click();
   const response = await opened;
   check(response.ok(), 'Open world folder accepts the extracted Kethra Reach folder');
+  const backup = new DatabaseSync(join(worldFolder, 'world.sqlite.before-v11'), { readOnly: true });
+  const backupVersion = backup.prepare('PRAGMA user_version').get().user_version;
+  backup.close();
+  check(backupVersion === 11, 'Opening Kethra Reach kept an SQLite snapshot at schema version 11');
   const world = await response.json();
   await page.locator('.shell-world-title', { hasText: 'Kethra Reach' }).waitFor();
   await page.getByText('Present 50260 GZ', { exact: true }).waitFor();

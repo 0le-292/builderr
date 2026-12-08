@@ -1,5 +1,6 @@
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, rmdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import sharp from 'sharp';
 import { describe, expect, it } from 'vitest';
 import { AppSettingsStore } from '../src/server/app-settings';
@@ -51,6 +52,19 @@ describe('Author List', () => {
     expect(db.prepare('SELECT id, author, started_at, saved_at FROM entry_revision').get())
       .toEqual({ id: 8, author: jonas, started_at: at, saved_at: at });
     expect(db.prepare('SELECT created_by FROM image_file').get()).toEqual({ created_by: jonas });
+    const references = {
+      world: ['created_by'],
+      entry: ['created_by', 'trashed_by', 'updated_by'],
+      favorite: ['author'],
+      entry_revision: ['author'],
+      relation: ['created_by', 'updated_by'],
+      image_file: ['created_by'],
+    };
+    for (const [table, columns] of Object.entries(references)) {
+      const keys = db.prepare(`PRAGMA foreign_key_list(${table})`).all().filter((key) => key.table === 'author_list');
+      expect(keys.map((key) => key.from).sort()).toEqual(columns);
+      expect(keys.every((key) => key.to === 'id' && key.on_update === 'CASCADE')).toBe(true);
+    }
     expect(db.prepare('PRAGMA foreign_key_check').all()).toEqual([]);
     expect(db.prepare('SELECT * FROM change_log').all()).toEqual([]);
     expect((await s.call('GET', `${base}/entries/ilya`)).body).toMatchObject({
@@ -100,8 +114,24 @@ describe('Author List', () => {
       expect((await restarted.call('GET', `/api/worlds/${worldId}/entries/ilya`)).body)
         .toMatchObject({ createdBy: 'Avery', favorite: true });
       expect(db.prepare("SELECT count(*) AS n FROM change_log WHERE kind = 'settings' AND author_id = ?").get(id!))
-        .toEqual({ n: 1 });
+        .toEqual({ n: 0 });
     }
+  });
+
+  it('claims the current name when a migrated World also has an earlier name', async () => {
+    const s = testServer();
+    const path = m5World(s.worldsDir, 'old');
+    await s.call('PUT', '/api/app/author', { name: 'Jonas' });
+    await s.call('PUT', '/api/app/author', { name: 'Mara' });
+    const authorId = s.settings.author().id;
+
+    expect((await s.call('POST', '/api/worlds/open', { path })).status).toBe(200);
+    const db = s.worlds.db('old');
+    expect(db.prepare('SELECT id, name FROM author_list WHERE id = ?').get(authorId)).toEqual({ id: authorId, name: 'Mara' });
+    expect((await s.call('GET', '/api/worlds/old/entries/ilya')).body).toMatchObject({
+      createdBy: 'Mara', updatedBy: 'Jonas', favorite: true,
+    });
+    expect((await s.call('GET', '/api/worlds/old/entries/kira')).body.favorite).toBe(false);
   });
 
   it('keeps distinct installations with the same name separate after M5', async () => {
@@ -114,6 +144,45 @@ describe('Author List', () => {
     expect((await other.call('GET', `${s.base}/entries/${entry.id}`)).body.favorite).toBe(false);
     await other.call('PUT', '/api/app/author', { name: 'Jonas' });
     expect((await s.call('GET', `${s.base}/entries/${entry.id}`)).body.createdBy).toBe('Mara');
+  });
+});
+
+describe('World migration backup', () => {
+  it('keeps one SQLite snapshot with the last structure version and leaves new Worlds without a backup', async () => {
+    const s = await worldServer();
+    expect(readdirSync(s.world.path).filter((name) => name.startsWith('world.sqlite.before-v'))).toEqual([]);
+
+    const path = m5World(s.worldsDir, 'old');
+    writeFileSync(join(path, 'world.sqlite.before-v10'), '');
+    writeFileSync(join(path, 'world.sqlite.before-v-notes'), '');
+    expect((await s.call('POST', '/api/worlds/open', { path })).status).toBe(200);
+    expect(readdirSync(path).sort()).toEqual(['world.sqlite', 'world.sqlite.before-v-notes', 'world.sqlite.before-v11']);
+    const backup = new DatabaseSync(join(path, 'world.sqlite.before-v11'), { readOnly: true });
+    try {
+      expect(backup.prepare('PRAGMA user_version').get()).toEqual({ user_version: 11 });
+      expect(backup.prepare("SELECT created_by, updated_by FROM entry WHERE id = 'ilya'").get())
+        .toEqual({ created_by: 'Mara', updated_by: 'Jonas' });
+      expect(backup.prepare('PRAGMA integrity_check').get()).toEqual({ integrity_check: 'ok' });
+    } finally {
+      backup.close();
+    }
+    expect(s.worlds.db('old').prepare('PRAGMA user_version').get()).toEqual({ user_version: 12 });
+  });
+
+  it('leaves the old World intact when the backup cannot be published, then allows a retry', async () => {
+    const s = testServer();
+    const path = m5World(s.worldsDir, 'old');
+    const destination = join(path, 'world.sqlite.before-v11');
+    mkdirSync(destination);
+    expect((await s.call('POST', '/api/worlds/open', { path })).status).toBe(400);
+    const original = new DatabaseSync(join(path, 'world.sqlite'), { readOnly: true });
+    try {
+      expect(original.prepare('PRAGMA user_version').get()).toEqual({ user_version: 11 });
+    } finally {
+      original.close();
+    }
+    rmdirSync(destination);
+    expect((await s.call('POST', '/api/worlds/open', { path })).status).toBe(200);
   });
 });
 
@@ -139,6 +208,13 @@ describe('Change Log', () => {
     });
     expect(upload.status).toBe(201);
     const image = await upload.json() as { id: string };
+    const db = s.worlds.db(s.world.id);
+    expect(db.prepare("SELECT entry_id FROM change_log WHERE kind = 'image'").all()).toEqual([]);
+    const inline = { type: 'inlineImage', attrs: { imageId: image.id, size: 'small', caption: 'Portrait' } };
+    for (const words of ['One two', 'One two three']) {
+      const doc = text(words);
+      await write('PUT', `${path}/text`, { text: { ...doc, content: [...doc.content, inline] } });
+    }
     await write('PUT', `${path}/image`, { imageId: image.id });
     await write('POST', `${s.base}/relations`, { typeId: 'parent-of', sourceId: entry.id, targetId: target.id });
     await write('POST', `${path}/trash`);
@@ -148,11 +224,10 @@ describe('Change Log', () => {
     await write('POST', `${path}/trash`);
     await write('DELETE', `${s.base}/trash/${entry.id}`);
 
-    const db = s.worlds.db(s.world.id);
     const logs = db.prepare('SELECT entry_id, kind, author_id, changed_at FROM change_log ORDER BY id').all();
     expect(logs.map((row) => [row.entry_id, row.kind])).toEqual([
       [null, 'create'], [entry.id, 'create'], [target.id, 'create'], [entry.id, 'rename'], [entry.id, 'alias'],
-      [entry.id, 'field'], [entry.id, 'text'], [null, 'image'], [entry.id, 'image'], [entry.id, 'relation'],
+      [entry.id, 'field'], [entry.id, 'text'], [entry.id, 'image'], [entry.id, 'image'], [entry.id, 'relation'],
       [target.id, 'relation'], [entry.id, 'trash'], [entry.id, 'restore'], [null, 'settings'], [null, 'settings'],
       [entry.id, 'trash'], [entry.id, 'delete_forever'],
     ]);
