@@ -364,10 +364,20 @@ export async function serverModeScreenshots({ launch, quit, shot, check, worldsD
     }
     check(existsSync(destination), 'Download as ZIP saves a file through the native save dialog');
     execFileSync('unzip', ['-tq', destination]);
+    const zipContents = execFileSync('unzip', ['-Z1', destination], { encoding: 'utf8' });
+    check(!zipContents.includes('world.sqlite.before-v'), 'the ZIP omits the local SQLite migration backup');
     await button('Open Kethra Reach', kethraRows.first()).click();
     await openEntry('Kethra IV');
     check(await page.locator('.wb-prose[contenteditable="false"]').isVisible(), 'the moved local World has a read-only editor');
     await shotState('entry-moved');
+    check(await button('New entry').count() === 0 && await page.locator('.wb-entry-head-actions [aria-pressed]').count() === 0,
+      'the moved local World has no new Entry or Favorite action');
+    await page.locator('.wb-world').click();
+    check(await menuItem('Settings').count() === 0, 'the moved local World does not offer writable World Settings');
+    await menuItem('Trash (2)').click();
+    await page.getByRole('heading', { name: 'Trash', exact: true }).waitFor();
+    check(await button('Restore').count() === 0 && await button('Empty trash').count() === 0,
+      'the moved local World shows Trash without write actions');
     await button('Open server world').click();
     await page.locator('.shell-world-title', { hasText: 'Kethra Reach' }).waitFor();
     check(await button('New entry').isVisible(), 'Open server world returns to the editable copy');
