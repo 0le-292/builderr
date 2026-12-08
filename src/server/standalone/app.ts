@@ -13,7 +13,7 @@ import { viewStores, worldContentRoutes } from '../world-routes';
 import { WorldStore } from '../world-store';
 import { Accounts } from './accounts';
 import { openServerDb, SERVER_DB_FILE_NAME } from './db';
-import { ServerWorlds } from './worlds';
+import { ServerWorlds, WORLDS_DIR_NAME } from './worlds';
 
 export interface ServerAppOptions {
   /** Server database and Worlds live here. */
@@ -28,7 +28,7 @@ export function createServerApp(options: ServerAppOptions) {
   const db = openServerDb(join(options.dataDir, SERVER_DB_FILE_NAME));
   const accounts = new Accounts(db);
   const worlds = new WorldStore();
-  const serverWorlds = new ServerWorlds(db, accounts, worlds, join(options.dataDir, 'worlds'));
+  const serverWorlds = new ServerWorlds(db, accounts, worlds, join(options.dataDir, WORLDS_DIR_NAME));
   const app = new Hono<Env>();
   app.onError(onError);
 

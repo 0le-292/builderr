@@ -1,0 +1,16 @@
+**
+!Dockerfile
+!package.json
+!package-lock.json
+!vite.server.config.ts
+!deploy/
+!deploy/builderr
+!src/
+!src/server/
+!src/server/**
+!src/shared/
+!src/shared/**
+!src/renderer/
+!src/renderer/src/
+!src/renderer/src/i18n/
+!src/renderer/src/i18n/en.json

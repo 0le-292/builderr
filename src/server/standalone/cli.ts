@@ -5,7 +5,9 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import en from '../../renderer/src/i18n/en.json';
 import { Accounts } from './accounts';
+import { parseBackupSchedule, scheduleBackups } from './backup-schedule';
 import { openServerDb, SERVER_DB_FILE_NAME } from './db';
+import { prepareServerData } from './prepare-data';
 import { startStandaloneServer } from './serve';
 
 export interface CliResult {
@@ -29,15 +31,30 @@ export async function runCli(args: string[], env: Record<string, string | undefi
       print(text('badPort', { port: env.BUILDERR_PORT! }));
       return { exitCode: 1 };
     }
-    const { url, stop } = await startStandaloneServer({
+    const backups = {
+      dataDir,
+      backupDir: env.BUILDERR_BACKUP_DIR || join(dataDir, 'backups'),
+      keep: Number(env.BACKUP_KEEP ?? '14'),
+    };
+    if (!Number.isSafeInteger(backups.keep) || backups.keep < 1) {
+      throw new Error('BACKUP_KEEP must be a positive integer');
+    }
+    const matches = parseBackupSchedule(env.BACKUP_SCHEDULE ?? '0 3 * * *');
+    await prepareServerData(backups, env.BUILDERR_VERSION || 'dev');
+
+    const server = await startStandaloneServer({
       dataDir,
       // Only this computer unless told otherwise; the container sets 0.0.0.0.
       host: env.BUILDERR_HOST || '127.0.0.1',
       port,
       testServer: env.BUILDERR_TEST_SERVER === 'true',
     });
-    print(text('listening', { url, dataDir }));
-    return { exitCode: 0, stop };
+    const stopBackups = scheduleBackups(backups, matches);
+    print(text('listening', { url: server.url, dataDir }));
+    return {
+      exitCode: 0,
+      stop: async () => { await Promise.all([server.stop(), stopBackups()]); },
+    };
   }
 
   if (command === 'reset-password' && rest.length === 1) {

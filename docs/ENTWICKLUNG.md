@@ -115,6 +115,10 @@ node dist/server/builderr.js reset-password <E-Mail>  # neues Passwort ausgeben,
 | `BUILDERR_HOST` | Adresse, auf der der Server hört. Im Container `0.0.0.0` | `127.0.0.1` |
 | `BUILDERR_PORT` | Port | `4100` |
 | `BUILDERR_TEST_SERVER` | `true` kennzeichnet einen Test-Server | aus |
+| `BUILDERR_VERSION` | Version für die Sicherung vor einem Versionswechsel | `dev` |
+| `BUILDERR_BACKUP_DIR` | Sicherungsordner (im Container `/backups`) | `backups/` im Daten-Ordner |
+| `BACKUP_SCHEDULE` | Sicherungszeit als fünf Cron-Felder in der lokalen Zeitzone (`TZ`) | `0 3 * * *` |
+| `BACKUP_KEEP` | Anzahl der aufbewahrten Sicherungen | `14` |
 
 - **Ohne Anmeldung** gehen nur `GET /api/version`, Registrieren (`POST /api/accounts`) und Anmelden (`POST /api/sessions`). Alles andere braucht `Authorization: Bearer <Schlüssel>`.
 - **Rechte an einer Stelle:** Jede Anfrage unter `/api/worlds/:id` läuft zuerst durch die Prüfung in `standalone/app.ts`. Ein fremdes Konto bekommt `world_not_found`, als gäbe es die Welt nicht. Ein Test ruft dafür jede vorhandene Welt-Route auf.
