@@ -1,4 +1,12 @@
 {
+  "serverCli": {
+    "listening": "Builderr server listening on {url}, data in {dataDir}",
+    "usage": "Usage: builderr [serve] | builderr reset-password <email>",
+    "badPort": "BUILDERR_PORT must be a number from 0 to 65535, not {port}",
+    "noServer": "There is no server database in {dataDir}. Set BUILDERR_DATA_DIR to the server's data folder.",
+    "unknownEmail": "No account uses the email {email}",
+    "newPassword": "New password for {email}: {password}"
+  },
   "closeWindow": {
     "notSaved": "Your latest changes are not saved",
     "saveFailed": "Saving failed. If you close now, the changes since the last save are lost.",
@@ -397,7 +405,15 @@
     "relation_type_in_use": "This relation type is used by relations",
     "relation_type_has_field": "A reference field is built on this relation type. Delete the field first",
     "relation_direction_locked": "One-way or two-way can only change while the relation type has no relations",
-    "role_too_long": "Use at most 60 characters"
+    "role_too_long": "Use at most 60 characters",
+    "email_invalid": "Enter a valid email address",
+    "email_taken": "An account already uses this email. Sign in or use a different email.",
+    "password_too_short": "Use at least 8 characters",
+    "password_too_long": "Use at most 200 characters",
+    "login_failed": "Email or password is incorrect. Check both and try again.",
+    "account_not_found": "This account no longer exists",
+    "world_not_found": "This world is not on the server, or you no longer have access to it",
+    "forbidden": "Only the owner or the server admin can do this"
   },
   "fields": {
     "gender": "Gender",

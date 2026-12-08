@@ -6,7 +6,9 @@ Kurzer Überblick für Coding-Agenten und Neugierige. Begriffe siehe [GLOSSARY.m
 
 | Ordner | Was drin ist |
 |---|---|
-| `src/server/` | Der interne Server (ADR 0001). Kein Electron-Code, läuft auch in reinem Node und später auf dem VPS. |
+| `src/server/` | Der Server (ADR 0001): im Programm der interne, auf dem VPS der eigenständige (`standalone/`). Kein Electron-Code, läuft auch in reinem Node. |
+| `src/server/standalone/` | Der eigenständige Server (M6.2): Server-Datenbank (`db.ts`), Konten und Anmeldungen (`accounts.ts`, `password.ts`), Welten, Rechte und Members (`worlds.ts`), Routen (`app.ts`), Befehle (`cli.ts`). |
+| `src/server/world-routes.ts` | Alles, was in einer geöffneten Welt liest und schreibt. Programm und eigenständiger Server nutzen dieselben Routen. |
 | `src/server/db/` | Welt-Datei öffnen, Struktur-Versionen (`migrations.ts`). |
 | `src/server/db/time-span-columns.ts` | Liest und schreibt die Spalten für Anfang und Ende eines Zeitraums. |
 | `src/server/entry-store.ts` | Einträge: anlegen, umbenennen, Zweitnamen, Feldwerte, Zusatzfelder, Papierkorb, Favoriten. |
@@ -97,6 +99,28 @@ Kurzer Überblick für Coding-Agenten und Neugierige. Begriffe siehe [GLOSSARY.m
 - **Timeline (M3.2):** Positionen rechnen in Jahren ab dem linken Rand, nicht als riesige Scrollbreite, damit auch Millionen Jahre bei Monats-Zoom gehen; nach links/rechts bewegt die Seite selbst (Ziehen, Umschalt + Mausrad), nach oben/unten scrollt der Browser. Die Present-Linie steht am gespeicherten Datum. Bei Jahresfeinheit ist das der 1.1., bei Monatsfeinheit der erste Tag des Monats. Before, after und unbekannte Grenzen haben eine feste Breite in Pixeln (`timeline-fade`), weil es keine echte Länge gibt. Hervorhebung, eingeklappte Gruppen und Zoom bleiben nur, solange die Welt offen ist.
 - **„Show on timeline“ (#62):** gibt es bei jedem Eintrag. Ziel beim Springen: eigene Zeile, sonst die erste angezeigte Verbindung mit Zeitraum, sonst die Karte unter Undated; nichts davon: Hinweis „Nothing dated yet“. Der Server liefert dafür den Namen in `highlight.name` mit. Ein offener Zeitraum, der erst nach der Present beginnt, bekommt einen kurzen Balken mit dem Pfeil direkt dahinter (`timeline/marks.ts`). Achse und Present-Linie stehen auch ohne datierte Zeilen.
 - **Jahreszahlen** sind auf ±250 Millionen begrenzt. Grund: ADR 0003 speichert Sekunden seit Jahr 0 als eine Zahl, und JavaScript rechnet ganze Zahlen nur bis etwa 285 Millionen Jahre exakt.
+
+## Eigenständiger Server (M6.2)
+
+`npm run build` (oder `npm run build:server`) erzeugt `dist/server/builderr.js`. Es läuft in reinem Node und holt seine Pakete aus `node_modules`.
+
+```
+node dist/server/builderr.js                          # Server starten
+node dist/server/builderr.js reset-password <E-Mail>  # neues Passwort ausgeben, beendet alle Anmeldungen
+```
+
+| Umgebungsvariable | Bedeutung | Standard |
+|---|---|---|
+| `BUILDERR_DATA_DIR` | Daten-Ordner mit `server.sqlite`, `worlds/` und `views/` | `/data` |
+| `BUILDERR_HOST` | Adresse, auf der der Server hört. Im Container `0.0.0.0` | `127.0.0.1` |
+| `BUILDERR_PORT` | Port | `4100` |
+| `BUILDERR_TEST_SERVER` | `true` kennzeichnet einen Test-Server | aus |
+
+- **Ohne Anmeldung** gehen nur `GET /api/version`, Registrieren (`POST /api/accounts`) und Anmelden (`POST /api/sessions`). Alles andere braucht `Authorization: Bearer <Schlüssel>`.
+- **Rechte an einer Stelle:** Jede Anfrage unter `/api/worlds/:id` läuft zuerst durch die Prüfung in `standalone/app.ts`. Ein fremdes Konto bekommt `world_not_found`, als gäbe es die Welt nicht. Ein Test ruft dafür jede vorhandene Welt-Route auf.
+- **Welten öffnen sich erst beim ersten Zugriff.** Die Sicherung vor einem Umbau (M6.3) muss deshalb nur vor dem Start des Servers laufen.
+- **Anmeldeschlüssel** laufen nicht ab. In der Datenbank steht nur ihr Hash, eine Sicherung meldet also niemanden an.
+- **Gemerkte Ansichten** (Netz, Family Tree, Structure) liegen auf dem Server je Konto.
 
 ## Befehle (nur in der Cloud-Umgebung)
 

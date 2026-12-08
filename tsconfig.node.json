@@ -4,5 +4,5 @@
     "lib": ["ES2023"],
     "types": ["node"]
   },
-  "include": ["src/main", "src/preload", "src/server", "src/shared", "test", "electron.vite.config.ts", "vitest.config.ts"]
+  "include": ["src/main", "src/preload", "src/server", "src/shared", "test", "electron.vite.config.ts", "vitest.config.ts", "vite.server.config.ts"]
 }
