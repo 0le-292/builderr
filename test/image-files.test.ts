@@ -1,5 +1,6 @@
 import { cpSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import sharp from 'sharp';
 import { describe, expect, it } from 'vitest';
 import { IMAGE_MAX_BYTES, type ImageFile } from '../src/shared/api';
@@ -80,6 +81,51 @@ describe('Image Files and Entry Images', () => {
     expect((await s.call('GET', `${s.base}/entries/${entry.id}`)).body.entryImageId).toBe(file.id);
     const response = await s.app.request(`${s.base}/images/${file.id}`, { headers });
     expect(Buffer.from(await response.arrayBuffer())).toEqual(bytes);
+  });
+
+  it('copies an Inline Image between Local World folders with the same World ID', async () => {
+    const source = await worldServer();
+    const targetFolder = join(source.worldsDir, 'Copy');
+    cpSync(source.world.path, targetFolder, { recursive: true });
+
+    const original = await image();
+    const file = await (await upload(source, original)).json() as ImageFile;
+    await source.call('POST', `${source.base}/close`);
+    await source.call('DELETE', '/api/app/recent', { path: source.world.path });
+    const target = await source.call('POST', '/api/worlds/open', { path: targetFolder });
+    expect(target.body.id).toBe(source.world.id);
+    expect(target.body.clipboardSourceId).not.toBe(source.world.clipboardSourceId);
+    expect((await source.call('GET', `${source.base}/images/${file.id}`)).status).toBe(404);
+
+    const path = `/api/clipboard/worlds/${source.world.clipboardSourceId}/images/${file.id}`;
+    expect((await source.app.request(path, { headers: { host: headers.host } })).status).toBe(401);
+    const copied = await source.app.request(path, { headers });
+    expect(copied.status).toBe(200);
+    const bytes = new Uint8Array(await copied.arrayBuffer());
+    expect(Buffer.from(bytes)).toEqual(original);
+
+    const entry = await source.create('Copied map');
+    const newFile = await (await upload(source, bytes)).json() as ImageFile;
+    expect(newFile.id).not.toBe(file.id);
+    const text = { type: 'doc', content: [
+      { type: 'inlineImage', attrs: { imageId: newFile.id, size: 'small', caption: 'An old map' } },
+    ] };
+    const saved = await source.call('PUT', `${source.base}/entries/${entry.id}/text`, { text });
+    expect(saved.status).toBe(200);
+    expect(saved.body.text).toEqual(text);
+    expect(readFileSync(join(targetFolder, 'images', newFile.id))).toEqual(original);
+  });
+
+  it('refuses to read a copied image after its source World was upgraded by a newer app', async () => {
+    const source = await worldServer();
+    const file = await (await upload(source, await image())).json() as ImageFile;
+    await source.call('POST', `${source.base}/close`);
+    const db = new DatabaseSync(join(source.world.path, 'world.sqlite'));
+    db.exec('PRAGMA user_version = 9999');
+    db.close();
+
+    const path = `/api/clipboard/worlds/${source.world.clipboardSourceId}/images/${file.id}`;
+    expect((await source.call('GET', path)).body).toEqual({ error: { code: 'world_newer_than_app' } });
   });
 
   it('sets, replaces, removes and restores the reference while retaining all Image Files', async () => {

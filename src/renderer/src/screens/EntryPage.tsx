@@ -22,6 +22,7 @@ import { PlaceOverview } from './PlaceOverview';
 
 interface Props {
   worldId: string;
+  clipboardSourceId: string;
   readOnly?: boolean;
   worldTime: WorldTime;
   entryId: string;
@@ -285,12 +286,13 @@ export function EntryPage(props: Props) {
 
       <div className="entry-body">
         <div className="entry-text">
-          {readOnly || contentLocked ? <EntryReader worldId={worldId} entry={entry} world={{
+          {readOnly || contentLocked ? <EntryReader worldId={worldId} clipboardSourceId={props.clipboardSourceId} entry={entry} world={{
             entryId: entry.id, entries, mentioned: entry.mentioned, types,
             openEntry: onOpenEntry, createEntry: async () => null,
           }} /> : <EntryEditor
             key={editorKey}
             worldId={worldId}
+            clipboardSourceId={props.clipboardSourceId}
             entry={entry}
             world={{ entryId: entry.id, entries, mentioned: entry.mentioned, types, openEntry: onOpenEntry, createEntry: onCreateEntry }}
             onSaved={setEntry}

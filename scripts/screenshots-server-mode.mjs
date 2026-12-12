@@ -82,9 +82,10 @@ export async function serverModeScreenshots({ launch, quit, shot, check, worldsD
           return { canceled: false, filePaths: [path] };
         };
       }, folder);
-      const response = page.waitForResponse((response) => response.url().endsWith('/api/worlds/open') && response.ok());
-      await button('Open world folder').click();
-      return (await response).json();
+      const response = page.waitForResponse((response) => response.url().endsWith('/api/worlds/open'));
+      const [opened] = await Promise.all([response, button('Open world folder').evaluate((element) => element.click())]);
+      if (!opened.ok()) throw new Error(`Opening World folder: ${opened.status()} ${await opened.text()}`);
+      return opened.json();
     };
     const api = (path) => page.evaluate(async (relative) => {
       const response = await fetch(window.wb.serverUrl + relative);
@@ -235,6 +236,7 @@ export async function serverModeScreenshots({ launch, quit, shot, check, worldsD
     await switchWorld();
     await page.getByText(/Owner: Mara Vale/).waitFor();
     await shotState('my-worlds-server');
+
     const ashfall = page.locator('.start-world', { hasText: 'Ashfall Chronicles' });
     await button('Actions for Ashfall Chronicles', ashfall).click();
     await menuItem('Members…').waitFor();
@@ -432,6 +434,25 @@ export async function serverModeScreenshots({ launch, quit, shot, check, worldsD
       remoteBase, worldId: hosted.id, kethraId: entries.find((entry) => entry.name === 'Kethra IV').id,
     });
 
+    await switchWorld();
+    const copyFolder = join(worldsDir, 'downloaded-world', 'Kethra Reach');
+    mkdirSync(copyFolder, { recursive: true });
+    execFileSync('unzip', ['-q', destination, '-d', copyFolder]);
+    const localCopy = await chooseFolder(copyFolder);
+    check(!localCopy.moved, 'the downloaded ZIP opens as a normal Local World');
+    await openEntry('Kethra IV');
+    await page.locator('.entry-editor[contenteditable="true"]').waitFor();
+    await page.getByText(/Last edited by Mara Vale/i).waitFor();
+    await shot(page, 'm6.6-download-opened');
+
+    const secondCopyFolder = join(worldsDir, 'second-downloaded-world', 'Kethra Reach');
+    mkdirSync(secondCopyFolder, { recursive: true });
+    execFileSync('unzip', ['-q', destination, '-d', secondCopyFolder]);
+    await inlineImageClipboard({
+      page, app, button, dialog, check, shot, switchWorld, localCopy,
+      openLocal: () => chooseFolder(copyFolder), openSecondCopy: () => chooseFolder(secondCopyFolder),
+    });
+
     // A move the server never confirmed: the Author can cancel it.
     await switchWorld();
     await button('Create world').click();
@@ -472,6 +493,85 @@ export async function serverModeScreenshots({ launch, quit, shot, check, worldsD
     if (app) await quit(app);
     for (const server of cleanup.reverse()) await server.stop();
   }
+}
+
+async function inlineImageClipboard({ page, app, button, dialog, check, shot, switchWorld, localCopy, openLocal, openSecondCopy }) {
+  const prose = page.locator('.entry-editor');
+  const caption = 'Kethra IV from orbit';
+  const image = () => prose.getByRole('img', { name: caption, exact: true }).first();
+  const waitImage = () => page.waitForFunction((alt) => [...document.querySelectorAll('.entry-editor img')]
+    .some((img) => img.alt === alt && img.complete && img.naturalWidth > 0), caption);
+  const copy = async () => {
+    await waitImage();
+    const url = new URL(await image().getAttribute('src'));
+    url.search = '';
+    await image().click();
+    const viewer = page.getByRole('dialog', { name: caption, exact: true });
+    await viewer.waitFor();
+    await page.keyboard.press('Escape');
+    await viewer.waitFor({ state: 'detached' });
+    await prose.focus();
+    await page.keyboard.press('Control+c');
+    const html = await app.evaluate(async ({ clipboard }) => {
+      const [item] = await clipboard.read();
+      return item?.types.includes('text/html') ? (await item.getType('text/html')).text() : '';
+    });
+    const sourceId = html.match(/data-image-source="([^"]+)"/)?.[1];
+    check(sourceId && html.includes('data-image-id'), 'copy selects the Inline Image and identifies its source');
+    const imageId = url.pathname.split('/').pop();
+    url.pathname = `/api/clipboard/worlds/${sourceId}/images/${imageId}`;
+    return url.href;
+  };
+  const createEntry = async (name) => {
+    await button('New entry', page.locator('.title-bar')).click();
+    const form = dialog('New entry');
+    await form.getByLabel('Name', { exact: true }).fill(name);
+    await form.getByRole('radio', { name: 'Character', exact: true }).click();
+    await button('Create entry', form).click();
+    await page.getByRole('heading', { name, exact: true }).last().waitFor();
+  };
+  const paste = async (sourceUrl) => {
+    await page.locator('.entry-editor[contenteditable="true"]').waitFor();
+    await prose.focus();
+    const saved = page.waitForResponse((response) =>
+      response.request().method() === 'PUT' && response.url().endsWith('/text') && response.ok());
+    await page.keyboard.press('Control+v');
+    await waitImage();
+    check((await image().locator('xpath=ancestor::figure').getAttribute('class')).includes('is-small'),
+      'pasting keeps the Inline Image size and caption');
+    const url = new URL(await image().getAttribute('src'));
+    url.search = '';
+    check(url.pathname.split('/').pop() !== new URL(sourceUrl).pathname.split('/').pop(),
+      'pasting uses a new Image File ID in the target World');
+    const hashes = await page.evaluate(async (urls) => Promise.all(urls.map(async (url) => {
+      const response = await fetch(url);
+      if (!response.ok) throw new Error(`Reading clipboard fixture: ${response.status}`);
+      return [...new Uint8Array(await crypto.subtle.digest('SHA-256', await response.arrayBuffer()))].join(',');
+    })), [sourceUrl, url.href]);
+    check(hashes[0] === hashes[1], 'pasting copies the original image bytes');
+    await saved;
+  };
+
+  const localImage = await copy();
+  await switchWorld();
+  await button('Open Ashfall Chronicles').click();
+  await createEntry('Imported Image');
+  await paste(localImage);
+  await shot(page, 'm6.6-inline-image-server');
+
+  const serverImage = await copy();
+  await switchWorld();
+  await openLocal();
+  await createEntry('Returned Image');
+  await paste(serverImage);
+  const returnedImage = await copy();
+  await switchWorld();
+  const secondCopy = await openSecondCopy();
+  check(secondCopy.id === localCopy.id && secondCopy.clipboardSourceId !== localCopy.clipboardSourceId,
+    'the two extracted copies share the World ID and have different clipboard sources');
+  await createEntry('Image from another local copy');
+  await paste(returnedImage);
+  await shot(page, 'm6.6-inline-image-local-copy');
 }
 
 /**

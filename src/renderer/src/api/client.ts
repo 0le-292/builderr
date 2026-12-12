@@ -63,6 +63,11 @@ export class ApiError extends Error {
 export const base = window.wb?.serverUrl ?? '';
 
 async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const response = await request(method, path, body);
+  return (response.status === 204 ? undefined : await response.json().catch(() => null)) as T;
+}
+
+async function request(method: string, path: string, body?: unknown): Promise<Response> {
   const binary = body instanceof Blob;
   // In a Server World, changes need the server (M6.5). Only the open text keeps its draft meanwhile.
   const live = isLiveWorldPath(path);
@@ -82,17 +87,16 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
   } finally {
     if (counted) updateConnection({ writing: Math.max(0, connectionState().writing - 1) });
   }
-  if (res.status === 204) return undefined as T;
-  const data: unknown = await res.json().catch(() => null);
   if (!res.ok) {
-    const { code, ...details } = (data as ApiErrorBody | null)?.error ?? { code: 'internal' as const };
+    const data: ApiErrorBody | null = await res.json().catch(() => null);
+    const { code, ...details } = data?.error ?? { code: 'internal' as const };
     if (live && code === 'server_unreachable') {
       connectionLost();
       throw new ApiError('no_connection');
     }
     throw new ApiError(code ?? 'internal', details);
   }
-  return data as T;
+  return res;
 }
 
 export const api = {
@@ -150,6 +154,12 @@ export const api = {
   },
   imageUrl: (world: string, id: string, preview = false) =>
     `${base}/api/worlds/${world}/images/${encodeURIComponent(id)}${preview ? '?preview=1' : ''}`,
+  clipboardImage: async (world: string, id: string) => {
+    const path = `/api/clipboard/worlds/${encodeURIComponent(world)}/images/${encodeURIComponent(id)}`;
+    const response = await request('GET', path);
+    const image = await response.blob();
+    return new File([image], id, { type: image.type });
+  },
   setEntryImage: (world: string, entry: string, imageId: string | null, expected?: string | null) =>
     call<EntryDetail>('PUT', `/api/worlds/${world}/entries/${entry}/image`, { imageId, expected }),
   createEntry: (world: string, input: CreateEntryInput) => call<EntryDetail>('POST', `/api/worlds/${world}/entries`, input),

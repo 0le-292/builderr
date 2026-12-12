@@ -141,7 +141,7 @@ describe('opening a world', () => {
     expect(state.recentWorlds).toEqual([{ path: created.body.path, name: 'Andara Reach', available: true }]);
 
     const opened = await (await call('POST', '/api/worlds/open', { path: created.body.path })).json();
-    expect(opened).toEqual(created.body);
+    expect(opened).toEqual({ ...created.body, clipboardSourceId: expect.any(String) });
   });
 
   it('says so when a folder is not a world', async () => {

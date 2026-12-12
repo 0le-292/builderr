@@ -99,6 +99,7 @@ function TrashError({ message, onRetry }: { message: string; onRetry: () => void
 
 interface TrashedEntryPageProps extends TrashActions {
   worldId: string;
+  clipboardSourceId: string;
   entry: TrashedEntry;
   entries: EntrySummary[];
   types: Map<string, EntryTypeInfo>;
@@ -106,7 +107,7 @@ interface TrashedEntryPageProps extends TrashActions {
   onOpenEntry: (id: string) => void;
 }
 
-export function TrashedEntryPage({ worldId, entry, entries, types, error, onOpenEntry, ...actions }: TrashedEntryPageProps) {
+export function TrashedEntryPage({ worldId, clipboardSourceId, entry, entries, types, error, onOpenEntry, ...actions }: TrashedEntryPageProps) {
   const [detail, setDetail] = useState<EntryDetail | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [retry, setRetry] = useState(0);
@@ -134,7 +135,7 @@ export function TrashedEntryPage({ worldId, entry, entries, types, error, onOpen
       {error && <p className="trash-error text-ui" role="alert">{error}</p>}
       {loadError && <TrashError message={loadError} onRetry={() => setRetry((n) => n + 1)} />}
       {detail?.text && (
-        <EntryReader worldId={worldId} entry={detail} world={{
+        <EntryReader worldId={worldId} clipboardSourceId={clipboardSourceId} entry={detail} world={{
           entryId: entry.id, entries, types, mentioned: detail.mentioned,
           openEntry: onOpenEntry, createEntry: async () => null,
         }} />
@@ -143,12 +144,12 @@ export function TrashedEntryPage({ worldId, entry, entries, types, error, onOpen
   );
 }
 
-export function EntryReader({ worldId, entry, world }: { worldId: string; entry: EntryDetail; world: EditorWorld }) {
+export function EntryReader({ worldId, clipboardSourceId, entry, world }: { worldId: string; clipboardSourceId: string; entry: EntryDetail; world: EditorWorld }) {
   const worldRef = useRef(world);
   worldRef.current = world;
   const [options] = useState(() => ({
     editable: false,
-    extensions: editorExtensions({ world: worldRef, worldId, entryName: entry.name }),
+    extensions: editorExtensions({ world: worldRef, worldId, clipboardSourceId, entryName: entry.name }),
     content: entry.text ?? undefined,
     editorProps: { attributes: { class: 'wb-prose text-prose' } },
   }));
