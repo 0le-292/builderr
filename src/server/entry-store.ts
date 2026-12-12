@@ -313,6 +313,32 @@ export class EntryStore {
     return this.get(id);
   }
 
+  /**
+   * Keeps `doc` as a Revision of its own without changing the Entry's text (Server Mode, M6.5):
+   * text that arrived after a Take Over or that was written offline while someone else changed the Entry.
+   */
+  saveRevision(id: string, doc: TextDoc): void {
+    // Also for an Entry in the Trash: it gets the text back when restored.
+    this.get(id);
+    if (isTextTooLong(doc)) throw new WorldError('entry_text_too_long');
+    const t = now();
+    this.db.prepare('INSERT INTO entry_revision (entry_id, doc, author, started_at, saved_at) VALUES (?, ?, ?, ?, ?)')
+      .run(id, JSON.stringify(doc), this.authorId, t, t);
+  }
+
+  /**
+   * Writer Name of the last other Author who changed the text, Fields, Aliases, name or
+   * Entry Image after `since` (an `updatedAt` the app saw), or null. Relations do not count.
+   */
+  changedByOthersSince(id: string, since: string): string | null {
+    const row = this.db.prepare(`
+      SELECT a.name FROM change_log c JOIN author_list a ON a.id = c.author_id
+      WHERE c.entry_id = ? AND c.changed_at > ? AND c.author_id <> ?
+        AND c.kind IN ('text', 'field', 'alias', 'image', 'rename')
+      ORDER BY c.changed_at DESC, c.id DESC LIMIT 1`).get(id, since, this.authorId) as { name: string } | undefined;
+    return row?.name ?? null;
+  }
+
   /** Every Entry `id`'s text mentions that still exists, with its current name. */
   private mentioned(id: string): MentionedEntry[] {
     const rows = this.db

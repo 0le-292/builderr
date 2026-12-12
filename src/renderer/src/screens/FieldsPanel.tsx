@@ -66,9 +66,9 @@ export function FieldsPanel({ worldId, entry, type, catalog, fields, references,
             setAdding(false);
           }}
         />
-      ) : !connectionContext.readOnly && (
+      ) : (!connectionContext.readOnly || connectionContext.blocked) && (
         <div className="wb-add-row">
-          <Button variant="ghost" size="sm" icon="plus" disabled={!type} onClick={() => setAdding(true)}>
+          <Button variant="ghost" size="sm" icon="plus" disabled={!type || connectionContext.blocked} onClick={() => setAdding(true)}>
             {t('fieldForm.addField')}
           </Button>
         </div>

@@ -5,7 +5,7 @@
  * Raised only when an app and a server of different versions can no longer work
  * together. The app compares it when connecting ("Server needs update" / "Please update Builderr").
  */
-export const INTERFACE_VERSION = 2;
+export const INTERFACE_VERSION = 3;
 
 /** Answered without signing in. */
 export interface ServerInfo {
@@ -79,3 +79,36 @@ export interface AuthorAssignment {
 
 export const TRANSFER_CHUNK_BYTES = 2 * 1024 * 1024;
 export const UUID_PATTERN = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/;
+
+// --- Working at the same time (M6.5) ------------------------------------------------
+
+/** Sent by the app with every request to a Server World: one id per running program. */
+export const CLIENT_HEADER = 'x-builderr-client';
+
+/** Without a sign of life (ping, request or reconnect) for this long, the program's Edit Locks end. */
+export const LOCK_TIMEOUT_MS = 2 * 60_000;
+/** How often the app sends a sign of life while a Server World is open. */
+export const LIVE_PING_MS = 30_000;
+/** How often the server writes into the live connection, so a dead one is noticed. */
+export const LIVE_HEARTBEAT_MS = 15_000;
+
+/** Who holds an Edit Lock: one program of one Account. */
+export interface LockHolder {
+  clientId: string;
+  accountId: string;
+  writerName: string;
+}
+
+/** What changed, so a program reloads only that. */
+export type LiveScope = 'entry' | 'types' | 'relations' | 'trash' | 'world';
+
+export type LockReason = 'claimed' | 'released' | 'taken_over' | 'expired' | 'trashed';
+
+/** Messages on the live connection, sent as `data: <JSON>`. */
+export type LiveEvent =
+  /** First message: this program's id and all current Edit Locks of the World. */
+  | { type: 'hello'; clientId: string; locks: Record<string, LockHolder> }
+  /** Another program changed something. */
+  | { type: 'changed'; scopes: LiveScope[]; entryId: string | null }
+  /** An Edit Lock began, moved or ended. `previous` is the holder before, `by` who moved the Entry to the Trash. */
+  | { type: 'lock'; entryId: string; holder: LockHolder | null; previous: LockHolder | null; reason: LockReason; by?: string };

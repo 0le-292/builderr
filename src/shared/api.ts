@@ -273,6 +273,8 @@ export interface MentionedEntry {
 
 export interface SetTextInput {
   text: TextDoc;
+  /** Server Mode (M6.5): the Entry's `updatedAt` the app last saw. Ignored in Local Worlds. */
+  base?: string;
 }
 
 // --- Search (M1.5) ----------------------------------------------------------------
@@ -847,6 +849,10 @@ export const ERROR_CODES = [
   'world_moved',
   'transfer_conflict',
   'transfer_invalid',
+  'entry_locked',
+  'entry_changed_offline',
+  'entry_trashed',
+  'no_connection',
   'internal',
 ] as const;
 export type ErrorCode = (typeof ERROR_CODES)[number];
@@ -867,6 +873,10 @@ export interface ApiErrorDetails {
   count?: number;
   /** field_name_conflict: names of the Entries whose same-named Extra Field cannot join. */
   entries?: string[];
+  /** entry_locked, entry_changed_offline: who is writing or changed the Entry. */
+  writerName?: string;
+  /** entry_locked, entry_changed_offline: the text was kept as a Revision instead. */
+  savedAsRevision?: boolean;
 }
 
 export interface ReferenceFieldConflict {

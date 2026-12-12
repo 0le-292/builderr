@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { Context } from 'hono';
 import type { ApiErrorBody, CreateWorldInput, WorldInfo } from '../shared/api';
 import {
-  INTERFACE_VERSION, UUID_PATTERN, type Account, type ConnectedServer,
+  CLIENT_HEADER, INTERFACE_VERSION, UUID_PATTERN, type Account, type ConnectedServer,
   type ServerInfo, type ServerListing, type ServerWorld, type SignInResult,
 } from '../shared/server-api';
 import type { AppSettingsStore } from './app-settings';
@@ -12,6 +12,9 @@ export interface SessionProtection {
   encrypt: (token: string) => string | null;
   decrypt: (encrypted: string) => string | null;
 }
+
+/** The live connection of an open Server World (M6.5) stays open as long as the World is. */
+const LIVE_STREAM = /^\/api\/worlds\/[^/]+\/live$/;
 
 /** Large bodies: images (up to 100 MB each), the World ZIP and the server's last step of an upload. */
 const LARGE_TRANSFER = /^\/api\/(?:worlds\/[^/]+\/(?:images(?:\/[^/]+)?|download)|uploads\/[^/]+\/finish)$/;
@@ -40,6 +43,8 @@ export function checkServer(info: ServerInfo, testBuild: boolean): void {
 export class ConnectedServers {
   private readonly liveTokens = new Map<string, string>();
   private readonly connecting = new Set<string>();
+  /** This running program, for Edit Locks on the servers (M6.5). */
+  readonly clientId = randomUUID();
 
   constructor(
     private readonly settings: AppSettingsStore,
@@ -170,6 +175,7 @@ export class ConnectedServers {
     const type = c.req.header('content-type');
     if (type) headers.set('content-type', type);
     headers.set('x-builderr-installation', this.settings.author().id);
+    headers.set(CLIENT_HEADER, this.clientId);
     const body = method === 'GET' || method === 'HEAD' ? undefined : c.req.raw.body ?? undefined;
     const response = await this.request(server.address, path + query,
       { method, headers, body, signal: c.req.raw.signal, ...(body ? { duplex: 'half' } : {}) } as RequestInit, token);
@@ -183,8 +189,9 @@ export class ConnectedServers {
     const validImage = /^\/images\/[0-9a-f-]+$/.test(suffix)
       && ['image/png', 'image/jpeg', 'image/gif', 'image/webp'].includes(media ?? '');
     const validZip = suffix === '/download' && media === 'application/zip';
+    const validLive = suffix === '/live' && method === 'GET' && media === 'text/event-stream';
     const responseHeaders = new Headers({ 'x-content-type-options': 'nosniff', 'cache-control': 'no-store' });
-    if (media === 'application/json' || validImage || validZip) responseHeaders.set('content-type', media!);
+    if (media === 'application/json' || validImage || validZip || validLive) responseHeaders.set('content-type', media!);
     else if (response.body) {
       await response.body.cancel();
       throw new WorldError('server_unreachable');
@@ -217,8 +224,9 @@ export class ConnectedServers {
       headers.set('x-builderr-test', String(this.testBuild));
       headers.set('x-builderr-interface', String(INTERFACE_VERSION));
     }
-    const timeout = AbortSignal.timeout(LARGE_TRANSFER.test(url.pathname) ? 30 * 60_000 : 25_000);
-    const signal = init.signal ? AbortSignal.any([init.signal, timeout]) : timeout;
+    const live = LIVE_STREAM.test(url.pathname);
+    const timeout = live ? null : AbortSignal.timeout(LARGE_TRANSFER.test(url.pathname) ? 30 * 60_000 : 25_000);
+    const signal = !timeout ? init.signal ?? undefined : init.signal ? AbortSignal.any([init.signal, timeout]) : timeout;
     try {
       const response = await fetch(url, { ...init, headers, signal, redirect: 'manual' });
       if (response.status >= 300 && response.status < 400) {

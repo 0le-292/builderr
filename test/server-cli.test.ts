@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { INTERFACE_VERSION } from '../src/shared/server-api';
 import { Accounts } from '../src/server/standalone/accounts';
 import { runCli } from '../src/server/standalone/cli';
 import { openServerDb } from '../src/server/standalone/db';
@@ -61,7 +62,7 @@ describe('serve', () => {
       expect(result.exitCode).toBe(0);
       const url = /http:\/\/127\.0\.0\.1:\d+/.exec(result.output)![0];
       const res = await fetch(`${url}/api/version`);
-      expect(await res.json()).toEqual({ interfaceVersion: 2, testServer: true });
+      expect(await res.json()).toEqual({ interfaceVersion: INTERFACE_VERSION, testServer: true });
       expect(existsSync(join(dataDir, 'server.sqlite'))).toBe(true);
     } finally {
       await result.stop?.();
