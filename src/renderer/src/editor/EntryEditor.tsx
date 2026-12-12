@@ -63,13 +63,14 @@ export async function saveEntryText(worldId: string, entryId: string): Promise<b
 
 interface Props {
   worldId: string;
+  clipboardSourceId: string;
   entry: EntryDetail;
   world: EditorWorld;
   onSaved: (entry: EntryDetail) => void;
   onEntryChanged: (entry: EntryDetail) => void;
 }
 
-export function EntryEditor({ worldId, entry, world, onSaved, onEntryChanged }: Props) {
+export function EntryEditor({ worldId, clipboardSourceId, entry, world, onSaved, onEntryChanged }: Props) {
   const worldRef = useRef(world);
   worldRef.current = world;
   const onSavedRef = useRef(onSaved);
@@ -121,6 +122,7 @@ export function EntryEditor({ worldId, entry, world, onSaved, onEntryChanged }: 
     extensions: editorExtensions({
       world: worldRef,
       worldId,
+      clipboardSourceId,
       entryName: entry.name,
       chooseImage: () => imageInput.current?.click(),
       onImageError: setImageError,

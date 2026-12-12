@@ -15,6 +15,7 @@ const dropMarker = 'drop-marker';
 
 interface ImageOptions {
   worldId: string;
+  clipboardSourceId: string;
   onError?: (message: string | null) => void;
 }
 
@@ -48,7 +49,7 @@ export const InlineImage = Node.create<ImageOptions>({
   },
   parseHTML: () => [{ tag: 'figure[data-image-id]:not([data-image-id=""])' }],
   renderHTML({ node, HTMLAttributes }) {
-    return ['figure', { ...HTMLAttributes, 'data-image-world': this.options.worldId },
+    return ['figure', { ...HTMLAttributes, 'data-image-source': this.options.clipboardSourceId },
       ['figcaption', {}, node.attrs.caption || '']];
   },
   renderText: ({ node }) => node.attrs.caption,
@@ -72,7 +73,7 @@ export const InlineImage = Node.create<ImageOptions>({
         props: {
           decorations: (state) => imageWidgets.getState(state),
           handlePaste(view, event, slice) {
-            const sources = pastedImageSources(event.clipboardData, slice, options.worldId);
+            const sources = pastedImageSources(event.clipboardData, slice, options.clipboardSourceId);
             if (sources.size) {
               void pasteCopiedImages(editor, options, slice, sources);
               return true;
@@ -120,7 +121,7 @@ export const InlineImage = Node.create<ImageOptions>({
   },
 });
 
-function pastedImageSources(clipboard: DataTransfer | null, slice: Slice, worldId: string) {
+function pastedImageSources(clipboard: DataTransfer | null, slice: Slice, clipboardSourceId: string) {
   const imageIds = new Set<string>();
   slice.content.descendants((node) => {
     if (node.type.name === INLINE_IMAGE_NODE) imageIds.add(node.attrs.imageId);
@@ -131,10 +132,10 @@ function pastedImageSources(clipboard: DataTransfer | null, slice: Slice, worldI
   // The source is clipboard metadata. Only the new Image File ID belongs in the Entry text.
   const markup = document.createElement('template');
   markup.innerHTML = clipboard.getData('text/html');
-  for (const figure of markup.content.querySelectorAll('figure[data-image-world][data-image-id]')) {
-    const source = figure.getAttribute('data-image-world')!;
+  for (const figure of markup.content.querySelectorAll('figure[data-image-source][data-image-id]')) {
+    const sourceWorldId = figure.getAttribute('data-image-source')!;
     const id = figure.getAttribute('data-image-id')!;
-    if (source && source !== worldId && imageIds.has(id)) sources.set(id, source);
+    if (sourceWorldId && sourceWorldId !== clipboardSourceId && imageIds.has(id)) sources.set(id, sourceWorldId);
   }
   return sources;
 }
@@ -150,8 +151,8 @@ async function pasteCopiedImages(editor: Editor, { worldId, onError }: ImageOpti
   try {
     onError?.(null);
     const copiedIds = new Map<string, string>();
-    for (const [imageId, source] of sources) {
-      const file = await api.clipboardImage(source, imageId);
+    for (const [imageId, sourceWorldId] of sources) {
+      const file = await api.clipboardImage(sourceWorldId, imageId);
       if (editor.isDestroyed || !editor.isEditable) return;
       copiedIds.set(imageId, (await api.uploadImage(worldId, file)).id);
     }

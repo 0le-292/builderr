@@ -445,11 +445,12 @@ export async function serverModeScreenshots({ launch, quit, shot, check, worldsD
     await page.getByText(/Last edited by Mara Vale/i).waitFor();
     await shot(page, 'm6.6-download-opened');
 
-    const ashfallWorld = connected.worlds.find(({ name }) => name === 'Ashfall Chronicles');
+    const secondCopyFolder = join(worldsDir, 'second-downloaded-world', 'Kethra Reach');
+    mkdirSync(secondCopyFolder, { recursive: true });
+    execFileSync('unzip', ['-q', destination, '-d', secondCopyFolder]);
     await inlineImageClipboard({
-      page, app, button, check, shot, openEntry, switchWorld,
-      localBase: `/api/worlds/${localCopy.id}`, openLocal: () => chooseFolder(copyFolder),
-      remoteBase: `/api/worlds/${connected.id}~${ashfallWorld.id}`,
+      page, app, button, dialog, check, shot, switchWorld, localCopy,
+      openLocal: () => chooseFolder(copyFolder), openSecondCopy: () => chooseFolder(secondCopyFolder),
     });
 
     // A move the server never confirmed: the Author can cancel it.
@@ -494,7 +495,7 @@ export async function serverModeScreenshots({ launch, quit, shot, check, worldsD
   }
 }
 
-async function inlineImageClipboard({ page, app, button, check, shot, openEntry, switchWorld, localBase, openLocal, remoteBase }) {
+async function inlineImageClipboard({ page, app, button, dialog, check, shot, switchWorld, localCopy, openLocal, openSecondCopy }) {
   const prose = page.locator('.entry-editor');
   const caption = 'Kethra IV from orbit';
   const image = () => prose.getByRole('img', { name: caption, exact: true }).first();
@@ -515,22 +516,19 @@ async function inlineImageClipboard({ page, app, button, check, shot, openEntry,
       const [item] = await clipboard.read();
       return item?.types.includes('text/html') ? (await item.getType('text/html')).text() : '';
     });
-    check(html.includes('data-image-id'), 'copy selects the Inline Image in the editor');
+    const sourceId = html.match(/data-image-source="([^"]+)"/)?.[1];
+    check(sourceId && html.includes('data-image-id'), 'copy selects the Inline Image and identifies its source');
+    const imageId = url.pathname.split('/').pop();
+    url.pathname = `/api/clipboard/worlds/${sourceId}/images/${imageId}`;
     return url.href;
   };
-  const createEntry = async (base, name) => {
-    await page.evaluate(async ([base, name]) => {
-      const response = await fetch(window.wb.serverUrl + base + '/entries', {
-        method: 'POST', headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ typeId: 'character', name }),
-      });
-      if (!response.ok) throw new Error(`Creating clipboard fixture: ${response.status} ${await response.text()}`);
-    }, [base, name]);
-    // Reload the World to refresh the Entry list after creating the fixture over the API.
-    await switchWorld();
-    if (base === localBase) await openLocal();
-    else await button('Open Ashfall Chronicles').click();
-    await openEntry(name);
+  const createEntry = async (name) => {
+    await button('New entry', page.locator('.title-bar')).click();
+    const form = dialog('New entry');
+    await form.getByLabel('Name', { exact: true }).fill(name);
+    await form.getByRole('radio', { name: 'Character', exact: true }).click();
+    await button('Create entry', form).click();
+    await page.getByRole('heading', { name, exact: true }).last().waitFor();
   };
   const paste = async (sourceUrl) => {
     await page.locator('.entry-editor[contenteditable="true"]').waitFor();
@@ -549,7 +547,7 @@ async function inlineImageClipboard({ page, app, button, check, shot, openEntry,
       const response = await fetch(url);
       if (!response.ok) throw new Error(`Reading clipboard fixture: ${response.status}`);
       return [...new Uint8Array(await crypto.subtle.digest('SHA-256', await response.arrayBuffer()))].join(',');
-    })), [sourceUrl.replace('/api/worlds/', '/api/clipboard/worlds/'), url.href]);
+    })), [sourceUrl, url.href]);
     check(hashes[0] === hashes[1], 'pasting copies the original image bytes');
     await saved;
   };
@@ -557,15 +555,23 @@ async function inlineImageClipboard({ page, app, button, check, shot, openEntry,
   const localImage = await copy();
   await switchWorld();
   await button('Open Ashfall Chronicles').click();
-  await createEntry(remoteBase, 'Imported Image');
+  await createEntry('Imported Image');
   await paste(localImage);
   await shot(page, 'm6.6-inline-image-server');
 
   const serverImage = await copy();
   await switchWorld();
   await openLocal();
-  await createEntry(localBase, 'Returned Image');
+  await createEntry('Returned Image');
   await paste(serverImage);
+  const returnedImage = await copy();
+  await switchWorld();
+  const secondCopy = await openSecondCopy();
+  check(secondCopy.id === localCopy.id && secondCopy.clipboardSourceId !== localCopy.clipboardSourceId,
+    'the two extracted copies share the World ID and have different clipboard sources');
+  await createEntry('Image from another local copy');
+  await paste(returnedImage);
+  await shot(page, 'm6.6-inline-image-local-copy');
 }
 
 /**

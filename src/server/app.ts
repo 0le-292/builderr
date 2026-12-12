@@ -4,16 +4,17 @@
 
 import { Hono } from 'hono';
 import { serveStatic } from '@hono/node-server/serve-static';
+import { createHmac, randomBytes } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
-import type { AppState, CreateWorldInput, RecentWorld } from '../shared/api';
+import type { AppState, CreateWorldInput, RecentWorld, WorldInfo } from '../shared/api';
 import { UUID_PATTERN } from '../shared/server-api';
 import { checkAuthorName } from '../shared/validation';
 import { AppSettingsStore, placeTreeExpansion } from './app-settings';
 import type { AppUpdates } from './app-updates';
 import { localWritingAuthor } from './author-list';
 import { asUpdateInput, fail, onError, readJson } from './http';
-import { readImageFile, readRecentImageFile } from './image-files';
+import { readClipboardImageFile } from './image-files';
 import { ConnectedServers, remoteWorldKey, type SessionProtection } from './connected-servers';
 import { LocalTransfer } from './local-transfer';
 import { parseAssignments } from './transfer-files';
@@ -46,6 +47,15 @@ export function createApp(options: ServerOptions) {
   const servers = new ConnectedServers(settings, options.testBuild === true, options.sessionProtection);
   const transfer = new LocalTransfer(worlds, servers);
   const app = new Hono();
+  const clipboardSalt = randomBytes(32);
+  const localClipboardSources = new Map<string, { id: string; path: string }>();
+  const withClipboardSource = (world: WorldInfo): WorldInfo => {
+    // Two copies of a World can have the same database ID. Keep their folders distinct
+    // without sharing local paths through the system clipboard or relying on My worlds.
+    const clipboardSourceId = createHmac('sha256', clipboardSalt).update(world.id).update('\0').update(world.path).digest('hex');
+    localClipboardSources.set(clipboardSourceId, { id: world.id, path: world.path });
+    return { ...world, clipboardSourceId };
+  };
 
   // --- Access: only the app itself may talk to this server ---------------------
   app.use('*', async (c, next) => {
@@ -184,8 +194,8 @@ export function createApp(options: ServerOptions) {
     if (!UUID_PATTERN.test(imageId)) return fail(c, 'image_not_found', 404);
     const remote = remoteWorldKey(id);
     if (remote) return servers.proxyWorld(c, remote.serverId, remote.worldId, `/images/${imageId}`);
-    if (worlds.isOpen(id)) return readImageFile(worlds, id, imageId, false);
-    return readRecentImageFile(settings.get().recentWorlds.map(({ path }) => path), id, imageId);
+    const source = localClipboardSources.get(id);
+    return source ? readClipboardImageFile(source.path, source.id, imageId) : fail(c, 'image_not_found', 404);
   });
 
   app.use('/api/worlds/:id/*', async (c, next) => {
@@ -212,7 +222,7 @@ export function createApp(options: ServerOptions) {
     if (resolve(input.parentDir) === resolve(options.defaultWorldsDir)) mkdirSync(options.defaultWorldsDir, { recursive: true });
     const world = worlds.create(input, author());
     settings.rememberOpened(world.path, world.name);
-    return c.json(world, 201);
+    return c.json(withClipboardSource(world), 201);
   });
 
   app.post('/api/worlds/open', async (c) => {
@@ -220,10 +230,10 @@ export function createApp(options: ServerOptions) {
     if (typeof body?.path !== 'string' || !body.path) return fail(c, 'invalid_input');
     const world = worlds.openFolder(body.path, author());
     settings.rememberOpened(world.path, world.name);
-    return c.json(world);
+    return c.json(withClipboardSource(world));
   });
 
-  app.get('/api/worlds/:id', (c) => c.json(worlds.info(c.req.param('id'))));
+  app.get('/api/worlds/:id', (c) => c.json(withClipboardSource(worlds.info(c.req.param('id')))));
 
   app.patch('/api/worlds/:id', async (c) => {
     const body = await readJson(c);
@@ -231,7 +241,7 @@ export function createApp(options: ServerOptions) {
     if (!patch) return fail(c, 'invalid_input');
     const world = worlds.update(c.req.param('id'), patch, author().id);
     settings.renameRecent(world.path, world.name);
-    return c.json(world);
+    return c.json(withClipboardSource(world));
   });
 
   /** The author leaves the World on purpose (back to the start screen). */

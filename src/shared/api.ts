@@ -18,6 +18,8 @@ export interface WorldInfo {
   present: WorldDate;
   /** Absolute path of the world folder. */
   path: string;
+  /** Identifies this openable Local World folder in the desktop clipboard. */
+  clipboardSourceId?: string;
   remote?: RemoteWorldLocation;
   moved?: MovedWorldLocation;
 }

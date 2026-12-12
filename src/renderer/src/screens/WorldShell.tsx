@@ -865,6 +865,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
             <TrashedEntryPage
               key={inspectedTrashEntry.id}
               worldId={world.id}
+              clipboardSourceId={world.clipboardSourceId ?? world.id}
               entry={inspectedTrashEntry}
               entries={entries ?? []}
               types={typeById}
@@ -944,6 +945,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
             <EntryPage
               key={selected.id}
               worldId={world.id}
+              clipboardSourceId={world.clipboardSourceId ?? world.id}
               readOnly={readOnly}
               worldTime={world}
               entryId={selected.id}

@@ -41,9 +41,15 @@ export function schemaVersion(db: WorldDb): number {
   return row.user_version;
 }
 
+/** Reads the version and refuses a World newer than this app, including for read-only access. */
+export function supportedSchemaVersion(db: WorldDb): number {
+  const version = schemaVersion(db);
+  if (version > MIGRATIONS.length) throw new WorldNewerThanAppError(version);
+  return version;
+}
+
 function migrate(db: WorldDb, file: string, { create }: { create: boolean }): void {
-  const current = schemaVersion(db);
-  if (current > MIGRATIONS.length) throw new WorldNewerThanAppError(current);
+  const current = supportedSchemaVersion(db);
   if (current === 0 && !create) throw new NotAWorldError();
   if (current === MIGRATIONS.length) return;
   // Some steps rebuild tables. Foreign keys must be off outside the transaction,
@@ -52,8 +58,7 @@ function migrate(db: WorldDb, file: string, { create }: { create: boolean }): vo
   try {
     db.exec('BEGIN IMMEDIATE');
     try {
-      const lockedVersion = schemaVersion(db);
-      if (lockedVersion > MIGRATIONS.length) throw new WorldNewerThanAppError(lockedVersion);
+      const lockedVersion = supportedSchemaVersion(db);
       if (lockedVersion > 0 && lockedVersion < MIGRATIONS.length) backupBeforeMigration(file, lockedVersion);
       for (let v = lockedVersion; v < MIGRATIONS.length; v++) {
         MIGRATIONS[v]!(db);

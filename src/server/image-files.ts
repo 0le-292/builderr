@@ -5,7 +5,8 @@ import { Readable } from 'node:stream';
 import { DatabaseSync } from 'node:sqlite';
 import sharp from 'sharp';
 import type { ImageFile, ImageMediaType } from '../shared/api';
-import { WORLD_FILE_NAME, type WorldDb } from './db/world-db';
+import { UUID_PATTERN } from '../shared/server-api';
+import { supportedSchemaVersion, WORLD_FILE_NAME, WorldNewerThanAppError, type WorldDb } from './db/world-db';
 import { now } from './change-log';
 import { WorldError, type WorldStore } from './world-store';
 
@@ -15,10 +16,9 @@ const mediaTypes = new Map<string, ImageMediaType>([
   ['webp', 'image/webp'],
   ['gif', 'image/gif'],
 ]);
-const imageIdPattern = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/;
 
 export function requireImageFile(db: WorldDb, id: string): ImageMediaType {
-  const file = imageIdPattern.test(id)
+  const file = UUID_PATTERN.test(id)
     ? db.prepare('SELECT media_type FROM image_file WHERE id = ?').get(id) as { media_type: ImageMediaType } | undefined
     : undefined;
   if (!file) throw new WorldError('image_not_found');
@@ -79,27 +79,26 @@ export async function readImageFile(worlds: WorldStore, worldId: string, id: str
   return streamImageFile(worlds.info(worldId).path, id, mediaType, preview);
 }
 
-/** Switching Worlds closes the source database. A clipboard lookup only reads known World folders. */
-export async function readRecentImageFile(paths: readonly string[], worldId: string, id: string) {
-  if (!imageIdPattern.test(id)) throw new WorldError('image_not_found');
-  for (const path of paths) {
-    let mediaType: ImageMediaType;
+/** Reads the selected clipboard source even after its World was closed or forgotten. */
+export async function readClipboardImageFile(path: string, worldId: string, id: string) {
+  let mediaType: ImageMediaType;
+  try {
+    const db = new DatabaseSync(join(path, WORLD_FILE_NAME), { readOnly: true });
     try {
-      const db = new DatabaseSync(join(path, WORLD_FILE_NAME), { readOnly: true });
-      try {
-        const world = db.prepare('SELECT id FROM world WHERE singleton = 1').get();
-        if (world?.id !== worldId) continue;
-        mediaType = requireImageFile(db, id);
-      } finally {
-        db.close();
-      }
-    } catch {
-      // A recent folder may have been moved or replaced since it was opened.
-      continue;
+      supportedSchemaVersion(db);
+      const world = db.prepare('SELECT id FROM world WHERE singleton = 1').get();
+      if (world?.id !== worldId) throw new WorldError('image_not_found');
+      mediaType = requireImageFile(db, id);
+    } finally {
+      db.close();
     }
-    return streamImageFile(path, id, mediaType, false);
+  } catch (error) {
+    if (error instanceof WorldNewerThanAppError) throw new WorldError('world_newer_than_app');
+    if (error instanceof WorldError) throw error;
+    // The local folder may have been moved or replaced since it was opened.
+    throw new WorldError('image_not_found');
   }
-  throw new WorldError('image_not_found');
+  return streamImageFile(path, id, mediaType, false);
 }
 
 async function streamImageFile(path: string, id: string, mediaType: ImageMediaType, preview: boolean) {
