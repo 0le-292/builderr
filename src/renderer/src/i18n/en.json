@@ -12,7 +12,8 @@
     "saveFailed": "Saving failed. If you close now, the changes since the last save are lost.",
     "noAnswer": "The window is not responding. If you close now, unsaved changes may be lost.",
     "closeAnyway": "Close anyway",
-    "keepOpen": "Keep open"
+    "keepOpen": "Keep open",
+    "noConnection": "Builderr has no connection to {server}. If you close now, the text you typed since the last save will be lost."
   },
   "app": {
     "name": "Builderr",
@@ -335,7 +336,11 @@
     "close": "Close image",
     "viewer": "Image viewer",
     "size": "Image size",
-    "sizes": { "small": "Small", "medium": "Medium", "full": "Full width" },
+    "sizes": {
+      "small": "Small",
+      "medium": "Medium",
+      "full": "Full width"
+    },
     "caption": "Caption",
     "addCaption": "Add a caption",
     "escape": "Esc"
@@ -409,6 +414,23 @@
     "movedNotice": "{world} moved to {server}.",
     "readOnly": "This local world is read-only.",
     "pendingNotice": "The move to {server} is awaiting confirmation. Finish or cancel it from My worlds."
+  },
+  "live": {
+    "saved": "Saved",
+    "saving": "Saving…",
+    "offline": "No connection",
+    "offlineHint": "You can keep typing in the open text. Other changes need a connection.",
+    "lockedTitle": "{name} is editing this entry",
+    "lockedDetail": "You can read the entry while {name} is writing.",
+    "takeOver": "Take over",
+    "takenOverTitle": "{name} has taken over",
+    "takenOverDetail": "The text and fields are now read only.",
+    "revisionTitle": "{name} changed this entry while you were offline.",
+    "revisionDetail": "Your text was saved as a revision.",
+    "copy": "Copy",
+    "copied": "Copied",
+    "trashedWhileWriting": "{name} moved “{entry}” to the Trash while you were writing. Your text was kept as a revision.",
+    "revisionElsewhere": "{name} changed “{entry}” while you were offline. Your text was saved as a revision."
   },
   "errors": {
     "server_unreachable": "Could not reach this server. Check the address and your connection, then try again.",
@@ -492,7 +514,11 @@
     "login_failed": "Email or password is incorrect. Check both and try again.",
     "account_not_found": "This account no longer exists",
     "world_not_found": "This world is not on the server, or you no longer have access to it",
-    "forbidden": "Only the owner or the server admin can do this"
+    "forbidden": "Only the owner or the server admin can do this",
+    "entry_locked": "Someone else is editing this entry right now.",
+    "entry_changed_offline": "Someone else changed this entry meanwhile. Your text was saved as a revision.",
+    "entry_trashed": "This entry was moved to the Trash meanwhile. Your text was kept as a revision.",
+    "no_connection": "This needs a connection to the server."
   },
   "fields": {
     "gender": "Gender",

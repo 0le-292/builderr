@@ -12,6 +12,8 @@ import { asUpdateInput, fail, onError, readJson } from '../http';
 import { viewStores, worldContentRoutes } from '../world-routes';
 import { WorldStore } from '../world-store';
 import { Accounts } from './accounts';
+import { LiveHub } from './live';
+import { liveRoutes } from './live-routes';
 import { openServerDb, SERVER_DB_FILE_NAME } from './db';
 import { transferRoutes } from './transfers';
 import { ServerWorlds, WORLDS_DIR_NAME } from './worlds';
@@ -20,6 +22,8 @@ export interface ServerAppOptions {
   /** Server database and Worlds live here. */
   dataDir: string;
   testServer?: boolean;
+  /** Clock and sweep interval of the Edit Locks; tests replace them. */
+  live?: LiveHub;
 }
 
 type Env = { Variables: { account: Account; token: string } };
@@ -30,6 +34,7 @@ export function createServerApp(options: ServerAppOptions) {
   const accounts = new Accounts(db);
   const worlds = new WorldStore();
   const serverWorlds = new ServerWorlds(db, accounts, worlds, join(options.dataDir, WORLDS_DIR_NAME));
+  const live = options.live ?? new LiveHub();
   const app = new Hono<Env>();
   app.onError(onError);
 
@@ -103,6 +108,8 @@ export function createServerApp(options: ServerAppOptions) {
     if (c.req.method !== 'GET' && c.req.method !== 'HEAD') accountWritingAuthor(account).register(worlds.db(worldId));
     await next();
   });
+  // Edit Locks and the live connection (M6.5) wrap every World route below.
+  app.route('/', liveRoutes(live, worlds));
 
   app.get('/api/worlds/:id', (c) => c.json(withoutPath(worlds.info(c.req.param('id')))));
   app.patch('/api/worlds/:id', async (c) => {
@@ -135,7 +142,9 @@ export function createServerApp(options: ServerAppOptions) {
   return {
     app,
     worlds,
+    live,
     close: () => {
+      live.close();
       worlds.closeAll();
       if (db.isOpen) db.close();
     },

@@ -40,6 +40,8 @@ interface ConnectionActions {
 export interface ConnectionContext extends ConnectionActions {
   entryId: string;
   readOnly?: boolean;
+  /** Read only for a while (Edit Lock or no connection, M6.5): the "Add" button stays, but disabled. */
+  blocked?: boolean;
   baseType: BaseType | undefined;
   types: Map<string, EntryTypeInfo>;
   entries: EntrySummary[];
@@ -97,8 +99,8 @@ export function ConnectionsPanel({ data, error, onRetry, context }: Props) {
             </dl>
           </section>
         ))}
-        {!context.readOnly && <div className="wb-add-row">
-          <Button variant="ghost" size="sm" icon="plus" disabled={!baseType} onClick={() => setAdding(true)}>
+        {(!context.readOnly || context.blocked) && <div className="wb-add-row">
+          <Button variant="ghost" size="sm" icon="plus" disabled={!baseType || context.blocked} onClick={() => setAdding(true)}>
             {t('connections.add')}
           </Button>
         </div>}

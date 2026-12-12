@@ -48,6 +48,7 @@ import type {
 import type { TimeSpan } from '../../../shared/time-span';
 import type { Account, AccountRef, AuthorAssignment, ConnectedServer, ServerListing, WorldMembers } from '../../../shared/server-api';
 import type { AppUpdateState } from '../../../shared/app-updates';
+import { connectionLost, connectionState, isLiveWorldPath, updateConnection } from './connection';
 
 export class ApiError extends Error {
   constructor(
@@ -59,10 +60,16 @@ export class ApiError extends Error {
   }
 }
 
-const base = window.wb?.serverUrl ?? '';
+export const base = window.wb?.serverUrl ?? '';
 
 async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
   const binary = body instanceof Blob;
+  // In a Server World, changes need the server (M6.5). Only the open text keeps its draft meanwhile.
+  const live = isLiveWorldPath(path);
+  const change = live && method !== 'GET';
+  if (change && !connectionState().online) throw new ApiError('no_connection');
+  const counted = change && !path.endsWith('/live/ping');
+  if (counted) updateConnection({ writing: connectionState().writing + 1 });
   let res: Response;
   try {
     res = await fetch(base + path, {
@@ -72,11 +79,17 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
     });
   } catch {
     throw new ApiError('internal');
+  } finally {
+    if (counted) updateConnection({ writing: Math.max(0, connectionState().writing - 1) });
   }
   if (res.status === 204) return undefined as T;
   const data: unknown = await res.json().catch(() => null);
   if (!res.ok) {
     const { code, ...details } = (data as ApiErrorBody | null)?.error ?? { code: 'internal' as const };
+    if (live && code === 'server_unreachable') {
+      connectionLost();
+      throw new ApiError('no_connection');
+    }
     throw new ApiError(code ?? 'internal', details);
   }
   return data as T;
@@ -109,6 +122,7 @@ export const api = {
   forgetRecent: (path: string) => call<AppState>('DELETE', '/api/app/recent', { path }),
   createWorld: (input: CreateWorldInput) => call<WorldInfo>('POST', '/api/worlds', input),
   openWorld: (path: string) => call<WorldInfo>('POST', '/api/worlds/open', { path }),
+  world: (id: string) => call<WorldInfo>('GET', `/api/worlds/${id}`),
   updateWorld: (id: string, patch: UpdateWorldInput) => call<WorldInfo>('PATCH', `/api/worlds/${id}`, patch),
   closeWorld: (id: string) => call<void>('POST', `/api/worlds/${id}/close`),
   setLayout: (layout: LayoutPrefs) => call<AppState>('PUT', '/api/app/layout', layout),
@@ -144,8 +158,13 @@ export const api = {
     call<EntryDetail>('PUT', `/api/worlds/${world}/entries/${id}/time-span`, span),
   removeTimeSpan: (world: string, id: string) =>
     call<EntryDetail>('DELETE', `/api/worlds/${world}/entries/${id}/time-span`),
-  setText: (world: string, id: string, text: SetTextInput['text']) =>
-    call<EntryDetail>('PUT', `/api/worlds/${world}/entries/${id}/text`, { text } satisfies SetTextInput),
+  /** `base`: in a Server World, the last `updatedAt` this program saw, so text written offline never overwrites another Author (M6.5). */
+  setText: (world: string, id: string, text: SetTextInput['text'], base?: string) =>
+    call<EntryDetail>('PUT', `/api/worlds/${world}/entries/${id}/text`, { text, base } satisfies SetTextInput),
+  lockEntry: (world: string, id: string) => call<void>('PUT', `/api/worlds/${world}/entries/${id}/lock`),
+  releaseEntry: (world: string, id: string) => call<void>('DELETE', `/api/worlds/${world}/entries/${id}/lock`),
+  takeOver: (world: string, id: string) => call<EntryDetail>('POST', `/api/worlds/${world}/entries/${id}/take-over`),
+  ping: (world: string) => call<void>('POST', `/api/worlds/${world}/live/ping`),
   trashEntry: (world: string, id: string) => call<EntryDetail>('POST', `/api/worlds/${world}/entries/${id}/trash`),
   restoreEntry: (world: string, id: string) => call<EntryDetail>('POST', `/api/worlds/${world}/entries/${id}/restore`),
   listTrash: (world: string) => call<TrashedEntry[]>('GET', `/api/worlds/${world}/trash`),

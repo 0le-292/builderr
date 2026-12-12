@@ -1,0 +1,259 @@
+// Working at the same time (M6.5): two programs on one server, without network.
+import { randomUUID } from 'node:crypto';
+import { describe, expect, it } from 'vitest';
+import { LiveHub } from '../src/server/standalone/live';
+import { CLIENT_HEADER, LOCK_TIMEOUT_MS, type LiveEvent } from '../src/shared/server-api';
+import { standaloneServer } from './server-helpers';
+
+const NEW_WORLD = { name: 'Andara', eraSuffix: 'GZ', present: '50214' };
+const text = (words: string) => ({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: words }] }] });
+
+/** Tarin owns "Andara", Mara is a Member. Each writes from a program of their own. The clock is ours. */
+async function twoPrograms() {
+  let now = Date.parse('2026-12-12T10:00:00Z');
+  const live = new LiveHub(() => now, null);
+  const s = standaloneServer({ live });
+  const tarinAccount = await s.register('Tarin');
+  const maraAccount = await s.register('Mara');
+  const world = (await tarinAccount.call('POST', '/api/worlds', NEW_WORLD)).body;
+  const base = `/api/worlds/${world.id}`;
+  await tarinAccount.call('PUT', `${base}/members/${maraAccount.id}`);
+
+  const program = (token: string) => {
+    const clientId = randomUUID();
+    const headers = { host: '100.64.0.1:4100', 'content-type': 'application/json', authorization: `Bearer ${token}`, [CLIENT_HEADER]: clientId };
+    const call = async (method: string, path: string, body?: unknown) => {
+      const res = await s.app.request(base + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+      const raw = await res.text();
+      return { status: res.status, body: raw ? JSON.parse(raw) : null };
+    };
+    const events: LiveEvent[] = [];
+    let stop = () => {};
+    const connect = async () => {
+      const abort = new AbortController();
+      const res = await s.app.request(`${base}/live`, { headers, signal: abort.signal });
+      expect(res.headers.get('content-type')).toBe('text/event-stream');
+      const reader = res.body!.pipeThrough(new TextDecoderStream()).getReader();
+      stop = () => { abort.abort(); void reader.cancel().catch(() => undefined); };
+      void (async () => {
+        let buffer = '';
+        for (;;) {
+          const { done, value } = await reader.read().catch(() => ({ done: true, value: undefined }));
+          if (done) return;
+          buffer += value;
+          const parts = buffer.split('\n\n');
+          buffer = parts.pop()!;
+          for (const part of parts) if (part.startsWith('data: ')) events.push(JSON.parse(part.slice(6)) as LiveEvent);
+        }
+      })();
+      await settle();
+    };
+    return { clientId, call, events, connect, disconnect: () => stop() };
+  };
+
+  const tarin = program(tarinAccount.token);
+  const mara = program(maraAccount.token);
+  await tarin.connect();
+  await mara.connect();
+  const entry = (await tarin.call('POST', '/entries', { typeId: 'place', name: 'Kethra IV' })).body;
+  await settle();
+  const catalog = (await tarin.call('GET', '/relation-types')).body as { types: Array<{ id: string; key: string }> };
+  const locatedIn = catalog.types.find((t) => t.key === 'located-in')!.id;
+  return { s, live, locatedIn, world, tarin, mara, entry, tarinAccount, maraAccount, advance: (ms: number) => { now += ms; } };
+}
+
+const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
+const locksOf = (events: LiveEvent[]) => events.filter((e) => e.type === 'lock');
+
+describe('live connection', () => {
+  it('starts with the World\'s Edit Locks and reports what others change', async () => {
+    const p = await twoPrograms();
+    expect(p.mara.events[0]).toEqual({ type: 'hello', clientId: p.mara.clientId, locks: {} });
+    // Mara hears about Tarin's new Entry, Tarin not about his own.
+    expect(p.mara.events).toContainEqual({ type: 'changed', scopes: ['entry'], entryId: null });
+    expect(p.tarin.events.filter((e) => e.type === 'changed')).toEqual([]);
+
+    const other = (await p.tarin.call('POST', '/entries', { typeId: 'place', name: 'Port Vale' })).body;
+    await p.tarin.call('POST', '/relations', { typeId: p.locatedIn, sourceId: other.id, targetId: p.entry.id });
+    await settle();
+    expect(p.mara.events.at(-1)).toEqual({ type: 'changed', scopes: ['relations'], entryId: null });
+
+    const before = p.mara.events.length;
+    await p.tarin.call('PATCH', '', { name: 'Andara Reach' });
+    await settle();
+    expect(p.mara.events.slice(before)).toEqual([{ type: 'changed', scopes: ['world'], entryId: null }]);
+
+    // Own views and Favorites concern nobody else.
+    const count = p.mara.events.length;
+    await p.tarin.call('PUT', `/entries/${p.entry.id}/favorite`);
+    await settle();
+    expect(p.mara.events.length).toBe(count);
+
+    // A new program of Mara gets the current Edit Locks right away.
+    await p.tarin.call('PUT', `/entries/${p.entry.id}/text`, { text: text('A cold desert world.') });
+    const late = await p.s.app.request(`/api/worlds/${p.world.id}/live`, {
+      headers: { authorization: `Bearer ${p.maraAccount.token}`, [CLIENT_HEADER]: randomUUID() },
+    });
+    const first = (await late.body!.pipeThrough(new TextDecoderStream()).getReader().read()).value!;
+    expect(JSON.parse(first.slice(6)).locks[p.entry.id]).toMatchObject({ clientId: p.tarin.clientId, writerName: 'Tarin' });
+  });
+});
+
+describe('Edit Lock', () => {
+  it('begins with the first change, not with reading, and ends when the page is left', async () => {
+    const p = await twoPrograms();
+    await p.mara.call('GET', `/entries/${p.entry.id}`);
+    expect(p.live.holder(p.world.id, p.entry.id)).toBeNull();
+
+    expect((await p.tarin.call('PATCH', `/entries/${p.entry.id}`, { aliases: ['Kethra Prime'] })).status).toBe(200);
+    await settle();
+    expect(locksOf(p.mara.events)).toEqual([
+      { type: 'lock', entryId: p.entry.id, holder: expect.objectContaining({ clientId: p.tarin.clientId }), previous: null, reason: 'claimed' },
+    ]);
+
+    // Text, Fields, Aliases and the Entry Image are refused to the other program while it is locked.
+    const refused = { status: 409, body: { error: { code: 'entry_locked', writerName: 'Tarin' } } };
+    expect(await p.mara.call('PATCH', `/entries/${p.entry.id}`, { aliases: [] })).toEqual(refused);
+    expect(await p.mara.call('PUT', `/entries/${p.entry.id}/image`, { imageId: null })).toEqual(refused);
+    expect(await p.mara.call('PUT', `/entries/${p.entry.id}/lock`)).toEqual(refused);
+    // Reading is fine, and so are Relations.
+    expect((await p.mara.call('GET', `/entries/${p.entry.id}`)).status).toBe(200);
+    const other = (await p.mara.call('POST', '/entries', { typeId: 'place', name: 'Port Vale' })).body;
+    expect((await p.mara.call('POST', '/relations', { typeId: p.locatedIn, sourceId: other.id, targetId: p.entry.id })).status).toBe(201);
+
+    // Releasing someone else's lock does nothing; the holder leaving the page does.
+    await p.mara.call('DELETE', `/entries/${p.entry.id}/lock`);
+    expect(p.live.holder(p.world.id, p.entry.id)?.clientId).toBe(p.tarin.clientId);
+    await p.tarin.call('DELETE', `/entries/${p.entry.id}/lock`);
+    expect(p.live.holder(p.world.id, p.entry.id)).toBeNull();
+    expect((await p.mara.call('PATCH', `/entries/${p.entry.id}`, { aliases: [] })).status).toBe(200);
+  });
+
+  it('ends after 2 minutes without a sign of life, but not while pings arrive', async () => {
+    const p = await twoPrograms();
+    await p.tarin.call('PUT', `/entries/${p.entry.id}/lock`);
+    p.advance(LOCK_TIMEOUT_MS - 1000);
+    await p.tarin.call('POST', '/live/ping');
+    p.advance(LOCK_TIMEOUT_MS - 1000);
+    p.live.sweep();
+    expect(p.live.holder(p.world.id, p.entry.id)).not.toBeNull();
+
+    // Tarin's WLAN goes away.
+    p.tarin.disconnect();
+    p.advance(LOCK_TIMEOUT_MS);
+    p.live.sweep();
+    await settle();
+    expect(p.live.holder(p.world.id, p.entry.id)).toBeNull();
+    expect(locksOf(p.mara.events).at(-1)).toMatchObject({ entryId: p.entry.id, holder: null, reason: 'expired' });
+  });
+
+  it('can be taken over without losing a sentence', async () => {
+    const p = await twoPrograms();
+    await p.tarin.call('PUT', `/entries/${p.entry.id}/text`, { text: text('Saved before.') });
+
+    const taken = await p.mara.call('POST', `/entries/${p.entry.id}/take-over`);
+    expect(taken.status).toBe(200);
+    expect(taken.body.text).toEqual(text('Saved before.'));
+    await settle();
+    expect(locksOf(p.tarin.events).at(-1)).toMatchObject({
+      holder: { clientId: p.mara.clientId, writerName: 'Mara' }, previous: { clientId: p.tarin.clientId }, reason: 'taken_over',
+    });
+
+    // Tarin's program sends what was still on its way: it becomes a Revision, the text stays Mara's.
+    const late = await p.tarin.call('PUT', `/entries/${p.entry.id}/text`, { text: text('Saved before. And one more sentence.') });
+    expect(late).toEqual({ status: 409, body: { error: { code: 'entry_locked', writerName: 'Mara', savedAsRevision: true } } });
+    expect((await p.mara.call('GET', `/entries/${p.entry.id}`)).body.text).toEqual(text('Saved before.'));
+    const db = p.s.worlds.db(p.world.id);
+    const revisions = db.prepare('SELECT doc, author FROM entry_revision ORDER BY id').all() as Array<{ doc: string; author: string }>;
+    expect(revisions.map((r) => [JSON.parse(r.doc), r.author])).toEqual([
+      [text('Saved before.'), p.tarinAccount.id],
+      [text('Saved before. And one more sentence.'), p.tarinAccount.id],
+    ]);
+    // Mara writes on.
+    expect((await p.mara.call('PUT', `/entries/${p.entry.id}/text`, { text: text('Mara\'s text.') })).status).toBe(200);
+  });
+
+  it('ends with a notice when the Entry is moved to the Trash', async () => {
+    const p = await twoPrograms();
+    await p.tarin.call('PUT', `/entries/${p.entry.id}/lock`);
+    expect((await p.mara.call('POST', `/entries/${p.entry.id}/trash`)).status).toBe(200);
+    await settle();
+    expect(locksOf(p.tarin.events).at(-1)).toMatchObject({ entryId: p.entry.id, holder: null, reason: 'trashed', by: 'Mara' });
+    expect(p.tarin.events.at(-1)).toEqual({ type: 'changed', scopes: ['trash', 'entry', 'relations'], entryId: p.entry.id });
+    // Text still on its way is kept as a Revision; restoring the Entry keeps it.
+    const late = await p.tarin.call('PUT', `/entries/${p.entry.id}/text`, { text: text('Last words.') });
+    expect(late).toEqual({ status: 409, body: { error: { code: 'entry_trashed', savedAsRevision: true } } });
+    const db = p.s.worlds.db(p.world.id);
+    expect(db.prepare('SELECT count(*) AS n FROM entry_revision').get()).toEqual({ n: 1 });
+  });
+});
+
+describe('text written without a connection', () => {
+  it('is saved normally and takes the Edit Lock back if nobody changed the Entry meanwhile', async () => {
+    const p = await twoPrograms();
+    const saved = (await p.tarin.call('PUT', `/entries/${p.entry.id}/text`, { text: text('Online.') })).body;
+    p.tarin.disconnect();
+    p.advance(LOCK_TIMEOUT_MS + 1000);
+    p.live.sweep();
+    // Mara only adds a Relation and her Favorite: that is no change of the text.
+    const other = (await p.mara.call('POST', '/entries', { typeId: 'place', name: 'Port Vale' })).body;
+    await p.mara.call('POST', '/relations', { typeId: p.locatedIn, sourceId: other.id, targetId: p.entry.id });
+
+    const back = await p.tarin.call('PUT', `/entries/${p.entry.id}/text`, { text: text('Online. Offline.'), base: saved.updatedAt });
+    expect(back.status).toBe(200);
+    expect(back.body.text).toEqual(text('Online. Offline.'));
+    expect(p.live.holder(p.world.id, p.entry.id)?.clientId).toBe(p.tarin.clientId);
+  });
+
+  it('becomes a Revision with a notice if someone else changed the Entry meanwhile', async () => {
+    const p = await twoPrograms();
+    const saved = (await p.tarin.call('PUT', `/entries/${p.entry.id}/text`, { text: text('Online.') })).body;
+    p.tarin.disconnect();
+    p.advance(LOCK_TIMEOUT_MS + 1000);
+    p.live.sweep();
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    expect((await p.mara.call('PUT', `/entries/${p.entry.id}/text`, { text: text('Mara rewrote it.') })).status).toBe(200);
+    await p.mara.call('DELETE', `/entries/${p.entry.id}/lock`);
+
+    const back = await p.tarin.call('PUT', `/entries/${p.entry.id}/text`, { text: text('Online. Offline.'), base: saved.updatedAt });
+    expect(back).toEqual({ status: 409, body: { error: { code: 'entry_changed_offline', writerName: 'Mara', savedAsRevision: true } } });
+    expect((await p.tarin.call('GET', `/entries/${p.entry.id}`)).body.text).toEqual(text('Mara rewrote it.'));
+    const db = p.s.worlds.db(p.world.id);
+    const last = db.prepare('SELECT doc, author FROM entry_revision ORDER BY id DESC LIMIT 1').get() as { doc: string; author: string };
+    expect([JSON.parse(last.doc), last.author]).toEqual([text('Online. Offline.'), p.tarinAccount.id]);
+    expect(p.live.holder(p.world.id, p.entry.id)).toBeNull();
+  });
+});
+
+describe('the app between window and server', () => {
+  it('relays the live connection and names its program in every request', async () => {
+    const { startStandaloneServer } = await import('../src/server/standalone/serve');
+    const { worldServer, tempDir } = await import('./helpers');
+    const remote = await startStandaloneServer({ host: '127.0.0.1', port: 0, dataDir: tempDir() });
+    try {
+      const local = await worldServer('Mara');
+      const { body: server } = await local.call('POST', '/api/servers', {
+        address: remote.url, writerName: 'Mara', email: 'mara@world.example', password: 'correct horse',
+      });
+      const created = (await local.call('POST', `/api/servers/${server.id}/worlds`, NEW_WORLD)).body;
+      const abort = new AbortController();
+      const stream = await local.app.request(`/api/worlds/${created.id}/live`, {
+        headers: { host: '127.0.0.1', authorization: 'Bearer test-token' }, signal: abort.signal,
+      });
+      expect(stream.headers.get('content-type')).toBe('text/event-stream');
+      const reader = stream.body!.pipeThrough(new TextDecoderStream()).getReader();
+      const hello = JSON.parse((await reader.read()).value!.slice(6)) as LiveEvent;
+      expect(hello).toMatchObject({ type: 'hello', locks: {} });
+
+      // The lock taken through the app belongs to the program the live connection announced.
+      const entry = (await local.call('POST', `/api/worlds/${created.id}/entries`, { typeId: 'place', name: 'Kethra IV' })).body;
+      expect((await local.call('PUT', `/api/worlds/${created.id}/entries/${entry.id}/lock`)).status).toBe(204);
+      const lock = JSON.parse((await reader.read()).value!.slice(6)) as LiveEvent;
+      expect(lock).toMatchObject({ type: 'lock', reason: 'claimed', holder: { clientId: hello.type === 'hello' && hello.clientId } });
+      abort.abort();
+      await reader.cancel().catch(() => undefined);
+    } finally {
+      await remote.stop();
+    }
+  });
+});

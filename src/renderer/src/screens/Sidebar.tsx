@@ -3,6 +3,7 @@
 
 import { useMemo } from 'react';
 import type { EntrySummary, EntryTypeInfo, PlaceTreeEntry, WorldInfo } from '../../../shared/api';
+import type { SyncStatus } from '../api/connection';
 import { t, typeLabel } from '../i18n/i18n';
 import { Icon, TypeIcon, useScrollingClass } from '../ui/components';
 
@@ -21,6 +22,8 @@ interface Props {
   /** The Timeline page is shown. */
   timelineOpen: boolean;
   onTimeline: () => void;
+  /** Server World (M6.5): "Saved", "Saving…" or "No connection". */
+  sync?: SyncStatus;
 }
 
 export function Sidebar(p: Props) {
@@ -133,8 +136,15 @@ export function Sidebar(p: Props) {
         })}
       </div>
 
-      <div className="wb-sidebar-foot">
+      <div className={`wb-sidebar-foot${p.sync ? ' has-sync' : ''}`}>
         <span className="shell-author text-caption">{t('start.writingAs', { name: p.authorName })}</span>
+        {p.sync && <div role="status" className="sync-status">
+          <div className={`sync-line text-caption is-${p.sync}`}>
+            <span className="sync-dot" aria-hidden />
+            {t(`live.${p.sync}`)}
+          </div>
+          {p.sync === 'offline' && <p className="sync-hint text-caption">{t('live.offlineHint')}</p>}
+        </div>}
       </div>
     </nav>
   );

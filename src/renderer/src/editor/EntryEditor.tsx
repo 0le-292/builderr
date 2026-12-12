@@ -6,7 +6,8 @@ import { EditorContent, useEditor } from '@tiptap/react';
 import { useEffect, useRef, useState } from 'react';
 import { IMAGE_MEDIA_TYPES, type EntryDetail } from '../../../shared/api';
 import type { TextDoc } from '../../../shared/text';
-import { api } from '../api/client';
+import { api, ApiError } from '../api/client';
+import { connectionState, holdsLock, otherHolder, updateConnection, useConnection } from '../api/connection';
 import { t } from '../i18n/i18n';
 import { Button } from '../ui/components';
 import { requestContextMenu } from '../ui/ContextMenu';
@@ -16,8 +17,26 @@ import { LinkCard, openWebLink } from './LinkCard';
 import { Saver } from './saver';
 import { EditorWorldContext, type EditorWorld } from './world';
 
+/** Text the server kept as a Revision instead of the Entry's text (Server Mode, M6.5). */
+export interface TextConflict {
+  worldId: string;
+  entryId: string;
+  code: 'entry_locked' | 'entry_changed_offline' | 'entry_trashed';
+  writerName: string;
+  doc: TextDoc;
+}
+
+const conflictListeners = new Set<(conflict: TextConflict) => void>();
+
+export function onTextConflict(listener: (conflict: TextConflict) => void): () => void {
+  conflictListeners.add(listener);
+  return () => void conflictListeners.delete(listener);
+}
+
 interface EditorSave {
-  saver: Saver<TextDoc, EntryDetail>;
+  saver: Saver<TextDoc, EntryDetail | null>;
+  /** The Entry's `updatedAt` this program saw last (Server Mode: offline text never overwrites others). */
+  base: string;
   onSaved?: (entry: EntryDetail) => void;
   onFailed?: (failed: boolean) => void;
 }
@@ -29,6 +48,11 @@ const saveKey = (worldId: string, entryId: string) => `${worldId}:${entryId}`;
 export function whenSaved(worldId: string, entryId?: string): Promise<unknown> {
   if (entryId !== undefined) return editorSaves.get(saveKey(worldId, entryId))?.saver.saving ?? Promise.resolve();
   return Promise.all([...editorSaves.values()].map(({ saver }) => saver.saving));
+}
+
+/** Text of this Entry typed but not yet saved. */
+export function hasUnsavedEntryText(worldId: string, entryId: string): boolean {
+  return editorSaves.get(saveKey(worldId, entryId))?.saver.unsaved ?? false;
 }
 
 export async function saveEntryText(worldId: string, entryId: string): Promise<boolean> {
@@ -55,9 +79,25 @@ export function EntryEditor({ worldId, entry, world, onSaved, onEntryChanged }: 
     const existing = editorSaves.get(key);
     if (existing) return existing;
     const save: EditorSave = {
+      base: entry.updatedAt,
       saver: new Saver(
-        (doc) => api.setText(worldId, entry.id, doc),
+        async (doc) => {
+          const remote = connectionState().worldId === worldId;
+          try {
+            const saved = await api.setText(worldId, entry.id, doc, remote ? save.base : undefined);
+            save.base = saved.updatedAt;
+            return saved;
+          } catch (error) {
+            // Nothing is lost: the server kept the text as a Revision.
+            if (!(error instanceof ApiError) || !error.details.savedAsRevision) throw error;
+            const code = error.code === 'entry_changed_offline' || error.code === 'entry_trashed' ? error.code : 'entry_locked';
+            const conflict: TextConflict = { worldId, entryId: entry.id, code, writerName: error.details.writerName ?? '', doc };
+            for (const listener of conflictListeners) listener(conflict);
+            return null;
+          }
+        },
         (saved) => {
+          if (!saved) return;
           save.onSaved?.(saved);
           onEntryChanged(saved);
         },
@@ -71,6 +111,8 @@ export function EntryEditor({ worldId, entry, world, onSaved, onEntryChanged }: 
   });
   const { saver } = session;
   const [failed, setFailed] = useState(saver.failed);
+  const { online } = useConnection();
+  const claiming = useRef(false);
   const [imageError, setImageError] = useState<string | null>(null);
   const imageInput = useRef<HTMLInputElement>(null);
 
@@ -101,9 +143,25 @@ export function EntryEditor({ worldId, entry, world, onSaved, onEntryChanged }: 
     },
   }));
   const frame = useRef<HTMLDivElement>(null);
+  /** In a Server World the first change takes the Edit Lock at once, before the text is saved (M6.5). */
+  const claimLock = () => {
+    const state = connectionState();
+    if (state.worldId !== worldId || !state.online || claiming.current || holdsLock(entry.id, state)) return;
+    claiming.current = true;
+    api.lockEntry(worldId, entry.id).catch((error: unknown) => {
+      // Someone was faster: the page turns read only, and what was typed is kept as a Revision.
+      if (error instanceof ApiError && error.code === 'entry_locked' && !otherHolder(entry.id)) {
+        const holder = { clientId: '', accountId: '', writerName: error.details.writerName ?? '' };
+        updateConnection({ locks: new Map(connectionState().locks).set(entry.id, holder) });
+      }
+    }).finally(() => { claiming.current = false; });
+  };
   const editor = useEditor({
     ...options,
-    onUpdate: ({ editor: ed }) => saver.changed(ed.getJSON() as TextDoc),
+    onUpdate: ({ editor: ed }) => {
+      saver.changed(ed.getJSON() as TextDoc);
+      claimLock();
+    },
     onBlur: () => void saver.flush(),
   });
 
@@ -163,7 +221,7 @@ export function EntryEditor({ worldId, entry, world, onSaved, onEntryChanged }: 
         {editor && <LinkCard editor={editor} frame={frame} />}
       </div>
       {imageError && <p className="entry-image-error text-ui" role="alert">{imageError}</p>}
-      {failed && (
+      {failed && online && (
         <div className="editor-status text-ui" role="alert">
           <span>{t('editor.saveFailed')}</span>
           <Button variant="ghost" size="sm" onClick={() => void saver.flush()}>

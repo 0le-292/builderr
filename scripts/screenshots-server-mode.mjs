@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
+import { randomUUID } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
 
@@ -382,6 +383,11 @@ export async function serverModeScreenshots({ launch, quit, shot, check, worldsD
     await page.locator('.shell-world-title', { hasText: 'Kethra Reach' }).waitFor();
     check(await button('New entry').isVisible(), 'Open server world returns to the editable copy');
 
+    await liveScreenshots({
+      page, app, shot, check, button, dialog, openEntry, worldsDir, server, tarin,
+      remoteBase, worldId: hosted.id, kethraId: entries.find((entry) => entry.name === 'Kethra IV').id,
+    });
+
     // A move the server never confirmed: the Author can cancel it.
     await switchWorld();
     await button('Create world').click();
@@ -422,4 +428,126 @@ export async function serverModeScreenshots({ launch, quit, shot, check, worldsD
     if (app) await quit(app);
     for (const server of cleanup.reverse()) await server.stop();
   }
+}
+
+/**
+ * Working at the same time (M6.5). Mara works in the app; Tarin Sol is a second program
+ * that talks to the server directly.
+ */
+async function liveScreenshots({ page, app, shot, check, button, dialog, openEntry, worldsDir, server, tarin, remoteBase, worldId, kethraId }) {
+  const liveShot = (name) => shot(page, `m6.5-${name}`);
+  const appCall = (method, path, body) => page.evaluate(async ([m, p, b]) => {
+    const response = await fetch(window.wb.serverUrl + p, {
+      method: m, headers: b === undefined ? {} : { 'content-type': 'application/json' }, body: b === undefined ? undefined : JSON.stringify(b),
+    });
+    return response.status;
+  }, [method, path, body]);
+  const tarinClient = randomUUID();
+  const asTarin = async (method, path, body) => {
+    const response = await fetch(`${server.url}/api/worlds/${worldId}${path}`, {
+      method,
+      headers: {
+        authorization: `Bearer ${tarin.token}`, 'x-builderr-client': tarinClient,
+        ...(body === undefined ? {} : { 'content-type': 'application/json' }),
+      },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    return { status: response.status, body: await response.json().catch(() => null) };
+  };
+  const editable = () => page.locator('.wb-prose[contenteditable="true"]');
+  // At the end of a paragraph without Mentions (a click on one opens its Entry). The Entry ends
+  // with images, which typing at its very end would replace.
+  const type = async (words) => {
+    await editable().locator('p', { hasText: 'trade through Port Vale' }).click();
+    await page.keyboard.press('End');
+    await page.keyboard.type(words);
+  };
+  const top = () => page.locator('.shell-content').evaluate((element) => { element.scrollTop = 0; });
+  const storedTexts = () => {
+    const db = new DatabaseSync(join(worldsDir, 'standalone-server', 'worlds', worldId, 'world.sqlite'), { readOnly: true });
+    try {
+      return [
+        ...db.prepare('SELECT doc FROM entry_text WHERE entry_id = ?').all(kethraId),
+        ...db.prepare('SELECT doc FROM entry_revision WHERE entry_id = ?').all(kethraId),
+      ].map((row) => row.doc).join('\n');
+    } finally {
+      db.close();
+    }
+  };
+
+  check(await appCall('PUT', `${remoteBase}/members/${tarin.account.id}`) === 200, 'Tarin Sol becomes a Member of Kethra Reach');
+  await openEntry('Kethra IV');
+  await page.locator('.sync-line.is-saved').waitFor();
+  await top();
+  await liveShot('sync-saved');
+
+  // Tarin starts writing: Mara can read, sees who writes, and may take over.
+  check((await asTarin('PUT', `/entries/${kethraId}/lock`)).status === 204, 'Tarin takes the Edit Lock');
+  await page.getByText('Tarin Sol is editing this entry').waitFor();
+  check(await editable().count() === 0, 'an Entry locked by someone else cannot be edited');
+  check(await button('Add relation').isEnabled(), 'Relations stay available while someone else writes');
+  await top();
+  await liveShot('entry-locked');
+  await button('Take over').click();
+  await editable().waitFor();
+  check(await page.getByText('Tarin Sol is editing this entry').count() === 0, 'Take over ends the notice');
+
+  // Tarin takes the Entry back while Mara is typing: no sentence is lost.
+  await type(' The docks are quiet tonight.');
+  check((await asTarin('POST', `/entries/${kethraId}/take-over`)).status === 200, 'Tarin takes over');
+  await page.getByText('Tarin Sol has taken over').waitFor();
+  await top();
+  await liveShot('entry-taken-over');
+  for (let attempt = 0; attempt < 50 && !storedTexts().includes('The docks are quiet tonight.'); attempt++) {
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  check(storedTexts().includes('The docks are quiet tonight.'), 'the text of the author taken over from is kept');
+  check((await asTarin('DELETE', `/entries/${kethraId}/lock`)).status === 204, 'Tarin leaves the Entry');
+  await editable().waitFor();
+
+  // Saving…
+  let release;
+  const held = new Promise((resolve) => { release = resolve; });
+  await page.route('**/entries/*/text', async (route) => { await held; await route.continue(); }, { times: 1 });
+  await type(' Saving now.');
+  await page.locator('.sync-line.is-saving').waitFor();
+  await top();
+  await liveShot('sync-saving');
+  release();
+  await page.locator('.sync-line.is-saved').waitFor();
+
+  // The connection breaks: Mara keeps typing, everything else waits.
+  await page.route('**/live', (route) => route.abort());
+  await page.route('**/entries/*/text', (route) => route.fulfill({
+    status: 400, contentType: 'application/json', body: JSON.stringify({ error: { code: 'server_unreachable' } }),
+  }), { times: 1 });
+  await type(' The path down to the old docks is still lit at night.');
+  await page.locator('.sync-line.is-offline').waitFor();
+  check(await editable().count() === 1, 'the open text stays editable without a connection');
+  check(await button('New entry').isDisabled(), 'New entry waits for the connection');
+  await top();
+  await liveShot('sync-offline');
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].close());
+  const closing = dialog('Your latest changes are not saved');
+  await closing.waitFor();
+  await top();
+  await liveShot('sync-close');
+  await button('Keep open', closing).click();
+  await closing.waitFor({ state: 'hidden' });
+
+  // Meanwhile Tarin changes the Entry; Mara's offline text must not overwrite it.
+  check((await asTarin('POST', `/entries/${kethraId}/take-over`)).status === 200, 'Tarin takes over while Mara is offline');
+  const current = (await asTarin('GET', `/entries/${kethraId}`)).body;
+  const changed = { ...current.text, content: [...current.text.content, {
+    type: 'paragraph', content: [{ type: 'text', text: 'After dark, cargo crews use the upper road because the old docks are closed.' }],
+  }] };
+  check((await asTarin('PUT', `/entries/${kethraId}/text`, { text: changed, base: current.updatedAt })).status === 200, 'Tarin saves');
+  await asTarin('DELETE', `/entries/${kethraId}/lock`);
+  await page.unroute('**/live');
+  await page.getByText('Tarin Sol changed this entry while you were offline.').waitFor({ timeout: 20_000 });
+  await page.getByText('After dark, cargo crews use the upper road', { exact: false }).waitFor();
+  check(storedTexts().includes('still lit at night'), 'the offline text is kept as a Revision');
+  await top();
+  await liveShot('sync-revision');
+  await button('Dismiss', page.locator('.live-notice')).click();
 }

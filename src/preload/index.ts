@@ -30,7 +30,7 @@ const bridge: DesktopBridge = {
   },
   onBeforeClose: (save) => {
     ipcRenderer.on(IPC.beforeClose, () => {
-      void save()
+      void save(() => ipcRenderer.send(IPC.closeAnswering))
         .then(
           (saved) => ipcRenderer.send(IPC.readyToClose, saved),
           () => ipcRenderer.send(IPC.readyToClose, false),

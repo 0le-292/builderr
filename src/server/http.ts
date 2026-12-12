@@ -34,6 +34,10 @@ const STATUS: Partial<Record<ErrorCode, ContentfulStatusCode>> = {
   relation_type_in_use: 409,
   relation_rule_violated: 409,
   field_name_conflict: 409,
+  // Server Mode (M6.5): someone else is writing, or changed the Entry meanwhile.
+  entry_locked: 409,
+  entry_changed_offline: 409,
+  entry_trashed: 409,
 };
 
 export function onError(err: Error, c: Context) {

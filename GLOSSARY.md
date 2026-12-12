@@ -382,12 +382,16 @@ _Avoid_: Sperre aufbrechen, Kick
 Anzeige unten links in einer **World** auf dem Server: „Saved“, „Saving…“ oder „No connection“.
 _Avoid_: Sync (es wird nichts abgeglichen, siehe ADR 0001)
 
+**Live Connection** (Live-Verbindung):
+Die dauerhafte Verbindung zwischen Programm und Server, solange eine **World** auf dem Server offen ist. Darüber meldet der Server, was andere geändert haben und wer welche **Edit Lock** hält. Alle 30 Sekunden schickt das Programm ein Lebenszeichen (im Code `ping`); bleibt es 2 Minuten aus, enden die **Edit Locks** dieses Programms. Im Code heißt ein laufendes Programm `client`, wer eine Sperre hält `LockHolder`.
+_Avoid_: Socket, Sync
+
 **Change Log** (Änderungsprotokoll):
 Diese Liste hält für jede Änderung einer **World** fest, wer sie wann und gegebenenfalls an welchem **Entry** vorgenommen hat. Sie erfasst Anlegen, Umbenennen, Text, **Fields**, **Aliases**, Bilder, **Relations**, Verschieben in den **Trash**, Wiederherstellen, **Delete Forever** und Welt-Einstellungen. Sie ist die Grundlage für „zuletzt bearbeitet“ und den Aktivitätskalender.
 _Avoid_: History (das ist der Verlauf der geöffneten Seiten), Audit-Log
 
 **Revision** (Fassung):
-Ein gespeicherter früherer Stand des Textes eines **Entry**. Entsteht still beim Speichern, eine pro **Writing Session**.
+Ein gespeicherter früherer Stand des Textes eines **Entry**. Entsteht still beim Speichern, eine pro **Writing Session**. Im **Server Mode** entsteht eine eigene **Revision** auch aus Text, der nie über fremden Text geschrieben werden darf: Text, der nach einem **Take Over** noch unterwegs war, ohne Verbindung geschrieben wurde, während jemand anderes den **Entry** geändert hat, oder ankam, nachdem der **Entry** in den **Trash** kam.
 _Avoid_: Version, Snapshot, Backup
 
 **Writing Session** (Schreibsitzung):

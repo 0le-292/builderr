@@ -22,6 +22,21 @@ function notifyFailureListeners(): void {
   for (const listener of failureListeners) listener();
 }
 
+/** Called whenever editor text becomes unsaved or saved (Sync Status, M6.5). */
+export function subscribeToUnsavedText(listener: () => void): () => void {
+  failureListeners.add(listener);
+  return () => void failureListeners.delete(listener);
+}
+
+export function hasUnsavedText(): boolean {
+  return [...savers].some((saver) => saver.unsaved);
+}
+
+/** The connection came back (M6.5): send waiting text now instead of at the next retry. */
+export function retryAllEditors(): void {
+  for (const saver of savers) saver.retryNow();
+}
+
 /** Waits for editor text before closing the window or switching worlds (#52). */
 export async function saveAllEditors(): Promise<boolean> {
   // Include editors opened, or text typed, while the first saves were running.
@@ -74,8 +89,15 @@ export class Saver<Doc, Saved> {
   }
 
   changed(doc: Doc): void {
+    const first = this.pending === null;
     this.pending = doc;
     this.schedule(SAVE_DELAY_MS);
+    if (first) notifyFailureListeners();
+  }
+
+  /** Saves right away, e.g. when the connection is back. */
+  retryNow(): void {
+    if (this.pending !== null && !this.current) void this.flush();
   }
 
   /** Save on navigation. A closed saver stays available for an explicit retry. */

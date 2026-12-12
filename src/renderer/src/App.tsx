@@ -1,9 +1,10 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import type { AppState, WorldInfo } from '../../shared/api';
 import { api, ApiError, codeOf } from './api/client';
-import { saveBeforeClose } from './api/before-close';
+import { saveBeforeClose, useCloseQuestion } from './api/before-close';
 import { saveAllEditors } from './editor/saver';
 import { errorText, t } from './i18n/i18n';
+import { Button, Dialog } from './ui/components';
 import { WelcomeScreen } from './screens/AuthorScreens';
 import { AppUpdateProvider } from './screens/AppUpdates';
 import { StartScreen } from './screens/StartScreen';
@@ -19,7 +20,30 @@ function StartWindow({ children }: { children: ReactNode }) {
 }
 
 export function App() {
-  return <AppUpdateProvider><AppContent /></AppUpdateProvider>;
+  return <AppUpdateProvider><AppContent /><CloseQuestionDialog /></AppUpdateProvider>;
+}
+
+/** "Your latest changes are not saved" when the window is closed (design "m6-sync-close"). */
+function CloseQuestionDialog() {
+  const question = useCloseQuestion();
+  // After the dialog focused its first button: Enter must not close by accident.
+  useEffect(() => {
+    if (question) document.querySelector<HTMLButtonElement>('.close-question-keep')?.focus();
+  }, [question]);
+  if (!question) return null;
+  return (
+    <Dialog
+      title={t('closeWindow.notSaved')}
+      onClose={() => question.answer(false)}
+      onSubmit={() => question.answer(false)}
+      actions={<>
+        <Button variant="danger" onClick={() => question.answer(true)}>{t('closeWindow.closeAnyway')}</Button>
+        <Button className="close-question-keep" variant="primary" type="submit">{t('closeWindow.keepOpen')}</Button>
+      </>}
+    >
+      <p className="close-question">{question.body}</p>
+    </Dialog>
+  );
 }
 
 function AppContent() {

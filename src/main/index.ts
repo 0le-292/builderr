@@ -156,8 +156,9 @@ async function start(): Promise<void> {
 
   // Closing (also through quitting): let the window save what is left first, e.g. the
   // last words typed. The browser's own "beforeunload" is not reliable for this.
-  // If saving fails or the window does not answer, the author decides (#65): nothing is lost
-  // without being asked, and the program can always be closed.
+  // If saving fails, the window itself asks "Close anyway / Keep open" (#65, M6.5). Only a window
+  // that does not answer at all (hung) gets the system dialog: nothing is lost without being
+  // asked, and the program can always be closed.
   let saveDone = false;
   let asked = false;
   let answerTimer: ReturnType<typeof setTimeout> | undefined;
@@ -166,13 +167,13 @@ async function start(): Promise<void> {
     saveDone = true;
     win?.close();
   };
-  const askCloseAnyway = async (detail: string) => {
+  const askHungWindow = async () => {
     if (!win || saveDone || dialogOpen) return;
     dialogOpen = true;
     const { response } = await dialog.showMessageBox(win, {
       type: 'warning',
       message: en.closeWindow.notSaved,
-      detail,
+      detail: en.closeWindow.noAnswer,
       buttons: [en.closeWindow.closeAnyway, en.closeWindow.keepOpen],
       defaultId: 1,
       cancelId: 1,
@@ -183,19 +184,22 @@ async function start(): Promise<void> {
     if (response === 0) closeNow();
     else restartToUpdate = false;
   };
-  const finishClose = (event: IpcMainEvent, saved: boolean) => {
+  const answering = (event: IpcMainEvent) => {
+    if (asked && event.sender === win?.webContents) clearTimeout(answerTimer);
+  };
+  const finishClose = (event: IpcMainEvent, close: boolean) => {
     if (!asked || dialogOpen || event.sender !== win?.webContents) return;
     clearTimeout(answerTimer);
-    if (saved === true) {
-      asked = false;
-      closeNow();
-      return;
-    }
-    void askCloseAnyway(en.closeWindow.saveFailed);
+    asked = false;
+    if (close === true) closeNow();
+    // "Keep open": also no restart into an update.
+    else restartToUpdate = false;
   };
+  ipcMain.on(IPC.closeAnswering, answering);
   ipcMain.on(IPC.readyToClose, finishClose);
   win.once('closed', () => {
     clearTimeout(answerTimer);
+    ipcMain.removeListener(IPC.closeAnswering, answering);
     ipcMain.removeListener(IPC.readyToClose, finishClose);
   });
   win.on('close', (e) => {
@@ -205,7 +209,7 @@ async function start(): Promise<void> {
     asked = true;
     win?.webContents.send(IPC.beforeClose);
     // A window that does not answer (hung) must not keep the program open for good.
-    answerTimer = setTimeout(() => void askCloseAnyway(en.closeWindow.noAnswer), CLOSE_ANSWER_TIMEOUT_MS);
+    answerTimer = setTimeout(() => void askHungWindow(), CLOSE_ANSWER_TIMEOUT_MS);
   });
   ipcMain.handle(IPC.restartToUpdate, (event) => {
     if (event.sender !== win?.webContents || server?.updates?.state().status.kind !== 'ready') return;
