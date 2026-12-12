@@ -7,11 +7,13 @@ import { serveStatic } from '@hono/node-server/serve-static';
 import { mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import type { AppState, CreateWorldInput, RecentWorld } from '../shared/api';
+import { UUID_PATTERN } from '../shared/server-api';
 import { checkAuthorName } from '../shared/validation';
 import { AppSettingsStore, placeTreeExpansion } from './app-settings';
 import type { AppUpdates } from './app-updates';
 import { localWritingAuthor } from './author-list';
 import { asUpdateInput, fail, onError, readJson } from './http';
+import { readImageFile, readRecentImageFile } from './image-files';
 import { ConnectedServers, remoteWorldKey, type SessionProtection } from './connected-servers';
 import { LocalTransfer } from './local-transfer';
 import { parseAssignments } from './transfer-files';
@@ -175,6 +177,15 @@ export function createApp(options: ServerOptions) {
     const assignments = parseAssignments(b?.assignments);
     return typeof b?.path === 'string' && b.path && typeof b.serverId === 'string' && assignments
       ? transfer.upload(c, b.path, b.serverId, assignments, settings.author()) : fail(c, 'invalid_input');
+  });
+
+  app.get('/api/clipboard/worlds/:id/images/:imageId', async (c) => {
+    const { id, imageId } = c.req.param();
+    if (!UUID_PATTERN.test(imageId)) return fail(c, 'image_not_found', 404);
+    const remote = remoteWorldKey(id);
+    if (remote) return servers.proxyWorld(c, remote.serverId, remote.worldId, `/images/${imageId}`);
+    if (worlds.isOpen(id)) return readImageFile(worlds, id, imageId, false);
+    return readRecentImageFile(settings.get().recentWorlds.map(({ path }) => path), id, imageId);
   });
 
   app.use('/api/worlds/:id/*', async (c, next) => {

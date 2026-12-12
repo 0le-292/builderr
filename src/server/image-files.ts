@@ -2,9 +2,10 @@ import { randomUUID } from 'node:crypto';
 import { mkdir, open, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
+import { DatabaseSync } from 'node:sqlite';
 import sharp from 'sharp';
 import type { ImageFile, ImageMediaType } from '../shared/api';
-import type { WorldDb } from './db/world-db';
+import { WORLD_FILE_NAME, type WorldDb } from './db/world-db';
 import { now } from './change-log';
 import { WorldError, type WorldStore } from './world-store';
 
@@ -75,9 +76,36 @@ export async function saveImageFile(
 
 export async function readImageFile(worlds: WorldStore, worldId: string, id: string, preview: boolean) {
   const mediaType = requireImageFile(worlds.db(worldId), id);
-  const dir = join(worlds.info(worldId).path, 'images');
-  const path = preview ? join(dir, 'preview', id) : join(dir, id);
-  const file = await open(path, 'r').catch((error: NodeJS.ErrnoException) => {
+  return streamImageFile(worlds.info(worldId).path, id, mediaType, preview);
+}
+
+/** Switching Worlds closes the source database. A clipboard lookup only reads known World folders. */
+export async function readRecentImageFile(paths: readonly string[], worldId: string, id: string) {
+  if (!imageIdPattern.test(id)) throw new WorldError('image_not_found');
+  for (const path of paths) {
+    let mediaType: ImageMediaType;
+    try {
+      const db = new DatabaseSync(join(path, WORLD_FILE_NAME), { readOnly: true });
+      try {
+        const world = db.prepare('SELECT id FROM world WHERE singleton = 1').get();
+        if (world?.id !== worldId) continue;
+        mediaType = requireImageFile(db, id);
+      } finally {
+        db.close();
+      }
+    } catch {
+      // A recent folder may have been moved or replaced since it was opened.
+      continue;
+    }
+    return streamImageFile(path, id, mediaType, false);
+  }
+  throw new WorldError('image_not_found');
+}
+
+async function streamImageFile(path: string, id: string, mediaType: ImageMediaType, preview: boolean) {
+  const dir = join(path, 'images');
+  const filename = preview ? join(dir, 'preview', id) : join(dir, id);
+  const file = await open(filename, 'r').catch((error: NodeJS.ErrnoException) => {
     if (error.code === 'ENOENT') throw new WorldError('image_not_found');
     throw error;
   });

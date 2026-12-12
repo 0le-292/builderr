@@ -150,6 +150,16 @@ export const api = {
   },
   imageUrl: (world: string, id: string, preview = false) =>
     `${base}/api/worlds/${world}/images/${encodeURIComponent(id)}${preview ? '?preview=1' : ''}`,
+  clipboardImage: async (world: string, id: string) => {
+    const path = `/api/clipboard/worlds/${encodeURIComponent(world)}/images/${encodeURIComponent(id)}`;
+    const response = await fetch(base + path).catch(() => { throw new ApiError('internal'); });
+    if (!response.ok) {
+      const data: ApiErrorBody | null = await response.json().catch(() => null);
+      throw new ApiError(data?.error?.code ?? 'internal');
+    }
+    const image = await response.blob();
+    return new File([image], id, { type: image.type });
+  },
   setEntryImage: (world: string, entry: string, imageId: string | null, expected?: string | null) =>
     call<EntryDetail>('PUT', `/api/worlds/${world}/entries/${entry}/image`, { imageId, expected }),
   createEntry: (world: string, input: CreateEntryInput) => call<EntryDetail>('POST', `/api/worlds/${world}/entries`, input),

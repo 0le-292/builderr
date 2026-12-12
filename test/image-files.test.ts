@@ -82,6 +82,32 @@ describe('Image Files and Entry Images', () => {
     expect(Buffer.from(await response.arrayBuffer())).toEqual(bytes);
   });
 
+  it('copies an Inline Image from a closed Local World into another World', async () => {
+    const source = await worldServer();
+    const original = await image();
+    const file = await (await upload(source, original)).json() as ImageFile;
+    await source.call('POST', `${source.base}/close`);
+    const path = `/api/clipboard/worlds/${source.world.id}/images/${file.id}`;
+    expect((await source.app.request(path, { headers: { host: headers.host } })).status).toBe(401);
+    const copied = await source.app.request(path, { headers });
+    expect(copied.status).toBe(200);
+    const bytes = new Uint8Array(await copied.arrayBuffer());
+    expect(Buffer.from(bytes)).toEqual(original);
+    expect(source.worlds.isOpen(source.world.id)).toBe(false);
+
+    const target = await worldServer('Tarin');
+    const entry = await target.create('Copied map');
+    const newFile = await (await upload(target, bytes)).json() as ImageFile;
+    expect(newFile.id).not.toBe(file.id);
+    const text = { type: 'doc', content: [
+      { type: 'inlineImage', attrs: { imageId: newFile.id, size: 'small', caption: 'An old map' } },
+    ] };
+    const saved = await target.call('PUT', `${target.base}/entries/${entry.id}/text`, { text });
+    expect(saved.status).toBe(200);
+    expect(saved.body.text).toEqual(text);
+    expect(readFileSync(join(target.world.path, 'images', newFile.id))).toEqual(original);
+  });
+
   it('sets, replaces, removes and restores the reference while retaining all Image Files', async () => {
     const s = await worldServer();
     const entry = await s.create('Mara');
