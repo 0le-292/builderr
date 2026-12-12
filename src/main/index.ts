@@ -118,18 +118,22 @@ async function start(): Promise<void> {
   win.on('maximize', () => win?.webContents.send(IPC.windowMaximized, true));
   win.on('unmaximize', () => win?.webContents.send(IPC.windowMaximized, false));
   ipcMain.handle(IPC.windowMaximized, (event) => event.sender === win?.webContents && win.isMaximized());
+  const worldDownloads = new Set<string>();
   ipcMain.handle(IPC.saveWorldZip, async (event, id: unknown, name: unknown) => {
     if (!win || event.sender !== win.webContents || !server || typeof id !== 'string'
-      || !remoteWorldKey(id) || typeof name !== 'string') return false;
+      || !remoteWorldKey(id) || typeof name !== 'string' || worldDownloads.has(id)) return false;
     const source = `${server.url}/api/worlds/${id}/download`;
-    const { canceled, filePath } = await dialog.showSaveDialog(win, {
-      title: en.server.download,
-      defaultPath: join(app.getPath('downloads'), `${worldFolderName(name) || 'Builderr'}.zip`),
-      filters: [{ name: 'ZIP', extensions: ['zip'] }],
-    });
-    if (canceled || !filePath) return false;
-    const temp = `${filePath}.${randomBytes(8).toString('hex')}.part`;
+    worldDownloads.add(id);
+    let temp: string | undefined;
     try {
+      const { canceled, filePath } = await dialog.showSaveDialog(win, {
+        title: en.server.download,
+        defaultPath: join(app.getPath('downloads'), `${worldFolderName(name) || 'Builderr'}.zip`),
+        filters: [{ name: 'ZIP', extensions: ['zip'] }],
+      });
+      if (canceled || !filePath) return false;
+      event.sender.send(IPC.worldZipStarted, id);
+      temp = `${filePath}.${randomBytes(8).toString('hex')}.part`;
       const result = await fetch(source, { headers: { authorization: `Bearer ${token}` } });
       if (!result.ok || result.headers.get('content-type') !== 'application/zip' || !result.body) {
         await result.body?.cancel();
@@ -142,7 +146,8 @@ async function start(): Promise<void> {
     } catch {
       return 'failed';
     } finally {
-      await rm(temp, { force: true }).catch(() => undefined);
+      if (temp) await rm(temp, { force: true }).catch(() => undefined);
+      worldDownloads.delete(id);
     }
   });
   ipcMain.handle(IPC.windowAction, (event, action: unknown) => {

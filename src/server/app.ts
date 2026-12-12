@@ -128,7 +128,8 @@ export function createApp(options: ServerOptions) {
     return c.json(appState());
   });
 
-  app.get('/api/servers', async (c) => c.json(await servers.list()));
+  app.get('/api/servers', (c) => c.json(servers.list()));
+  app.get('/api/servers/:server', async (c) => c.json(await servers.refresh(c.req.param('server'))));
   app.post('/api/servers/probe', async (c) => {
     const b = await readJson(c);
     return typeof b?.address === 'string' ? c.json(await servers.probe(b.address)) : fail(c, 'invalid_input');

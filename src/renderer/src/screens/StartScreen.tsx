@@ -8,6 +8,7 @@ import { StartScreenUpdates } from './AppUpdates';
 import { AuthorDialog } from './AuthorScreens';
 import { CreateWorldDialog } from './CreateWorldDialog';
 import { ConnectServerDialog, MembersDialog, ServerAccountDialog, type MembersTarget } from './ServerDialogs';
+import { useWorldDownloads } from './WorldDownloads';
 import { CancelMoveDialog, UploadWorldDialog } from './UploadWorldDialog';
 
 interface Props {
@@ -15,6 +16,14 @@ interface Props {
   initialError: string | null;
   onState: (s: AppState) => void;
   onOpened: (w: WorldInfo) => void;
+}
+
+async function checkServer(server: ServerListing): Promise<ServerListing> {
+  try {
+    return await api.refreshServer(server.id);
+  } catch (err) {
+    return { ...server, checking: undefined, problem: codeOf(err) };
+  }
 }
 
 export function StartScreen({ state, initialError, onState, onOpened }: Props) {
@@ -25,14 +34,23 @@ export function StartScreen({ state, initialError, onState, onOpened }: Props) {
   const [servers, setServers] = useState<ServerListing[]>([]);
   const [error, setError] = useState<string | null>(initialError);
   const [refresh, setRefresh] = useState(0);
+  const downloads = useWorldDownloads();
   const scrollRef = useScrollingClass<HTMLElement>();
-  const usable = servers.filter((server) => !server.problem);
+  const usable = servers.filter((server) => !server.checking && !server.problem);
   const remoteCount = servers.reduce((count, server) => count + server.worlds.length, 0);
 
   useEffect(() => {
     let active = true;
     void api.servers().then(
-      (result) => { if (active) setServers(result); },
+      (cached) => {
+        if (!active) return;
+        setServers(cached);
+        for (const server of cached) {
+          void checkServer(server).then((result) => {
+            if (active) setServers((current) => current.map((entry) => entry === server ? result : entry));
+          });
+        }
+      },
       (err) => { if (active) setError(errorText(codeOf(err))); },
     );
     return () => { active = false; };
@@ -53,12 +71,16 @@ export function StartScreen({ state, initialError, onState, onOpened }: Props) {
     if (path) await open(() => api.openWorld(path));
   };
 
-  const download = async (world: string, name: string) => {
-    if (await window.wb?.saveWorldZip(world, name) === 'failed') setError(t('server.downloadFailed'));
+  const retryServer = async (server: ServerListing) => {
+    const pending: ServerListing = { ...server, problem: undefined, checking: true };
+    setServers((current) => current.map((entry) => entry === server ? pending : entry));
+    const result = await checkServer(pending);
+    setServers((current) => current.map((entry) => entry === pending ? result : entry));
   };
 
   const onServerChanged = () => {
     setDialog(null);
+    setServers([]);
     setRefresh((n) => n + 1);
   };
 
@@ -85,7 +107,7 @@ export function StartScreen({ state, initialError, onState, onOpened }: Props) {
           <span>{server.problem === 'server_unreachable'
             ? t('server.checkConnection', { address: server.address })
             : t('server.serverUnavailable', { address: server.address, message: errorText(server.problem) })}</span>
-          <Button size="sm" onClick={() => setRefresh((n) => n + 1)}>{t('server.retry')}</Button>
+          <Button size="sm" onClick={() => void retryServer(server)}>{t('server.retry')}</Button>
         </div>)}
         <section className="start-section">
           <h2 className="start-section-title text-section">{t('start.recentTitle')}</h2>
@@ -114,11 +136,13 @@ export function StartScreen({ state, initialError, onState, onOpened }: Props) {
             })}
             {servers.flatMap((server) => server.worlds.map((world) => {
               const id = `${server.id}~${world.id}`;
-              return <WorldRow key={id} name={world.name} remote available={!server.problem}
+              const available = !server.checking && !server.problem;
+              return <WorldRow key={id} name={world.name} remote available={available}
                 open={() => open(() => api.openServerWorld(server.id, world.id))}
                 detail={t('server.onServer', { server: server.address, owner: world.owner.writerName })}
-                actions={server.problem ? undefined : (close) => <>
-                  {window.wb && <MenuItem onSelect={() => { close(); void download(id, world.name); }}>{t('server.download')}</MenuItem>}
+                status={server.checking ? t('server.checking') : undefined}
+                actions={!available ? undefined : (close) => <>
+                  {window.wb && <MenuItem disabled={downloads.busy(id)} onSelect={() => { close(); void downloads.start(id, world.name); }}>{t('server.download')}</MenuItem>}
                   {world.canManageMembers && <MenuItem onSelect={() => {
                     close();
                     setMembers({ id, name: world.name, serverId: server.id, address: server.address });
@@ -138,7 +162,7 @@ export function StartScreen({ state, initialError, onState, onOpened }: Props) {
       onClose={() => setDialog(null)} onConnected={onServerChanged} />}
     {dialog === 'account' && servers.length > 0 && <ServerAccountDialog servers={servers}
       onClose={() => setDialog(null)} onUpdated={onServerChanged} />}
-    {upload && <UploadWorldDialog world={upload} servers={servers}
+    {upload && <UploadWorldDialog world={upload} servers={usable}
       onClose={() => setUpload(null)} onOpen={onOpened} onUploaded={() => {
         setRefresh((n) => n + 1);
         void api.appState().then(onState);
@@ -152,8 +176,8 @@ export function StartScreen({ state, initialError, onState, onOpened }: Props) {
   </div>;
 }
 
-function WorldRow({ name, detail, available, remote, actions, open }: {
-  name: string; detail: string; available: boolean; remote?: boolean; open: () => void;
+function WorldRow({ name, detail, available, remote, status, actions, open }: {
+  name: string; detail: string; available: boolean; remote?: boolean; status?: string; open: () => void;
   actions?: (close: () => void) => ReactNode;
 }) {
   const [menu, setMenu] = useState(false);
@@ -165,6 +189,7 @@ function WorldRow({ name, detail, available, remote, actions, open }: {
     <span className="start-world-text">
       <span className="start-world-name text-ui-strong">{name}</span>
       <span className="start-world-path text-caption" title={detail}>{detail}</span>
+      {status && <span className="start-world-path text-caption">{status}</span>}
     </span>
   </>;
   return <li className={available ? 'start-world' : 'start-world is-missing'}>

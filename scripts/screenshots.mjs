@@ -620,22 +620,13 @@ async function previousScreenshots() {
   check(await page.locator('.wb-world').count() === 1, 'a failed closed editor prevents switching worlds');
   // Both entry points must ask the same question and honor Keep open.
   const expectFailedClose = async (button) => {
-    await app.evaluate(({ dialog, ipcMain }) => {
-      globalThis.closeAnswer = new Promise((resolve) => {
-        const original = dialog.showMessageBox;
-        let saved;
-        ipcMain.prependOnceListener('wb:ready-to-close', (_event, value) => { saved = value; });
-        dialog.showMessageBox = async (_win, options) => {
-          dialog.showMessageBox = original;
-          resolve({ saved, buttons: options.buttons });
-          return { response: 1, checkboxChecked: false };
-        };
-      });
-    });
     await button.click();
-    const closeAnswer = await app.evaluate(() => globalThis.closeAnswer);
-    check(closeAnswer.saved === false && closeAnswer.buttons.join('|') === 'Close anyway|Keep open',
+    const question = page.getByRole('dialog', { name: 'Your latest changes are not saved' });
+    await question.waitFor();
+    check(await question.getByRole('button', { name: 'Close anyway' }).isVisible(),
       'the close action asks whether to close anyway after a failed save');
+    await question.getByRole('button', { name: 'Keep open' }).click();
+    await question.waitFor({ state: 'hidden' });
     check(!page.isClosed() && await restartNow.isVisible(), 'Keep open leaves the World and the ready update open');
   };
   await expectFailedClose(page.getByRole('group', { name: 'Window controls' }).getByRole('button', { name: 'Close', exact: true }));

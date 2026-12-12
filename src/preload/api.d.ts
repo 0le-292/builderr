@@ -20,6 +20,7 @@ export interface DesktopBridge {
   /** Opens a folder in Explorer / Finder. */
   showFolder(path: string): Promise<string>;
   saveWorldZip(id: string, name: string): Promise<boolean | 'failed'>;
+  onWorldZipStarted(listener: (id: string) => void): () => void;
   /** Opens a Web Link in the author's normal browser. Only http, https and mailto. */
   openWebLink(url: string): Promise<void>;
   /**

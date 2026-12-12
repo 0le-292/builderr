@@ -33,6 +33,7 @@ import { StructurePage } from './StructurePage';
 import { TimelinePage, newTimelineMemory } from './TimelinePage';
 import { TitleBar } from './TitleBar';
 import { TrashDialog, TrashedEntryPage, TrashPage, type TrashConfirmation } from './TrashPage';
+import { useWorldDownloads } from './WorldDownloads';
 import { WorldMenu } from './WorldMenu';
 
 interface Props {
@@ -69,10 +70,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
       setServerError(errorText(codeOf(error)));
     }
   };
-  const download = async () => {
-    setServerError(null);
-    if (await window.wb?.saveWorldZip(world.id, world.name) === 'failed') setServerError(t('server.downloadFailed'));
-  };
+  const downloads = useWorldDownloads();
   const [catalog, setCatalog] = useState<WorldTypes>({ types: [], fields: [], lists: [] });
   const [entries, setEntries] = useState<EntrySummary[] | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -779,7 +777,8 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
                 trashCount={trash?.length}
                 onTrash={() => show({ kind: 'trash' })}
                 onSwitchWorld={() => void switchWorld()}
-                onDownload={remote && window.wb ? download : undefined}
+                onDownload={remote && window.wb ? () => void downloads.start(world.id, world.name) : undefined}
+                downloadBusy={downloads.busy(world.id)}
                 onMembers={remote?.canManageMembers ? () => setMembersOpen(true) : undefined}
               />
               <Button variant="ghost" size="sm" iconOnly icon="panel-left"

@@ -91,6 +91,26 @@ export async function serverModeScreenshots({ launch, quit, shot, check, worldsD
       if (!response.ok) throw new Error(`${relative}: ${response.status} ${await response.text()}`);
       return response.json();
     }, path);
+    // Hold a real request in Electron until the screenshot has captured the waiting state.
+    const holdFetch = async (match) => {
+      await app.evaluate((_electron, text) => {
+        const original = globalThis.fetch;
+        const held = new Promise((resolve) => {
+          globalThis.releaseScreenshotFetch = () => {
+            globalThis.fetch = original;
+            resolve();
+          };
+        });
+        globalThis.fetch = async (url, options) => {
+          if (String(url).includes(text)) await held;
+          return original(url, options);
+        };
+      }, match);
+      return () => app.evaluate(() => {
+        globalThis.releaseScreenshotFetch();
+        delete globalThis.releaseScreenshotFetch;
+      });
+    };
     const openEntry = async (name) => {
       await page.locator('.title-search').click();
       await page.locator('.switcher input').fill(name);
@@ -278,10 +298,21 @@ export async function serverModeScreenshots({ launch, quit, shot, check, worldsD
     await connect(extra.url);
     await signIn(credentials);
     await button('Open Outer Reach').waitFor();
-    await extra.stop();
-    await button('Open Ashfall Chronicles').click();
-    await page.locator('.shell-world-title', { hasText: 'Ashfall Chronicles' }).waitFor();
-    await switchWorld();
+    const releaseSlow = await holdFetch(extra.url + '/api/version');
+    try {
+      await button('Open Ashfall Chronicles').click();
+      await page.locator('.shell-world-title', { hasText: 'Ashfall Chronicles' }).waitFor();
+      await switchWorld();
+      const outer = page.locator('.start-world', { hasText: 'Outer Reach' });
+      await outer.getByText('Checking server…').waitFor();
+      await button('Open Ashfall Chronicles').waitFor();
+      check(await button('Open Outer Reach').count() === 0,
+        'the cached World stays visible and closed while the other server is ready');
+      await shotState('my-worlds-checking');
+      await extra.stop();
+    } finally {
+      await releaseSlow();
+    }
     await page.getByText(`${extra.url} is unavailable.`, { exact: false }).waitFor();
     check(await page.locator('.start-world.is-missing').getByText('Outer Reach', { exact: true }).isVisible(),
       'My worlds keeps the unavailable server World visible');
@@ -327,7 +358,8 @@ export async function serverModeScreenshots({ launch, quit, shot, check, worldsD
     await button('Open server world', uploaded).click();
     await page.locator('.shell-world-title', { hasText: 'Kethra Reach' }).waitFor();
 
-    const connected = (await api('/api/servers')).find(({ address }) => address === server.url);
+    const savedServer = (await api('/api/servers')).find(({ address }) => address === server.url);
+    const connected = await api(`/api/servers/${savedServer.id}`);
     const hosted = connected.worlds.find(({ name }) => name === 'Kethra Reach');
     const remoteBase = `/api/worlds/${connected.id}~${hosted.id}`;
     check(JSON.stringify(await api(`${remoteBase}/entries/${ilya.id}/family-tree`)) === JSON.stringify(localTree),
@@ -348,7 +380,8 @@ export async function serverModeScreenshots({ launch, quit, shot, check, worldsD
 
     await switchWorld();
     const kethraRows = page.locator('.start-world', { hasText: 'Kethra Reach' });
-    await kethraRows.nth(1).waitFor();
+    const remoteActions = button('Actions for Kethra Reach', kethraRows.nth(1));
+    await remoteActions.waitFor();
     await shotState('my-worlds-moved');
     const destination = join(worldsDir, 'kethra-download.zip');
     await app.evaluate(({ dialog }, filePath) => {
@@ -358,12 +391,23 @@ export async function serverModeScreenshots({ launch, quit, shot, check, worldsD
         return { canceled: false, filePath };
       };
     }, destination);
-    await button('Actions for Kethra Reach', kethraRows.nth(1)).click();
-    await menuItem('Download as ZIP').click();
-    for (let attempt = 0; attempt < 100 && !existsSync(destination); attempt++) {
-      await new Promise((resolve) => setTimeout(resolve, 50));
+    const releaseZip = await holdFetch(`${remoteBase}/download`);
+    try {
+      await remoteActions.click();
+      await menuItem('Download as ZIP').click();
+      await page.getByText('Downloading Kethra Reach…', { exact: true }).waitFor();
+      await shotState('download-progress');
+      await remoteActions.click();
+      check(await menuItem('Download as ZIP').isDisabled(), 'a World already downloading cannot start again');
+      await page.keyboard.press('Escape');
+    } finally {
+      await releaseZip();
     }
+    const saved = page.getByRole('status').filter({ hasText: 'ZIP file saved for Kethra Reach' });
+    await saved.waitFor();
+    await shotState('download-saved');
     check(existsSync(destination), 'Download as ZIP saves a file through the native save dialog');
+    await button('Dismiss', saved).click();
     execFileSync('unzip', ['-tq', destination]);
     const zipContents = execFileSync('unzip', ['-Z1', destination], { encoding: 'utf8' });
     check(!zipContents.includes('world.sqlite.before-v'), 'the ZIP omits the local SQLite migration backup');

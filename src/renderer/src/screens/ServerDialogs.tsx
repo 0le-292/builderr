@@ -101,7 +101,7 @@ export function ServerAccountDialog({ servers, onUpdated, onClose }: {
   const [error, setError] = useState<ErrorCode | null>(null);
   const [busy, setBusy] = useState(false);
   const update = async (signOut: boolean) => {
-    if (busy) return;
+    if (busy || (!signOut && (server.checking || server.problem))) return;
     setBusy(true);
     setError(null);
     try {
@@ -118,7 +118,7 @@ export function ServerAccountDialog({ servers, onUpdated, onClose }: {
     actions={<>
       <Button className="server-dialog-left" variant="ghost" disabled={busy} onClick={() => update(true)}>{t('server.signOut')}</Button>
       <Button variant="ghost" disabled={busy} onClick={onClose}>{t('server.close')}</Button>
-      <Button variant="primary" type="submit" disabled={busy || !!server.problem}>{t('server.saveName')}</Button>
+      <Button variant="primary" type="submit" disabled={busy || server.checking || !!server.problem}>{t('server.saveName')}</Button>
     </>}>
     <div className="form-stack">
       {servers.length > 1 ? <ServerSelect label={t('server.server')} value={id} disabled={busy} onChange={(value) => {
@@ -129,7 +129,7 @@ export function ServerAccountDialog({ servers, onUpdated, onClose }: {
         {servers.map((item) => <option key={item.id} value={item.id}>{item.address}</option>)}
       </ServerSelect> : <p className="text-caption form-text">{server.address}</p>}
       <Input label={t('server.writerName')} value={name} onChange={(e) => setName(e.target.value)}
-        hint={t('server.nameHint')} disabled={!!server.problem || busy} required />
+        hint={t('server.nameHint')} disabled={server.checking || !!server.problem || busy} required />
       {!server.remembered && <p className="text-caption form-text">{t('server.temporarySession')}</p>}
       <ServerError code={error ?? server.problem ?? null} />
     </div>

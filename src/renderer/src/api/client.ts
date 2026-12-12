@@ -97,6 +97,7 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
 
 export const api = {
   servers: () => call<ServerListing[]>('GET', '/api/servers'),
+  refreshServer: (id: string) => call<ServerListing>('GET', `/api/servers/${id}`),
   probeServer: (address: string) => call<{ address: string }>('POST', '/api/servers/probe', { address }),
   connectServer: (input: { address: string; email: string; password: string; writerName?: string }) =>
     call<ConnectedServer>('POST', '/api/servers', input),

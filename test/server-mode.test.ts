@@ -1,7 +1,7 @@
-import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
-import { cpSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { createCipheriv, createDecipheriv, randomBytes, randomUUID } from 'node:crypto';
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import sharp from 'sharp';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -10,6 +10,9 @@ import { ConnectedServers, checkServer, serverAddress } from '../src/server/conn
 import { MIGRATIONS } from '../src/server/db/migrations';
 import { schemaVersion } from '../src/server/db/world-db';
 import { markMoved } from '../src/server/world-move';
+import { Accounts } from '../src/server/standalone/accounts';
+import { createServerApp } from '../src/server/standalone/app';
+import { openServerDb, SERVER_DB_FILE_NAME } from '../src/server/standalone/db';
 import { startStandaloneServer } from '../src/server/standalone/serve';
 import type { EntryDetail, ImageFile, WorldInfo } from '../src/shared/api';
 import { INTERFACE_VERSION, type ConnectedServer } from '../src/shared/server-api';
@@ -213,6 +216,142 @@ describe('Server Mode when something goes wrong', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
+  });
+
+  it('replaces a revoked sign-in, keeping cached Worlds only for the same Account', async () => {
+    const { remote, dataDir, local, server } = await connectedWorld();
+    const db = openServerDb(join(dataDir, SERVER_DB_FILE_NAME));
+    try {
+      const accounts = new Accounts(db);
+      const credentials = { address: remote.url, email: server.account.email, password };
+      const path = `/api/servers/${server.id}`;
+      const { body: world } = await local.call('POST', path + '/worlds', { name: 'Cached', eraSuffix: '', present: '100' });
+      await local.call('GET', path);
+      expect((await local.call('POST', '/api/servers', credentials)).body.error.code).toBe('server_already_connected');
+
+      const newPassword = await accounts.resetPassword(server.account.email);
+      expect((await local.call('GET', path)).body).toMatchObject({ problem: 'unauthorized' });
+      const restored = await local.call('POST', '/api/servers', { ...credentials, password: newPassword });
+      expect(restored).toMatchObject({ status: 201, body: { id: server.id, account: { id: server.account.id } } });
+      expect((await local.call('GET', '/api/servers')).body).toMatchObject([
+        { id: server.id, worlds: [{ id: world.id.split('~')[1], name: 'Cached' }] },
+      ]);
+
+      const other = await accounts.register(register('Tarin'));
+      let release!: () => void;
+      const held = new Promise<void>((resolve) => { release = resolve; });
+      let received!: () => void;
+      const responseReady = new Promise<void>((resolve) => { received = resolve; });
+      interceptFetch(/\/api\/worlds$/, async (real) => {
+        const response = await real();
+        received();
+        await held;
+        return response;
+      });
+      const staleRefresh = local.call('GET', path);
+      try {
+        await responseReady;
+        db.prepare('DELETE FROM session WHERE account_id = ?').run(server.account.id);
+        const switched = await local.call('POST', '/api/servers', { ...credentials, email: other.account.email });
+        expect(switched).toMatchObject({ status: 201, body: { id: server.id, account: { id: other.account.id } } });
+      } finally {
+        release();
+      }
+      expect((await staleRefresh).body).toMatchObject({ account: { id: other.account.id }, worlds: [] });
+      expect((await local.call('GET', '/api/servers')).body).toMatchObject([{ id: server.id, worlds: [] }]);
+      expect((await local.call('GET', path)).body).toMatchObject({ worlds: [] });
+    } finally {
+      db.close();
+      await remote.stop();
+    }
+  }, 15_000);
+
+  it('lists cached Worlds immediately and refreshes each server independently', async () => {
+    const { remote, local, server } = await connectedWorld();
+    const fast = await startStandaloneServer({ host: '127.0.0.1', port: 0, dataDir: tempDir() });
+    let releaseSlow!: () => void;
+    const slowReply = new Promise<void>((resolve) => { releaseSlow = resolve; });
+    let pending: ReturnType<typeof local.call> | undefined;
+    try {
+      const { body: other } = await local.call('POST', '/api/servers', { address: fast.url, ...register('Tarin') });
+      const slowPath = `/api/servers/${server.id}`;
+      const fastPath = `/api/servers/${other.id}`;
+      await local.call('POST', slowPath + '/worlds', { name: 'Cached', eraSuffix: '', present: '100' });
+      await local.call('GET', slowPath);
+      await local.call('POST', fastPath + '/worlds', { name: 'Ready', eraSuffix: '', present: '100' });
+      let slowRequested = false;
+      const real = globalThis.fetch;
+      vi.stubGlobal('fetch', async (url: string | URL, init?: RequestInit) => {
+        if (String(url) === remote.url + '/api/version') {
+          slowRequested = true;
+          await slowReply;
+        }
+        return real(url, init);
+      });
+      expect((await local.call('GET', '/api/servers')).body).toMatchObject([
+        { id: server.id, checking: true, worlds: [{ name: 'Cached' }] },
+        { id: other.id, checking: true, worlds: [] },
+      ]);
+      expect(slowRequested).toBe(false);
+
+      pending = local.call('GET', slowPath);
+      const ready = (await local.call('GET', fastPath)).body;
+      expect(ready).toMatchObject({ id: other.id, worlds: [{ name: 'Ready' }] });
+      expect(ready).not.toHaveProperty('checking');
+      expect(slowRequested).toBe(true);
+      releaseSlow();
+      expect((await pending).body).toMatchObject({ id: server.id, worlds: [{ name: 'Cached' }] });
+    } finally {
+      releaseSlow();
+      await pending;
+      await remote.stop();
+      await fast.stop();
+    }
+  });
+
+  it('cleans abandoned transfers on startup and daily based on the newest file', () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] });
+    const day = 24 * 60 * 60 * 1000;
+    const dataDir = tempDir();
+    const staging = join(dataDir, 'transfers');
+    const account = join(staging, randomUUID());
+    const expired = join(account, randomUUID());
+    const fresh = join(account, randomUUID());
+    const published = join(dataDir, 'worlds', randomUUID());
+    const setup = (folder: string, age: number) => {
+      mkdirSync(folder, { recursive: true });
+      const file = join(folder, 'world.sqlite');
+      const modified = (Date.now() - age * day) / 1000;
+      writeFileSync(file, 'fixture');
+      utimesSync(file, modified, modified);
+    };
+    setup(expired, 7);
+    setup(fresh, 8);
+    setup(published, 10);
+    setup(join(staging, '.import-interrupted'), 0);
+    setup(join(staging, '.download-interrupted'), 0);
+    const images = join(fresh, 'images');
+    setup(images, 6);
+    utimesSync(fresh, 1, 1);
+
+    const server = createServerApp({ dataDir });
+    try {
+      expect(readdirSync(staging)).toEqual([basename(account)]);
+      expect(existsSync(expired)).toBe(false);
+      expect(existsSync(fresh)).toBe(true);
+      expect(existsSync(join(published, 'world.sqlite'))).toBe(true);
+      setup(join(staging, '.download-running'), 0);
+
+      vi.advanceTimersByTime(day - 1);
+      expect(existsSync(fresh)).toBe(true);
+      vi.advanceTimersByTime(1);
+      expect(existsSync(fresh)).toBe(false);
+      expect(existsSync(join(staging, '.download-running'))).toBe(true);
+      expect(existsSync(join(published, 'world.sqlite'))).toBe(true);
+    } finally {
+      server.close();
+      vi.useRealTimers();
+    }
   });
 
   it('uploads a second copy of a World as a World of its own', async () => {
