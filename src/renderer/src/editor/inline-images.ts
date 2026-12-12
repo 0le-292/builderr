@@ -1,6 +1,7 @@
 import { Node, type Editor } from '@tiptap/core';
 import { closeHistory } from '@tiptap/pm/history';
-import { NodeSelection, Plugin, PluginKey } from '@tiptap/pm/state';
+import { Fragment, Slice, type Node as ProseMirrorNode } from '@tiptap/pm/model';
+import { NodeSelection, Plugin, PluginKey, type Transaction } from '@tiptap/pm/state';
 import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view';
 import { ReactNodeViewRenderer } from '@tiptap/react';
 import { INLINE_IMAGE_NODE, isInlineImageSize } from '../../../shared/text';
@@ -14,6 +15,7 @@ const dropMarker = 'drop-marker';
 
 interface ImageOptions {
   worldId: string;
+  clipboardSourceId: string;
   onError?: (message: string | null) => void;
 }
 
@@ -46,9 +48,10 @@ export const InlineImage = Node.create<ImageOptions>({
     };
   },
   parseHTML: () => [{ tag: 'figure[data-image-id]:not([data-image-id=""])' }],
-  renderHTML: ({ node, HTMLAttributes }) => [
-    'figure', HTMLAttributes, ['figcaption', {}, node.attrs.caption || ''],
-  ],
+  renderHTML({ node, HTMLAttributes }) {
+    return ['figure', { ...HTMLAttributes, 'data-image-source': this.options.clipboardSourceId },
+      ['figcaption', {}, node.attrs.caption || '']];
+  },
   renderText: ({ node }) => node.attrs.caption,
   addNodeView: () => ReactNodeViewRenderer(InlineImageView),
 
@@ -69,7 +72,12 @@ export const InlineImage = Node.create<ImageOptions>({
         },
         props: {
           decorations: (state) => imageWidgets.getState(state),
-          handlePaste(view, event) {
+          handlePaste(view, event, slice) {
+            const sources = pastedImageSources(event.clipboardData, slice, options.clipboardSourceId);
+            if (sources.size) {
+              void pasteCopiedImages(editor, options, slice, sources);
+              return true;
+            }
             const files = Array.from(event.clipboardData?.files ?? []).filter((file) => file.type.startsWith('image/'));
             if (!files.length) return false;
             void uploadInlineImages(editor, options, files);
@@ -112,6 +120,66 @@ export const InlineImage = Node.create<ImageOptions>({
     ];
   },
 });
+
+function pastedImageSources(clipboard: DataTransfer | null, slice: Slice, clipboardSourceId: string) {
+  const imageIds = new Set<string>();
+  slice.content.descendants((node) => {
+    if (node.type.name === INLINE_IMAGE_NODE) imageIds.add(node.attrs.imageId);
+  });
+  const sources = new Map<string, string>();
+  if (!clipboard || !imageIds.size) return sources;
+
+  // The source is clipboard metadata. Only the new Image File ID belongs in the Entry text.
+  const markup = document.createElement('template');
+  markup.innerHTML = clipboard.getData('text/html');
+  for (const figure of markup.content.querySelectorAll('figure[data-image-source][data-image-id]')) {
+    const sourceWorldId = figure.getAttribute('data-image-source')!;
+    const id = figure.getAttribute('data-image-id')!;
+    if (sourceWorldId && sourceWorldId !== clipboardSourceId && imageIds.has(id)) sources.set(id, sourceWorldId);
+  }
+  return sources;
+}
+
+async function pasteCopiedImages(editor: Editor, { worldId, onError }: ImageOptions, slice: Slice, sources: Map<string, string>) {
+  if (!editor.isEditable) return;
+  const { view } = editor;
+  let bookmark = view.state.selection.getBookmark();
+  const mapBookmark = ({ transaction }: { transaction: Transaction }) => {
+    bookmark = bookmark.map(transaction.mapping);
+  };
+  editor.on('transaction', mapBookmark);
+  try {
+    onError?.(null);
+    const copiedIds = new Map<string, string>();
+    for (const [imageId, sourceWorldId] of sources) {
+      const file = await api.clipboardImage(sourceWorldId, imageId);
+      if (editor.isDestroyed || !editor.isEditable) return;
+      copiedIds.set(imageId, (await api.uploadImage(worldId, file)).id);
+    }
+    if (editor.isDestroyed || !editor.isEditable) return;
+
+    const replaceIds = (fragment: Fragment): Fragment => {
+      const nodes: ProseMirrorNode[] = [];
+      fragment.forEach((node) => {
+        const id = node.type.name === INLINE_IMAGE_NODE ? copiedIds.get(node.attrs.imageId) : undefined;
+        if (id) nodes.push(node.type.create({ ...node.attrs, imageId: id }));
+        else nodes.push(node.isLeaf ? node : node.copy(replaceIds(node.content)));
+      });
+      return Fragment.fromArray(nodes);
+    };
+    const copied = new Slice(replaceIds(slice.content), slice.openStart, slice.openEnd);
+    const { state } = view;
+    const selection = bookmark.resolve(state.doc);
+    const tr = closeHistory(state.tr).setMeta('paste', true).setMeta('uiEvent', 'paste');
+    if (selection.eq(state.selection)) tr.replaceSelection(copied).scrollIntoView();
+    else tr.replaceRange(selection.from, selection.to, copied);
+    view.dispatch(tr);
+  } catch (error) {
+    if (!editor.isDestroyed) onError?.(errorText(codeOf(error)));
+  } finally {
+    editor.off('transaction', mapBookmark);
+  }
+}
 
 function setWidget(view: EditorView, key: string, widget?: Decoration) {
   view.dispatch(view.state.tr.setMeta(imageWidgets, { key, widget }));

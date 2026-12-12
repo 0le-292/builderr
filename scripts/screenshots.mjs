@@ -6,7 +6,9 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
+import { serverModeScreenshots } from './screenshots-server-mode.mjs';
 
 const outDir = join(process.cwd(), process.env.WB_SHOTS_DIR ?? 'screenshots');
 mkdirSync(outDir, { recursive: true });
@@ -15,8 +17,8 @@ const worldsDir = mkdtempSync(join(tmpdir(), 'wb-shot-worlds-'));
 const env = { ...process.env, WB_USER_DATA: userData, WB_WORLDS_DIR: join(worldsDir, 'Builderr') };
 delete env.ELECTRON_RENDERER_URL;
 
-const launch = async ({ testUpdates = false } = {}) => {
-  const app = await electron.launch({ args: ['--no-sandbox', '.'], env: { ...env, WB_SCREENSHOT_UPDATES: String(testUpdates) } });
+const launch = async ({ testUpdates = false, userDataOverride = userData } = {}) => {
+  const app = await electron.launch({ args: ['--no-sandbox', '.'], env: { ...env, WB_USER_DATA: userDataOverride, WB_SCREENSHOT_UPDATES: String(testUpdates) } });
   const page = await app.firstWindow();
   if (process.env.WB_DEBUG) {
     page.on('crash', () => console.log('DEBUG renderer crashed'));
@@ -45,6 +47,7 @@ const closeWindow = async (app, page) => {
   await page.getByRole('group', { name: 'Window controls' }).getByRole('button', { name: 'Close', exact: true }).click();
   const timeout = new Promise((_, reject) => setTimeout(() => reject(new Error('app did not exit within 15 s')), 15000));
   await Promise.race([exited, timeout]);
+  return proc.exitCode;
 };
 const shot = async (page, name) => {
   await page.waitForTimeout(250);
@@ -89,6 +92,15 @@ const openSettings = async (page) => {
 };
 
 try {
+  if (!process.env.WB_SERVER_MODE_SHOTS_ONLY) await previousScreenshots();
+  await serverModeScreenshots({ launch, quit, shot, check, worldsDir });
+  console.log('all checks passed');
+} finally {
+  rmSync(userData, { recursive: true, force: true });
+  rmSync(worldsDir, { recursive: true, force: true });
+}
+
+async function previousScreenshots() {
   // 1. First start: name
   let { app, page } = await launch();
   await page.getByText('Welcome to Builderr').waitFor();
@@ -354,7 +366,7 @@ try {
   await page.getByRole('button', { name: 'Dismiss' }).click();
   await page.locator('.wb-world').click();
   await page.getByRole('menuitem', { name: 'Switch world' }).click();
-  await page.getByText('Recent worlds').waitFor();
+  await page.getByText('My worlds').waitFor();
   await page.getByRole('button', { name: /Open Andara Reach/ }).click();
   await page.getByText('Recently edited').waitFor();
   check((await page.locator('.start-world-name').count()) === 5, 'home lists the five remaining entries');
@@ -608,22 +620,13 @@ try {
   check(await page.locator('.wb-world').count() === 1, 'a failed closed editor prevents switching worlds');
   // Both entry points must ask the same question and honor Keep open.
   const expectFailedClose = async (button) => {
-    await app.evaluate(({ dialog, ipcMain }) => {
-      globalThis.closeAnswer = new Promise((resolve) => {
-        const original = dialog.showMessageBox;
-        let saved;
-        ipcMain.prependOnceListener('wb:ready-to-close', (_event, value) => { saved = value; });
-        dialog.showMessageBox = async (_win, options) => {
-          dialog.showMessageBox = original;
-          resolve({ saved, buttons: options.buttons });
-          return { response: 1, checkboxChecked: false };
-        };
-      });
-    });
     await button.click();
-    const closeAnswer = await app.evaluate(() => globalThis.closeAnswer);
-    check(closeAnswer.saved === false && closeAnswer.buttons.join('|') === 'Close anyway|Keep open',
+    const question = page.getByRole('dialog', { name: 'Your latest changes are not saved' });
+    await question.waitFor();
+    check(await question.getByRole('button', { name: 'Close anyway' }).isVisible(),
       'the close action asks whether to close anyway after a failed save');
+    await question.getByRole('button', { name: 'Keep open' }).click();
+    await question.waitFor({ state: 'hidden' });
     check(!page.isClosed() && await restartNow.isVisible(), 'Keep open leaves the World and the ready update open');
   };
   await expectFailedClose(page.getByRole('group', { name: 'Window controls' }).getByRole('button', { name: 'Close', exact: true }));
@@ -1878,7 +1881,7 @@ try {
   }), { times: 1 });
   await page.locator('.wb-world').click();
   await page.getByRole('menuitem', { name: 'Switch world' }).click();
-  await page.getByText('Recent worlds').waitFor();
+  await page.getByText('My worlds').waitFor();
   await page.getByRole('button', { name: 'Create world' }).click();
   await page.getByLabel('Name').fill('Andara Reach');
   await page.getByLabel('Present').fill('1');
@@ -1919,8 +1922,7 @@ try {
     return button.contains(document.elementFromPoint(x + width / 2, y + height / 2));
   })), 'the open dialog leaves all three window controls clickable');
   await shot(page, 'm5.3-window-controls-dialog');
-  await closeWindow(app, page);
-  check(app.process().exitCode === 0, 'Close exits Builderr while the Create world dialog is open');
+  check(await closeWindow(app, page) === 0, 'Close exits Builderr while the Create world dialog is open');
   rmSync(join(worldsDir, 'Builderr', 'Andara Reach'), { recursive: true });
   ({ app, page } = await launch());
   await page.getByText('Folder not found').waitFor();
@@ -1931,6 +1933,11 @@ try {
   const extracted = join(worldsDir, 'acceptance');
   execFileSync('unzip', ['-q', archive, '-d', extracted]);
   const worldFolder = join(extracted, 'Kethra Reach');
+  // Capture the shipped M5 names before Builderr opens and migrates its copy.
+  const legacyDb = new DatabaseSync(join(worldFolder, 'world.sqlite'), { readOnly: true });
+  const legacyPlanet = legacyDb.prepare("SELECT updated_by FROM entry WHERE name = 'Kethra IV'").get();
+  const legacyTrash = legacyDb.prepare('SELECT name, trashed_by FROM entry WHERE trashed_at IS NOT NULL').all();
+  legacyDb.close();
 
   // Supply the folder selection in place of interacting with the native dialog under Xvfb.
   await app.evaluate(({ dialog }, folder) => {
@@ -1945,6 +1952,10 @@ try {
   await page.getByRole('button', { name: 'Open world folder', exact: true }).click();
   const response = await opened;
   check(response.ok(), 'Open world folder accepts the extracted Kethra Reach folder');
+  const backup = new DatabaseSync(join(worldFolder, 'world.sqlite.before-v11'), { readOnly: true });
+  const backupVersion = backup.prepare('PRAGMA user_version').get().user_version;
+  backup.close();
+  check(backupVersion === 11, 'Opening Kethra Reach kept an SQLite snapshot at schema version 11');
   const world = await response.json();
   await page.locator('.shell-world-title', { hasText: 'Kethra Reach' }).waitFor();
   await page.getByText('Present 50260 GZ', { exact: true }).waitFor();
@@ -1984,8 +1995,22 @@ try {
   await page.locator('.entry-image-open img').evaluate((img) => img.decode());
   check(await page.locator('.inline-image-block figcaption').first().textContent() === 'Kethra IV from orbit', 'acceptance caption survives ZIP handover');
   await shot(page, 'm5.7-acceptance-images');
+  await page.locator('.wb-entry-meta').filter({ hasText: `Last edited by ${legacyPlanet.updated_by},` }).waitFor();
+  await shot(page, 'm6.1-kethra-entry');
   const acceptanceTrash = await fixtureApi('GET', `${fixtureBase}/trash`);
   check(acceptanceTrash.length === 2, 'acceptance ZIP contains two trashed Entries');
+  await worldTitleBar.locator('.wb-world').click();
+  await page.getByRole('menuitem', { name: 'Trash (2)', exact: true }).click();
+  const acceptanceTrashHeading = page.getByRole('heading', { name: 'Trash', exact: true });
+  await acceptanceTrashHeading.waitFor();
+  for (const { name, trashed_by } of legacyTrash) {
+    const row = page.getByRole('row').filter({ has: page.getByRole('button', { name, exact: true }) });
+    await row.getByRole('cell', { name: trashed_by, exact: true }).waitFor();
+  }
+  await acceptanceTrashHeading.hover();
+  await shot(page, 'm6.1-kethra-trash');
+  await back.click();
+  await titleIs('Kethra IV');
   // Later scenarios start with their own clean image and trash fixtures.
   await fixtureApi('DELETE', `${fixtureBase}/trash`);
   for (const name of ['Kethra IV', 'Ilya Corrin']) await fixtureApi('PUT', `${fixtureBase}/entries/${ids.get(name)}/image`, { imageId: null });
@@ -3072,8 +3097,4 @@ try {
   await shot(page, 'm5.6-selected');
 
   await quit(app);
-  console.log('all checks passed');
-} finally {
-  rmSync(userData, { recursive: true, force: true });
-  rmSync(worldsDir, { recursive: true, force: true });
 }

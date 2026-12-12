@@ -2,12 +2,17 @@
 // offers the few things only the desktop can do (native folder picker, clipboard,
 // spelling suggestions for the right-click menu).
 
-import { app, BrowserWindow, dialog, ipcMain, Menu, session, shell, type IpcMainEvent } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, Menu, safeStorage, session, shell, type IpcMainEvent } from 'electron';
 import { randomBytes } from 'node:crypto';
-import { mkdirSync } from 'node:fs';
+import { createWriteStream, mkdirSync } from 'node:fs';
+import { rename, rm } from 'node:fs/promises';
+import { Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
 import { join } from 'node:path';
 import en from '../renderer/src/i18n/en.json';
 import { THEME_SURFACE, DEFAULT_THEME } from '../shared/design.generated';
+import { worldFolderName } from '../shared/validation';
+import { remoteWorldKey } from '../server/connected-servers';
 import { isWebAddress } from '../shared/web-address';
 import { startServer, type RunningServer } from '../server/index';
 import { AppUpdates } from '../server/app-updates';
@@ -47,6 +52,21 @@ async function start(): Promise<void> {
     appDataDir: app.getPath('userData'),
     defaultWorldsDir,
     token,
+    testBuild: IS_TEST_BUILD,
+    sessionProtection: {
+      encrypt: (key) => {
+        if (!safeStorage.isEncryptionAvailable()
+          || (process.platform === 'linux' && safeStorage.getSelectedStorageBackend() === 'basic_text')) return null;
+        return safeStorage.encryptString(key).toString('base64');
+      },
+      decrypt: (key) => {
+        try {
+          return safeStorage.decryptString(Buffer.from(key, 'base64'));
+        } catch {
+          return null;
+        }
+      },
+    },
     rendererDir: devUrl ? undefined : join(import.meta.dirname, '../renderer'),
     devOrigin: devUrl ? new URL(devUrl).origin : undefined,
     appUpdates: (settings) => new AppUpdates(
@@ -98,6 +118,38 @@ async function start(): Promise<void> {
   win.on('maximize', () => win?.webContents.send(IPC.windowMaximized, true));
   win.on('unmaximize', () => win?.webContents.send(IPC.windowMaximized, false));
   ipcMain.handle(IPC.windowMaximized, (event) => event.sender === win?.webContents && win.isMaximized());
+  const worldDownloads = new Set<string>();
+  ipcMain.handle(IPC.saveWorldZip, async (event, id: unknown, name: unknown) => {
+    if (!win || event.sender !== win.webContents || !server || typeof id !== 'string'
+      || !remoteWorldKey(id) || typeof name !== 'string' || worldDownloads.has(id)) return false;
+    const source = `${server.url}/api/worlds/${id}/download`;
+    worldDownloads.add(id);
+    let temp: string | undefined;
+    try {
+      const { canceled, filePath } = await dialog.showSaveDialog(win, {
+        title: en.server.download,
+        defaultPath: join(app.getPath('downloads'), `${worldFolderName(name) || 'Builderr'}.zip`),
+        filters: [{ name: 'ZIP', extensions: ['zip'] }],
+      });
+      if (canceled || !filePath) return false;
+      event.sender.send(IPC.worldZipStarted, id);
+      temp = `${filePath}.${randomBytes(8).toString('hex')}.part`;
+      const result = await fetch(source, { headers: { authorization: `Bearer ${token}` } });
+      if (!result.ok || result.headers.get('content-type') !== 'application/zip' || !result.body) {
+        await result.body?.cancel();
+        return 'failed';
+      }
+      await pipeline(Readable.fromWeb(result.body as Parameters<typeof Readable.fromWeb>[0]),
+        createWriteStream(temp, { flags: 'wx' }));
+      await rename(temp, filePath);
+      return true;
+    } catch {
+      return 'failed';
+    } finally {
+      if (temp) await rm(temp, { force: true }).catch(() => undefined);
+      worldDownloads.delete(id);
+    }
+  });
   ipcMain.handle(IPC.windowAction, (event, action: unknown) => {
     if (event.sender !== win?.webContents) return;
     if (action === 'minimize') win.minimize();
@@ -109,8 +161,9 @@ async function start(): Promise<void> {
 
   // Closing (also through quitting): let the window save what is left first, e.g. the
   // last words typed. The browser's own "beforeunload" is not reliable for this.
-  // If saving fails or the window does not answer, the author decides (#65): nothing is lost
-  // without being asked, and the program can always be closed.
+  // If saving fails, the window itself asks "Close anyway / Keep open" (#65, M6.5). Only a window
+  // that does not answer at all (hung) gets the system dialog: nothing is lost without being
+  // asked, and the program can always be closed.
   let saveDone = false;
   let asked = false;
   let answerTimer: ReturnType<typeof setTimeout> | undefined;
@@ -119,13 +172,13 @@ async function start(): Promise<void> {
     saveDone = true;
     win?.close();
   };
-  const askCloseAnyway = async (detail: string) => {
+  const askHungWindow = async () => {
     if (!win || saveDone || dialogOpen) return;
     dialogOpen = true;
     const { response } = await dialog.showMessageBox(win, {
       type: 'warning',
       message: en.closeWindow.notSaved,
-      detail,
+      detail: en.closeWindow.noAnswer,
       buttons: [en.closeWindow.closeAnyway, en.closeWindow.keepOpen],
       defaultId: 1,
       cancelId: 1,
@@ -136,19 +189,22 @@ async function start(): Promise<void> {
     if (response === 0) closeNow();
     else restartToUpdate = false;
   };
-  const finishClose = (event: IpcMainEvent, saved: boolean) => {
+  const answering = (event: IpcMainEvent) => {
+    if (asked && event.sender === win?.webContents) clearTimeout(answerTimer);
+  };
+  const finishClose = (event: IpcMainEvent, close: boolean) => {
     if (!asked || dialogOpen || event.sender !== win?.webContents) return;
     clearTimeout(answerTimer);
-    if (saved === true) {
-      asked = false;
-      closeNow();
-      return;
-    }
-    void askCloseAnyway(en.closeWindow.saveFailed);
+    asked = false;
+    if (close === true) closeNow();
+    // "Keep open": also no restart into an update.
+    else restartToUpdate = false;
   };
+  ipcMain.on(IPC.closeAnswering, answering);
   ipcMain.on(IPC.readyToClose, finishClose);
   win.once('closed', () => {
     clearTimeout(answerTimer);
+    ipcMain.removeListener(IPC.closeAnswering, answering);
     ipcMain.removeListener(IPC.readyToClose, finishClose);
   });
   win.on('close', (e) => {
@@ -158,7 +214,7 @@ async function start(): Promise<void> {
     asked = true;
     win?.webContents.send(IPC.beforeClose);
     // A window that does not answer (hung) must not keep the program open for good.
-    answerTimer = setTimeout(() => void askCloseAnyway(en.closeWindow.noAnswer), CLOSE_ANSWER_TIMEOUT_MS);
+    answerTimer = setTimeout(() => void askHungWindow(), CLOSE_ANSWER_TIMEOUT_MS);
   });
   ipcMain.handle(IPC.restartToUpdate, (event) => {
     if (event.sender !== win?.webContents || server?.updates?.state().status.kind !== 'ready') return;

@@ -5,6 +5,7 @@ import type { WorldDate } from './calendar';
 import type { ThemeId } from './design.generated';
 import type { TextDoc } from './text';
 import type { TimeSpan } from './time-span';
+import type { MovedWorldLocation, RemoteWorldLocation } from './server-api';
 
 /** A World as the interface sees it. */
 export interface WorldInfo {
@@ -17,6 +18,10 @@ export interface WorldInfo {
   present: WorldDate;
   /** Absolute path of the world folder. */
   path: string;
+  /** Identifies this openable Local World folder in the desktop clipboard. */
+  clipboardSourceId?: string;
+  remote?: RemoteWorldLocation;
+  moved?: MovedWorldLocation;
 }
 
 export type WorldTime = Pick<WorldInfo, 'eraSuffix' | 'present'>;
@@ -27,6 +32,7 @@ export interface RecentWorld {
   name: string;
   /** False when the folder is gone or no longer holds a world. */
   available: boolean;
+  moved?: MovedWorldLocation;
 }
 
 export interface AppState {
@@ -269,6 +275,8 @@ export interface MentionedEntry {
 
 export interface SetTextInput {
   text: TextDoc;
+  /** Server Mode (M6.5): the Entry's `updatedAt` the app last saw. Ignored in Local Worlds. */
+  base?: string;
 }
 
 // --- Search (M1.5) ----------------------------------------------------------------
@@ -411,6 +419,8 @@ export interface RelationInfo {
   timeSpan: TimeSpan | null;
   createdAt: string;
   createdBy: string;
+  /** Keeps the original Author when undoing deletion, even after a name change. */
+  createdById: string;
   updatedAt: string;
   updatedBy: string;
 }
@@ -822,7 +832,29 @@ export const ERROR_CODES = [
   'relation_type_has_field',
   'relation_direction_locked',
   'role_too_long',
+  // Standalone server (M6.2): Accounts and rights.
+  'email_invalid',
+  'email_taken',
+  'password_too_short',
+  'password_too_long',
+  'login_failed',
+  'account_not_found',
+  'world_not_found',
+  'forbidden',
   'unauthorized',
+  'server_unreachable',
+  'server_needs_update',
+  'app_needs_update',
+  'test_server_mismatch',
+  'server_address_invalid',
+  'server_already_connected',
+  'world_moved',
+  'transfer_conflict',
+  'transfer_invalid',
+  'entry_locked',
+  'entry_changed_offline',
+  'entry_trashed',
+  'no_connection',
   'internal',
 ] as const;
 export type ErrorCode = (typeof ERROR_CODES)[number];
@@ -843,6 +875,10 @@ export interface ApiErrorDetails {
   count?: number;
   /** field_name_conflict: names of the Entries whose same-named Extra Field cannot join. */
   entries?: string[];
+  /** entry_locked, entry_changed_offline: who is writing or changed the Entry. */
+  writerName?: string;
+  /** entry_locked, entry_changed_offline: the text was kept as a Revision instead. */
+  savedAsRevision?: boolean;
 }
 
 export interface ReferenceFieldConflict {
@@ -856,6 +892,9 @@ export interface ReferenceFieldConflict {
 export const LIMITS = {
   nameMaxLength: 120,
   authorNameMaxLength: 60,
+  emailMaxLength: 254,
+  passwordMinLength: 8,
+  passwordMaxLength: 200,
   eraSuffixMaxLength: 12,
   aliasesMax: 50,
   /** Type, Field and option names: short enough for the label column. */

@@ -2,6 +2,8 @@
 // Uses the SQLite built into Node/Electron (node:sqlite), so there is no
 // extra native module to build for Windows, tests or the later server.
 
+import { mkdtempSync, readdirSync, renameSync, rmSync } from 'node:fs';
+import { basename, dirname, join, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { builtinNames } from '../../shared/builtin-names';
 import { MIGRATIONS } from './migrations';
@@ -25,7 +27,7 @@ export function openWorldDb(file: string, { create }: { create: boolean }): Worl
     db.exec('PRAGMA journal_mode = DELETE');
     db.exec('PRAGMA synchronous = FULL');
     db.exec('PRAGMA busy_timeout = 3000');
-    migrate(db, { create });
+    migrate(db, file, { create });
     syncBuiltinNames(db);
     return db;
   } catch (err) {
@@ -39,31 +41,67 @@ export function schemaVersion(db: WorldDb): number {
   return row.user_version;
 }
 
-function migrate(db: WorldDb, { create }: { create: boolean }): void {
-  const current = schemaVersion(db);
-  if (current > MIGRATIONS.length) throw new WorldNewerThanAppError(current);
+/** Reads the version and refuses a World newer than this app, including for read-only access. */
+export function supportedSchemaVersion(db: WorldDb): number {
+  const version = schemaVersion(db);
+  if (version > MIGRATIONS.length) throw new WorldNewerThanAppError(version);
+  return version;
+}
+
+function migrate(db: WorldDb, file: string, { create }: { create: boolean }): void {
+  const current = supportedSchemaVersion(db);
   if (current === 0 && !create) throw new NotAWorldError();
   if (current === MIGRATIONS.length) return;
-  // Some steps build a table anew (copy, drop, rename). With foreign keys on, dropping the
-  // old table would delete everything that refers to it (e.g. Field values). So they are
-  // off while migrating, and each step is checked before it is saved. The switch only
-  // works outside a transaction.
+  // Some steps rebuild tables. Foreign keys must be off outside the transaction,
+  // and a write lock keeps another process from starting the same upgrade.
   db.exec('PRAGMA foreign_keys = OFF');
   try {
-    for (let v = current; v < MIGRATIONS.length; v++) {
-      db.exec('BEGIN');
-      try {
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      const lockedVersion = supportedSchemaVersion(db);
+      if (lockedVersion > 0 && lockedVersion < MIGRATIONS.length) backupBeforeMigration(file, lockedVersion);
+      for (let v = lockedVersion; v < MIGRATIONS.length; v++) {
         MIGRATIONS[v]!(db);
         if (db.prepare('PRAGMA foreign_key_check').all().length > 0) throw new Error(`Migration ${v + 1} broke a reference`);
-        db.exec(`PRAGMA user_version = ${v + 1}`);
-        db.exec('COMMIT');
-      } catch (err) {
-        db.exec('ROLLBACK');
-        throw err;
       }
+      db.exec(`PRAGMA user_version = ${MIGRATIONS.length}`);
+      db.exec('COMMIT');
+    } catch (err) {
+      db.exec('ROLLBACK');
+      throw err;
     }
   } finally {
     db.exec('PRAGMA foreign_keys = ON');
+  }
+}
+
+/**
+ * SQLite writes a consistent snapshot while the migration connection holds its write lock.
+ * Publish the completed copy before replacing any previous backup.
+ */
+function backupBeforeMigration(file: string, version: number): void {
+  const folder = dirname(resolve(file));
+  const prefix = `${basename(file)}.before-v`;
+  const name = `${prefix}${version}`;
+  const temp = mkdtempSync(join(folder, `.${prefix}`));
+  try {
+    const snapshot = join(temp, name);
+    const reader = new DatabaseSync(file, { readOnly: true });
+    try {
+      reader.exec('PRAGMA synchronous = FULL');
+      reader.prepare('VACUUM INTO ?').run(snapshot);
+    } finally {
+      reader.close();
+    }
+    renameSync(snapshot, join(folder, name));
+    for (const previous of readdirSync(folder, { withFileTypes: true })) {
+      if (previous.name !== name && previous.isFile() && previous.name.startsWith(prefix)
+        && /^\d+$/.test(previous.name.slice(prefix.length))) {
+        rmSync(join(folder, previous.name));
+      }
+    }
+  } finally {
+    rmSync(temp, { recursive: true, force: true });
   }
 }
 

@@ -2,11 +2,15 @@
 // theme and the recently opened Worlds. Stored as a small JSON file in the
 // app's data folder. Each Author has their own installation, so this is per Author.
 
+import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import type { ConnectedServer, ServerWorld } from '../shared/server-api';
 import type { LayoutPrefs } from '../shared/api';
 import type { UpdatePreferences } from '../shared/app-updates';
 import { DEFAULT_THEME, THEMES, type ThemeId } from '../shared/design.generated';
+
+import type { LocalAuthor } from './author-list';
 
 export const RECENT_WORLDS_MAX = 10;
 
@@ -15,22 +19,33 @@ export interface StoredRecentWorld {
   name: string;
 }
 
+export interface StoredServer extends ConnectedServer {
+  protectedToken: string | null;
+  cachedWorlds?: ServerWorld[];
+}
+
 export interface AppSettings {
   authorName: string | null;
+  authorId: string | null;
+  previousAuthorNames: string[];
   theme: ThemeId;
   recentWorlds: StoredRecentWorld[];
   lastWorldPath: string | null;
   layout: LayoutPrefs;
   updates: UpdatePreferences;
+  servers: StoredServer[];
 }
 
 const DEFAULT_LAYOUT: LayoutPrefs = { sidebarOpen: true, panelOpen: true, expandedPlaceTree: [] };
 const DEFAULTS: AppSettings = {
   authorName: null,
+  authorId: null,
+  previousAuthorNames: [],
   theme: DEFAULT_THEME,
   recentWorlds: [],
   lastWorldPath: null,
   layout: DEFAULT_LAYOUT,
+  servers: [],
   updates: { autoUpdate: true, lastCheck: null, pendingInstall: null },
 };
 
@@ -41,14 +56,40 @@ export class AppSettingsStore {
   constructor(appDataDir: string) {
     this.file = join(appDataDir, 'settings.json');
     this.settings = this.load();
+    if (this.settings.authorName && !this.settings.authorId) this.author();
   }
 
   get(): AppSettings {
     return structuredClone(this.settings);
   }
 
+  saveServer(server: StoredServer): void {
+    const exists = this.settings.servers.some(({ id }) => id === server.id);
+    this.update({ servers: exists
+      ? this.settings.servers.map((entry) => entry.id === server.id ? server : entry)
+      : [...this.settings.servers, server] });
+  }
+
+  forgetServer(id: string): void {
+    this.update({ servers: this.settings.servers.filter((server) => server.id !== id) });
+  }
+
   setAuthorName(name: string): void {
-    this.update({ authorName: name.trim() });
+    const trimmed = name.trim();
+    const previous = this.settings.authorName;
+    if (this.settings.authorId && trimmed === previous) return;
+    this.update({
+      authorId: this.settings.authorId ?? randomUUID(),
+      authorName: trimmed,
+      previousAuthorNames: previous && previous !== trimmed
+        ? [...new Set([...this.settings.previousAuthorNames, previous])] : this.settings.previousAuthorNames,
+    });
+  }
+
+  author(): LocalAuthor {
+    const id = this.settings.authorId ?? randomUUID();
+    if (!this.settings.authorId) this.update({ authorId: id });
+    return { id, name: this.settings.authorName ?? '', previousNames: this.settings.previousAuthorNames };
   }
 
   /** Moves a World to the top of the recent list and remembers it as the last open one. */
@@ -94,7 +135,7 @@ export class AppSettingsStore {
     mkdirSync(dirname(this.file), { recursive: true });
     // Write to a temporary file first so a crash never leaves half a file behind.
     const tmp = `${this.file}.tmp`;
-    writeFileSync(tmp, JSON.stringify(updated, null, 2));
+    writeFileSync(tmp, JSON.stringify(updated, null, 2), { mode: 0o600 });
     renameSync(tmp, this.file);
     this.settings = updated;
   }
@@ -105,6 +146,9 @@ export class AppSettingsStore {
       const raw = JSON.parse(readFileSync(this.file, 'utf8')) as Partial<AppSettings>;
       return {
         authorName: typeof raw.authorName === 'string' && raw.authorName.trim() ? raw.authorName.trim() : null,
+        authorId: typeof raw.authorId === 'string' && raw.authorId ? raw.authorId : null,
+        previousAuthorNames: Array.isArray(raw.previousAuthorNames)
+          ? raw.previousAuthorNames.filter((name) => typeof name === 'string' && name.length > 0) : [],
         theme: THEMES.includes(raw.theme as ThemeId) ? (raw.theme as ThemeId) : DEFAULT_THEME,
         recentWorlds: Array.isArray(raw.recentWorlds)
           ? raw.recentWorlds
@@ -118,6 +162,10 @@ export class AppSettingsStore {
           expandedPlaceTree: placeTreeExpansion(raw.layout?.expandedPlaceTree) ?? [],
         },
         updates: storedUpdatePreferences(raw.updates),
+        servers: Array.isArray(raw.servers) ? raw.servers.filter((server) =>
+          server && typeof server.id === 'string' && typeof server.address === 'string'
+          && typeof server.account?.writerName === 'string'
+          && (server.protectedToken === null || typeof server.protectedToken === 'string')) : [],
       };
     } catch {
       // A damaged settings file must never stop the app from starting.

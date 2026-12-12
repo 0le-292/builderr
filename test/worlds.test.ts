@@ -6,27 +6,9 @@ import { createApp } from '../src/server/app';
 import { MIGRATIONS } from '../src/server/db/migrations';
 import { calendarStart, formatWorldDate, SECONDS_PER_DAY } from '../src/shared/calendar';
 import { TOKEN, tempDir, testServer, track, writeLegacyWorld } from './helpers';
+import { localWritingAuthor } from '../src/server/author-list';
 
-// Undo migrations 11 through 4 to get a file as an older version saved it.
-// The field table keeps the two columns of step 7; step 7 copies only the older ones.
 const FIXTURE_YEAR = 50214;
-const RESTORE_PRESENT_YEAR = `
-  ALTER TABLE entry DROP COLUMN entry_image_id;
-  DROP TABLE image_file;
-  ALTER TABLE world DROP COLUMN present_granularity;
-  ALTER TABLE world RENAME COLUMN present_value TO present_year;
-  UPDATE world SET present_year = ${FIXTURE_YEAR};
-`;
-const DROP_M17 = `${RESTORE_PRESENT_YEAR} DROP TABLE entry_time_span; DELETE FROM field WHERE kind = 'reference'; DROP TABLE relation; DROP TABLE relation_type; DROP TABLE relation_group;`;
-const DROP_M16 = ['value_insert', 'value_update', 'value_delete', 'field_rename', 'option_rename']
-  .map((t) => `DROP TRIGGER entry_search_${t};`)
-  .concat(DROP_M17, 'DROP VIEW entry_fields_text; DROP TABLE builtin_name;')
-  .join(' ');
-const DROP_M15 = ['insert', 'rename', 'delete', 'alias_insert', 'alias_delete', 'text_insert', 'text_update']
-  .map((t) => `DROP TRIGGER entry_search_${t};`)
-  .concat(DROP_M16, 'DROP TABLE entry_search; DROP TABLE search_key;')
-  .join(' ');
-const DROP_M14 = `${DROP_M15} DROP TABLE entry_revision; DROP TABLE mention; DROP TABLE entry_text;`;
 
 const newWorld = (parentDir: string, extra: Record<string, unknown> = {}) => ({
   parentDir,
@@ -53,7 +35,8 @@ describe('creating a world', () => {
     const res = await s.call('POST', '/api/worlds', newWorld(s.worldsDir));
     s.worlds.closeAll();
     const db = new DatabaseSync(join(res.body.path, 'world.sqlite'));
-    expect(db.prepare('SELECT created_by FROM world').get()).toEqual({ created_by: 'Mara' });
+    expect(db.prepare('SELECT a.id, a.name FROM world w JOIN author_list a ON a.id = w.created_by').get())
+      .toEqual({ id: s.settings.get().authorId, name: 'Mara' });
     db.close();
   });
 
@@ -90,7 +73,7 @@ describe('creating a world', () => {
   it('rejects an invalid Present in the WorldStore before creating a folder', () => {
     const s = testServer();
     const input = { ...newWorld(s.worldsDir), present: '31.2.50214 GZ' };
-    expect(() => s.worlds.create(input, 'Mara')).toThrow(expect.objectContaining({ code: 'present_date_invalid' }));
+    expect(() => s.worlds.create(input, localWritingAuthor(s.settings.author()))).toThrow(expect.objectContaining({ code: 'present_date_invalid' }));
     expect(existsSync(join(s.worldsDir, input.name))).toBe(false);
   });
 
@@ -158,7 +141,7 @@ describe('opening a world', () => {
     expect(state.recentWorlds).toEqual([{ path: created.body.path, name: 'Andara Reach', available: true }]);
 
     const opened = await (await call('POST', '/api/worlds/open', { path: created.body.path })).json();
-    expect(opened).toEqual(created.body);
+    expect(opened).toEqual({ ...created.body, clipboardSourceId: expect.any(String) });
   });
 
   it('says so when a folder is not a world', async () => {
@@ -187,17 +170,21 @@ describe('opening a world', () => {
     expect(res.body.error.code).toBe('world_newer_than_app');
   });
 
+  function oldWorld(path: string, version: number) {
+    mkdirSync(path);
+    writeLegacyWorld(join(path, 'world.sqlite'), version, (db) => {
+      db.prepare(`INSERT INTO world VALUES (1, 'old', 'Andara Reach', 'GZ', ?, 'Mara', '', '')`).run(FIXTURE_YEAR);
+      db.exec(`INSERT INTO entry (id, type_id, name, created_at, created_by, updated_at, updated_by)
+               VALUES ('planet', 'place', 'Kethra IV', '', 'Mara', '', 'Mara')`);
+    });
+  }
+
   it('brings a world from M1.2 up to date and keeps its entries', async () => {
     const s = testServer();
     await s.call('PUT', '/api/app/author', { name: 'Mara' });
-    const created = await s.call('POST', '/api/worlds', newWorld(s.worldsDir));
-    await s.call('POST', `/api/worlds/${created.body.id}/entries`, { typeId: 'place', name: 'Kethra IV' });
-    s.worlds.closeAll();
-    // Turn it back into a version-2 file, as M1.2 saved it.
-    const db = new DatabaseSync(join(created.body.path, 'world.sqlite'));
-    db.exec(`${DROP_M14} DROP TABLE field_value; DROP TABLE field; DROP TABLE choice_option; DROP TABLE choice_list; PRAGMA user_version = 2`);
-    db.close();
-    const opened = await s.call('POST', '/api/worlds/open', { path: created.body.path });
+    const path = join(s.worldsDir, 'Old');
+    oldWorld(path, 2);
+    const opened = await s.call('POST', '/api/worlds/open', { path });
     const base = `/api/worlds/${opened.body.id}`;
     const [entry] = (await s.call('GET', `${base}/entries`)).body;
     expect(entry.name).toBe('Kethra IV');
@@ -208,13 +195,9 @@ describe('opening a world', () => {
   it('brings a world from M1.3 up to date, so its entries can get a text', async () => {
     const s = testServer();
     await s.call('PUT', '/api/app/author', { name: 'Mara' });
-    const created = await s.call('POST', '/api/worlds', newWorld(s.worldsDir));
-    await s.call('POST', `/api/worlds/${created.body.id}/entries`, { typeId: 'place', name: 'Kethra IV' });
-    s.worlds.closeAll();
-    const db = new DatabaseSync(join(created.body.path, 'world.sqlite'));
-    db.exec(`${DROP_M14} PRAGMA user_version = 3`);
-    db.close();
-    const opened = await s.call('POST', '/api/worlds/open', { path: created.body.path });
+    const path = join(s.worldsDir, 'Old');
+    oldWorld(path, 3);
+    const opened = await s.call('POST', '/api/worlds/open', { path });
     const base = `/api/worlds/${opened.body.id}`;
     const [entry] = (await s.call('GET', `${base}/entries`)).body;
     expect(entry.aliases).toEqual([]);
@@ -263,8 +246,8 @@ describe('world settings', () => {
 
   it('uses the saved era suffix if the update supplies only the Present', () => {
     const s = testServer();
-    const created = s.worlds.create(newWorld(s.worldsDir), 'Mara');
-    const updated = s.worlds.update(created.id, { present: '3.50214 GZ' });
+    const created = s.worlds.create(newWorld(s.worldsDir), localWritingAuthor(s.settings.author()));
+    const updated = s.worlds.update(created.id, { present: '3.50214 GZ' }, s.settings.author().id);
     expect(updated.present).toEqual({ value: calendarStart(50214, 3), granularity: 'month' });
   });
 
@@ -273,7 +256,7 @@ describe('world settings', () => {
     const created = await s.call('POST', '/api/worlds', newWorld(s.worldsDir));
     const url = `/api/worlds/${created.body.id}`;
     const patch = { name: 'Andara', present: '12.3.50214 00:00 GZ' };
-    expect(() => s.worlds.update(created.body.id, patch)).toThrow(expect.objectContaining({ code: 'present_date_invalid' }));
+    expect(() => s.worlds.update(created.body.id, patch, s.settings.author().id)).toThrow(expect.objectContaining({ code: 'present_date_invalid' }));
     const res = await s.call('PATCH', url, patch);
     expect(res).toEqual({ status: 400, body: { error: { code: 'present_date_invalid' } } });
     expect((await s.call('GET', url)).body).toEqual(created.body);

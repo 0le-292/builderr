@@ -1,0 +1,84 @@
+name: Server image
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: server-image-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  IMAGE: ghcr.io/0le-292/builderr-server
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Choose image version
+        id: version
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          if [ -n "$PR_NUMBER" ]; then
+            tag="pr-$PR_NUMBER"
+            version="$tag-$GITHUB_SHA"
+            test_server=true
+          else
+            tag=$(node scripts/release-info.ts version "$GITHUB_RUN_NUMBER")
+            version="$tag"
+            test_server=false
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "BUILDERR_VERSION=$version" >> "$GITHUB_ENV"
+          echo "BUILDERR_TEST_SERVER=$test_server" >> "$GITHUB_ENV"
+      - name: Build and start the container
+        run: |
+          docker build --build-arg BUILDERR_VERSION --build-arg BUILDERR_TEST_SERVER -t builderr-server:build .
+          bash deploy/smoke-test.sh builderr-server:build "$BUILDERR_TEST_SERVER"
+      - name: Save tested image for publishing
+        run: docker save builderr-server:build -o server-image.tar
+      - uses: actions/upload-artifact@v4
+        with:
+          name: builderr-server-image
+          path: server-image.tar
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    needs: build
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: builderr-server-image
+      - name: Publish tested image
+        env:
+          GH_TOKEN: ${{ github.token }}
+          IMAGE_TAG: ${{ needs.build.outputs.tag }}
+        run: |
+          docker load -i server-image.tar
+          docker tag builderr-server:build "$IMAGE:$IMAGE_TAG"
+          echo "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          docker push "$IMAGE:$IMAGE_TAG"
+          if [ "$GITHUB_EVENT_NAME" = push ] &&
+            [ "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA" ]; then
+            docker tag builderr-server:build "$IMAGE:latest"
+            docker push "$IMAGE:latest"
+          fi

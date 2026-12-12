@@ -2,23 +2,28 @@
 // it last, the text column with the editor (M1.4) and the right column with the
 // Fields, Connections and incoming Mentions.
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { EntryConnections, EntryDetail, EntrySummary, EntryTypeInfo, RelationInfo, WorldTime, WorldTypes } from '../../../shared/api';
 import { isStructureType } from '../../../shared/api';
 import { entryBaseTypes } from '../../../shared/find-entries';
 import { entryTimeRules } from '../../../shared/time-span';
 import { api, codeOf } from '../api/client';
-import { EntryEditor, whenSaved } from '../editor/EntryEditor';
+import { connectionState, holdsLock, otherHolder, useConnection } from '../api/connection';
+import { assumeLock, onLockChange } from '../api/live';
+import { EntryEditor, hasUnsavedEntryText, whenSaved } from '../editor/EntryEditor';
 import { errorText, formatRelative, t, typeLabel } from '../i18n/i18n';
 import { Button, Icon, Input, TypeTag, useDismiss } from '../ui/components';
 import { ConnectionsPanel } from './ConnectionsPanel';
 import { EntryImagePanel, type EntryImageActions } from './EntryImagePanel';
 import { EntryTimePanel } from './EntryTimePanel';
 import { FieldsPanel, visibleEntryFields } from './FieldsPanel';
+import { EntryReader } from './TrashPage';
 import { PlaceOverview } from './PlaceOverview';
 
 interface Props {
   worldId: string;
+  clipboardSourceId: string;
+  readOnly?: boolean;
   worldTime: WorldTime;
   entryId: string;
   type: EntryTypeInfo | undefined;
@@ -47,13 +52,69 @@ interface Props {
   onTrash: (entry: EntryDetail) => void;
   /** The entry is gone (e.g. moved to the trash meanwhile). */
   onMissing: () => void;
+  /** Server World (M6.5): raised when another program changed this Entry. */
+  liveRevision?: number;
+  /** Text written offline that became a Revision because someone else changed the Entry. */
+  revisionNotice?: { writerName: string; text: string } | null;
+  onDismissRevision?: () => void;
 }
 
 export function EntryPage(props: Props) {
-  const { worldId, entryId, type, catalog, entries, types, panelOpen, onOpenEntry, onNetwork, onFamilyTree, onStructure, onTimeline, onCreateEntry, onChanged, onTypes, onTrash, onMissing } = props;
+  const { worldId, readOnly, entryId, type, catalog, entries, types, panelOpen, onOpenEntry, onNetwork, onFamilyTree, onStructure, onTimeline, onCreateEntry, onChanged, onTypes, onTrash, onMissing } = props;
   const { connectionsRevision, onConnectionsChanged, onConnectionRemoved } = props;
   const [entry, setEntry] = useState<EntryDetail | null>(null);
+  const entryRef = useRef(entry);
+  entryRef.current = entry;
   const [renaming, setRenaming] = useState(false);
+  // Server World (M6.5): who else is writing here, and whether this page may write.
+  const connection = useConnection();
+  const remote = connection.worldId === worldId;
+  const writer = remote ? otherHolder(entryId, connection) : null;
+  const offline = remote && !connection.online;
+  const [takenOverBy, setTakenOverBy] = useState<string | null>(null);
+  /** False while the newest text is loaded after someone else stopped writing. */
+  const [fresh, setFresh] = useState(true);
+  const [editorKey, setEditorKey] = useState(0);
+  const [lockError, setLockError] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
+
+  /** Shows the server's current state; a new editor only if the text itself changed. */
+  const showFromServer = (e: EntryDetail) => {
+    if (e.trashedAt) return onMissing();
+    const before = entryRef.current;
+    if (before && JSON.stringify(before.text) !== JSON.stringify(e.text)) setEditorKey((k) => k + 1);
+    setEntry(e);
+  };
+
+  useEffect(() => onLockChange((event) => {
+    if (event.entryId !== entryId) return;
+    const me = connectionState().clientId;
+    if (event.reason === 'taken_over' && event.previous?.clientId === me && event.holder) setTakenOverBy(event.holder.writerName);
+    else if (!event.holder || event.holder.clientId === me) setTakenOverBy(null);
+    // Someone else stopped writing: load their last words before this page may write.
+    if (!event.holder && event.previous && event.previous.clientId !== me) {
+      setFresh(false);
+      void api.entry(worldId, entryId).then(showFromServer, () => undefined).finally(() => setFresh(true));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }), [worldId, entryId]);
+
+  useEffect(() => {
+    if (!props.liveRevision || holdsLock(entryId) || hasUnsavedEntryText(worldId, entryId)) return;
+    let alive = true;
+    void api.entry(worldId, entryId).then((e) => { if (alive) showFromServer(e); }, () => undefined);
+    return () => { alive = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [props.liveRevision]);
+
+  // Leaving the page ends this program's Edit Lock, once the last words are saved.
+  useEffect(() => () => {
+    setTimeout(() => {
+      void whenSaved(worldId, entryId).then(() => {
+        if (connectionState().worldId === worldId && holdsLock(entryId)) return api.releaseEntry(worldId, entryId);
+      }).catch(() => undefined);
+    }, 0);
+  }, [worldId, entryId]);
   const [menuOpen, setMenuOpen] = useState(false);
   const [busy, setBusy] = useState(false);
 
@@ -115,13 +176,52 @@ export function EntryPage(props: Props) {
     }
   };
 
+  const contentLocked = !!writer || !!takenOverBy || !fresh;
+  /** Text, Fields, Aliases and the Entry Image: not while someone else writes or without connection. */
+  const fieldsBlocked = !readOnly && (contentLocked || offline);
+  /** Relations and settings only need the connection. */
+  const relationsBlocked = !readOnly && offline;
+
+  /**
+   * The server kept the text as a Revision because someone changed the Entry while this program
+   * was offline (#65). Load their state and start a new editor on it, even while holding the Edit
+   * Lock; text typed meanwhile becomes a Revision as well when the old editor closes.
+   */
+  const reloadAfterRevision = () => {
+    setFresh(false);
+    void api.entry(worldId, entryId).then((e) => {
+      if (e.trashedAt) return onMissing();
+      setEntry(e);
+      setEditorKey((k) => k + 1);
+    }, () => undefined).finally(() => setFresh(true));
+  };
+
+  const takeOver = async () => {
+    setLockError(null);
+    try {
+      const latest = await api.takeOver(worldId, entryId);
+      assumeLock(entryId, '');
+      setTakenOverBy(null);
+      setEditorKey((k) => k + 1);
+      setEntry(latest);
+    } catch (err) {
+      setLockError(errorText(codeOf(err)));
+    }
+  };
+
+  const copyRevision = async () => {
+    if (!props.revisionNotice) return;
+    await navigator.clipboard.writeText(props.revisionNotice.text).catch(() => undefined);
+    setCopied(true);
+  };
+
   const connectionEdit = connections && connections.updatedAt > entry.updatedAt ? connections : entry;
   const lastEdit = props.imageEdit && props.imageEdit.updatedAt >= connectionEdit.updatedAt ? props.imageEdit : connectionEdit;
   const imageId = listedEntry ? listedEntry.entryImageId ?? null : entry.entryImageId;
   const timeRules = entryTimeRules(type?.baseType);
   const favLabel = entry.favorite ? t('entry.favoriteRemove') : t('entry.favoriteAdd');
   const connectionContext = {
-    worldId, worldTime: props.worldTime, entryId, baseType: type?.baseType, types, entries, baseTypes, onOpenEntry,
+    worldId, readOnly: readOnly || relationsBlocked, blocked: relationsBlocked, worldTime: props.worldTime, entryId, baseType: type?.baseType, types, entries, baseTypes, onOpenEntry,
     onCreatedEntry: onChanged,
     onChanged: onConnectionsChanged,
     onRemoved: onConnectionRemoved,
@@ -145,13 +245,14 @@ export function EntryPage(props: Props) {
             <Button variant="ghost" size="sm" icon="timeline" onClick={onTimeline}>
               {t('entry.timeline')}
             </Button>
-            <Button
+            {!readOnly && <><Button
               variant="ghost"
               size="sm"
               iconOnly
               icon={entry.favorite ? 'star-filled' : 'star'}
               className={entry.favorite ? 'is-on' : undefined}
               aria-pressed={entry.favorite}
+              disabled={offline}
               onClick={toggleFavorite}
             >
               {favLabel}
@@ -159,33 +260,65 @@ export function EntryPage(props: Props) {
             <MoreMenu
               open={menuOpen}
               onToggle={setMenuOpen}
+              renameDisabled={fieldsBlocked}
+              trashDisabled={offline}
               onRename={() => setRenaming(true)}
               onTrash={() => onTrash(entry)}
-            />
+            /></>}
           </div>
         </div>
 
-        <EntryTitle worldId={worldId} entry={entry} editing={renaming} onEditing={setRenaming} onSaved={apply} />
-        <AliasLine worldId={worldId} entry={entry} onSaved={apply} />
+        {readOnly || fieldsBlocked ? <>
+          <h1 className="wb-entry-title text-entry-title">{entry.name}</h1>
+          {entry.aliases.length > 0 && <p className="wb-entry-aliases text-ui">{t('entry.aliasesLabel')} {entry.aliases.join(', ')}</p>}
+        </> : <>
+          <EntryTitle worldId={worldId} entry={entry} editing={renaming} onEditing={setRenaming} onSaved={apply} />
+          <AliasLine worldId={worldId} entry={entry} onSaved={apply} />
+        </>}
         <p className="wb-entry-meta text-caption">
           {t('entry.lastEdited', { author: lastEdit.updatedBy, when: formatRelative(lastEdit.updatedAt) })}
         </p>
+        {writer && (
+          <LiveNotice
+            title={t(takenOverBy ? 'live.takenOverTitle' : 'live.lockedTitle', { name: writer.writerName })}
+            detail={takenOverBy ? t('live.takenOverDetail') : t('live.lockedDetail', { name: writer.writerName })}
+            error={lockError}
+            action={<Button size="sm" className="live-take-over" disabled={offline} onClick={() => void takeOver()}>{t('live.takeOver')}</Button>}
+          />
+        )}
+        {!writer && props.revisionNotice && (
+          <LiveNotice
+            title={t('live.revisionTitle', { name: props.revisionNotice.writerName })}
+            detail={t('live.revisionDetail')}
+            action={<>
+              <Button size="sm" onClick={() => void copyRevision()}>{copied ? t('live.copied') : t('live.copy')}</Button>
+              <Button variant="ghost" size="sm" iconOnly icon="x" onClick={props.onDismissRevision}>{t('entry.dismiss')}</Button>
+            </>}
+          />
+        )}
       </header>
 
       <div className="entry-body">
         <div className="entry-text">
-          <EntryEditor
+          {readOnly || contentLocked ? <EntryReader worldId={worldId} clipboardSourceId={props.clipboardSourceId} entry={entry} world={{
+            entryId: entry.id, entries, mentioned: entry.mentioned, types,
+            openEntry: onOpenEntry, createEntry: async () => null,
+          }} /> : <EntryEditor
+            key={editorKey}
             worldId={worldId}
+            clipboardSourceId={props.clipboardSourceId}
             entry={entry}
             world={{ entryId: entry.id, entries, mentioned: entry.mentioned, types, openEntry: onOpenEntry, createEntry: onCreateEntry }}
             onSaved={setEntry}
             onEntryChanged={onChanged}
-          />
+            onStale={reloadAfterRevision}
+          />}
         </div>
         {panelOpen && (
-          <EntryImagePanel worldId={worldId} entryName={entry.name} imageId={imageId} actions={props.imageActions}>
+          <EntryImagePanel worldId={worldId} entryName={entry.name} imageId={imageId}
+            actions={fieldsBlocked ? { ...props.imageActions, disabled: true } : props.imageActions} readOnly={readOnly}>
             {timeRules && (
-              <EntryTimePanel worldId={worldId} worldTime={props.worldTime} entry={entry} rules={timeRules} onSaved={apply} />
+              <EntryTimePanel worldId={worldId} worldTime={props.worldTime} entry={entry} rules={timeRules} onSaved={apply} readOnly={readOnly || fieldsBlocked} />
             )}
             <FieldsPanel
               worldId={worldId}
@@ -194,7 +327,7 @@ export function EntryPage(props: Props) {
               catalog={catalog}
               fields={fields}
               references={connections?.references}
-              connectionContext={connectionContext}
+              connectionContext={{ ...connectionContext, readOnly: readOnly || fieldsBlocked, blocked: fieldsBlocked }}
               onEntry={apply}
               onBoth={(r) => {
                 onTypes(r.types);
@@ -411,11 +544,13 @@ function AliasLine({ worldId, entry, onSaved }: AliasProps) {
 interface MoreProps {
   open: boolean;
   onToggle: (open: boolean) => void;
+  renameDisabled?: boolean;
+  trashDisabled?: boolean;
   onRename: () => void;
   onTrash: () => void;
 }
 
-function MoreMenu({ open, onToggle, onRename, onTrash }: MoreProps) {
+function MoreMenu({ open, onToggle, renameDisabled, trashDisabled, onRename, onTrash }: MoreProps) {
   const ref = useRef<HTMLDivElement>(null);
   useDismiss(ref, open, () => onToggle(false));
   const pick = (action: () => void) => () => {
@@ -429,17 +564,31 @@ function MoreMenu({ open, onToggle, onRename, onTrash }: MoreProps) {
       </Button>
       {open && (
         <div className="menu menu-end" role="menu">
-          <button type="button" role="menuitem" className="menu-item text-ui" onClick={pick(onRename)}>
+          <button type="button" role="menuitem" className="menu-item text-ui" disabled={renameDisabled} onClick={pick(onRename)}>
             <Icon name="feather" />
             {t('entry.rename')}
           </button>
           <div className="menu-sep" />
-          <button type="button" role="menuitem" className="menu-item text-ui" onClick={pick(onTrash)}>
+          <button type="button" role="menuitem" className="menu-item text-ui" disabled={trashDisabled} onClick={pick(onTrash)}>
             <Icon name="trash" />
             {t('entry.moveToTrash')}
           </button>
         </div>
       )}
+    </div>
+  );
+}
+
+// --- Working at the same time (M6.5) --------------------------------------------------------
+
+function LiveNotice({ title, detail, action, error }: { title: string; detail: string; action?: ReactNode; error?: string | null }) {
+  return (
+    <div className="live-notice text-ui">
+      <div role="status">
+        <strong className="text-ui-strong">{title}</strong>
+        <p className="text-label">{error ?? detail}</p>
+      </div>
+      {action && <div className="live-notice-actions">{action}</div>}
     </div>
   );
 }

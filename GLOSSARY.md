@@ -321,19 +321,77 @@ Ein Installer aus einem Pull Request, gedacht für eine Abnahme. Installiert sic
 ## Zusammenarbeit
 
 **Author** (Autor):
-Eine Person, die an einer **World** schreibt.
+Eine Person, die an einer **World** schreibt. Hat eine feste Kennung. Jede Änderung merkt sich die Kennung, angezeigt wird der Name aus der **Author List** der **World** (ADR 0008).
+
+**Author List** (Autorenliste):
+Die Liste in jeder **World**, welcher Kennung welcher Name gehört. In einer **Server World** steht dort der **Writer Name**, in einer **Local World** der Name aus den Programmeinstellungen. „Change name“ ändert ihn auch bei bereits gespeicherten Angaben dieses Autors.
+_Avoid_: Benutzertabelle
+
+**Local World** (lokale Welt):
+Eine **World** als Ordner auf dem eigenen Rechner. Es gilt der **Handover**. Nach „Upload to server“ öffnet sie sich nur noch zum Lesen, mit dem Hinweis, auf welchem Server sie jetzt liegt.
+
+**Server World** (Server-Welt):
+Eine **World** auf einem Server im **Server Mode**, mit einem **Owner** und **Members**. „Download as ZIP“ ergibt eine **Local World** als Kopie, das Original bleibt auf dem Server.
+
+**Moved World** (verschobene Welt):
+Eine **Local World**, deren Original nach dem Hochladen die **Server World** ist. Die lokale Welt-Datei merkt den Server und öffnet sich auch nach dem Kopieren nur noch zum Lesen. Solange der Server den Umzug nicht bestätigt hat, lässt er sich mit „Cancel move“ abbrechen.
+
+**Test Server** (Test-Server):
+Ein zweiter Server nur für Abnahmen, mit eigenen Daten. Nur ein **Test Build** verbindet sich dorthin, und ein **Test Build** nie zu einem echten Server.
 
 **Handover** (Staffelstab):
 Die Regel vor dem **Server Mode**: Es schreibt immer nur der **Author**, der gerade den Welt-Ordner hat.
 
 **Server Mode** (Server-Modus):
-Die **World** liegt auf einem Server, und alle **Authors** arbeiten gleichzeitig darauf.
+Die **World** liegt auf einem Server, und alle **Authors** arbeiten gleichzeitig darauf. Ohne Verbindung zum Server kann man an ihr nicht weiterarbeiten.
+
+**Interface Version** (Schnittstellen-Nummer):
+Eine Zahl, die der Server ohne Anmeldung nennt. Sie ändert sich nur, wenn Programm und Server nicht mehr zusammenpassen.
+_Avoid_: Version (das ist die Programmversion eines **Release**)
+
+**Account** (Konto):
+Die Anmeldung eines **Author** auf einem Server, mit **Writer Name**, E-Mail und Passwort. Die E-Mail dient nur zum Anmelden.
+_Avoid_: User, Benutzer, Login (als Ding)
+
+**Sign-in** (Anmeldung):
+Ein angemeldetes Programm eines **Account**. Gilt, bis man sich abmeldet oder das Passwort zurückgesetzt wird. Im Code `session`, nicht zu verwechseln mit der **Writing Session**.
+
+**Writer Name** (Autorenname):
+Der Name, unter dem ein **Account** überall angezeigt wird, z. B. bei „zuletzt geändert von“. Ändert man ihn, ändern sich alle Angaben mit.
+_Avoid_: Username, Anzeigename
+
+**Server Admin** (Server-Admin):
+Der **Account**, der als erster auf einem frischen Server angelegt wurde. Darf alles auf diesem Server.
+_Avoid_: Superuser, Root
+
+**Owner** (Besitzer):
+Der **Account**, der eine **World** auf dem Server angelegt oder hochgeladen hat. Nur der **Owner** und der **Server Admin** verwalten ihre **Members**.
+
+**Member** (Mitglied):
+Ein **Account**, der eine **World** auf dem Server öffnen und darin schreiben darf.
+_Avoid_: Teilnehmer, Gast
 
 **Edit Lock** (Bearbeitungssperre):
-Im **Server Mode** sperrt der **Author**, der einen **Entry** bearbeitet, ihn für die anderen.
+Im **Server Mode** sperrt ein **Author** einen **Entry**, sobald er daran etwas ändert (Text, **Fields**, **Aliases**, **Entry Image**), bis er die Seite verlässt. Lesen sperrt nie. **Relations** und Einstellungen werden nicht gesperrt. Hat sein Programm 2 Minuten lang keine Verbindung zum Server, endet die Sperre von selbst.
+
+**Take Over** (Übernehmen):
+Ein anderer **Member** beendet eine fremde **Edit Lock** und sperrt den **Entry** selbst. Was der bisherige **Author** geschrieben hat, bleibt gespeichert; seine Seite wechselt auf nur lesen.
+_Avoid_: Sperre aufbrechen, Kick
+
+**Sync Status** (Speicherstatus):
+Anzeige unten links in einer **World** auf dem Server: „Saved“, „Saving…“ oder „No connection“.
+_Avoid_: Sync (es wird nichts abgeglichen, siehe ADR 0001)
+
+**Live Connection** (Live-Verbindung):
+Die dauerhafte Verbindung zwischen Programm und Server, solange eine **World** auf dem Server offen ist. Darüber meldet der Server, was andere geändert haben und wer welche **Edit Lock** hält. Alle 30 Sekunden schickt das Programm ein Lebenszeichen (im Code `ping`); bleibt es 2 Minuten aus, enden die **Edit Locks** dieses Programms. Im Code heißt ein laufendes Programm `client`, wer eine Sperre hält `LockHolder`.
+_Avoid_: Socket, Sync
+
+**Change Log** (Änderungsprotokoll):
+Diese Liste hält für jede Änderung einer **World** fest, wer sie wann und gegebenenfalls an welchem **Entry** vorgenommen hat. Sie erfasst Anlegen, Umbenennen, Text, **Fields**, **Aliases**, Bilder, **Relations**, Verschieben in den **Trash**, Wiederherstellen, **Delete Forever** und Welt-Einstellungen. Sie ist die Grundlage für „zuletzt bearbeitet“ und den Aktivitätskalender.
+_Avoid_: History (das ist der Verlauf der geöffneten Seiten), Audit-Log
 
 **Revision** (Fassung):
-Ein gespeicherter früherer Stand des Textes eines **Entry**. Entsteht still beim Speichern, eine pro **Writing Session**.
+Ein gespeicherter früherer Stand des Textes eines **Entry**. Entsteht still beim Speichern, eine pro **Writing Session**. Im **Server Mode** entsteht eine eigene **Revision** auch aus Text, der nie über fremden Text geschrieben werden darf: Text, der nach einem **Take Over** noch unterwegs war, ohne Verbindung geschrieben wurde, während jemand anderes den **Entry** geändert hat, oder ankam, nachdem der **Entry** in den **Trash** kam.
 _Avoid_: Version, Snapshot, Backup
 
 **Writing Session** (Schreibsitzung):

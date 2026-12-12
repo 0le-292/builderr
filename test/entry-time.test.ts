@@ -20,19 +20,19 @@ describe('Entry Time Spans through the internal server', () => {
     const path = `${s.base}/entries/${entry.id}`;
     expect(entry.timeSpan).toBeNull();
 
-    await s.call('PUT', '/api/app/author', { name: 'Jonas' });
+    await s.switchAuthor('Jonas');
     expect(await s.call('PUT', `${path}/time-span`, lifespan)).toMatchObject({
       status: 200, body: { timeSpan: lifespan, updatedBy: 'Jonas' },
     });
     expect((await s.call('GET', path)).body.timeSpan).toEqual(lifespan);
 
-    await s.call('PUT', '/api/app/author', { name: 'Mara' });
+    await s.switchAuthor('Mara');
     expect((await s.call('PUT', `${path}/time-span`, lifespan)).body.updatedBy).toBe('Jonas');
     const changed = { start: lifespan.start, end: exact('12.3.50300 10:15') };
     expect((await s.call('PUT', `${path}/time-span`, changed)).body)
       .toMatchObject({ timeSpan: changed, updatedBy: 'Mara' });
 
-    await s.call('PUT', '/api/app/author', { name: 'Jonas' });
+    await s.switchAuthor('Jonas');
     expect(await s.call('DELETE', `${path}/time-span`)).toMatchObject({
       status: 200, body: { timeSpan: null, updatedBy: 'Jonas' },
     });
@@ -104,7 +104,7 @@ describe('Entry Time Spans through the internal server', () => {
     const entry = await s.create('Ilya');
     const path = `${s.base}/entries/${entry.id}`;
     await s.call('PUT', `${path}/time-span`, lifespan);
-    await s.call('PUT', '/api/app/author', { name: 'Jonas' });
+    await s.switchAuthor('Jonas');
     expect(await s.call('PUT', `${path}/time-span`, invalid)).toEqual({ status: 400, body: { error: { code } } });
     expect((await s.call('GET', path)).body).toMatchObject({ timeSpan: lifespan, updatedBy: 'Mara' });
   });

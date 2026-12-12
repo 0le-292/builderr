@@ -9,7 +9,11 @@ import type { EntryDetail, EntrySummary, EntryTypeInfo, LayoutPrefs, PlaceTreeEn
 import { IMAGE_MEDIA_TYPES, isStructureType } from '../../../shared/api';
 import { saveBeforeClose } from '../api/before-close';
 import { api, codeOf } from '../api/client';
-import { saveEntryText } from '../editor/EntryEditor';
+import { syncStatus, useConnection } from '../api/connection';
+import { onLiveChange, onLockChange, onReconnect, releaseOwnLocks, startLive } from '../api/live';
+import { onTextConflict, saveEntryText } from '../editor/EntryEditor';
+import { plainText } from '../../../shared/text';
+import type { LiveScope } from '../../../shared/server-api';
 import { hasClosedSaveFailure, saveAllEditors, subscribeToClosedSaveFailures } from '../editor/saver';
 import { errorText, formatRelative, formatWorldDateWithEra, t, typeLabel } from '../i18n/i18n';
 import { NavHistory, type Place } from '../navigation/history';
@@ -22,12 +26,14 @@ import { NetworkPage, newNetworkMemory, prepareStructureNetwork, type NetworkMem
 import { NewEntryDialog } from './NewEntryDialog';
 import { QuickSwitcher } from './QuickSwitcher';
 import { SearchPage } from './SearchPage';
+import { MembersDialog } from './ServerDialogs';
 import { Sidebar } from './Sidebar';
 import { SettingsPage } from './SettingsPage';
 import { StructurePage } from './StructurePage';
 import { TimelinePage, newTimelineMemory } from './TimelinePage';
 import { TitleBar } from './TitleBar';
 import { TrashDialog, TrashedEntryPage, TrashPage, type TrashConfirmation } from './TrashPage';
+import { useWorldDownloads } from './WorldDownloads';
 import { WorldMenu } from './WorldMenu';
 
 interface Props {
@@ -36,6 +42,7 @@ interface Props {
   layout: LayoutPrefs;
   onWorld: (w: WorldInfo) => void;
   onSwitchWorld: () => Promise<void>;
+  onOpenMoved: () => Promise<void>;
 }
 
 type UndoNotice =
@@ -47,8 +54,23 @@ type SpecialView = Extract<Place, { kind: 'family-tree' | 'structure' }>;
 type TrashView = Extract<Place, { kind: 'trash' | 'trashed-entry' }>;
 
 const TOAST_MS = 8000;
+/** Changes of others arrive in bursts (one save per second while typing): reload at most this often. */
+const LIVE_RELOAD_MS = 1000;
 
-export function WorldShell({ world, authorName, layout: savedLayout, onWorld, onSwitchWorld }: Props) {
+export function WorldShell({ world, authorName, layout: savedLayout, onWorld, onSwitchWorld, onOpenMoved }: Props) {
+  const readOnly = !!world.moved;
+  const [membersOpen, setMembersOpen] = useState(false);
+  const [serverError, setServerError] = useState<string | null>(null);
+  const remote = world.remote;
+  const openMoved = async () => {
+    setServerError(null);
+    try {
+      await onOpenMoved();
+    } catch (error) {
+      setServerError(errorText(codeOf(error)));
+    }
+  };
+  const downloads = useWorldDownloads();
   const [catalog, setCatalog] = useState<WorldTypes>({ types: [], fields: [], lists: [] });
   const [entries, setEntries] = useState<EntrySummary[] | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -106,6 +128,17 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
   const history = useRef(new NavHistory());
   const [canBack, setCanBack] = useState(false);
   const [canForward, setCanForward] = useState(false);
+  // Server World (M6.5): live changes of others, Sync Status, notices.
+  const connection = useConnection();
+  const live = !!remote && connection.worldId === world.id;
+  const offline = live && !connection.online;
+  const [liveRevision, setLiveRevision] = useState(0);
+  const [revisionNotice, setRevisionNotice] = useState<{ entryId: string; writerName: string; text: string } | null>(null);
+  const [liveToast, setLiveToast] = useState<string | null>(null);
+  const selectedRef = useRef(selectedId);
+  selectedRef.current = selectedId;
+  const entriesRef = useRef(entries);
+  entriesRef.current = entries;
 
   useEffect(() => {
     document.title = t('app.windowTitleWorld', { world: world.name });
@@ -131,6 +164,70 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
     );
     return () => { active = false; };
   }, [world.id, trashRevision]);
+
+  const serverAddress = remote?.address;
+  useEffect(() => (serverAddress ? startLive(world.id, serverAddress) : undefined), [world.id, serverAddress]);
+
+  useEffect(() => {
+    if (!remote) return;
+    const scopes = new Set<LiveScope>();
+    const entryIds = new Set<string | null>();
+    let everything = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const reload = () => {
+      timer = undefined;
+      const all = everything;
+      const has = (scope: LiveScope) => all || scopes.has(scope);
+      if (has('types')) void api.types(world.id).then(setCatalog).catch(() => undefined);
+      if (has('entry') || has('trash') || has('relations')) void api.entries(world.id).then(setEntries).catch(() => undefined);
+      if (has('trash')) setTrashRevision((n) => n + 1);
+      if (has('world')) void api.world(world.id).then(onWorld).catch(() => undefined);
+      setConnectionsRevision((n) => n + 1);
+      if (all || (selectedRef.current && entryIds.has(selectedRef.current))) setLiveRevision((n) => n + 1);
+      scopes.clear();
+      entryIds.clear();
+      everything = false;
+    };
+    const later = () => { timer ??= setTimeout(reload, LIVE_RELOAD_MS); };
+    const nameOf = (id: string) => entriesRef.current?.find((e) => e.id === id)?.name ?? null;
+    const stops = [
+      onLiveChange((event) => {
+        for (const scope of event.scopes) scopes.add(scope);
+        entryIds.add(event.entryId);
+        later();
+      }),
+      // Changes made while the connection was gone were never told: reload everything.
+      onReconnect(() => {
+        everything = true;
+        later();
+      }),
+      onLockChange((event) => {
+        if (event.reason === 'trashed' && event.previous?.clientId === connection.clientId) {
+          setLiveToast(t('live.trashedWhileWriting', { name: event.by ?? '', entry: nameOf(event.entryId) ?? '' }));
+        }
+      }),
+      onTextConflict((conflict) => {
+        if (conflict.worldId !== world.id || conflict.code !== 'entry_changed_offline') return;
+        const text = plainText(conflict.doc, nameOf);
+        if (selectedRef.current === conflict.entryId) {
+          setRevisionNotice({ entryId: conflict.entryId, writerName: conflict.writerName, text });
+          setLiveRevision((n) => n + 1);
+        } else {
+          setLiveToast(t('live.revisionElsewhere', { name: conflict.writerName, entry: nameOf(conflict.entryId) ?? '' }));
+        }
+      }),
+    ];
+    return () => {
+      clearTimeout(timer);
+      for (const stop of stops) stop();
+    };
+  }, [world.id, remote, onWorld, connection.clientId]);
+
+  useEffect(() => {
+    if (!liveToast) return;
+    const timer = window.setTimeout(() => setLiveToast(null), TOAST_MS * 2);
+    return () => window.clearTimeout(timer);
+  }, [liveToast]);
 
   // Ctrl+K: the editor uses it first for links on selected text and then marks the key as handled.
   useEffect(() => {
@@ -168,6 +265,10 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
   useEffect(() => saveBeforeClose(async () => {
     await Promise.all([layoutWrite.current, imageWork.current]);
   }), []);
+  // Closing the window ends this program's Edit Locks, after the last words are saved.
+  useEffect(() => (remote ? saveBeforeClose(async () => {
+    if (await saveAllEditors()) await releaseOwnLocks();
+  }) : undefined), [remote]);
 
   const placeEntriesKey = useMemo(() => JSON.stringify(
     (entries ?? []).filter((entry) => typeById.get(entry.typeId)?.baseType === 'place')
@@ -556,17 +657,17 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
         : []),
       ...(isStructureType(baseType) ? [{ label: t('contextMenu.showStructure'), icon: 'structure' as const, onSelect: () => openSpecialView({ kind: 'structure', id }) }] : []),
       { label: t('contextMenu.showOnTimeline'), icon: 'timeline', disabled: !entry, onSelect: () => openTimeline(id) },
-      ...(entry ? [{
+      ...(!readOnly && entry ? [{
         label: t(entry.entryImageId ? 'images.replaceImage' : 'images.add'),
         icon: 'image' as const,
-        disabled: !!imageOperation || undoBusy,
+        disabled: !!imageOperation || undoBusy || offline,
         onSelect: () => chooseImage(entry),
       }] : []),
-      entry?.favorite
-        ? { label: t('contextMenu.favoriteRemove'), icon: 'star-filled', onSelect: () => void setFavorite(id, false) }
-        : { label: t('contextMenu.favoriteAdd'), icon: 'star', disabled: !entry, onSelect: () => void setFavorite(id, true) },
+      ...(!readOnly ? [entry?.favorite
+        ? { label: t('contextMenu.favoriteRemove'), icon: 'star-filled', disabled: offline, onSelect: () => void setFavorite(id, false) }
+        : { label: t('contextMenu.favoriteAdd'), icon: 'star', disabled: !entry || offline, onSelect: () => void setFavorite(id, true) },
       'separator',
-      { label: t('contextMenu.trash'), icon: 'trash', disabled: !entry, onSelect: () => void moveToTrash(id) },
+      { label: t('contextMenu.trash'), icon: 'trash', disabled: !entry || offline, onSelect: () => void moveToTrash(id) }] as MenuEntry[] : []),
     ];
   };
 
@@ -576,6 +677,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
   const entryShown = selected && !trashView && !settingsOpen && !searchOpen && !networkEntry && !specialViewEntry && !timeline;
   const inspectedTrashEntry = trashView?.kind === 'trashed-entry' ? trash?.find((entry) => entry.id === trashView.id) : undefined;
   const trashActions = {
+    readOnly,
     busy: trashBusy || undoBusy,
     onRestore: (id: string) => void restoreTrashEntry(id),
     onDelete: (entry: TrashedEntry, trigger: HTMLButtonElement) => askToDelete({ entry }, trigger),
@@ -624,6 +726,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
     setSwitchingWorld(true);
     try {
       await Promise.all([layoutWrite.current, imageWork.current]);
+      if (remote && await saveAllEditors()) await releaseOwnLocks();
       await onSwitchWorld();
     } finally {
       setSwitchingWorld(false);
@@ -674,6 +777,9 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
                 trashCount={trash?.length}
                 onTrash={() => show({ kind: 'trash' })}
                 onSwitchWorld={() => void switchWorld()}
+                onDownload={remote && window.wb ? () => void downloads.start(world.id, world.name) : undefined}
+                downloadBusy={downloads.busy(world.id)}
+                onMembers={remote?.canManageMembers ? () => setMembersOpen(true) : undefined}
               />
               <Button variant="ghost" size="sm" iconOnly icon="panel-left"
                 className={layout.sidebarOpen ? 'is-on' : undefined}
@@ -697,9 +803,9 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
               {t('shell.writingMode')}
             </Button>
           )}
-          <Button variant="secondary" size="sm" icon="plus" onClick={() => setNewEntryOpen(true)}>
+          {!readOnly && <Button variant="secondary" size="sm" icon="plus" disabled={offline} onClick={() => setNewEntryOpen(true)}>
             {t('shell.newEntry')}
-          </Button>
+          </Button>}
           {entryShown && (
             <Button variant="ghost" size="sm" iconOnly icon="panel-right"
               className={layout.panelOpen ? 'is-on' : undefined}
@@ -733,11 +839,20 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
           onOpenEntry={(id) => openEntry(id)}
           timelineOpen={!!timeline && !settingsOpen && !searchOpen}
           onTimeline={() => openTimeline(null)}
+          sync={live ? syncStatus(connection) : undefined}
         />
       )}
 
       <main className="shell-main">
-        {closedSaveFailed && (
+        {world.moved && <div className="server-moved text-ui" role="status">
+          <div>
+            <p>{t(world.moved.pending ? 'server.pendingNotice' : 'server.movedNotice', { world: world.name, server: world.moved.address })}</p>
+            <p className="text-caption">{t('server.readOnly')}</p>
+          </div>
+          {!world.moved.pending && <Button size="sm" onClick={() => void openMoved()}>{t('server.openServerWorld')}</Button>}
+        </div>}
+        {serverError && <p className="start-error text-ui" role="alert">{serverError}</p>}
+        {closedSaveFailed && !offline && (
           <div className="editor-save-notice text-ui" role="alert">
             <span>{t('editor.saveFailed')}</span>
             <Button variant="ghost" size="sm" disabled={retryingSave} onClick={() => void retrySave()}>
@@ -750,6 +865,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
             <TrashedEntryPage
               key={inspectedTrashEntry.id}
               worldId={world.id}
+              clipboardSourceId={world.clipboardSourceId ?? world.id}
               entry={inspectedTrashEntry}
               entries={entries ?? []}
               types={typeById}
@@ -829,6 +945,8 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
             <EntryPage
               key={selected.id}
               worldId={world.id}
+              clipboardSourceId={world.clipboardSourceId ?? world.id}
+              readOnly={readOnly}
               worldTime={world}
               entryId={selected.id}
               type={typeById.get(selected.typeId)}
@@ -839,7 +957,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
               imageEdit={imageEdit?.id === selected.id ? imageEdit : undefined}
               imageActions={{
                 uploading: imageOperation?.id === selected.id && imageOperation.uploading,
-                disabled: !!imageOperation || undoBusy,
+                disabled: readOnly || !!imageOperation || undoBusy,
                 error: imageError?.id === selected.id ? imageError.text : undefined,
                 choose: () => chooseImage(selected),
                 upload: (file) => changeImage(selected, file),
@@ -858,6 +976,9 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
               onTypes={setCatalog}
               onTrash={(e) => void moveToTrash(e.id)}
               onMissing={() => setSelectedId(null)}
+              liveRevision={liveRevision}
+              revisionNotice={revisionNotice?.entryId === selected.id ? revisionNotice : null}
+              onDismissRevision={() => setRevisionNotice(null)}
             />
           ) : (
             entries && <WorldHome world={world} types={typeById} entries={entries} onOpen={openEntry} onNew={() => setNewEntryOpen(true)} />
@@ -876,6 +997,15 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
             {t('entry.undo')}
           </Button>
           <Button variant="ghost" size="sm" iconOnly icon="x" onClick={() => setUndoNotice(null)}>
+            {t('entry.dismiss')}
+          </Button>
+        </div>
+      )}
+
+      {liveToast && (
+        <div className="toast undo-toast text-ui" role="status">
+          <span>{liveToast}</span>
+          <Button variant="ghost" size="sm" iconOnly icon="x" onClick={() => setLiveToast(null)}>
             {t('entry.dismiss')}
           </Button>
         </div>
@@ -900,7 +1030,9 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
         />
       )}
 
-      {newEntryOpen && (
+      {membersOpen && remote && <MembersDialog world={{ id: world.id, name: world.name, ...remote }}
+        onClose={() => setMembersOpen(false)} />}
+      {newEntryOpen && !readOnly && !offline && (
         <NewEntryDialog
           worldId={world.id}
           types={types}
@@ -947,11 +1079,11 @@ function WorldHome({ world, types, entries, onOpen, onNew }: HomeProps) {
         <div className="shell-empty">
           <p className="text-ui-strong">{t('shell.emptyTitle')}</p>
           <p className="text-ui">{t('shell.emptyBody')}</p>
-          <div className="shell-empty-action">
+          {!world.moved && <div className="shell-empty-action">
             <Button variant="primary" icon="plus" onClick={onNew}>
               {t('shell.newEntry')}
             </Button>
-          </div>
+          </div>}
         </div>
       ) : (
         <section className="start-section">

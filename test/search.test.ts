@@ -190,7 +190,7 @@ describe('search', () => {
       const count = 5000;
       const t = '2026-01-01T00:00:00.000Z';
       const words = ['ship', 'planet', 'war', 'trade', 'guild', 'moon', 'river', 'empire', 'storm', 'archive'];
-      db.exec('BEGIN');
+      db.exec("BEGIN; INSERT INTO author_list VALUES ('M', 'Mara')");
       const entry = db.prepare(`INSERT INTO entry (id, type_id, name, created_at, created_by, updated_at, updated_by) VALUES (?, 'note', ?, ?, 'M', ?, 'M')`);
       const text = db.prepare(`INSERT INTO entry_text (entry_id, doc, plain) VALUES (?, '{}', ?)`);
       for (let i = 0; i < count; i++) {

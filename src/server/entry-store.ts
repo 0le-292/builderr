@@ -18,7 +18,7 @@ import {
   type UpdateEntryInput,
   type UpdateFieldInput,
 } from '../shared/api';
-import { isTextTooLong, mentionIds, plainText, withDeletedName, type TextDoc } from '../shared/text';
+import { inlineImageIds, isTextTooLong, mentionIds, plainText, withDeletedName, type TextDoc } from '../shared/text';
 import { entryTimeRules, readTimeSpan } from '../shared/time-span';
 import { checkAliases, checkEntryName, normalizeFieldValue } from '../shared/validation';
 import { TIME_SPAN_COLUMNS, timeSpanFromRow, timeSpanValues, type TimeSpanRow } from './db/time-span-columns';
@@ -26,7 +26,8 @@ import { transaction } from './db/transaction';
 import type { WorldDb } from './db/world-db';
 import { FIELD_COLUMNS, checkUniqueReference, fieldDef, sameFieldName, TemplateStore, type FieldRow } from './template-store';
 import { requireImageFile } from './image-files';
-import { now, WorldError } from './world-store';
+import { editEntry, now, recordChange } from './change-log';
+import { WorldError } from './world-store';
 
 interface EntryRow {
   id: string;
@@ -42,9 +43,11 @@ interface EntryRow {
 }
 
 const SELECT_ENTRY = `
-  SELECT e.id, e.type_id, e.name, e.created_at, e.created_by, e.updated_at, e.updated_by, e.trashed_at, e.entry_image_id,
+  SELECT e.id, e.type_id, e.name, e.created_at, creator.name AS created_by, e.updated_at, editor.name AS updated_by, e.trashed_at, e.entry_image_id,
          EXISTS (SELECT 1 FROM favorite f WHERE f.entry_id = e.id AND f.author = ?) AS favorite
-  FROM entry e`;
+  FROM entry e
+  JOIN author_list creator ON creator.id = e.created_by
+  JOIN author_list editor ON editor.id = e.updated_by`;
 
 /**
  * Saves of the same Author within this time after the last one belong to the same
@@ -59,14 +62,14 @@ export class EntryStore {
   constructor(
     private readonly db: WorldDb,
     /** The Author of this installation. Written into every change. */
-    private readonly author: string,
+    private readonly authorId: string,
   ) {
     this.templates = new TemplateStore(db);
   }
 
   /** All Entries that are not in the Trash. */
   list(): EntrySummary[] {
-    const rows = this.db.prepare(`${SELECT_ENTRY} WHERE e.trashed_at IS NULL`).all(this.author) as unknown as EntryRow[];
+    const rows = this.db.prepare(`${SELECT_ENTRY} WHERE e.trashed_at IS NULL`).all(this.authorId) as unknown as EntryRow[];
     const aliases = new Map<string, string[]>();
     const all = this.db.prepare('SELECT entry_id, name FROM entry_alias ORDER BY entry_id, position').all() as unknown as Array<{
       entry_id: string;
@@ -77,7 +80,7 @@ export class EntryStore {
   }
 
   get(id: string): EntryDetail {
-    const row = this.db.prepare(`${SELECT_ENTRY} WHERE e.id = ?`).get(this.author, id) as unknown as EntryRow | undefined;
+    const row = this.db.prepare(`${SELECT_ENTRY} WHERE e.id = ?`).get(this.authorId, id) as unknown as EntryRow | undefined;
     if (!row) throw new WorldError('entry_not_found');
     const aliases = this.db.prepare('SELECT name FROM entry_alias WHERE entry_id = ? ORDER BY position').all(id) as unknown as Array<{
       name: string;
@@ -110,8 +113,10 @@ export class EntryStore {
     if (expected !== undefined && expected !== row.entry_image_id) throw new WorldError('entry_image_changed');
     if (imageId !== null) requireImageFile(this.db, imageId);
     if (row.entry_image_id !== imageId) {
-      this.db.prepare('UPDATE entry SET entry_image_id = ?, updated_at = ?, updated_by = ? WHERE id = ?')
-        .run(imageId, now(), this.author, id);
+      transaction(this.db, () => {
+        this.db.prepare('UPDATE entry SET entry_image_id = ? WHERE id = ?').run(imageId, id);
+        editEntry(this.db, this.authorId, id, ['image']);
+      });
     }
     return this.get(id);
   }
@@ -123,12 +128,13 @@ export class EntryStore {
     if (!this.db.prepare('SELECT 1 FROM entry_type WHERE id = ?').get(input.typeId)) throw new WorldError('entry_type_unknown');
     const id = randomUUID();
     const t = now();
-    this.db
-      .prepare(
+    transaction(this.db, () => {
+      this.db.prepare(
         `INSERT INTO entry (id, type_id, name, created_at, created_by, updated_at, updated_by)
          VALUES (?, ?, ?, ?, ?, ?, ?)`,
-      )
-      .run(id, input.typeId, name, t, this.author, t, this.author);
+      ).run(id, input.typeId, name, t, this.authorId, t, this.authorId);
+      recordChange(this.db, this.authorId, 'create', id, t);
+    });
     return this.get(id);
   }
 
@@ -145,7 +151,7 @@ export class EntryStore {
     if (!nameChanged && !aliasesChanged) return current;
 
     transaction(this.db, () => {
-      this.db.prepare('UPDATE entry SET name = ?, updated_at = ?, updated_by = ? WHERE id = ?').run(name, now(), this.author, id);
+      if (nameChanged) this.db.prepare('UPDATE entry SET name = ? WHERE id = ?').run(name, id);
       if (aliasesChanged) {
         this.db.prepare('DELETE FROM entry_alias WHERE entry_id = ?').run(id);
         const insert = this.db.prepare('INSERT INTO entry_alias (entry_id, position, name) VALUES (?, ?, ?)');
@@ -153,15 +159,21 @@ export class EntryStore {
       }
       // Texts that mention this Entry are searched by its current name.
       if (nameChanged) this.refreshPlainTextsMentioning(id);
+      const kinds = nameChanged ? (aliasesChanged ? ['rename', 'alias'] as const : ['rename'] as const) : ['alias'] as const;
+      editEntry(this.db, this.authorId, id, kinds);
     });
     return this.get(id);
   }
 
   /** Moves the Entry to the Trash. Nothing is deleted. */
   trash(id: string): EntryDetail {
-    this.getActive(id);
-    this.db.prepare('UPDATE entry SET trashed_at = ?, trashed_by = ? WHERE id = ?').run(now(), this.author, id);
-    return this.get(id);
+    return transaction(this.db, () => {
+      this.getActive(id);
+      const at = now();
+      this.db.prepare('UPDATE entry SET trashed_at = ?, trashed_by = ? WHERE id = ?').run(at, this.authorId, id);
+      recordChange(this.db, this.authorId, 'trash', id, at);
+      return this.get(id);
+    });
   }
 
   /** Takes the Entry out of the Trash and resolves any conflicts with its current Template. */
@@ -171,6 +183,7 @@ export class EntryStore {
       if (entry.trashedAt === null) return entry;
       this.templates.reconcileRestoredFields(entry, this.extraFields(id));
       this.db.prepare('UPDATE entry SET trashed_at = NULL, trashed_by = NULL WHERE id = ?').run(id);
+      recordChange(this.db, this.authorId, 'restore', id);
       return this.get(id);
     });
   }
@@ -179,8 +192,9 @@ export class EntryStore {
   listTrash(): TrashedEntry[] {
     const rows = this.db
       .prepare(
-        `SELECT id, type_id, name, trashed_at, trashed_by FROM entry
-         WHERE trashed_at IS NOT NULL ORDER BY trashed_at DESC, rowid DESC`,
+        `SELECT e.id, e.type_id, e.name, e.trashed_at, a.name AS trashed_by
+         FROM entry e LEFT JOIN author_list a ON a.id = e.trashed_by
+         WHERE e.trashed_at IS NOT NULL ORDER BY e.trashed_at DESC, e.rowid DESC`,
       )
       .all() as unknown as Array<{ id: string; type_id: string; name: string; trashed_at: string; trashed_by: string | null }>;
     return rows.map((r) => ({ id: r.id, typeId: r.type_id, name: r.name, trashedAt: r.trashed_at, trashedBy: r.trashed_by ?? '' }));
@@ -223,6 +237,7 @@ export class EntryStore {
       this.rewriteTextsMentioning(id, (doc) => withDeletedName(doc, id, name), gone);
       const extraFieldListIds = this.extraFields(id).flatMap((f) => (f.list_id ? [f.list_id] : []));
       remove.run(id);
+      recordChange(this.db, this.authorId, 'delete_forever', id);
       // Choice lists belong to Fields, not Entries; an Extra Field's own list would be left behind.
       for (const list of extraFieldListIds) this.templates.dropListIfUnused(list);
     }
@@ -231,9 +246,9 @@ export class EntryStore {
   setFavorite(id: string, favorite: boolean): EntryDetail {
     this.getActive(id);
     if (favorite) {
-      this.db.prepare('INSERT OR IGNORE INTO favorite (author, entry_id, created_at) VALUES (?, ?, ?)').run(this.author, id, now());
+      this.db.prepare('INSERT OR IGNORE INTO favorite (author, entry_id, created_at) VALUES (?, ?, ?)').run(this.authorId, id, now());
     } else {
-      this.db.prepare('DELETE FROM favorite WHERE author = ? AND entry_id = ?').run(this.author, id);
+      this.db.prepare('DELETE FROM favorite WHERE author = ? AND entry_id = ?').run(this.authorId, id);
     }
     return this.get(id);
   }
@@ -262,7 +277,7 @@ export class EntryStore {
            ON CONFLICT (entry_id) DO UPDATE SET (${columns}) = (${TIME_SPAN_COLUMNS.map((c) => `excluded.${c}`).join(', ')})`,
         ).run(id, ...values);
       }
-      this.touch(id);
+      editEntry(this.db, this.authorId, id, ['field']);
       return this.get(id);
     });
   }
@@ -281,6 +296,9 @@ export class EntryStore {
     if (before?.doc === json) return this.get(id);
 
     const targets = mentionIds(doc);
+    const previousImages = before ? inlineImageIds(JSON.parse(before.doc) as TextDoc) : [];
+    const images = inlineImageIds(doc);
+    const imagesChanged = previousImages.length !== images.length || images.some((imageId, i) => imageId !== previousImages[i]);
     const t = now();
     transaction(this.db, () => {
       this.db
@@ -289,10 +307,36 @@ export class EntryStore {
       this.db.prepare('DELETE FROM mention WHERE entry_id = ?').run(id);
       const insert = this.db.prepare('INSERT INTO mention (entry_id, target_id) VALUES (?, ?)');
       for (const target of targets) insert.run(id, target);
-      this.keepRevision(id, json, t);
-      this.touch(id);
+      const revisionId = this.keepRevision(id, json, t);
+      editEntry(this.db, this.authorId, id, imagesChanged ? ['text', 'image'] : ['text'], t, revisionId);
     });
     return this.get(id);
+  }
+
+  /**
+   * Keeps `doc` as a Revision of its own without changing the Entry's text (Server Mode, M6.5):
+   * text that arrived after a Take Over or that was written offline while someone else changed the Entry.
+   */
+  saveRevision(id: string, doc: TextDoc): void {
+    // Also for an Entry in the Trash: it gets the text back when restored.
+    this.get(id);
+    if (isTextTooLong(doc)) throw new WorldError('entry_text_too_long');
+    const t = now();
+    this.db.prepare('INSERT INTO entry_revision (entry_id, doc, author, started_at, saved_at) VALUES (?, ?, ?, ?, ?)')
+      .run(id, JSON.stringify(doc), this.authorId, t, t);
+  }
+
+  /**
+   * Writer Name of the last other Author who changed the text, Fields, Aliases, name or
+   * Entry Image after `since` (an `updatedAt` the app saw), or null. Relations do not count.
+   */
+  changedByOthersSince(id: string, since: string): string | null {
+    const row = this.db.prepare(`
+      SELECT a.name FROM change_log c JOIN author_list a ON a.id = c.author_id
+      WHERE c.entry_id = ? AND c.changed_at > ? AND c.author_id <> ?
+        AND c.kind IN ('text', 'field', 'alias', 'image', 'rename')
+      ORDER BY c.changed_at DESC, c.id DESC LIMIT 1`).get(id, since, this.authorId) as { name: string } | undefined;
+    return row?.name ?? null;
   }
 
   /** Every Entry `id`'s text mentions that still exists, with its current name. */
@@ -333,16 +377,19 @@ export class EntryStore {
     }
   }
 
-  private keepRevision(id: string, json: string, t: string): void {
+  private keepRevision(id: string, json: string, t: string): number {
     const last = this.db
       .prepare('SELECT id, author, saved_at FROM entry_revision WHERE entry_id = ? ORDER BY id DESC LIMIT 1')
       .get(id) as { id: number; author: string; saved_at: string } | undefined;
-    const sameSession = last && last.author === this.author && Date.parse(t) - Date.parse(last.saved_at) < REVISION_SESSION_MS;
-    if (sameSession) this.db.prepare('UPDATE entry_revision SET doc = ?, saved_at = ? WHERE id = ?').run(json, t, last.id);
-    else
-      this.db
-        .prepare('INSERT INTO entry_revision (entry_id, doc, author, started_at, saved_at) VALUES (?, ?, ?, ?, ?)')
-        .run(id, json, this.author, t, t);
+    const sameSession = last && last.author === this.authorId && Date.parse(t) - Date.parse(last.saved_at) < REVISION_SESSION_MS;
+    if (sameSession) {
+      this.db.prepare('UPDATE entry_revision SET doc = ?, saved_at = ? WHERE id = ?').run(json, t, last.id);
+      return last.id;
+    }
+    const row = this.db.prepare(
+      'INSERT INTO entry_revision (entry_id, doc, author, started_at, saved_at) VALUES (?, ?, ?, ?, ?) RETURNING id',
+    ).get(id, json, this.authorId, t, t) as { id: number };
+    return row.id;
   }
 
   // --- Fields (M1.3) ---------------------------------------------------------------------
@@ -361,7 +408,7 @@ export class EntryStore {
         this.db
           .prepare('INSERT INTO field_value (entry_id, field_id, value) VALUES (?, ?, ?) ON CONFLICT DO UPDATE SET value = excluded.value')
           .run(id, fieldId, JSON.stringify(result.value));
-      this.touch(id);
+      editEntry(this.db, this.authorId, id, ['field']);
     });
     return this.get(id);
   }
@@ -370,7 +417,10 @@ export class EntryStore {
   addField(id: string, input: NewEntryFieldInput): EntryWithTypes {
     const entry = this.getActive(id);
     if (input.onAllOfType) {
-      this.templates.addTemplateField(entry.typeId, input);
+      transaction(this.db, () => {
+        this.templates.addTemplateField(entry.typeId, input);
+        recordChange(this.db, this.authorId, 'field', id);
+      });
       return { entry: this.get(id), types: this.templates.all() };
     }
     transaction(this.db, () => {
@@ -382,7 +432,7 @@ export class EntryStore {
       const listId = draft.kind === 'choice' ? this.templates.createList(input.options ?? []) : null;
       const position = entry.extraFields.length === 0 ? 0 : Math.max(...this.extraFields(id).map((f) => f.position)) + 1;
       this.templates.insertField({ ...draft, id: randomUUID(), type_id: null, entry_id: id, list_id: listId, position });
-      this.touch(id);
+      editEntry(this.db, this.authorId, id, ['field']);
     });
     return { entry: this.get(id), types: this.templates.all() };
   }
@@ -391,9 +441,11 @@ export class EntryStore {
   updateExtraField(id: string, fieldId: string, patch: UpdateFieldInput): EntryDetail {
     const entry = this.getActive(id);
     const field = this.extraFieldOf(entry, fieldId);
-    this.templates.updateField(field.id, patch, this.visibleFields(entry));
-    const after = this.templates.field(fieldId);
-    if (after.name !== field.name || after.unit !== field.unit) this.touch(id);
+    transaction(this.db, () => {
+      this.templates.updateField(field.id, patch, this.visibleFields(entry));
+      const after = this.templates.field(fieldId);
+      if (after.name !== field.name || after.unit !== field.unit) editEntry(this.db, this.authorId, id, ['field']);
+    });
     return this.get(id);
   }
 
@@ -404,7 +456,7 @@ export class EntryStore {
     transaction(this.db, () => {
       this.db.prepare('DELETE FROM field WHERE id = ?').run(field.id);
       if (field.list_id) this.templates.dropListIfUnused(field.list_id);
-      this.touch(id);
+      editEntry(this.db, this.authorId, id, ['field']);
     });
     return this.get(id);
   }
@@ -413,7 +465,10 @@ export class EntryStore {
   promoteExtraField(id: string, fieldId: string): EntryWithTypes {
     const entry = this.getActive(id);
     this.extraFieldOf(entry, fieldId);
-    this.templates.promoteExtraField(fieldId);
+    transaction(this.db, () => {
+      this.templates.promoteExtraField(fieldId);
+      recordChange(this.db, this.authorId, 'field', id);
+    });
     return { entry: this.get(id), types: this.templates.all() };
   }
 
@@ -443,10 +498,6 @@ export class EntryStore {
     const field = this.extraFields(entry.id).find((f) => f.id === fieldId);
     if (!field) throw new WorldError('field_not_found');
     return field;
-  }
-
-  private touch(id: string): void {
-    this.db.prepare('UPDATE entry SET updated_at = ?, updated_by = ? WHERE id = ?').run(now(), this.author, id);
   }
 }
 

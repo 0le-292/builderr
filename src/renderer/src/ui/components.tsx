@@ -214,12 +214,13 @@ interface MenuItemProps {
   /** For options that can be on or off: shows a tick and reports the state. */
   checked?: boolean;
   single?: boolean;
+  disabled?: boolean;
 }
 
-export function MenuItem({ icon, children, onSelect, checked, single }: MenuItemProps) {
+export function MenuItem({ icon, children, onSelect, checked, single, disabled }: MenuItemProps) {
   const role = checked === undefined ? 'menuitem' : single ? 'menuitemradio' : 'menuitemcheckbox';
   return (
-    <button type="button" role={role} aria-checked={checked} className="menu-item text-ui" onClick={onSelect}>
+    <button type="button" role={role} aria-checked={checked} disabled={disabled} className="menu-item text-ui" onClick={onSelect}>
       {checked !== undefined ? <span className="menu-check">{checked && <Icon name="check" />}</span> : icon && <Icon name={icon} />}
       <span className="menu-item-label">{children}</span>
     </button>

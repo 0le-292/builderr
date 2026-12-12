@@ -2,10 +2,13 @@ import { randomUUID } from 'node:crypto';
 import { mkdir, open, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
+import { DatabaseSync } from 'node:sqlite';
 import sharp from 'sharp';
 import type { ImageFile, ImageMediaType } from '../shared/api';
-import type { WorldDb } from './db/world-db';
-import { now, WorldError, type WorldStore } from './world-store';
+import { UUID_PATTERN } from '../shared/server-api';
+import { supportedSchemaVersion, WORLD_FILE_NAME, WorldNewerThanAppError, type WorldDb } from './db/world-db';
+import { now } from './change-log';
+import { WorldError, type WorldStore } from './world-store';
 
 const mediaTypes = new Map<string, ImageMediaType>([
   ['png', 'image/png'],
@@ -13,10 +16,9 @@ const mediaTypes = new Map<string, ImageMediaType>([
   ['webp', 'image/webp'],
   ['gif', 'image/gif'],
 ]);
-const imageIdPattern = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/;
 
 export function requireImageFile(db: WorldDb, id: string): ImageMediaType {
-  const file = imageIdPattern.test(id)
+  const file = UUID_PATTERN.test(id)
     ? db.prepare('SELECT media_type FROM image_file WHERE id = ?').get(id) as { media_type: ImageMediaType } | undefined
     : undefined;
   if (!file) throw new WorldError('image_not_found');
@@ -24,7 +26,7 @@ export function requireImageFile(db: WorldDb, id: string): ImageMediaType {
 }
 
 export async function saveImageFile(
-  worlds: WorldStore, worldId: string, author: string, originalName: string, bytes: Buffer,
+  worlds: WorldStore, worldId: string, authorId: string, originalName: string, bytes: Buffer,
 ): Promise<ImageFile> {
   const db = worlds.db(worldId);
   const dir = join(worlds.info(worldId).path, 'images');
@@ -59,22 +61,50 @@ export async function saveImageFile(
     await writeFile(previewPath, preview, { flag: 'wx' });
     // The World may have closed (or another copy may have opened) during processing.
     if (worlds.db(worldId) !== db) throw new WorldError('world_not_open');
+    worlds.requireWritable(worldId);
+    const { name: createdBy } = db.prepare('SELECT name FROM author_list WHERE id = ?').get(authorId) as { name: string };
     db.prepare(`
       INSERT INTO image_file (id, filename, original_name, media_type, size, width, height, created_by, created_at)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `).run(id, id, originalName, mediaType, bytes.length, width, height, author, createdAt);
+    `).run(id, id, originalName, mediaType, bytes.length, width, height, authorId, createdAt);
+    return { id, originalName, mediaType, size: bytes.length, width, height, createdBy, createdAt };
   } catch (error) {
     await Promise.allSettled([rm(originalPath, { force: true }), rm(previewPath, { force: true })]);
     throw error;
   }
-  return { id, originalName, mediaType, size: bytes.length, width, height, createdBy: author, createdAt };
 }
 
 export async function readImageFile(worlds: WorldStore, worldId: string, id: string, preview: boolean) {
   const mediaType = requireImageFile(worlds.db(worldId), id);
-  const dir = join(worlds.info(worldId).path, 'images');
-  const path = preview ? join(dir, 'preview', id) : join(dir, id);
-  const file = await open(path, 'r').catch((error: NodeJS.ErrnoException) => {
+  return streamImageFile(worlds.info(worldId).path, id, mediaType, preview);
+}
+
+/** Reads the selected clipboard source even after its World was closed or forgotten. */
+export async function readClipboardImageFile(path: string, worldId: string, id: string) {
+  let mediaType: ImageMediaType;
+  try {
+    const db = new DatabaseSync(join(path, WORLD_FILE_NAME), { readOnly: true });
+    try {
+      supportedSchemaVersion(db);
+      const world = db.prepare('SELECT id FROM world WHERE singleton = 1').get();
+      if (world?.id !== worldId) throw new WorldError('image_not_found');
+      mediaType = requireImageFile(db, id);
+    } finally {
+      db.close();
+    }
+  } catch (error) {
+    if (error instanceof WorldNewerThanAppError) throw new WorldError('world_newer_than_app');
+    if (error instanceof WorldError) throw error;
+    // The local folder may have been moved or replaced since it was opened.
+    throw new WorldError('image_not_found');
+  }
+  return streamImageFile(path, id, mediaType, false);
+}
+
+async function streamImageFile(path: string, id: string, mediaType: ImageMediaType, preview: boolean) {
+  const dir = join(path, 'images');
+  const filename = preview ? join(dir, 'preview', id) : join(dir, id);
+  const file = await open(filename, 'r').catch((error: NodeJS.ErrnoException) => {
     if (error.code === 'ENOENT') throw new WorldError('image_not_found');
     throw error;
   });

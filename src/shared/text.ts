@@ -95,6 +95,16 @@ export function mentionIds(doc: TextNode): string[] {
   return [...ids];
 }
 
+/** Inline Image attachments, including repeated uses of the same Image File. */
+export function inlineImageIds(doc: TextDoc): string[] {
+  const ids: string[] = [];
+  walk(doc, (node) => {
+    const id = node.type === INLINE_IMAGE_NODE ? node.attrs?.imageId : undefined;
+    if (typeof id === 'string') ids.push(id);
+  });
+  return ids.sort();
+}
+
 /**
  * The text with every Mention of `id` carrying `name` as the deleted Entry's last name.
  * Returns a new document; the given one is left as it is.

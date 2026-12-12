@@ -19,10 +19,15 @@ export interface DesktopBridge {
   pickFolder(title: string, defaultPath?: string): Promise<string | null>;
   /** Opens a folder in Explorer / Finder. */
   showFolder(path: string): Promise<string>;
+  saveWorldZip(id: string, name: string): Promise<boolean | 'failed'>;
+  onWorldZipStarted(listener: (id: string) => void): () => void;
   /** Opens a Web Link in the author's normal browser. Only http, https and mailto. */
   openWebLink(url: string): Promise<void>;
-  /** Runs `save` when the window is about to close; the window closes when it returns true. */
-  onBeforeClose(save: () => Promise<boolean>): void;
+  /**
+   * Runs `save` when the window is about to close; the window closes when it returns true.
+   * `save` calls `answering` first: from then on the window may take its time (e.g. to ask the author).
+   */
+  onBeforeClose(save: (answering: () => void) => Promise<boolean>): void;
   /** Requests a normal window close and restarts after installing the downloaded App Update. */
   restartToUpdate(): Promise<void>;
   /** Operates on this window. Closing still waits for the save check. */

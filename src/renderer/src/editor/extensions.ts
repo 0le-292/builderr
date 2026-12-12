@@ -29,11 +29,12 @@ interface Options {
   /** Name of the Entry, for the empty-text hint. */
   entryName: string;
   worldId: string;
+  clipboardSourceId: string;
   chooseImage?: () => void;
   onImageError?: (message: string | null) => void;
 }
 
-export function editorExtensions({ world, entryName, worldId, chooseImage, onImageError }: Options) {
+export function editorExtensions({ world, entryName, worldId, clipboardSourceId, chooseImage, onImageError }: Options) {
   return [
     StarterKit.configure({
       // The Entry's name is the only first-level title; the text starts at level 2.
@@ -78,7 +79,7 @@ export function editorExtensions({ world, entryName, worldId, chooseImage, onIma
       // Our list items are richer than the extension's default ({ id, label }); the command handles them.
       suggestions: [mentionTrigger(world, '[['), mentionTrigger(world, '@')] as unknown as MentionOptions['suggestions'],
     }),
-    InlineImage.configure({ worldId, onError: onImageError }),
+    InlineImage.configure({ worldId, clipboardSourceId, onError: onImageError }),
     BlockCommands.configure({ chooseImage }),
     TightPunctuation,
   ];

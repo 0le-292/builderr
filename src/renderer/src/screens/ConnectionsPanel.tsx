@@ -39,6 +39,9 @@ interface ConnectionActions {
 
 export interface ConnectionContext extends ConnectionActions {
   entryId: string;
+  readOnly?: boolean;
+  /** Read only for a while (Edit Lock or no connection, M6.5): the "Add" button stays, but disabled. */
+  blocked?: boolean;
   baseType: BaseType | undefined;
   types: Map<string, EntryTypeInfo>;
   entries: EntrySummary[];
@@ -86,7 +89,7 @@ export function ConnectionsPanel({ data, error, onRetry, context }: Props) {
                           baseType={baseTypes.get(connection.entry.id)}
                           worldTime={context.worldTime}
                           onOpenEntry={onOpenEntry}
-                          onEdit={(relation) => setEditing({ label, name: connection.entry.name, relation })}
+                          onEdit={context.readOnly ? undefined : (relation) => setEditing({ label, name: connection.entry.name, relation })}
                         />
                       ))}
                     </ul>
@@ -96,11 +99,11 @@ export function ConnectionsPanel({ data, error, onRetry, context }: Props) {
             </dl>
           </section>
         ))}
-        <div className="wb-add-row">
-          <Button variant="ghost" size="sm" icon="plus" disabled={!baseType} onClick={() => setAdding(true)}>
+        {(!context.readOnly || context.blocked) && <div className="wb-add-row">
+          <Button variant="ghost" size="sm" icon="plus" disabled={!baseType || context.blocked} onClick={() => setAdding(true)}>
             {t('connections.add')}
           </Button>
-        </div>
+        </div>}
         {data && (
           <details className="mention-group wb-rel-group">
             <summary className="wb-rel-label">
@@ -133,7 +136,7 @@ export function ConnectionRow({ connection, baseType, worldTime, inField = false
   inField?: boolean;
   secondary?: boolean;
   onOpenEntry: (id: string) => void;
-  onEdit: (relation: RelationInfo) => void;
+  onEdit?: (relation: RelationInfo) => void;
 }) {
   const certainty = connection.kind === 'relation' ? connection.relation.certainty : 'confirmed';
   const span = connection.kind === 'relation' ? connection.relation.timeSpan : null;
@@ -160,7 +163,7 @@ export function ConnectionRow({ connection, baseType, worldTime, inField = false
       </RelationEntryLink>
       {!inField && <RelationTimeSpan span={span} era={worldTime.eraSuffix} />}
       <ConnectionDetails connection={connection} inField={inField} />
-      {connection.kind === 'relation' && (
+      {connection.kind === 'relation' && onEdit && (
         <Button variant="ghost" size="sm" icon="pencil" iconOnly onClick={() => onEdit(connection.relation)}>
           {t('connections.edit', { name: connection.entry.name })}
         </Button>

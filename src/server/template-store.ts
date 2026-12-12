@@ -265,7 +265,9 @@ export class TemplateStore {
       if (problem) throw new WorldError(problem);
       unit = row.kind === 'number' ? patch.unit.trim() : '';
     }
-    this.db.prepare('UPDATE field SET name = ?, unit = ? WHERE id = ?').run(name, unit, id);
+    if (name !== row.name || unit !== row.unit) {
+      this.db.prepare('UPDATE field SET name = ?, unit = ? WHERE id = ?').run(name, unit, id);
+    }
   }
 
   /** Removes a Field from its Template. Stored values become Extra Fields; Relations stay as they are. */
@@ -314,7 +316,7 @@ export class TemplateStore {
   renameOption(listId: string, optionId: string, name: string): void {
     this.option(listId, optionId);
     const trimmed = this.checkOptionName(listId, name, optionId);
-    this.db.prepare('UPDATE choice_option SET name = ? WHERE id = ?').run(trimmed, optionId);
+    this.db.prepare('UPDATE choice_option SET name = ? WHERE id = ? AND name IS NOT ?').run(trimmed, optionId, trimmed);
   }
 
   /** Deletes an option. Entries that had it chosen simply lose it. */
@@ -562,8 +564,8 @@ export class TemplateStore {
     const same = ids.length === current.length && new Set(ids).size === ids.length && ids.every((id) => current.includes(id));
     if (!same) throw new WorldError('invalid_input');
     transaction(this.db, () => {
-      const update = this.db.prepare(`UPDATE ${table} SET position = ? WHERE id = ?`);
-      ids.forEach((id, i) => update.run(i, id));
+      const update = this.db.prepare(`UPDATE ${table} SET position = ? WHERE id = ? AND position <> ?`);
+      ids.forEach((id, i) => update.run(i, id, i));
     });
   }
 

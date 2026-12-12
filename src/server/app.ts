@@ -2,60 +2,25 @@
 // routes. It has no Electron code, so the same server can later run on a VPS
 // (Server Mode); only the parts that use local folders will change there.
 
-import { Hono, type Context } from 'hono';
-import { bodyLimit } from 'hono/body-limit';
+import { Hono } from 'hono';
 import { serveStatic } from '@hono/node-server/serve-static';
+import { createHmac, randomBytes } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
-import {
-  BASE_TYPES,
-  CERTAINTIES,
-  FIELD_KINDS,
-  PARENTAGES,
-  LIMITS,
-  IMAGE_MAX_BYTES,
-  type ApiErrorBody,
-  type AppState,
-  type BaseType,
-  type Certainty,
-  type CreateEntryInput,
-  type CreateWorldInput,
-  type ErrorCode,
-  type FieldKind,
-  type NewEntryFieldInput,
-  type NewFieldInput,
-  type NewRelationInput,
-  type NewRelationTypeInput,
-  type Parentage,
-  type RelationInfo,
-  type RecentWorld,
-  type UpdateEntryInput,
-  type UpdateFieldInput,
-  type UpdateRelationInput,
-  type UpdateRelationTypeInput,
-  type UpdateWorldInput,
-  FAMILY_TREE_DEFAULT_VIEW,
-  STRUCTURE_DEFAULT_VIEW,
-  STRUCTURE_RELATION_GROUPS,
-} from '../shared/api';
-import { checkTextDoc } from '../shared/text';
-import { readTimeSpan, type TimeSpan } from '../shared/time-span';
+import type { AppState, CreateWorldInput, RecentWorld, WorldInfo } from '../shared/api';
+import { UUID_PATTERN } from '../shared/server-api';
 import { checkAuthorName } from '../shared/validation';
 import { AppSettingsStore, placeTreeExpansion } from './app-settings';
 import type { AppUpdates } from './app-updates';
-import { EntryStore } from './entry-store';
-import { EntryViewStore } from './entry-views';
-import { asFamilyTreeView, familyTree } from './family-tree';
-import { readImageFile, saveImageFile } from './image-files';
-import { neighborhood } from './network';
-import { asNetworkView, NetworkViewStore } from './network-views';
-import { placeOverview, placeTree } from './places';
-import { RelationStore } from './relation-store';
-import { searchWorld } from './search';
-import { asStructureView, requireStructureEntry, structure, structureDetails } from './structure';
-import { TemplateStore } from './template-store';
-import { timeline } from './timeline';
-import { WorldError, WorldStore } from './world-store';
+import { localWritingAuthor } from './author-list';
+import { asUpdateInput, fail, onError, readJson } from './http';
+import { readClipboardImageFile } from './image-files';
+import { ConnectedServers, remoteWorldKey, type SessionProtection } from './connected-servers';
+import { LocalTransfer } from './local-transfer';
+import { parseAssignments } from './transfer-files';
+import { movedLocationAt } from './world-move';
+import { WorldStore } from './world-store';
+import { viewStores, worldContentRoutes } from './world-routes';
 
 export interface ServerOptions {
   /** Folder for this installation's settings. */
@@ -64,6 +29,8 @@ export interface ServerOptions {
   defaultWorldsDir: string;
   /** Secret every request must carry. Keeps other programs and websites on this PC out. */
   token: string;
+  testBuild?: boolean;
+  sessionProtection?: SessionProtection;
   /** Built interface to serve at "/". Not set in development and tests. */
   rendererDir?: string;
   /** Extra origin allowed to call the API (the Vite dev server during development). */
@@ -74,14 +41,21 @@ export interface ServerOptions {
 export function createApp(options: ServerOptions) {
   const settings = new AppSettingsStore(options.appDataDir);
   const updates = options.appUpdates?.(settings);
-  const networkViews = new NetworkViewStore(resolve(options.appDataDir, 'network-views'));
-  const familyTreeViews = new EntryViewStore(resolve(options.appDataDir, 'family-tree-views'), asFamilyTreeView);
-  const structureViews = new EntryViewStore(resolve(options.appDataDir, 'structure-views'), asStructureView);
+  const views = viewStores(options.appDataDir);
   const worlds = new WorldStore();
+  const author = () => localWritingAuthor(settings.author());
+  const servers = new ConnectedServers(settings, options.testBuild === true, options.sessionProtection);
+  const transfer = new LocalTransfer(worlds, servers);
   const app = new Hono();
-
-  const fail = (c: Context, code: ErrorCode, status: 400 | 401 | 404 | 409 | 413 | 500 = 400) =>
-    c.json<ApiErrorBody>({ error: { code } }, status);
+  const clipboardSalt = randomBytes(32);
+  const localClipboardSources = new Map<string, { id: string; path: string }>();
+  const withClipboardSource = (world: WorldInfo): WorldInfo => {
+    // Two copies of a World can have the same database ID. Keep their folders distinct
+    // without sharing local paths through the system clipboard or relying on My worlds.
+    const clipboardSourceId = createHmac('sha256', clipboardSalt).update(world.id).update('\0').update(world.path).digest('hex');
+    localClipboardSources.set(clipboardSourceId, { id: world.id, path: world.path });
+    return { ...world, clipboardSourceId };
+  };
 
   // --- Access: only the app itself may talk to this server ---------------------
   app.use('*', async (c, next) => {
@@ -98,25 +72,7 @@ export function createApp(options: ServerOptions) {
     await next();
   });
 
-  app.onError((err, c) => {
-    if (err instanceof WorldError) {
-      const notFound = [
-        'world_not_open',
-        'entry_not_found',
-        'image_not_found',
-        'field_not_found',
-        'option_not_found',
-        'relation_not_found',
-        'relation_type_not_found',
-        'relation_group_not_found',
-      ].includes(err.code);
-      // Conflicts the interface answers with a question ("Replace?", "Delete 40 connections?") or a list.
-      const conflict = ['entry_image_changed', 'world_folder_exists', 'relation_single_target', 'relation_overlap', 'relation_type_in_use', 'relation_rule_violated', 'field_name_conflict'].includes(err.code);
-      return c.json<ApiErrorBody>({ error: { ...err.details, code: err.code } }, notFound ? 404 : conflict ? 409 : 400);
-    }
-    console.error(err);
-    return fail(c, 'internal', 500);
-  });
+  app.onError(onError);
 
   // --- Installation ------------------------------------------------------------
   const appState = (): AppState => {
@@ -124,6 +80,7 @@ export function createApp(options: ServerOptions) {
     const recentWorlds: RecentWorld[] = s.recentWorlds.map((w) => ({
       ...w,
       available: WorldStore.looksLikeWorld(w.path),
+      moved: movedLocationAt(w.path),
     }));
     return {
       authorName: s.authorName,
@@ -161,6 +118,7 @@ export function createApp(options: ServerOptions) {
     const problem = checkAuthorName(name);
     if (problem) return fail(c, problem);
     settings.setAuthorName(name);
+    worlds.registerInOpenWorlds(author());
     return c.json(appState());
   });
 
@@ -182,9 +140,80 @@ export function createApp(options: ServerOptions) {
     return c.json(appState());
   });
 
-  // --- Worlds --------------------------------------------------------------------
-  const author = () => settings.get().authorName ?? '';
+  app.get('/api/servers', (c) => c.json(servers.list()));
+  app.get('/api/servers/:server', async (c) => c.json(await servers.refresh(c.req.param('server'))));
+  app.post('/api/servers/probe', async (c) => {
+    const b = await readJson(c);
+    return typeof b?.address === 'string' ? c.json(await servers.probe(b.address)) : fail(c, 'invalid_input');
+  });
+  app.post('/api/servers', async (c) => {
+    const b = await readJson(c);
+    if (typeof b?.address !== 'string' || typeof b.email !== 'string' || typeof b.password !== 'string'
+      || (b.writerName !== undefined && typeof b.writerName !== 'string')) return fail(c, 'invalid_input');
+    return c.json(await servers.connect(b.address, { email: b.email, password: b.password, writerName: b.writerName }), 201);
+  });
+  app.patch('/api/servers/:server', async (c) => {
+    const b = await readJson(c);
+    return typeof b?.writerName === 'string'
+      ? c.json(await servers.rename(c.req.param('server'), b.writerName)) : fail(c, 'invalid_input');
+  });
+  app.delete('/api/servers/:server', async (c) => {
+    await servers.signOut(c.req.param('server'));
+    return c.body(null, 204);
+  });
+  app.get('/api/servers/:server/accounts', async (c) => {
+    const { server, token } = servers.session(c.req.param('server'));
+    const query = new URLSearchParams({ q: c.req.query('q') ?? '' });
+    if (c.req.query('for') === 'upload') query.set('for', 'upload');
+    return c.json(await servers.json(server.address, `/api/accounts?${query}`, 'GET', undefined, token));
+  });
+  app.post('/api/servers/:server/worlds', async (c) => {
+    const b = await readJson(c);
+    const input = asCreateInput(b && { ...b, parentDir: '' });
+    return input ? c.json(await servers.create(c.req.param('server'), input), 201) : fail(c, 'invalid_input');
+  });
+  app.post('/api/local-transfer/authors', async (c) => {
+    const b = await readJson(c);
+    return typeof b?.path === 'string' && b.path
+      ? c.json(transfer.authors(b.path, settings.author())) : fail(c, 'invalid_input');
+  });
+  app.post('/api/local-transfer/cancel', async (c) => {
+    const b = await readJson(c);
+    return typeof b?.path === 'string' && b.path
+      ? c.json(await transfer.cancel(b.path, settings.author())) : fail(c, 'invalid_input');
+  });
+  app.post('/api/local-transfer/upload', async (c) => {
+    const b = await readJson(c);
+    const assignments = parseAssignments(b?.assignments);
+    return typeof b?.path === 'string' && b.path && typeof b.serverId === 'string' && assignments
+      ? transfer.upload(c, b.path, b.serverId, assignments, settings.author()) : fail(c, 'invalid_input');
+  });
 
+  app.get('/api/clipboard/worlds/:id/images/:imageId', async (c) => {
+    const { id, imageId } = c.req.param();
+    if (!UUID_PATTERN.test(imageId)) return fail(c, 'image_not_found', 404);
+    const remote = remoteWorldKey(id);
+    if (remote) return servers.proxyWorld(c, remote.serverId, remote.worldId, `/images/${imageId}`);
+    const source = localClipboardSources.get(id);
+    return source ? readClipboardImageFile(source.path, source.id, imageId) : fail(c, 'image_not_found', 404);
+  });
+
+  app.use('/api/worlds/:id/*', async (c, next) => {
+    const match = /^\/api\/worlds\/([^/]+)(.*)$/.exec(c.req.path);
+    if (!match) return next();
+    const [, id, suffix] = match as unknown as [string, string, string];
+    const remote = remoteWorldKey(id);
+    if (remote) return servers.proxyWorld(c, remote.serverId, remote.worldId, suffix);
+    const change = !['GET', 'HEAD'].includes(c.req.method);
+    const localView = /^\/entries\/[^/]+\/(network-view|family-tree|structure|structure-network)$/.test(suffix);
+    if (worlds.isOpen(id) && change) {
+      if (transfer.locked(id)) return fail(c, 'transfer_conflict', 409);
+      if (suffix !== '/close' && !localView) worlds.requireWritable(id);
+    }
+    return next();
+  });
+
+  // --- Worlds --------------------------------------------------------------------
   app.post('/api/worlds', async (c) => {
     const body = await readJson(c);
     const input = asCreateInput(body);
@@ -193,26 +222,26 @@ export function createApp(options: ServerOptions) {
     if (resolve(input.parentDir) === resolve(options.defaultWorldsDir)) mkdirSync(options.defaultWorldsDir, { recursive: true });
     const world = worlds.create(input, author());
     settings.rememberOpened(world.path, world.name);
-    return c.json(world, 201);
+    return c.json(withClipboardSource(world), 201);
   });
 
   app.post('/api/worlds/open', async (c) => {
     const body = await readJson(c);
     if (typeof body?.path !== 'string' || !body.path) return fail(c, 'invalid_input');
-    const world = worlds.openFolder(body.path);
+    const world = worlds.openFolder(body.path, author());
     settings.rememberOpened(world.path, world.name);
-    return c.json(world);
+    return c.json(withClipboardSource(world));
   });
 
-  app.get('/api/worlds/:id', (c) => c.json(worlds.info(c.req.param('id'))));
+  app.get('/api/worlds/:id', (c) => c.json(withClipboardSource(worlds.info(c.req.param('id')))));
 
   app.patch('/api/worlds/:id', async (c) => {
     const body = await readJson(c);
     const patch = asUpdateInput(body);
     if (!patch) return fail(c, 'invalid_input');
-    const world = worlds.update(c.req.param('id'), patch);
+    const world = worlds.update(c.req.param('id'), patch, author().id);
     settings.renameRecent(world.path, world.name);
-    return c.json(world);
+    return c.json(withClipboardSource(world));
   });
 
   /** The author leaves the World on purpose (back to the start screen). */
@@ -222,334 +251,7 @@ export function createApp(options: ServerOptions) {
     return c.body(null, 204);
   });
 
-  // --- Entries ---------------------------------------------------------------------
-  const entries = (c: Context) => new EntryStore(worlds.db(c.req.param('id')!), author());
-
-  const templates = (c: Context) => new TemplateStore(worlds.db(c.req.param('id')!));
-  /** Every change to types, Templates or lists answers with the complete new state. */
-  const typesAfter = (c: Context, change: (t: TemplateStore) => void) => {
-    const store = templates(c);
-    change(store);
-    return c.json(store.all());
-  };
-
-  app.get('/api/worlds/:id/types', (c) => c.json(templates(c).all()));
-  app.get('/api/worlds/:id/types/:typeId/extra-reference-fields', (c) =>
-    c.json(templates(c).extraReferenceFields(c.req.param('typeId'))),
-  );
-  app.get('/api/worlds/:id/entries', (c) => c.json(entries(c).list()));
-  app.get('/api/worlds/:id/place-tree', (c) => {
-    const id = c.req.param('id');
-    return c.json(placeTree(worlds.db(id), worlds.info(id).present));
-  });
-  app.get('/api/worlds/:id/entries/:entryId/place-overview', (c) => {
-    const { id, entryId } = c.req.param();
-    return c.json(placeOverview(worlds.db(id), worlds.info(id).present, entryId));
-  });
-  app.get('/api/worlds/:id/search', (c) => {
-    const q = c.req.query('q') ?? '';
-    if (q.length > LIMITS.nameMaxLength * 4) return fail(c, 'invalid_input');
-    return c.json(searchWorld(worlds.db(c.req.param('id')), author(), q));
-  });
-
-  app.post('/api/worlds/:id/entries', async (c) => {
-    const body = await readJson(c);
-    if (typeof body?.typeId !== 'string' || typeof body?.name !== 'string') return fail(c, 'invalid_input');
-    const input: CreateEntryInput = { typeId: body.typeId, name: body.name };
-    return c.json(entries(c).create(input), 201);
-  });
-
-  app.post('/api/worlds/:id/images', bodyLimit({
-    maxSize: IMAGE_MAX_BYTES,
-    onError: (c) => fail(c, 'image_too_large', 413),
-  }), async (c) => {
-    const id = c.req.param('id');
-    worlds.db(id);
-    const originalName = c.req.query('name');
-    if (!originalName || originalName.length > 255) return fail(c, 'invalid_input');
-    const bytes = Buffer.from(await c.req.arrayBuffer());
-    if (bytes.length > IMAGE_MAX_BYTES) return fail(c, 'image_too_large', 413);
-    return c.json(await saveImageFile(worlds, id, author(), originalName, bytes), 201);
-  });
-  app.get('/api/worlds/:id/images/:imageId', (c) =>
-    readImageFile(worlds, c.req.param('id'), c.req.param('imageId'), c.req.query('preview') === '1'),
-  );
-  app.put('/api/worlds/:id/entries/:entryId/image', async (c) => {
-    const body = await readJson(c);
-    const imageId = body?.imageId;
-    const expected = body?.expected;
-    if ((imageId !== null && typeof imageId !== 'string')
-      || (expected !== undefined && expected !== null && typeof expected !== 'string')) return fail(c, 'invalid_input');
-    return c.json(entries(c).setImage(c.req.param('entryId'), imageId, expected));
-  });
-
-  app.get('/api/worlds/:id/entries/:entryId', (c) => c.json(entries(c).get(c.req.param('entryId'))));
-
-  app.patch('/api/worlds/:id/entries/:entryId', async (c) => {
-    const patch = asEntryPatch(await readJson(c));
-    if (!patch) return fail(c, 'invalid_input');
-    return c.json(entries(c).update(c.req.param('entryId'), patch));
-  });
-
-  app.put('/api/worlds/:id/entries/:entryId/time-span', async (c) => {
-    const body = await readJson(c);
-    return c.json(entries(c).setTimeSpan(c.req.param('entryId'), body ?? {}));
-  });
-  app.delete('/api/worlds/:id/entries/:entryId/time-span', (c) =>
-    c.json(entries(c).setTimeSpan(c.req.param('entryId'), null)),
-  );
-
-  app.put('/api/worlds/:id/entries/:entryId/text', async (c) => {
-    const body = await readJson(c);
-    const text = checkTextDoc(body?.text);
-    if (!text) return fail(c, 'invalid_input');
-    return c.json(entries(c).setText(c.req.param('entryId'), text));
-  });
-
-  app.post('/api/worlds/:id/entries/:entryId/trash', (c) => c.json(entries(c).trash(c.req.param('entryId'))));
-  app.get('/api/worlds/:id/trash', (c) => c.json(entries(c).listTrash()));
-  app.delete('/api/worlds/:id/trash', (c) => c.json({ deleted: entries(c).emptyTrash() }));
-  app.delete('/api/worlds/:id/trash/:entryId', (c) => {
-    entries(c).deleteForever(c.req.param('entryId'));
-    return c.json({ deleted: 1 });
-  });
-  app.get('/api/worlds/:id/trash/count', (c) => c.json({ count: entries(c).trashCount() }));
-  app.post('/api/worlds/:id/entries/:entryId/restore', (c) => c.json(entries(c).restore(c.req.param('entryId'))));
-  // Fields on the entry page
-  app.put('/api/worlds/:id/entries/:entryId/fields/:fieldId', async (c) => {
-    const body = await readJson(c);
-    if (!body || !('value' in body)) return fail(c, 'invalid_input');
-    return c.json(entries(c).setFieldValue(c.req.param('entryId'), c.req.param('fieldId'), body.value));
-  });
-  app.post('/api/worlds/:id/entries/:entryId/fields', async (c) => {
-    const body = await readJson(c);
-    const input = asNewField(body);
-    if (!input || typeof body?.onAllOfType !== 'boolean') return fail(c, 'invalid_input');
-    const full: NewEntryFieldInput = { ...input, onAllOfType: body.onAllOfType };
-    return c.json(entries(c).addField(c.req.param('entryId'), full), 201);
-  });
-  app.patch('/api/worlds/:id/entries/:entryId/fields/:fieldId', async (c) => {
-    const patch = asFieldPatch(await readJson(c));
-    if (!patch) return fail(c, 'invalid_input');
-    return c.json(entries(c).updateExtraField(c.req.param('entryId'), c.req.param('fieldId'), patch));
-  });
-  app.delete('/api/worlds/:id/entries/:entryId/fields/:fieldId', (c) =>
-    c.json(entries(c).deleteExtraField(c.req.param('entryId'), c.req.param('fieldId'))),
-  );
-  app.post('/api/worlds/:id/entries/:entryId/fields/:fieldId/references', async (c) => {
-    const body = await readJson(c);
-    if (typeof body?.otherEntryId !== 'string' || (body.replace !== undefined && typeof body.replace !== 'boolean')) {
-      return fail(c, 'invalid_input');
-    }
-    return c.json(relations(c).addReference(c.req.param('entryId'), c.req.param('fieldId'), {
-      otherEntryId: body.otherEntryId,
-      replace: body.replace,
-      timeSpan: optionalRelationTimeSpan(body.timeSpan),
-    }), 201);
-  });
-  app.post('/api/worlds/:id/entries/:entryId/fields/:fieldId/promote', (c) =>
-    c.json(entries(c).promoteExtraField(c.req.param('entryId'), c.req.param('fieldId'))),
-  );
-
-  app.put('/api/worlds/:id/entries/:entryId/favorite', (c) => c.json(entries(c).setFavorite(c.req.param('entryId'), true)));
-  app.delete('/api/worlds/:id/entries/:entryId/favorite', (c) => c.json(entries(c).setFavorite(c.req.param('entryId'), false)));
-
-  // --- Settings: own types, Templates, choice lists (M1.3) -----------------------------
-  app.post('/api/worlds/:id/types', async (c) => {
-    const body = await readJson(c);
-    if (typeof body?.name !== 'string' || !(BASE_TYPES as readonly unknown[]).includes(body?.baseType)) return fail(c, 'invalid_input');
-    const store = templates(c);
-    store.createType({ name: body.name, baseType: body.baseType as BaseType });
-    return c.json(store.all(), 201);
-  });
-  app.patch('/api/worlds/:id/types/:typeId', async (c) => {
-    const body = await readJson(c);
-    if (typeof body?.name !== 'string') return fail(c, 'invalid_input');
-    return typesAfter(c, (t) => t.renameType(c.req.param('typeId'), body.name as string));
-  });
-  app.delete('/api/worlds/:id/types/:typeId', (c) => typesAfter(c, (t) => t.deleteType(c.req.param('typeId'))));
-
-  app.post('/api/worlds/:id/types/:typeId/fields', async (c) => {
-    const input = asNewField(await readJson(c));
-    if (!input) return fail(c, 'invalid_input');
-    const store = templates(c);
-    store.addTemplateField(c.req.param('typeId'), input);
-    return c.json(store.all(), 201);
-  });
-  app.put('/api/worlds/:id/types/:typeId/field-order', async (c) => {
-    const ids = asIdList(await readJson(c));
-    if (!ids) return fail(c, 'invalid_input');
-    return typesAfter(c, (t) => t.reorderTemplate(c.req.param('typeId'), ids));
-  });
-  app.patch('/api/worlds/:id/fields/:fieldId', async (c) => {
-    const patch = asFieldPatch(await readJson(c));
-    if (!patch) return fail(c, 'invalid_input');
-    return typesAfter(c, (t) => {
-      const field = t.field(c.req.param('fieldId'));
-      if (!field.type_id) throw new WorldError('field_not_found');
-      t.updateField(field.id, patch, t.template(field.type_id));
-    });
-  });
-  app.delete('/api/worlds/:id/fields/:fieldId', (c) => typesAfter(c, (t) => t.deleteTemplateField(c.req.param('fieldId'))));
-
-  app.post('/api/worlds/:id/lists/:listId/options', async (c) => {
-    const body = await readJson(c);
-    if (typeof body?.name !== 'string') return fail(c, 'invalid_input');
-    const store = templates(c);
-    store.addOption(c.req.param('listId'), body.name);
-    return c.json(store.all(), 201);
-  });
-  app.patch('/api/worlds/:id/lists/:listId/options/:optionId', async (c) => {
-    const body = await readJson(c);
-    if (typeof body?.name !== 'string') return fail(c, 'invalid_input');
-    return typesAfter(c, (t) => t.renameOption(c.req.param('listId'), c.req.param('optionId'), body.name as string));
-  });
-  app.delete('/api/worlds/:id/lists/:listId/options/:optionId', (c) =>
-    typesAfter(c, (t) => t.deleteOption(c.req.param('listId'), c.req.param('optionId'))),
-  );
-  app.put('/api/worlds/:id/lists/:listId/order', async (c) => {
-    const ids = asIdList(await readJson(c));
-    if (!ids) return fail(c, 'invalid_input');
-    return typesAfter(c, (t) => t.reorderOptions(c.req.param('listId'), ids));
-  });
-
-  // --- Relations (M2.1) -----------------------------------------------------------------
-  const relations = (c: Context) => new RelationStore(worlds.db(c.req.param('id')!), author());
-
-  /** Every change to Relation Types or Groups answers with the complete new state. */
-  const relationTypesAfter = (c: Context, change: (r: RelationStore) => void, status: 200 | 201 = 200) => {
-    const store = relations(c);
-    change(store);
-    return c.json(store.all(), status);
-  };
-
-  app.get('/api/worlds/:id/relation-types', (c) => c.json(relations(c).all()));
-  app.post('/api/worlds/:id/relation-groups', async (c) => {
-    const body = await readJson(c);
-    if (typeof body?.name !== 'string') return fail(c, 'invalid_input');
-    return relationTypesAfter(c, (r) => r.createGroup({ name: body.name as string }), 201);
-  });
-  app.put('/api/worlds/:id/relation-groups/order', async (c) => {
-    const ids = asIdList(await readJson(c));
-    if (!ids) return fail(c, 'invalid_input');
-    return relationTypesAfter(c, (r) => r.reorderGroups(ids));
-  });
-  app.patch('/api/worlds/:id/relation-groups/:groupId', async (c) => {
-    const body = await readJson(c);
-    if (typeof body?.name !== 'string') return fail(c, 'invalid_input');
-    return relationTypesAfter(c, (r) => r.renameGroup(c.req.param('groupId'), body.name as string));
-  });
-  app.delete('/api/worlds/:id/relation-groups/:groupId', (c) => relationTypesAfter(c, (r) => r.deleteGroup(c.req.param('groupId'))));
-  app.put('/api/worlds/:id/relation-groups/:groupId/order', async (c) => {
-    const ids = asIdList(await readJson(c));
-    if (!ids) return fail(c, 'invalid_input');
-    return relationTypesAfter(c, (r) => r.reorderTypes(c.req.param('groupId'), ids));
-  });
-  app.post('/api/worlds/:id/relation-types', async (c) => {
-    const input = asNewRelationType(await readJson(c));
-    if (!input) return fail(c, 'invalid_input');
-    return relationTypesAfter(c, (r) => r.createType(input), 201);
-  });
-  app.patch('/api/worlds/:id/relation-types/:typeId', async (c) => {
-    const patch = asRelationTypePatch(await readJson(c));
-    if (!patch) return fail(c, 'invalid_input');
-    return relationTypesAfter(c, (r) => r.updateType(c.req.param('typeId'), patch));
-  });
-  /** `?force=1` after the author confirmed that the type's Relations are deleted with it. */
-  app.delete('/api/worlds/:id/relation-types/:typeId', (c) =>
-    relationTypesAfter(c, (r) => r.deleteType(c.req.param('typeId'), c.req.query('force') === '1')),
-  );
-
-  app.get('/api/worlds/:id/entries/:entryId/relations', (c) => c.json(relations(c).forEntry(c.req.param('entryId'))));
-  app.get('/api/worlds/:id/entries/:entryId/connections', (c) => {
-    const present = worlds.info(c.req.param('id')).present;
-    return c.json(relations(c).connections(c.req.param('entryId'), present));
-  });
-  /** The Timeline (M3.2). `?highlight=<entryId>` adds what to mark for that Entry. */
-  app.get('/api/worlds/:id/timeline', (c) => {
-    const id = c.req.param('id');
-    return c.json(timeline(worlds.db(id), worlds.info(id).present, c.req.query('highlight') ?? null));
-  });
-  /** The Network around an Entry (M2.4). `?mentions=1` adds Mentions in both directions. */
-  app.get('/api/worlds/:id/entries/:entryId/network', (c) => {
-    const id = c.req.param('id');
-    return c.json(neighborhood(worlds.db(id), worlds.info(id).present, c.req.param('entryId'), c.req.query('mentions') === '1'));
-  });
-  /** How the author left the Network of an Entry (Issue #53), kept per installation. Null: never opened. */
-  app.get('/api/worlds/:id/entries/:entryId/network-view', (c) => {
-    worlds.db(c.req.param('id'));
-    return c.json(networkViews.get(c.req.param('id'), c.req.param('entryId')));
-  });
-  app.put('/api/worlds/:id/entries/:entryId/network-view', async (c) => {
-    worlds.db(c.req.param('id'));
-    const view = asNetworkView(await readJson(c));
-    if (!view) return fail(c, 'invalid_input');
-    networkViews.set(c.req.param('id'), c.req.param('entryId'), view);
-    return c.body(null, 204);
-  });
-  app.get('/api/worlds/:id/entries/:entryId/family-tree', (c) => {
-    const { id, entryId } = c.req.param();
-    const view = familyTreeViews.get(id, entryId) ?? FAMILY_TREE_DEFAULT_VIEW;
-    return c.json(familyTree(worlds.db(id), worlds.info(id).present, entryId, view));
-  });
-  app.put('/api/worlds/:id/entries/:entryId/family-tree', async (c) => {
-    const { id, entryId } = c.req.param();
-    const view = asFamilyTreeView(await readJson(c));
-    if (!view) return fail(c, 'invalid_input');
-    const tree = familyTree(worlds.db(id), worlds.info(id).present, entryId, view);
-    familyTreeViews.set(id, entryId, view);
-    return c.json(tree);
-  });
-  app.get('/api/worlds/:id/entries/:entryId/structure', (c) => {
-    const { id, entryId } = c.req.param();
-    const view = structureViews.get(id, entryId) ?? STRUCTURE_DEFAULT_VIEW;
-    return c.json(structure(worlds.db(id), worlds.info(id).present, entryId, view));
-  });
-  app.put('/api/worlds/:id/entries/:entryId/structure', async (c) => {
-    const { id, entryId } = c.req.param();
-    const view = asStructureView(await readJson(c));
-    if (!view) return fail(c, 'invalid_input');
-    const data = structure(worlds.db(id), worlds.info(id).present, entryId, view);
-    structureViews.set(id, entryId, view);
-    return c.json(data);
-  });
-  app.get('/api/worlds/:id/entries/:entryId/structure-details', (c) => {
-    const { id, entryId } = c.req.param();
-    return c.json(structureDetails(worlds.db(id), worlds.info(id).present, entryId, c.req.query('hideUncertain') === '1'));
-  });
-  app.post('/api/worlds/:id/entries/:entryId/structure-network', (c) => {
-    const { id, entryId } = c.req.param();
-    const db = worlds.db(id);
-    requireStructureEntry(db, entryId);
-    const group = db.prepare('SELECT id FROM relation_group WHERE key = ?');
-    const groupIds = STRUCTURE_RELATION_GROUPS.flatMap((key) => {
-      const row = group.get(key) as { id: string } | undefined;
-      return row ? [row.id] : [];
-    });
-    const saved = networkViews.get(id, entryId);
-    networkViews.set(id, entryId, {
-      unfolded: saved?.unfolded ?? [entryId],
-      positions: saved?.positions ?? {},
-      filter: { groupIds, hideUncertain: saved?.filter.hideUncertain ?? false, mentions: false },
-    });
-    return c.body(null, 204);
-  });
-  app.post('/api/worlds/:id/relations', async (c) => {
-    const input = asNewRelation(await readJson(c));
-    if (!input) return fail(c, 'invalid_input');
-    return c.json(relations(c).create(input), 201);
-  });
-  app.post('/api/worlds/:id/relations/restore', async (c) => {
-    const old = asRelationInfo((await readJson(c))?.relation);
-    if (!old) return fail(c, 'invalid_input');
-    return c.json(relations(c).restore(old), 201);
-  });
-  app.patch('/api/worlds/:id/relations/:relationId', async (c) => {
-    const patch = asRelationPatch(await readJson(c));
-    if (!patch) return fail(c, 'invalid_input');
-    return c.json(relations(c).update(c.req.param('relationId'), patch));
-  });
-  app.delete('/api/worlds/:id/relations/:relationId', (c) => c.json(relations(c).delete(c.req.param('relationId'))));
+  app.route('/', worldContentRoutes({ worlds, authorId: () => author().id, views: () => views }));
 
   // --- Interface -------------------------------------------------------------------
   if (options.rendererDir) {
@@ -561,176 +263,9 @@ export function createApp(options: ServerOptions) {
   return { app, worlds, settings, updates };
 }
 
-async function readJson(c: Context): Promise<Record<string, unknown> | null> {
-  try {
-    const body: unknown = await c.req.json();
-    return body && typeof body === 'object' && !Array.isArray(body) ? (body as Record<string, unknown>) : null;
-  } catch {
-    return null;
-  }
-}
-
 function asCreateInput(b: Record<string, unknown> | null): CreateWorldInput | null {
   if (!b) return null;
   const { parentDir, name, eraSuffix, present } = b;
   if (typeof parentDir !== 'string' || typeof name !== 'string' || typeof eraSuffix !== 'string' || typeof present !== 'string') return null;
   return { parentDir, name, eraSuffix, present };
-}
-
-function asUpdateInput(b: Record<string, unknown> | null): UpdateWorldInput | null {
-  if (!b) return null;
-  const patch: UpdateWorldInput = {};
-  if (b.name !== undefined) {
-    if (typeof b.name !== 'string') return null;
-    patch.name = b.name;
-  }
-  if (b.eraSuffix !== undefined) {
-    if (typeof b.eraSuffix !== 'string') return null;
-    patch.eraSuffix = b.eraSuffix;
-  }
-  if (b.present !== undefined) {
-    if (typeof b.present !== 'string') return null;
-    patch.present = b.present;
-  }
-  return patch;
-}
-
-function asEntryPatch(b: Record<string, unknown> | null): UpdateEntryInput | null {
-  if (!b) return null;
-  const patch: UpdateEntryInput = {};
-  if (b.name !== undefined) {
-    if (typeof b.name !== 'string') return null;
-    patch.name = b.name;
-  }
-  if (b.aliases !== undefined) {
-    if (!Array.isArray(b.aliases) || !b.aliases.every((a) => typeof a === 'string')) return null;
-    patch.aliases = b.aliases as string[];
-  }
-  return patch;
-}
-
-function asNewField(b: Record<string, unknown> | null): NewFieldInput | null {
-  if (!b || typeof b.name !== 'string' || !(FIELD_KINDS as readonly unknown[]).includes(b.kind)) return null;
-  const input: NewFieldInput = { name: b.name, kind: b.kind as FieldKind };
-  if (input.kind === 'reference') {
-    if (typeof b.relationTypeId !== 'string' || (b.direction !== 'source' && b.direction !== 'target')) return null;
-    input.relationTypeId = b.relationTypeId;
-    input.direction = b.direction;
-  }
-  if (b.multiple !== undefined) {
-    if (typeof b.multiple !== 'boolean') return null;
-    input.multiple = b.multiple;
-  }
-  if (b.unit !== undefined) {
-    if (typeof b.unit !== 'string') return null;
-    input.unit = b.unit;
-  }
-  if (b.options !== undefined) {
-    if (!Array.isArray(b.options) || !b.options.every((o) => typeof o === 'string')) return null;
-    input.options = b.options as string[];
-  }
-  return input;
-}
-
-function asFieldPatch(b: Record<string, unknown> | null): UpdateFieldInput | null {
-  if (!b) return null;
-  const patch: UpdateFieldInput = {};
-  if (b.name !== undefined) {
-    if (typeof b.name !== 'string') return null;
-    patch.name = b.name;
-  }
-  if (b.unit !== undefined) {
-    if (typeof b.unit !== 'string') return null;
-    patch.unit = b.unit;
-  }
-  return patch;
-}
-
-function asNewRelation(b: Record<string, unknown> | null): NewRelationInput | null {
-  if (!b || typeof b.typeId !== 'string' || typeof b.sourceId !== 'string' || typeof b.targetId !== 'string') return null;
-  const details = asRelationPatch(b);
-  if (!details) return null;
-  return { typeId: b.typeId, sourceId: b.sourceId, targetId: b.targetId, ...details };
-}
-
-function asBaseTypes(v: unknown): BaseType[] | null {
-  return Array.isArray(v) && v.every((x) => (BASE_TYPES as readonly unknown[]).includes(x)) ? (v as BaseType[]) : null;
-}
-
-function asNewRelationType(b: Record<string, unknown> | null): NewRelationTypeInput | null {
-  if (!b || typeof b.groupId !== 'string' || typeof b.directed !== 'boolean' || typeof b.forwardName !== 'string') return null;
-  const rest = asRelationTypePatch(b);
-  const sourceTypes = asBaseTypes(b.sourceTypes);
-  const targetTypes = asBaseTypes(b.targetTypes);
-  if (!rest || !sourceTypes || !targetTypes) return null;
-  return { ...rest, groupId: b.groupId, directed: b.directed, forwardName: b.forwardName, sourceTypes, targetTypes };
-}
-
-function asRelationTypePatch(b: Record<string, unknown> | null): UpdateRelationTypeInput | null {
-  if (!b) return null;
-  const patch: UpdateRelationTypeInput = {};
-  for (const k of ['groupId', 'forwardName', 'backwardName'] as const) {
-    if (b[k] === undefined) continue;
-    if (typeof b[k] !== 'string') return null;
-    patch[k] = b[k];
-  }
-  for (const k of ['directed', 'noCycles', 'singleTarget'] as const) {
-    if (b[k] === undefined) continue;
-    if (typeof b[k] !== 'boolean') return null;
-    patch[k] = b[k];
-  }
-  for (const k of ['sourceTypes', 'targetTypes'] as const) {
-    if (b[k] === undefined) continue;
-    const list = asBaseTypes(b[k]);
-    if (!list) return null;
-    patch[k] = list;
-  }
-  return patch;
-}
-
-/** A Relation as the server handed it out before, sent back for Undo. */
-function asRelationInfo(b: unknown): RelationInfo | null {
-  if (!b || typeof b !== 'object' || Array.isArray(b)) return null;
-  const r = b as Record<string, unknown>;
-  const texts = ['id', 'typeId', 'sourceId', 'targetId', 'role', 'createdAt', 'createdBy', 'updatedAt', 'updatedBy'];
-  if (!texts.every((k) => typeof r[k] === 'string')) return null;
-  if (!(CERTAINTIES as readonly unknown[]).includes(r.certainty)) return null;
-  if (r.parentage !== null && !(PARENTAGES as readonly unknown[]).includes(r.parentage)) return null;
-  return { ...r, timeSpan: optionalRelationTimeSpan(r.timeSpan) ?? null } as RelationInfo;
-}
-
-function optionalRelationTimeSpan(input: unknown): TimeSpan | null | undefined {
-  if (input === undefined || input === null) return input;
-  const parsed = readTimeSpan(input, false);
-  if ('error' in parsed) throw new WorldError(parsed.error);
-  return parsed.value;
-}
-
-/** Details that can be set when creating or editing a Relation. */
-function asRelationPatch(b: Record<string, unknown> | null): UpdateRelationInput | null {
-  if (!b) return null;
-  const patch: UpdateRelationInput = {};
-  if (b.certainty !== undefined) {
-    if (!(CERTAINTIES as readonly unknown[]).includes(b.certainty)) return null;
-    patch.certainty = b.certainty as Certainty;
-  }
-  if (b.role !== undefined) {
-    if (typeof b.role !== 'string') return null;
-    patch.role = b.role;
-  }
-  if (b.parentage !== undefined) {
-    if (!(PARENTAGES as readonly unknown[]).includes(b.parentage)) return null;
-    patch.parentage = b.parentage as Parentage;
-  }
-  if (b.replace !== undefined) {
-    if (typeof b.replace !== 'boolean') return null;
-    patch.replace = b.replace;
-  }
-  if (b.timeSpan !== undefined) patch.timeSpan = optionalRelationTimeSpan(b.timeSpan);
-  return patch;
-}
-
-function asIdList(b: Record<string, unknown> | null): string[] | null {
-  const ids = b?.ids;
-  return Array.isArray(ids) && ids.every((x) => typeof x === 'string') ? (ids as string[]) : null;
 }
