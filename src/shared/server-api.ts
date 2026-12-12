@@ -56,6 +56,7 @@ export interface ConnectedServer {
 export interface ServerListing extends ConnectedServer {
   worlds: ServerWorld[];
   remembered: boolean;
+  checking?: true;
   problem?: import('./api').ErrorCode;
 }
 

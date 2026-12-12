@@ -13,11 +13,12 @@ interface WorldMenuProps {
   trashCount: number | undefined;
   onTrash: () => void;
   onSwitchWorld: () => void;
+  downloadBusy?: boolean;
   onDownload?: () => void;
   onMembers?: () => void;
 }
 
-export function WorldMenu({ world, open, onToggle, onClose, onSettings, trashCount, onTrash, onSwitchWorld, onDownload, onMembers }: WorldMenuProps) {
+export function WorldMenu({ world, open, onToggle, onClose, onSettings, trashCount, onTrash, onSwitchWorld, onDownload, downloadBusy, onMembers }: WorldMenuProps) {
   const ref = useRef<HTMLDivElement>(null);
   useDismiss(ref, open, onClose);
 
@@ -48,7 +49,7 @@ export function WorldMenu({ world, open, onToggle, onClose, onSettings, trashCou
                 {t('worldMenu.showFolder')}
               </MenuItem>
             )}
-            {onDownload && <MenuItem icon="down" onSelect={pick(onDownload)}>{t('server.download')}</MenuItem>}
+            {onDownload && <MenuItem icon="down" disabled={downloadBusy} onSelect={pick(onDownload)}>{t('server.download')}</MenuItem>}
             {onMembers && <MenuItem icon="organization" onSelect={pick(onMembers)}>{t('server.members')}</MenuItem>}
             <div className="menu-sep" role="separator" />
             <MenuItem icon="chevron-right" onSelect={pick(onSwitchWorld)}>

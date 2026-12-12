@@ -11,6 +11,11 @@ const bridge: DesktopBridge = {
   serverUrl: serverArg ? serverArg.slice('--wb-server='.length) : null,
   pickFolder: (title, defaultPath) => ipcRenderer.invoke(IPC.pickFolder, title, defaultPath),
   saveWorldZip: (id, name) => ipcRenderer.invoke(IPC.saveWorldZip, id, name),
+  onWorldZipStarted: (listener) => {
+    const handler = (_e: unknown, id: string) => listener(id);
+    ipcRenderer.on(IPC.worldZipStarted, handler);
+    return () => void ipcRenderer.removeListener(IPC.worldZipStarted, handler);
+  },
   showFolder: (path) => ipcRenderer.invoke(IPC.showFolder, path),
   openWebLink: (url) => ipcRenderer.invoke(IPC.openWebLink, url),
   onContextInfo: (listener) => {

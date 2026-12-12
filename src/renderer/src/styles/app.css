@@ -228,7 +228,9 @@ body:has(.undo-toast) .update-toast { bottom: calc(var(--space-6) + var(--size-c
 .menu { position: absolute; top: calc(100% + var(--space-1)); left: 0; z-index: 5; width: 100%; padding: var(--space-1); border-radius: var(--radius-lg); background: var(--surface-raised); box-shadow: var(--shadow-popover); box-sizing: border-box; }
 .menu-item { display: flex; align-items: center; gap: var(--space-2); width: 100%; height: var(--size-control); padding: 0 var(--space-2); border: 0; border-radius: var(--radius-md); background: transparent; color: var(--ink-secondary); font-family: var(--font-sans); text-align: left; cursor: pointer; }
 .menu-item .wb-icon { color: var(--ink-muted); }
-.menu-item:hover, .menu-item:focus-visible { background: var(--surface-hover); color: var(--ink); }
+.menu-item:disabled { color: var(--ink-faint); cursor: default; }
+.menu-item:disabled .wb-icon { color: inherit; }
+.menu-item:enabled:hover, .menu-item:focus-visible { background: var(--surface-hover); color: var(--ink); }
 .menu-item:focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring); outline-offset: var(--focus-ring-width); position: relative; z-index: 1; }
 .menu-sep { height: 1px; margin: var(--space-1) 0; background: var(--line); }
 
@@ -930,3 +932,24 @@ body:has(.undo-toast) .update-toast { bottom: calc(var(--space-6) + var(--size-c
 .live-notice-actions { display: flex; align-items: center; gap: var(--space-2); }
 .live-notice .wb-btn.live-take-over { color: var(--danger); border-color: var(--danger); background: var(--danger-soft); }
 .live-notice .wb-btn.live-take-over:hover:not(:disabled) { border-color: var(--danger); background: var(--surface-hover); }
+
+.download-notices {
+  position: fixed;
+  inset-inline-end: var(--space-4);
+  bottom: var(--space-12);
+  z-index: 20;
+  display: grid;
+  gap: var(--space-2);
+}
+.download-notice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-4);
+  border-radius: var(--radius-lg);
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-popover);
+  color: var(--ink);
+}
+.download-notice[role="alert"] { color: var(--danger); }

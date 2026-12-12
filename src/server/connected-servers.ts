@@ -5,7 +5,7 @@ import {
   CLIENT_HEADER, INTERFACE_VERSION, UUID_PATTERN, type Account, type ConnectedServer,
   type ServerInfo, type ServerListing, type ServerWorld, type SignInResult,
 } from '../shared/server-api';
-import type { AppSettingsStore } from './app-settings';
+import type { AppSettingsStore, StoredServer } from './app-settings';
 import { WorldError } from './world-store';
 
 export interface SessionProtection {
@@ -60,18 +60,30 @@ export class ConnectedServers {
 
   async connect(input: string, credentials: { email: string; password: string; writerName?: string }): Promise<ConnectedServer> {
     const address = serverAddress(input);
-    if (this.connecting.has(address) || this.settings.get().servers.some((saved) => saved.address === address)) {
+    if (this.connecting.has(address)) {
       throw new WorldError('server_already_connected');
     }
     this.connecting.add(address);
     try {
+      const saved = this.settings.get().servers.find((entry) => entry.address === address);
       await this.probe(address);
+      const previousToken = saved && this.tokenFor(saved);
+      if (previousToken) {
+        const account = await this.json<Account>(address, '/api/account', 'GET', undefined, previousToken).catch((error) => {
+          if (error instanceof WorldError && error.code === 'unauthorized') return null;
+          throw error;
+        });
+        if (account) throw new WorldError('server_already_connected');
+      }
       const { token, account } = await this.json<SignInResult>(
         address, credentials.writerName === undefined ? '/api/sessions' : '/api/accounts', 'POST', credentials,
       );
-      const server = { id: randomUUID(), address, account };
+      const current = this.settings.get().servers.find((entry) => entry.address === address);
+      if (current?.id !== saved?.id) throw new WorldError('server_unreachable');
+      const server = { id: current?.id ?? randomUUID(), address, account };
       const protectedToken = this.protection?.encrypt(token) ?? null;
-      this.settings.saveServer({ ...server, protectedToken });
+      const cachedWorlds = current?.account.id === account.id ? current.cachedWorlds : undefined;
+      this.settings.saveServer({ ...server, protectedToken, cachedWorlds });
       this.liveTokens.set(server.id, token);
       return server;
     } finally {
@@ -82,11 +94,14 @@ export class ConnectedServers {
   session(id: string): { server: ConnectedServer; token: string } {
     const saved = this.settings.get().servers.find((server) => server.id === id);
     if (!saved) throw new WorldError('server_unreachable');
-    const { id: serverId, address, account, protectedToken } = saved;
-    const server = { id: serverId, address, account };
-    const token = this.liveTokens.get(id) ?? (protectedToken && this.protection?.decrypt(protectedToken));
+    const { address, account } = saved;
+    const token = this.tokenFor(saved);
     if (!token) throw new WorldError('unauthorized');
-    return { server, token };
+    return { server: { id, address, account }, token };
+  }
+
+  private tokenFor({ id, protectedToken }: StoredServer) {
+    return this.liveTokens.get(id) ?? (protectedToken && this.protection?.decrypt(protectedToken));
   }
 
   sessionAt(address: string): { server: ConnectedServer; token: string } {
@@ -95,45 +110,60 @@ export class ConnectedServers {
     return this.session(saved.id);
   }
 
-  async list(): Promise<ServerListing[]> {
-    return Promise.all(this.settings.get().servers.map(async ({ id, address, account: savedAccount, cachedWorlds, protectedToken }) => {
-      const server = { id, address, account: savedAccount };
-      try {
-        const { token } = this.session(server.id);
-        await this.probe(server.address);
-        const [account, worlds] = await Promise.all([
-          this.json<Account>(server.address, '/api/account', 'GET', undefined, token),
-          this.json<ServerWorld[]>(server.address, '/api/worlds', 'GET', undefined, token),
-        ]);
-        const current = this.settings.get().servers.find((entry) => entry.id === id);
-        if (current && JSON.stringify([current.account, current.cachedWorlds]) !== JSON.stringify([account, worlds])) {
-          this.settings.saveServer({ ...current, account, cachedWorlds: worlds });
-        }
-        return { ...server, account, worlds, remembered: !!protectedToken };
-      } catch (error) {
-        return { ...server, worlds: cachedWorlds ?? [], remembered: !!protectedToken, problem: error instanceof WorldError ? error.code : 'server_unreachable' };
+  list(): ServerListing[] {
+    return this.settings.get().servers.map((saved) => ({ ...this.cachedListing(saved), checking: true }));
+  }
+
+  private cachedListing({ id, address, account, cachedWorlds, protectedToken }: StoredServer): ServerListing {
+    return { id, address, account, worlds: cachedWorlds ?? [], remembered: !!protectedToken };
+  }
+
+  async refresh(id: string): Promise<ServerListing> {
+    const saved = this.settings.get().servers.find((entry) => entry.id === id);
+    if (!saved) throw new WorldError('server_unreachable');
+    const token = this.tokenFor(saved);
+    if (!token) return { ...this.cachedListing(saved), problem: 'unauthorized' };
+    try {
+      await this.probe(saved.address);
+      const [account, worlds] = await Promise.all([
+        this.json<Account>(saved.address, '/api/account', 'GET', undefined, token),
+        this.json<ServerWorld[]>(saved.address, '/api/worlds', 'GET', undefined, token),
+      ]);
+      const current = this.settings.get().servers.find((entry) => entry.id === id);
+      // A response under the old sign-in must never restore its worlds after re-signing in.
+      if (!current || this.tokenFor(current) !== token) throw new WorldError('unauthorized');
+      if (JSON.stringify([current.account, current.cachedWorlds]) !== JSON.stringify([account, worlds])) {
+        this.settings.saveServer({ ...current, account, cachedWorlds: worlds });
       }
-    }));
+      return { ...this.cachedListing(current), account, worlds };
+    } catch (error) {
+      const current = this.settings.get().servers.find((entry) => entry.id === id);
+      if (!current) throw new WorldError('server_unreachable');
+      const problem = error instanceof WorldError ? error.code : 'server_unreachable';
+      return { ...this.cachedListing(current), problem };
+    }
   }
 
   /** Always removes the server from this installation, also if the server cannot be told. */
   async signOut(id: string): Promise<void> {
-    try {
-      const { server, token } = this.session(id);
-      await this.json(server.address, '/api/sessions/current', 'DELETE', undefined, token);
-    } catch (error) {
-      // Revoked, unreachable or of another version: nothing that should keep the entry here.
-      if (!(error instanceof WorldError)) throw error;
-    }
+    const saved = this.settings.get().servers.find((entry) => entry.id === id);
+    if (!saved) return;
+    const token = this.tokenFor(saved);
     this.settings.forgetServer(id);
     this.liveTokens.delete(id);
+    if (!token) return;
+    try {
+      await this.json(saved.address, '/api/sessions/current', 'DELETE', undefined, token);
+    } catch (error) {
+      if (!(error instanceof WorldError)) throw error;
+    }
   }
 
   async rename(id: string, writerName: string): Promise<Account> {
     const { server, token } = this.session(id);
     const account = await this.json<Account>(server.address, '/api/account', 'PATCH', { writerName }, token);
     const saved = this.settings.get().servers.find((entry) => entry.id === id);
-    if (saved) this.settings.saveServer({ ...saved, account });
+    if (saved && this.tokenFor(saved) === token) this.settings.saveServer({ ...saved, account });
     return account;
   }
 

@@ -1,4 +1,4 @@
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { cp } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { Readable } from 'node:stream';
@@ -17,6 +17,14 @@ import type { ServerWorlds } from './worlds';
 import { fitsZip, worldZip } from './world-zip';
 
 const BYTE_LIMIT = 4 * 1024 ** 3 - 1;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+function hasRecentFile(path: string, cutoff: number): boolean {
+  const stat = lstatSync(path);
+  return stat.isDirectory()
+    ? readdirSync(path).some((name) => hasRecentFile(join(path, name), cutoff))
+    : stat.mtimeMs > cutoff;
+}
 
 export function transferRoutes(
   staging: string, accounts: Accounts, worlds: WorldStore, serverWorlds: ServerWorlds,
@@ -24,6 +32,35 @@ export function transferRoutes(
   const app = new Hono<{ Variables: { account: Account } }>();
   const finalizing = new Set<string>();
   mkdirSync(staging, { recursive: true });
+  for (const entry of readdirSync(staging, { withFileTypes: true })) {
+    if (entry.isDirectory() && /^\.(import|download)-/.test(entry.name)) {
+      rmSync(join(staging, entry.name), { recursive: true, force: true });
+    }
+  }
+
+  const sweepUploads = () => {
+    const cutoff = Date.now() - 7 * DAY_MS;
+    // Keep the walk and deletion synchronous so a chunk cannot arrive between them.
+    for (const account of readdirSync(staging, { withFileTypes: true })) {
+      if (!account.isDirectory() || !UUID_PATTERN.test(account.name)) continue;
+      const folder = join(staging, account.name);
+      for (const world of readdirSync(folder, { withFileTypes: true })) {
+        if (!world.isDirectory() || !UUID_PATTERN.test(world.name)) continue;
+        const stage = join(folder, world.name);
+        if (!finalizing.has(stage) && !hasRecentFile(stage, cutoff)) {
+          rmSync(stage, { recursive: true, force: true });
+        }
+      }
+    }
+  };
+  sweepUploads();
+  const sweepTimer = setInterval(() => {
+    try {
+      sweepUploads();
+    } catch (error) {
+      console.error('Could not clean up expired World uploads', error);
+    }
+  }, DAY_MS).unref();
 
   app.get('/api/uploads/:id', (c) => {
     const id = c.req.param('id');
@@ -72,8 +109,8 @@ export function transferRoutes(
     const stage = join(staging, account.id, id);
     if (!existsSync(join(stage, WORLD_FILE_NAME)) || finalizing.has(stage)) return fail(c, 'transfer_conflict', 409);
 
-    finalizing.add(stage);
     const candidate = mkdtempSync(join(staging, '.import-'));
+    finalizing.add(stage);
     try {
       await cp(stage, candidate, { recursive: true });
       let db: DatabaseSync;
@@ -139,5 +176,5 @@ export function transferRoutes(
     }
   });
 
-  return app;
+  return { app, close: () => clearInterval(sweepTimer) };
 }

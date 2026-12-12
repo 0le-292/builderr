@@ -126,7 +126,8 @@ export function createServerApp(options: ServerAppOptions) {
     c.json(serverWorlds.removeMember(c.req.param('id'), c.get('account'), c.req.param('accountId'))),
   );
 
-  app.route('/', transferRoutes(join(options.dataDir, 'transfers'), accounts, worlds, serverWorlds));
+  const transfers = transferRoutes(join(options.dataDir, 'transfers'), accounts, worlds, serverWorlds);
+  app.route('/', transfers.app);
 
   const accountOf = (c: Context) => c.get('account') as Account;
   app.route('/', worldContentRoutes({
@@ -144,6 +145,7 @@ export function createServerApp(options: ServerAppOptions) {
     worlds,
     live,
     close: () => {
+      transfers.close();
       live.close();
       worlds.closeAll();
       if (db.isOpen) db.close();

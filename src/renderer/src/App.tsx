@@ -9,6 +9,7 @@ import { WelcomeScreen } from './screens/AuthorScreens';
 import { AppUpdateProvider } from './screens/AppUpdates';
 import { StartScreen } from './screens/StartScreen';
 import { TitleBar } from './screens/TitleBar';
+import { WorldDownloadProvider } from './screens/WorldDownloads';
 import { WorldShell } from './screens/WorldShell';
 
 saveBeforeClose(saveAllEditors);
@@ -20,7 +21,7 @@ function StartWindow({ children }: { children: ReactNode }) {
 }
 
 export function App() {
-  return <AppUpdateProvider><AppContent /><CloseQuestionDialog /></AppUpdateProvider>;
+  return <AppUpdateProvider><WorldDownloadProvider><AppContent /><CloseQuestionDialog /></WorldDownloadProvider></AppUpdateProvider>;
 }
 
 /** "Your latest changes are not saved" when the window is closed (design "m6-sync-close"). */
@@ -101,7 +102,7 @@ function AppContent() {
         onOpenMoved={async () => {
           if (!world.moved) return;
           const server = (await api.servers()).find((entry) => entry.address === world.moved?.address);
-          if (!server || server.problem) throw new ApiError(server?.problem ?? 'server_unreachable');
+          if (!server) throw new ApiError('server_unreachable');
           const target = await api.openServerWorld(server.id, world.moved.worldId);
           await api.closeWorld(world.id);
           setWorld(target);
