@@ -182,6 +182,20 @@ export function EntryPage(props: Props) {
   /** Relations and settings only need the connection. */
   const relationsBlocked = !readOnly && offline;
 
+  /**
+   * The server kept the text as a Revision because someone changed the Entry while this program
+   * was offline (#65). Load their state and start a new editor on it, even while holding the Edit
+   * Lock; text typed meanwhile becomes a Revision as well when the old editor closes.
+   */
+  const reloadAfterRevision = () => {
+    setFresh(false);
+    void api.entry(worldId, entryId).then((e) => {
+      if (e.trashedAt) return onMissing();
+      setEntry(e);
+      setEditorKey((k) => k + 1);
+    }, () => undefined).finally(() => setFresh(true));
+  };
+
   const takeOver = async () => {
     setLockError(null);
     try {
@@ -297,6 +311,7 @@ export function EntryPage(props: Props) {
             world={{ entryId: entry.id, entries, mentioned: entry.mentioned, types, openEntry: onOpenEntry, createEntry: onCreateEntry }}
             onSaved={setEntry}
             onEntryChanged={onChanged}
+            onStale={reloadAfterRevision}
           />}
         </div>
         {panelOpen && (

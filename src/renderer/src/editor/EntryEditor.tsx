@@ -14,52 +14,11 @@ import { requestContextMenu } from '../ui/ContextMenu';
 import { editorExtensions, requestLinkCard } from './extensions';
 import { insertInlineImage } from './inline-images';
 import { LinkCard, openWebLink } from './LinkCard';
-import { Saver } from './saver';
+import { attachTextSave, detachTextSave, textSaveFor, type TextSave } from './text-saves';
 import { EditorWorldContext, type EditorWorld } from './world';
 
-/** Text the server kept as a Revision instead of the Entry's text (Server Mode, M6.5). */
-export interface TextConflict {
-  worldId: string;
-  entryId: string;
-  code: 'entry_locked' | 'entry_changed_offline' | 'entry_trashed';
-  writerName: string;
-  doc: TextDoc;
-}
-
-const conflictListeners = new Set<(conflict: TextConflict) => void>();
-
-export function onTextConflict(listener: (conflict: TextConflict) => void): () => void {
-  conflictListeners.add(listener);
-  return () => void conflictListeners.delete(listener);
-}
-
-interface EditorSave {
-  saver: Saver<TextDoc, EntryDetail | null>;
-  /** The Entry's `updatedAt` this program saw last (Server Mode: offline text never overwrites others). */
-  base: string;
-  onSaved?: (entry: EntryDetail) => void;
-  onFailed?: (failed: boolean) => void;
-}
-
-// Keep one saver per Entry while open or unsaved, including across a return to the page.
-const editorSaves = new Map<string, EditorSave>();
-const saveKey = (worldId: string, entryId: string) => `${worldId}:${entryId}`;
-
-export function whenSaved(worldId: string, entryId?: string): Promise<unknown> {
-  if (entryId !== undefined) return editorSaves.get(saveKey(worldId, entryId))?.saver.saving ?? Promise.resolve();
-  return Promise.all([...editorSaves.values()].map(({ saver }) => saver.saving));
-}
-
-/** Text of this Entry typed but not yet saved. */
-export function hasUnsavedEntryText(worldId: string, entryId: string): boolean {
-  return editorSaves.get(saveKey(worldId, entryId))?.saver.unsaved ?? false;
-}
-
-export async function saveEntryText(worldId: string, entryId: string): Promise<boolean> {
-  const saver = editorSaves.get(saveKey(worldId, entryId))?.saver;
-  await saver?.flush();
-  return !saver?.unsaved;
-}
+// Saving lives in text-saves.ts (testable without React); these stay importable from here.
+export { hasUnsavedEntryText, onTextConflict, saveEntryText, whenSaved, type TextConflict } from './text-saves';
 
 interface Props {
   worldId: string;
@@ -68,48 +27,27 @@ interface Props {
   world: EditorWorld;
   onSaved: (entry: EntryDetail) => void;
   onEntryChanged: (entry: EntryDetail) => void;
+  /** The server kept the text as a Revision because someone changed the Entry while this program was offline (#65). */
+  onStale?: () => void;
 }
 
-export function EntryEditor({ worldId, clipboardSourceId, entry, world, onSaved, onEntryChanged }: Props) {
+export function EntryEditor({ worldId, clipboardSourceId, entry, world, onSaved, onEntryChanged, onStale }: Props) {
   const worldRef = useRef(world);
   worldRef.current = world;
   const onSavedRef = useRef(onSaved);
   onSavedRef.current = onSaved;
-  const key = saveKey(worldId, entry.id);
-  const [session] = useState<EditorSave>(() => {
-    const existing = editorSaves.get(key);
-    if (existing) return existing;
-    const save: EditorSave = {
-      base: entry.updatedAt,
-      saver: new Saver(
-        async (doc) => {
-          const remote = connectionState().worldId === worldId;
-          try {
-            const saved = await api.setText(worldId, entry.id, doc, remote ? save.base : undefined);
-            save.base = saved.updatedAt;
-            return saved;
-          } catch (error) {
-            // Nothing is lost: the server kept the text as a Revision.
-            if (!(error instanceof ApiError) || !error.details.savedAsRevision) throw error;
-            const code = error.code === 'entry_changed_offline' || error.code === 'entry_trashed' ? error.code : 'entry_locked';
-            const conflict: TextConflict = { worldId, entryId: entry.id, code, writerName: error.details.writerName ?? '', doc };
-            for (const listener of conflictListeners) listener(conflict);
-            return null;
-          }
-        },
-        (saved) => {
-          if (!saved) return;
-          save.onSaved?.(saved);
-          onEntryChanged(saved);
-        },
-        (failed) => {
-          save.onFailed?.(failed);
-          if (save.saver.closed && !save.saver.unsaved && editorSaves.get(key) === save) editorSaves.delete(key);
-        },
-      ),
-    };
-    return save;
-  });
+  const onStaleRef = useRef(onStale);
+  onStaleRef.current = onStale;
+  const [session] = useState<TextSave>(() => textSaveFor(worldId, entry, {
+    send: (doc, base) => api.setText(worldId, entry.id, doc, base),
+    remote: () => connectionState().worldId === worldId,
+    revisionOf: (error) => {
+      if (!(error instanceof ApiError) || !error.details.savedAsRevision) return null;
+      const code = error.code === 'entry_changed_offline' || error.code === 'entry_trashed' ? error.code : 'entry_locked';
+      return { code, writerName: error.details.writerName ?? '' };
+    },
+    onEntryChanged,
+  }));
   const { saver } = session;
   const [failed, setFailed] = useState(saver.failed);
   const { online } = useConnection();
@@ -166,20 +104,29 @@ export function EntryEditor({ worldId, clipboardSourceId, entry, world, onSaved,
     },
     onBlur: () => void saver.flush(),
   });
+  const editorRef = useRef(editor);
+  editorRef.current = editor;
 
   useEffect(() => {
-    editorSaves.set(key, session);
+    attachTextSave(worldId, entry.id, session);
     session.onSaved = (saved) => onSavedRef.current(saved);
     session.onFailed = setFailed;
+    // Its base is outdated: no more typing here until the page has loaded the Entry anew.
+    session.onStale = () => {
+      editorRef.current?.setEditable(false);
+      onStaleRef.current?.();
+    };
+    if (session.stale) session.onStale();
     saver.open();
     setFailed(saver.failed);
     return () => {
       session.onSaved = undefined;
       session.onFailed = undefined;
+      session.onStale = undefined;
       void saver.close();
-      if (!saver.unsaved) editorSaves.delete(key);
+      detachTextSave(worldId, entry.id, session);
     };
-  }, [key, saver, session]);
+  }, [worldId, entry.id, saver, session]);
 
   return (
     <EditorWorldContext.Provider value={world}>
