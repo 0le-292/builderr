@@ -288,7 +288,7 @@ Die Seite, die Namen, **Aliases**, Feldwerte (Text- und Auswahlfelder) und den T
 _Avoid_: Filter, Volltextsuche (im Code)
 
 **History** (Verlauf):
-Die Folge der Seiten (**Entry**, Startseite der **World**, **Search** mit ihren Suchwörtern, Einstellungen, **Trash**, **Network**, **Timeline**, **Family Tree** und **Structure**), die nacheinander geöffnet wurden. **Back** und **Forward** gehen darin zurück und vor, über die Knöpfe in der **Title Bar**, die Seitentasten der Maus oder das **Context Menu**. Gilt pro geöffneter **World** und beginnt beim Öffnen neu.
+Die Folge der Seiten (**Entry**, **Dashboard**, **Search** mit ihren Suchwörtern, Einstellungen, **Trash**, **Network**, **Timeline**, **Family Tree** und **Structure**), die nacheinander geöffnet wurden. **Back** und **Forward** gehen darin zurück und vor, über die Knöpfe in der **Title Bar**, die Seitentasten der Maus oder das **Context Menu**. Gilt pro geöffneter **World** und beginnt beim Öffnen neu.
 _Avoid_: Navigation Stack, Browserverlauf
 
 **Context Menu** (Rechtsklick-Menü):
@@ -299,8 +299,32 @@ _Avoid_: Popup, Kontextmenü (im Code)
 Ansicht der Eintragsseite ohne Seitenleiste und rechte Spalte. In der **Title Bar** bleiben nur der Knopf zum Verlassen des Schreibmodus und die Fensterknöpfe sichtbar.
 _Avoid_: Fokusmodus, Zen-Modus
 
+**Dashboard** (Übersicht):
+Die Startseite einer **World**. Erscheint beim Öffnen der **World** und steht ganz oben in der Seitenleiste. Zeigt, was in der **World** zuletzt passiert ist und wie aktiv die **Authors** waren.
+_Avoid_: Home, Startseite, Übersichtsseite
+
+**Activity Calendar** (Aktivitätskalender):
+Teil des **Dashboard**: Kästchen pro Tag in echter Zeit (nicht in Weltzeit). Ein Tag ist für einen **Author** aktiv, wenn er an mindestens einem **Entry** etwas geändert hat (laut **Change Log**, ohne Welt-Einstellungen). Die Färbung zeigt, wie viele verschiedene **Entries** an diesem Tag bearbeitet wurden, alle **Authors** zusammen.
+_Avoid_: Heatmap, Contribution Graph
+
+**Needs Work** (Lücken):
+Teil des **Dashboard**: **Entries** außerhalb des **Trash**, deren Text leer ist oder die unverbunden sind, also keine **Relation** in irgendeiner Richtung haben, nirgends erwähnt werden und selbst nichts erwähnen. **Notes** gelten nie als unverbunden. Jede Zeile nennt den Grund.
+_Avoid_: Waisen, Orphans, To-do
+
+**Who's Here** (Wer ist da):
+Teil des **Dashboard** einer **Server World**: die anderen **Authors**, deren Programm die **World** gerade offen hat, und der **Entry**, auf dem sie eine **Edit Lock** halten.
+_Avoid_: Presence, Online-Liste
+
+**Theme** (Farbthema):
+Ein fester Satz aller Farben des Programms, z. B. Graphite oder Ink. Jeder **Author** wählt sein **Theme** in seinem Programm; die **World** merkt es sich nicht.
+_Avoid_: Preset, Skin, Design-Preset
+
+**Accent Color** (Akzentfarbe):
+Die eine Farbe für Hervorhebungen: Hauptknopf, Fokus, Auswahl in Listen. Jeder **Author** wählt sie in seinem Programm aus Vorschlägen oder frei; alle davon abgeleiteten Töne berechnet das Programm so, dass Text lesbar bleibt.
+_Avoid_: Primärfarbe, Highlight-Farbe (Verwechslung mit **Highlight**)
+
 **Title Bar** (Titelleiste):
-Die oberste Zeile des Programmfensters mit eigenen Fensterknöpfen. Bei geöffneter **World** enthält sie auch das Welt-Menü, die Suche und die Knöpfe für den Verlauf. Ihre Farben folgen dem Design-Preset.
+Die oberste Zeile des Programmfensters mit eigenen Fensterknöpfen. Bei geöffneter **World** enthält sie auch das Welt-Menü, die Suche und die Knöpfe für den Verlauf. Ihre Farben folgen dem **Theme** und der **Accent Color**.
 _Avoid_: Kopfzeile (das ist die Zeile über einer Seite)
 
 ## Programm
