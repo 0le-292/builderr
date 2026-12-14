@@ -4,21 +4,22 @@
 
 import {
   LIVE_HEARTBEAT_MS, LOCK_TIMEOUT_MS,
-  type LiveEvent, type LiveScope, type LockHolder, type LockReason,
+  type AccountRef, type LiveEvent, type LiveScope, type LockHolder, type LockReason,
 } from '../../shared/server-api';
 
 type Send = (event: LiveEvent) => void;
 
 interface Listener {
   worldId: string;
-  clientId: string;
+  holder: LockHolder;
   send: Send;
+  stop: () => void;
 }
 
 const sameHolder = (a: LockHolder, b: LockHolder) => a.clientId === b.clientId && a.accountId === b.accountId;
 
 export class LiveHub {
-  /** Last sign of life per program (`accountId:clientId`). */
+  /** Last sign of life per program and World. */
   private readonly lastSeen = new Map<string, number>();
   /** Edit Locks per World: Entry id → holder. */
   private readonly locks = new Map<string, Map<string, LockHolder>>();
@@ -33,17 +34,39 @@ export class LiveHub {
   }
 
   /** A request, ping or (re)connect of this program. */
-  touch(holder: LockHolder): void {
-    this.lastSeen.set(key(holder), this.now());
+  touch(worldId: string, holder: LockHolder): void {
+    this.lastSeen.set(key(worldId, holder), this.now());
+  }
+
+  accountRenamed({ id, writerName }: AccountRef): void {
+    const affectedWorlds = new Set<string>();
+    for (const listener of this.listeners) {
+      if (listener.holder.accountId !== id || listener.holder.writerName === writerName) continue;
+      listener.holder = { ...listener.holder, writerName };
+      affectedWorlds.add(listener.worldId);
+    }
+    for (const worldId of affectedWorlds) this.broadcastWhosHere(worldId);
   }
 
   /** The live connection of one program to one World. Returns the function that ends it. */
-  subscribe(worldId: string, holder: LockHolder, send: Send): () => void {
-    this.touch(holder);
-    const listener: Listener = { worldId, clientId: holder.clientId, send };
+  subscribe(worldId: string, holder: LockHolder, send: Send, stop: () => void): () => void {
+    this.touch(worldId, holder);
+    const arrived = !this.hasAccount(worldId, holder.accountId);
+    for (const previous of this.listeners) {
+      if (previous.worldId !== worldId || !sameHolder(previous.holder, holder)) continue;
+      this.listeners.delete(previous);
+      previous.stop();
+    }
+    const listener: Listener = { worldId, holder, send, stop };
     this.listeners.add(listener);
-    send({ type: 'hello', clientId: holder.clientId, locks: Object.fromEntries(this.worldLocks(worldId)) });
-    return () => void this.listeners.delete(listener);
+    send({
+      type: 'hello', clientId: holder.clientId, accountId: holder.accountId,
+      whosHere: this.whosHere(worldId), locks: Object.fromEntries(this.worldLocks(worldId)),
+    });
+    if (arrived) this.broadcastWhosHere(worldId, listener);
+    return () => {
+      if (this.listeners.delete(listener) && !this.hasAccount(worldId, holder.accountId)) this.broadcastWhosHere(worldId);
+    };
   }
 
   holder(worldId: string, entryId: string): LockHolder | null {
@@ -79,23 +102,59 @@ export class LiveHub {
 
   /** Tells every other program on the World what changed. */
   changed(worldId: string, scopes: LiveScope[], entryId: string | null, from: string | null): void {
-    this.broadcast(worldId, { type: 'changed', scopes, entryId }, from);
+    this.broadcast(worldId, { type: 'changed', scopes, entryId }, (listener) => listener.holder.clientId === from);
   }
 
-  /** Ends the Edit Locks of programs without a sign of life for LOCK_TIMEOUT_MS. */
+  /** Closes silent connections and ends their Edit Locks after LOCK_TIMEOUT_MS. */
   sweep(): void {
     const limit = this.now() - LOCK_TIMEOUT_MS;
+    const expired = (worldId: string, holder: LockHolder) => (this.lastSeen.get(key(worldId, holder)) ?? -Infinity) <= limit;
+    const expiredListeners: Listener[] = [];
+    for (const listener of this.listeners) {
+      if (!expired(listener.worldId, listener.holder)) continue;
+      this.listeners.delete(listener);
+      listener.stop();
+      expiredListeners.push(listener);
+    }
     for (const [worldId, locks] of this.locks) {
       for (const [entryId, holder] of locks) {
-        if ((this.lastSeen.get(key(holder)) ?? 0) <= limit) this.set(worldId, entryId, null, 'expired');
+        if (expired(worldId, holder)) this.set(worldId, entryId, null, 'expired');
       }
     }
+    const affectedWorlds = new Set<string>();
+    for (const { worldId, holder } of expiredListeners) {
+      if (!this.hasAccount(worldId, holder.accountId)) affectedWorlds.add(worldId);
+    }
+    for (const worldId of affectedWorlds) this.broadcastWhosHere(worldId);
     for (const [program, seen] of this.lastSeen) if (seen <= limit) this.lastSeen.delete(program);
   }
 
   close(): void {
     clearInterval(this.sweeper);
+    const listeners = [...this.listeners];
     this.listeners.clear();
+    for (const listener of listeners) listener.stop();
+  }
+
+  private whosHere(worldId: string): AccountRef[] {
+    const accounts = new Map<string, AccountRef>();
+    for (const listener of this.listeners) {
+      if (listener.worldId !== worldId) continue;
+      const { accountId, writerName } = listener.holder;
+      accounts.set(accountId, { id: accountId, writerName });
+    }
+    return [...accounts.values()];
+  }
+
+  private hasAccount(worldId: string, accountId: string): boolean {
+    for (const listener of this.listeners) {
+      if (listener.worldId === worldId && listener.holder.accountId === accountId) return true;
+    }
+    return false;
+  }
+
+  private broadcastWhosHere(worldId: string, except?: Listener): void {
+    this.broadcast(worldId, { type: 'whos_here', whosHere: this.whosHere(worldId) }, (listener) => listener === except);
   }
 
   private worldLocks(worldId: string): Map<string, LockHolder> {
@@ -112,12 +171,12 @@ export class LiveHub {
     const previous = locks.get(entryId) ?? null;
     if (holder) locks.set(entryId, holder);
     else locks.delete(entryId);
-    this.broadcast(worldId, { type: 'lock', entryId, holder, previous, reason, ...(by === undefined ? {} : { by }) }, null);
+    this.broadcast(worldId, { type: 'lock', entryId, holder, previous, reason, ...(by === undefined ? {} : { by }) });
   }
 
-  private broadcast(worldId: string, event: LiveEvent, except: string | null): void {
+  private broadcast(worldId: string, event: LiveEvent, skip?: (listener: Listener) => boolean): void {
     for (const listener of this.listeners) {
-      if (listener.worldId !== worldId || listener.clientId === except) continue;
+      if (listener.worldId !== worldId || skip?.(listener)) continue;
       try {
         listener.send(event);
       } catch {
@@ -127,7 +186,7 @@ export class LiveHub {
   }
 }
 
-const key = (holder: LockHolder) => `${holder.accountId}:${holder.clientId}`;
+const key = (worldId: string, holder: LockHolder) => `${worldId}/${holder.accountId}/${holder.clientId}`;
 
 /** The live connection as an event stream, with a heartbeat so a dead connection is noticed. */
 export function liveStream(
@@ -146,7 +205,7 @@ export function liveStream(
           stop();
         }
       };
-      const unsubscribe = hub.subscribe(worldId, holder, (event) => write(`data: ${JSON.stringify(event)}\n\n`));
+      const unsubscribe = hub.subscribe(worldId, holder, (event) => write(`data: ${JSON.stringify(event)}\n\n`), () => stop());
       // Without it, a connection whose network is gone would look open for many minutes.
       const heartbeat = setInterval(() => write(': ping\n\n'), heartbeatMs);
       stop = () => {
@@ -162,6 +221,7 @@ export function liveStream(
         }
       };
       signal.addEventListener('abort', stop);
+      if (signal.aborted) stop();
     },
     cancel() {
       stop();

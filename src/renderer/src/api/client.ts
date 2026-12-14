@@ -46,6 +46,9 @@ import type {
   WorldRelationTypes,
   WorldTypes,
 } from '../../../shared/api';
+import type {
+  ActivityCalendar, CalendarMonths, DashboardCounts, DashboardPage, DashboardPreferences, NeedsWork, RecentlyEdited,
+} from '../../../shared/dashboard';
 import type { TimeSpan } from '../../../shared/time-span';
 import type { Account, AccountRef, AuthorAssignment, ConnectedServer, ServerListing, WorldMembers } from '../../../shared/server-api';
 import type { AppUpdateState } from '../../../shared/app-updates';
@@ -133,6 +136,18 @@ export const api = {
   updateWorld: (id: string, patch: UpdateWorldInput) => call<WorldInfo>('PATCH', `/api/worlds/${id}`, patch),
   closeWorld: (id: string) => call<void>('POST', `/api/worlds/${id}/close`),
   setLayout: (layout: LayoutPrefs) => call<AppState>('PUT', '/api/app/layout', layout),
+
+  setDashboard: (dashboard: DashboardPreferences) => call<AppState>('PUT', '/api/app/dashboard', dashboard),
+  recentlyEdited: (world: string, after = '') =>
+    call<DashboardPage<RecentlyEdited>>('GET', `/api/worlds/${world}/dashboard/recently-edited${after ? `?after=${encodeURIComponent(after)}` : ''}`),
+  activityCalendar: (world: string, months: CalendarMonths) => {
+    const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    const query = new URLSearchParams({ months: String(months), timeZone });
+    return call<ActivityCalendar>('GET', `/api/worlds/${world}/dashboard/activity-calendar?${query}`);
+  },
+  dashboardCounts: (world: string) => call<DashboardCounts>('GET', `/api/worlds/${world}/dashboard/counts`),
+  needsWork: (world: string, after = '') =>
+    call<DashboardPage<NeedsWork>>('GET', `/api/worlds/${world}/dashboard/needs-work${after ? `?after=${encodeURIComponent(after)}` : ''}`),
 
   familyTree: (world: string, id: string) => call<FamilyTree>('GET', `/api/worlds/${world}/entries/${id}/family-tree`),
   setFamilyTree: (world: string, id: string, view: FamilyTreeView) =>

@@ -3,6 +3,7 @@
 
 import type { WorldDate } from './calendar';
 import type { AppearancePreferences } from './accent-colors';
+import type { DashboardPreferences } from './dashboard';
 import type { TextDoc } from './text';
 import type { TimeSpan } from './time-span';
 import type { MovedWorldLocation, RemoteWorldLocation } from './server-api';
@@ -44,6 +45,7 @@ export interface AppState extends AppearancePreferences {
   /** Suggested place for new worlds. */
   defaultWorldsDir: string;
   layout: LayoutPrefs;
+  dashboard: DashboardPreferences;
 }
 
 /** Which panels and Place Tree branches are open. Remembered per installation. */

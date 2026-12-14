@@ -84,6 +84,7 @@ export function createServerApp(options: ServerAppOptions) {
     if (!input) return fail(c, 'invalid_input');
     const account = accounts.rename(c.get('account'), input.writerName);
     serverWorlds.refreshWriterNames();
+    live.accountRenamed(account);
     return c.json(account);
   });
   app.get('/api/accounts', (c) => c.json(c.req.query('for') === 'upload' ? accounts.all() : accounts.search(c.req.query('q') ?? '')));

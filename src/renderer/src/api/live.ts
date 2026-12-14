@@ -46,7 +46,7 @@ export function startLive(worldId: string, serverAddress: string): () => void {
 
   const lost = () => {
     if (stopped) return;
-    if (connectionState().online) updateConnection({ online: false });
+    updateConnection({ online: false, whosHere: [] });
     abort?.abort();
     clearTimeout(silence);
     clearTimeout(retry);
@@ -55,10 +55,15 @@ export function startLive(worldId: string, serverAddress: string): () => void {
 
   const handle = (event: LiveEvent) => {
     if (event.type === 'hello') {
-      updateConnection({ online: true, clientId: event.clientId, locks: new Map(Object.entries(event.locks)) });
+      updateConnection({
+        online: true, clientId: event.clientId, accountId: event.accountId, whosHere: event.whosHere,
+        locks: new Map(Object.entries(event.locks)),
+      });
       if (greeted) for (const listener of reconnectListeners) listener();
       greeted = true;
       retryAllEditors();
+    } else if (event.type === 'whos_here') {
+      updateConnection({ whosHere: event.whosHere });
     } else if (event.type === 'lock') {
       const locks = new Map(connectionState().locks);
       if (event.holder) locks.set(event.entryId, event.holder);
@@ -137,9 +142,9 @@ export async function releaseOwnLocks(): Promise<void> {
 
 /** Right after a Take Over: the lock is ours before the server's message arrives. */
 export function assumeLock(entryId: string, writerName: string): void {
-  const { clientId, locks } = connectionState();
-  if (!clientId) return;
-  const holder: LockHolder = { clientId, accountId: '', writerName };
+  const { accountId, clientId, locks } = connectionState();
+  if (!clientId || !accountId) return;
+  const holder: LockHolder = { clientId, accountId, writerName };
   updateConnection({ locks: new Map(locks).set(entryId, holder) });
 }
 
