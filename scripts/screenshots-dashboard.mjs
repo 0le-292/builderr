@@ -1,0 +1,202 @@
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+const heading = (page) => page.getByRole('heading', { name: 'Dashboard', exact: true });
+const region = (page, name) => page.getByRole('region', { name, exact: true });
+const button = (page, name) => page.getByRole('button', { name, exact: true });
+const customize = (page) => page.getByRole('group', { name: 'Customize', exact: true });
+const calendar = (page) => region(page, 'Activity calendar');
+const presence = (page) => region(page, 'Who’s here');
+
+export function seedDashboard(db) {
+  const author = db.prepare('SELECT id FROM author_list WHERE name = ?');
+  const mara = author.get('Mara').id;
+  const tarin = author.get('Tarin').id;
+  const entries = db.prepare(`SELECT id FROM entry WHERE trashed_at IS NULL
+    ORDER BY CASE name WHEN 'Kethra IV' THEN 0 WHEN 'Ilya Corrin' THEN 1 ELSE 2 END, name`).all();
+  const insert = db.prepare('INSERT INTO change_log (changed_at, author_id, entry_id, kind) VALUES (?, ?, ?, ?)');
+  const now = new Date();
+  now.setUTCHours(12, 0, 0, 0);
+  for (let day = 0; day < 180; day++) {
+    const date = new Date(now);
+    date.setUTCDate(date.getUTCDate() - day - 1);
+    const count = day === 0 ? 6 : (day * day + Math.floor(day / 5)) % 10;
+    for (let edit = 0; edit < count; edit++) {
+      const entry = entries[(day * 9 + edit) % entries.length];
+      const writer = edit % 4 === 1 ? tarin : mara;
+      insert.run(date.toISOString(), writer, entry.id, 'text');
+      if (edit % 3 === 0) insert.run(date.toISOString(), writer, entry.id, 'relation');
+    }
+  }
+  return new Date(now.setUTCDate(now.getUTCDate() - 1)).toISOString().slice(0, 10);
+}
+
+async function appRequest(page, method, path, body) {
+  return page.evaluate(async ({ method, path, body }) => {
+    const res = await fetch(window.wb.serverUrl + path, {
+      method,
+      headers: { 'content-type': 'application/json' },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    if (!res.ok) throw new Error(`${method} ${path}: ${res.status} ${await res.text()}`);
+    return res.status === 204 ? undefined : res.json();
+  }, { method, path, body });
+}
+
+async function resetDashboardView(page) {
+  const openGroups = page.locator('.wb-side-head[aria-expanded="true"]');
+  while (await openGroups.count()) await openGroups.first().click();
+  await page.locator('.shell-content').evaluate((element) => { element.scrollTop = 0; });
+  await heading(page).click();
+}
+
+export async function localDashboardScreenshots({ page, shot, check, date }) {
+  await page.setViewportSize({ width: 1440, height: 920 });
+  await heading(page).waitFor();
+  const recent = region(page, 'Recently edited');
+  const recentRows = recent.getByRole('listitem');
+  const sidebar = page.locator('.wb-sidebar-top button');
+  check(await sidebar.first().innerText() === 'Dashboard' && await sidebar.first().getAttribute('aria-current') === 'page',
+    'Dashboard opens by default and is selected at the top of the sidebar');
+  check(await presence(page).count() === 0, 'a Local World does not show Who’s here');
+  const day = calendar(page).locator(`button[data-date="${date}"]`);
+  await day.waitFor();
+  check(await day.getAttribute('aria-label').then((label) => label.includes('Mara 4 entries') && label.includes('Tarin 2 entries')),
+    'the calendar identifies both authors’ distinct entry counts');
+  await day.focus();
+  await calendar(page).getByRole('tooltip').waitFor();
+  await page.keyboard.press('ArrowLeft');
+  check(!(await day.evaluate((element) => document.activeElement === element)), 'arrow keys move between calendar weeks');
+  await page.keyboard.press('Escape');
+  await calendar(page).getByRole('tooltip').waitFor({ state: 'hidden' });
+
+  check(await recentRows.count() === 20, 'Recently edited starts with 20 grouped rows');
+  await button(recent, 'Show more').click();
+  await recentRows.nth(39).waitFor();
+  await recentRows.first().getByRole('button').click();
+  await heading(page).waitFor({ state: 'hidden' });
+  await button(page, 'Back').click();
+  await heading(page).waitFor();
+  await button(page, 'Forward').click();
+  await heading(page).waitFor({ state: 'hidden' });
+  await sidebar.first().click();
+  await heading(page).waitFor();
+  await button(page, 'Customize').click();
+  const needsWork = customize(page).getByRole('checkbox', { name: 'Needs work' });
+  check(!(await needsWork.isChecked()), 'Needs work is hidden by default');
+  check(await customize(page).getByRole('checkbox', { name: 'Who’s here' }).count() === 0,
+    'Who’s here cannot be added to a Local World');
+  await page.keyboard.press('Escape');
+  await customize(page).waitFor({ state: 'hidden' });
+  await button(page, 'Customize').click();
+  await heading(page).click();
+  await customize(page).waitFor({ state: 'hidden' });
+  await button(page, 'Customize').click();
+  await needsWork.check();
+  await page.keyboard.press('Escape');
+  const reasons = region(page, 'Needs work').getByRole('listitem').filter({ hasText: /no text|not connected/ });
+  await reasons.first().waitFor();
+  await resetDashboardView(page);
+  await shot(page, 'm7-dashboard-local');
+
+  for (const months of [3, 12]) {
+    const response = page.waitForResponse((response) =>
+      response.ok() && response.url().includes(`/dashboard/activity-calendar?months=${months}&`));
+    await button(page, `${months} months`).click();
+    const range = await (await response).json();
+    await calendar(page).locator(`button[data-date="${range.from}"]`).waitFor();
+    check(await button(page, `${months} months`).getAttribute('aria-pressed') === 'true',
+      `the calendar loads and selects ${months} months`);
+  }
+  await appRequest(page, 'GET', '/api/app').then(({ dashboard }) => {
+    check(dashboard.calendarMonths === 12 && !dashboard.hidden.includes('needsWork'), 'both choices are saved in App Settings');
+  });
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+}
+
+export async function serverDashboardScreenshots({ page, launch, quit, shot, check, worldsDir, server,
+  tarin, tarinLogin, worldId, remoteBase, ilyaId, kethraId, date }) {
+  await page.setViewportSize({ width: 1440, height: 920 });
+  await presence(page).getByText('Only you right now').waitFor();
+  await region(page, 'Needs work').getByRole('listitem').first().waitFor();
+  check(await button(page, '12 months').getAttribute('aria-pressed') === 'true', 'the calendar period carries over to another World');
+  await button(page, '6 months').click();
+  await calendar(page).locator(`button[data-date="${date}"]`).waitFor();
+  await resetDashboardView(page);
+  await shot(page, 'm7-dashboard-alone');
+  await button(page, 'Customize').click();
+  const needsWork = customize(page).getByRole('checkbox', { name: 'Needs work' });
+  await needsWork.uncheck();
+  await region(page, 'Needs work').waitFor({ state: 'hidden' });
+  await shot(page, 'm7-dashboard-customize');
+  await needsWork.check();
+  await page.keyboard.press('Escape');
+
+  await appRequest(page, 'PUT', `${remoteBase}/members/${tarin.account.id}`);
+  const secondData = join(worldsDir, 'dashboard-second-app');
+  mkdirSync(secondData);
+  writeFileSync(join(secondData, 'settings.json'), JSON.stringify({ authorName: 'Tarin Sol' }));
+  const second = await launch({ userDataOverride: secondData });
+  try {
+    await second.page.setViewportSize({ width: 1440, height: 920 });
+    await second.page.getByRole('heading', { name: 'My worlds', exact: true }).waitFor();
+    await appRequest(second.page, 'POST', '/api/servers', { address: server.url, ...tarinLogin });
+    // My worlds reloads its saved server list on startup.
+    await second.page.reload();
+    await button(second.page, 'Open Kethra Reach').click();
+    const localServer = (await appRequest(second.page, 'GET', '/api/servers')).find(({ address }) => address === server.url);
+    const secondBase = `/api/worlds/${localServer.id}~${worldId}`;
+
+    await presence(page).getByText('Tarin Sol', { exact: true }).waitFor();
+    await presence(second.page).getByText('Mara Vale', { exact: true }).waitFor();
+    check(await presence(page).getByText('is editing').count() === 0, 'a second author appears without an Edit Lock');
+    await appRequest(second.page, 'PUT', `${secondBase}/entries/${ilyaId}/lock`);
+    await appRequest(page, 'PUT', `${remoteBase}/entries/${kethraId}/lock`);
+    const ilya = button(presence(page), 'Ilya Corrin');
+    await ilya.waitFor();
+    await button(presence(second.page), 'Kethra IV').waitFor();
+    check(await presence(page).getByText('Mara Vale').count() === 0 &&
+      await presence(second.page).getByText('Tarin Sol').count() === 0, 'each Dashboard omits its own author');
+
+    const calendarDay = calendar(page).locator(`button[data-date="${date}"]`);
+    await calendarDay.hover();
+    await calendar(page).getByRole('tooltip').filter({ hasText: /Mara Vale 4 entries.*Tarin Sol 2 entries/ }).waitFor();
+    await shot(page, 'm7-dashboard-server-mara');
+    await button(second.page, 'Customize').click();
+    await customize(second.page).getByRole('checkbox', { name: 'Needs work' }).check();
+    await second.page.keyboard.press('Escape');
+    await region(second.page, 'Needs work').getByRole('listitem').first().waitFor();
+    await resetDashboardView(second.page);
+    await shot(second.page, 'm7-dashboard-server-tarin');
+
+    await ilya.click();
+    await page.getByText('Tarin Sol is editing this entry').waitFor();
+    await page.locator('.wb-sidebar-top').getByRole('button', { name: 'Dashboard' }).click();
+    const recent = region(page, 'Recently edited');
+    await region(page, 'World statistics').locator('dd').first().waitFor();
+    let reloads = 0;
+    const countReload = (request) => {
+      if (request.url().endsWith('/dashboard/counts')) reloads++;
+    };
+    page.on('request', countReload);
+    try {
+      for (const name of ['Dashboard live check', 'Dashboard burst check']) {
+        await appRequest(second.page, 'POST', `${secondBase}/entries`, { name, typeId: 'note' });
+      }
+      await button(recent, 'Dashboard live check').waitFor();
+      await button(recent, 'Dashboard burst check').waitFor();
+      check(reloads === 1, 'a burst of Server World changes triggers a single Dashboard reload');
+    } finally {
+      page.off('request', countReload);
+    }
+    await second.page.locator('.wb-world').click();
+    await second.page.getByRole('menuitem', { name: 'Switch world' }).click();
+    await presence(page).getByText('Only you right now').waitFor();
+    check(true, 'another program’s edit and departure update the open Dashboard');
+    await appRequest(page, 'DELETE', `${remoteBase}/entries/${kethraId}/lock`);
+  } finally {
+    await quit(second.app);
+    await page.setViewportSize({ width: 1440, height: 900 });
+  }
+}
