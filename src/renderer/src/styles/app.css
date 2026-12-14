@@ -156,7 +156,7 @@ button.start-world-open:focus-visible { outline: 2px solid var(--focus-ring); ou
 
 /* ---------- Sidebar (additions to the Design System's .wb-sidebar) ---------- */
 .wb-sidebar-top .wb-side-row[aria-current="page"] { color: var(--ink); background: var(--surface-active); }
-.world-shell .wb-sidebar-top { gap: var(--space-1); padding-bottom: var(--space-3); }
+.world-shell .wb-sidebar-top { gap: var(--space-1); padding-bottom: 0; }
 .world-shell .wb-sidebar-foot { border-top: 0; }
 .wb-side-head.is-empty .wb-side-label, .wb-side-head.is-empty .wb-side-count { color: var(--ink-faint); }
 .side-empty, .side-empty:hover { color: var(--ink-faint); background: transparent; cursor: default; }

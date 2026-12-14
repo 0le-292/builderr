@@ -48,6 +48,7 @@ async function resetDashboardView(page) {
   while (await openGroups.count()) await openGroups.first().click();
   await page.locator('.shell-content').evaluate((element) => { element.scrollTop = 0; });
   await heading(page).click();
+  await page.evaluate(() => document.activeElement?.blur());
 }
 
 export async function localDashboardScreenshots({ page, shot, check, date }) {
@@ -63,7 +64,13 @@ export async function localDashboardScreenshots({ page, shot, check, date }) {
   await day.waitFor();
   check(await day.getAttribute('aria-label').then((label) => label.includes('Mara 4 entries') && label.includes('Tarin 2 entries')),
     'the calendar identifies both authors’ distinct entry counts');
+  await page.keyboard.press('Tab');
   await day.focus();
+  check(await day.evaluate((element) => {
+    const style = getComputedStyle(element);
+    const focusWidth = style.getPropertyValue('--focus-ring-width').trim();
+    return style.outlineWidth === focusWidth && style.outlineOffset === focusWidth;
+  }), 'calendar keyboard focus uses the design system outline');
   await calendar(page).getByRole('tooltip').waitFor();
   await page.keyboard.press('ArrowLeft');
   check(!(await day.evaluate((element) => document.activeElement === element)), 'arrow keys move between calendar weeks');
@@ -88,6 +95,8 @@ export async function localDashboardScreenshots({ page, shot, check, date }) {
     'Who’s here cannot be added to a Local World');
   await page.keyboard.press('Escape');
   await customize(page).waitFor({ state: 'hidden' });
+  check(await button(page, 'Customize').evaluate((element) => document.activeElement === element),
+    'Escape returns focus to Customize');
   await button(page, 'Customize').click();
   await heading(page).click();
   await customize(page).waitFor({ state: 'hidden' });
@@ -112,6 +121,11 @@ export async function localDashboardScreenshots({ page, shot, check, date }) {
     check(dashboard.calendarMonths === 12 && !dashboard.hidden.includes('needsWork'), 'both choices are saved in App Settings');
   });
 
+  await page.setViewportSize({ width: 900, height: 560 });
+  check(await page.locator('.dashboard-calendar-scroll').evaluate((element) => element.scrollWidth > element.clientWidth),
+    'the 12-month calendar scrolls inside its panel at the minimum window width');
+  check(await page.locator('.shell-content').evaluate((element) => element.scrollWidth === element.clientWidth),
+    'the Dashboard fits inside the minimum window width');
   await page.setViewportSize({ width: 1440, height: 900 });
 }
 
@@ -125,14 +139,6 @@ export async function serverDashboardScreenshots({ page, launch, quit, shot, che
   await calendar(page).locator(`button[data-date="${date}"]`).waitFor();
   await resetDashboardView(page);
   await shot(page, 'm7-dashboard-alone');
-  await button(page, 'Customize').click();
-  const needsWork = customize(page).getByRole('checkbox', { name: 'Needs work' });
-  await needsWork.uncheck();
-  await region(page, 'Needs work').waitFor({ state: 'hidden' });
-  await shot(page, 'm7-dashboard-customize');
-  await needsWork.check();
-  await page.keyboard.press('Escape');
-
   await appRequest(page, 'PUT', `${remoteBase}/members/${tarin.account.id}`);
   const secondData = join(worldsDir, 'dashboard-second-app');
   mkdirSync(secondData);
@@ -163,6 +169,13 @@ export async function serverDashboardScreenshots({ page, launch, quit, shot, che
     await calendarDay.hover();
     await calendar(page).getByRole('tooltip').filter({ hasText: /Mara Vale 4 entries.*Tarin Sol 2 entries/ }).waitFor();
     await shot(page, 'm7-dashboard-server-mara');
+    await button(page, 'Customize').click();
+    const needsWork = customize(page).getByRole('checkbox', { name: 'Needs work' });
+    await needsWork.uncheck();
+    await region(page, 'Needs work').waitFor({ state: 'hidden' });
+    await shot(page, 'm7-dashboard-customize');
+    await needsWork.check();
+    await page.keyboard.press('Escape');
     await button(second.page, 'Customize').click();
     await customize(second.page).getByRole('checkbox', { name: 'Needs work' }).check();
     await second.page.keyboard.press('Escape');
@@ -190,6 +203,45 @@ export async function serverDashboardScreenshots({ page, launch, quit, shot, che
     } finally {
       page.off('request', countReload);
     }
+    const pageTwo = /\/dashboard\/recently-edited\?after=/;
+    const unblockPage = Promise.withResolvers();
+    const delayPage = async (route) => {
+      await unblockPage.promise;
+      await route.continue();
+    };
+    await page.route(pageTwo, delayPage, { times: 1 });
+    let entry;
+    try {
+      const pagingStarted = page.waitForRequest((request) => pageTwo.test(request.url()));
+      await button(recent, 'Show more').click();
+      await pagingStarted;
+      const refreshed = page.waitForResponse((response) => response.ok() && response.url().endsWith('/dashboard/counts'));
+      entry = await appRequest(second.page, 'POST', `${secondBase}/entries`, { name: 'Dashboard paging check', typeId: 'note' });
+      await refreshed;
+    } finally {
+      unblockPage.resolve();
+    }
+    await recent.getByRole('listitem').nth(39).waitFor();
+    await button(recent, entry.name).waitFor();
+    check(true, 'an overlapping live refresh preserves Show more and includes the new edit');
+
+    await button(recent, entry.name).click();
+    await page.locator('.entry-title-button').filter({ hasText: entry.name }).waitFor();
+    await appRequest(second.page, 'POST', `${secondBase}/entries/${entry.id}/trash`);
+    await heading(page).waitFor();
+    await button(recent, entry.name).waitFor({ state: 'hidden' });
+    check(true, 'trashing an open entry in the other program returns to the Dashboard');
+
+    const ownTrash = button(recent, 'Dashboard burst check');
+    const entriesCount = region(page, 'World statistics').locator('dd').first();
+    await entriesCount.waitFor();
+    const countBeforeTrash = Number(await entriesCount.textContent());
+    await ownTrash.click({ button: 'right' });
+    await page.getByRole('menuitem', { name: 'Move to trash', exact: true }).click();
+    await ownTrash.waitFor({ state: 'hidden' });
+    await entriesCount.filter({ hasText: new RegExp(`^${countBeforeTrash - 1}$`) }).waitFor();
+    check(true, 'trashing an entry through its Dashboard context menu refreshes the list and counts');
+
     await second.page.locator('.wb-world').click();
     await second.page.getByRole('menuitem', { name: 'Switch world' }).click();
     await presence(page).getByText('Only you right now').waitFor();

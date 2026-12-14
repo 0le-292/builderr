@@ -129,7 +129,7 @@ function CalendarGrid({ calendar }: { calendar: ActivityCalendar }) {
           {LEVELS.map((level) => <span className="dashboard-day" key={level} data-level={level} aria-hidden />)}
           {t('dashboard.moreActivity')}
         </span>
-        {inspected && <span className="dashboard-calendar-tooltip" role="tooltip">{inspected.label}</span>}
+        {inspected && <span className="dashboard-calendar-tooltip wb-number" role="tooltip">{inspected.label}</span>}
       </div>
     </>
   );

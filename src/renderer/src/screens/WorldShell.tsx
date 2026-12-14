@@ -114,6 +114,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
   const [imageError, setImageError] = useState<{ id: string; text: string } | null>(null);
   const [imageEdit, setImageEdit] = useState<Pick<EntryDetail, 'id' | 'updatedAt' | 'updatedBy'>>();
   const [connectionsRevision, setConnectionsRevision] = useState(0);
+  const [editRevision, setEditRevision] = useState(0);
   const [switcherOpen, setSwitcherOpen] = useState<'search' | SpecialView['kind'] | null>(null);
   /** The search page is open while this is set. */
   const [searchOpen, setSearchOpen] = useState(false);
@@ -332,6 +333,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
       const rest = (list ?? []).filter((x) => x.id !== e.id);
       return e.trashedAt ? rest : [...rest, summary];
     });
+    setEditRevision((revision) => revision + 1);
   }, []);
 
   const applyImage = (entry: EntryDetail) => {
@@ -504,6 +506,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
 
   const connectionsChanged = () => {
     setConnectionsRevision((n) => n + 1);
+    setEditRevision((revision) => revision + 1);
     // Both endpoints count as edited. Keep a more recent local edit if one arrived meanwhile.
     void api.entries(world.id).then((list) => {
       const byId = new Map(list.map((entry) => [entry.id, entry]));
@@ -542,25 +545,30 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
     }
   };
 
+  const networkEntry = networkId ? (entries?.find((e) => e.id === networkId) ?? null) : null;
+  const specialViewEntry = specialView ? entries?.find((e) => e.id === specialView.id) : undefined;
+
   // The page shown right now, as the history sees it. Every change the author makes is a step;
   // Back/Forward move the history first, so the page they show is no new step.
   const place: Place = trashView ?? (settingsOpen
     ? { kind: 'settings' }
     : searchOpen
       ? { kind: 'search', query: searchQuery }
-      : networkId
-        ? { kind: 'network', id: networkId }
-        : specialView
+      : networkEntry
+        ? { kind: 'network', id: networkEntry.id }
+        : specialView && specialViewEntry
         ? specialView
         : timeline
         ? { kind: 'timeline', highlight: timeline.highlight }
-        : selectedId
-        ? { kind: 'entry', id: selectedId }
+        : selected
+        ? { kind: 'entry', id: selected.id }
         : { kind: 'dashboard' });
   const placeKey = JSON.stringify(place);
   const dashboardOpen = place.kind === 'dashboard';
   useLayoutEffect(() => {
-    if (dashboardOpen && contentRef.current) contentRef.current.scrollTop = 0;
+    if (!dashboardOpen) return;
+    if (contentRef.current) contentRef.current.scrollTop = 0;
+    setWriting(false);
   }, [dashboardOpen, contentRef]);
 
   /** Skip pages whose Entry is no longer available in that view. */
@@ -681,8 +689,6 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
   };
 
   const panelOpen = layout.panelOpen && !writing;
-  const networkEntry = networkId ? (entries?.find((e) => e.id === networkId) ?? null) : null;
-  const specialViewEntry = specialView ? entries?.find((e) => e.id === specialView.id) : undefined;
   const entryShown = selected && !trashView && !settingsOpen && !searchOpen && !networkEntry && !specialViewEntry && !timeline;
   const inspectedTrashEntry = trashView?.kind === 'trashed-entry' ? trash?.find((entry) => entry.id === trashView.id) : undefined;
   const trashActions = {
@@ -994,7 +1000,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
               onDismissRevision={() => setRevisionNotice(null)}
             />
           ) : (
-            entries && dashboardOpen && <DashboardPage world={world} types={typeById} entries={entries} onOpen={openEntry} settings={dashboard} />
+            entries && dashboardOpen && <DashboardPage world={world} types={typeById} entries={entries} onOpen={openEntry} settings={dashboard} editRevision={editRevision} />
           )}
         </div>
       </main>

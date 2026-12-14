@@ -6,7 +6,7 @@ import type { ConnectionState } from '../api/connection';
 import { hasUnsavedText } from '../editor/saver';
 import { whenSaved } from '../editor/text-saves';
 import { formatRelative, t } from '../i18n/i18n';
-import { Button, Checkbox, Icon, TypeIcon } from '../ui/components';
+import { Button, Checkbox, Icon, TypeIcon, useDismiss } from '../ui/components';
 import { ActivityCalendarPanel } from './DashboardCalendar';
 import { DashboardStatus, useDashboardData, useDashboardLive, useDashboardPages } from './dashboard-data';
 
@@ -25,9 +25,10 @@ type Props = EntryLinks & {
   world: WorldInfo;
   entries: EntrySummary[];
   settings: DashboardSettings;
+  editRevision: number;
 };
 
-export function DashboardPage({ world, entries, types, onOpen, settings }: Props) {
+export function DashboardPage({ world, entries, types, onOpen, settings, editRevision }: Props) {
   const { preferences, onChange, error } = settings;
   const [ready, setReady] = useState(() => !hasUnsavedText());
   useEffect(() => {
@@ -38,7 +39,8 @@ export function DashboardPage({ world, entries, types, onOpen, settings }: Props
     return () => { active = false; };
   }, [ready, world.id]);
   const remote = !!world.remote;
-  const { connection, revision } = useDashboardLive(world.id, remote);
+  const { connection, revision: liveRevision } = useDashboardLive(world.id, remote);
+  const revision = liveRevision + editRevision;
   const links = { types, onOpen };
   const sections = DASHBOARD_SECTIONS.filter((section) => section !== 'whosHere' || remote);
   const visible = (section: typeof sections[number]) => !preferences.hidden.includes(section);
@@ -62,7 +64,7 @@ export function DashboardPage({ world, entries, types, onOpen, settings }: Props
             months={preferences.calendarMonths}
             onChange={(calendarMonths) => onChange({ ...preferences, calendarMonths })}
           />}
-          {remote && visible('whosHere') && <PresencePanel connection={connection} entries={entries} {...links} />}
+          {remote && visible('whosHere') && <WhosHerePanel worldId={world.id} connection={connection} entries={entries} {...links} />}
           {visible('needsWork') && <NeedsWorkPanel worldId={world.id} revision={revision} {...links} />}
         </div>}
       </div>}
@@ -77,23 +79,10 @@ function Customize({ sections, preferences, onChange }: {
 }) {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const dismiss = (event: PointerEvent) => {
-      if (!root.current?.contains(event.target as Node)) setOpen(false);
-    };
-    const escape = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return;
-      setOpen(false);
-      root.current?.querySelector('button')?.focus();
-    };
-    document.addEventListener('pointerdown', dismiss);
-    document.addEventListener('keydown', escape);
-    return () => {
-      document.removeEventListener('pointerdown', dismiss);
-      document.removeEventListener('keydown', escape);
-    };
-  }, [open]);
+  useDismiss(root, open, (event) => {
+    setOpen(false);
+    if (event.type === 'keydown') root.current?.querySelector('button')?.focus();
+  });
 
   return (
     <div className="dashboard-customize" ref={root}>
@@ -123,7 +112,7 @@ function DashboardEntryLink({ id, name, type, onOpen }: {
   onOpen: EntryLinks['onOpen'];
 }) {
   return (
-    <button className="wb-entry-link dashboard-entry-link" type="button" onClick={() => onOpen(id)}>
+    <button className="wb-entry-link dashboard-entry-link" type="button" data-entry-id={id} onClick={() => onOpen(id)}>
       {type && <TypeIcon type={type.baseType} />}
       <span className="wb-entry-link-name">{name}</span>
     </button>
@@ -143,9 +132,9 @@ function DashboardList<T>({ section, result, empty, renderRows }: {
       {data && (data.rows.length > 0
         ? <ul className="dashboard-list">{renderRows(data.rows)}</ul>
         : <p className="dashboard-muted">{empty}</p>)}
-      {data?.nextCursor && <Button className="dashboard-next" variant="ghost" size="sm" icon="chevron-down" disabled={busy}
-        onClick={() => void showMore()}>{t('dashboard.showMore')}</Button>}
-      <DashboardStatus pending={!data} error={error} />
+      {data?.nextCursor && <Button className="dashboard-next" variant="ghost" size="sm" icon="chevron-down" aria-disabled={busy || undefined}
+        onClick={showMore}>{t('dashboard.showMore')}</Button>}
+      <DashboardStatus pending={!data || busy} error={busy ? undefined : error} />
     </section>
   );
 }
@@ -168,7 +157,7 @@ function RecentlyEditedPanel({ worldId, empty, revision, types, onOpen }: EntryL
         return (
           <li className="dashboard-row" key={`${key}:${occurrence}`}>
             <DashboardEntryLink id={row.entryId} name={row.entryName} type={types.get(row.typeId)} onOpen={onOpen} />
-            <span className="dashboard-muted dashboard-row-meta text-label">{t('dashboard.recentMeta', {
+            <span className="dashboard-muted dashboard-row-meta text-label wb-number">{t('dashboard.recentMeta', {
               author: row.authorName,
               changes: row.kinds.map((kind) => t(`dashboard.changes.${kind}`)).join(t('app.listSeparator')),
               when: formatRelative(row.changedAt),
@@ -188,7 +177,7 @@ function CountsPanel({ worldId, revision }: { worldId: string; revision: number 
       {data && <dl className="dashboard-stats">
         {(['entries', 'relations', 'events'] as const).map((count) => (
           <div key={count}>
-            <dt className="dashboard-muted">{t(`dashboard.counts.${count}`)}</dt>
+            <dt className="dashboard-muted text-label">{t(`dashboard.counts.${count}`)}</dt>
             <dd className="text-ui-strong">{data[count].toLocaleString(t('app.locale'))}</dd>
           </div>
         ))}
@@ -198,24 +187,24 @@ function CountsPanel({ worldId, revision }: { worldId: string; revision: number 
   );
 }
 
-function PresencePanel({ connection, entries, types, onOpen }: EntryLinks & {
-  connection: ConnectionState; entries: EntrySummary[];
+function WhosHerePanel({ worldId, connection, entries, types, onOpen }: EntryLinks & {
+  worldId: string; connection: ConnectionState; entries: EntrySummary[];
 }) {
   const others = connection.whosHere.filter(({ id }) => id !== connection.accountId);
   const entryById = new Map(entries.map((entry) => [entry.id, entry]));
   return (
     <section className="dashboard-panel" aria-label={t('dashboard.sections.whosHere')}>
       <h2 className="text-section">{t('dashboard.sections.whosHere')}</h2>
-      {!connection.online ? <p className="dashboard-muted">{t('live.offline')}</p>
-        : !connection.accountId ? <DashboardStatus pending />
+      {connection.worldId !== worldId || (connection.online && !connection.accountId) ? <DashboardStatus pending />
+        : !connection.online ? <p className="dashboard-muted">{t('live.offline')}</p>
         : others.length === 0 ? <p className="dashboard-muted">{t('dashboard.onlyYou')}</p> : (
-          <ul className="dashboard-presence-list">
+          <ul className="dashboard-whos-here-list">
             {others.map((author) => {
               const locked = [...connection.locks]
                 .filter(([, holder]) => holder.accountId === author.id)
                 .flatMap(([id]) => entryById.get(id) ?? []);
               return (
-                <li className="dashboard-presence" key={author.id}>
+                <li className="dashboard-whos-here" key={author.id}>
                   <span>{author.writerName}</span>
                   {locked.length > 0 && <>
                     <span className="dashboard-muted">{t('dashboard.isEditing')}</span>

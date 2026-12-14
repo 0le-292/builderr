@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { DashboardPage } from '../../../shared/dashboard';
 import { codeOf } from '../api/client';
 import { connectionState, subscribeToConnection } from '../api/connection';
@@ -40,74 +40,82 @@ export function useDashboardLive(worldId: string, remote: boolean) {
   return live;
 }
 
-export function useDashboardData<T>(load: () => Promise<T>, revision: number) {
-  const [data, setData] = useState<T>();
-  const [error, setError] = useState<string>();
+export function useDashboardData<T>(load: (revision: number, previous?: T) => Promise<T>, revision: number) {
+  const [result, setResult] = useState<{ data?: T; error?: string; settledLoad?: typeof load }>({});
+  const started = useRef<{
+    load: typeof load;
+    revision: number;
+    previousResult: typeof result;
+    startedAt: number;
+  }>(undefined);
+
+  useEffect(() => () => { started.current = undefined; }, []);
   useEffect(() => {
-    let active = true;
-    void load().then((result) => {
-      if (!active) return;
-      setData(result);
-      setError(undefined);
-    }, (failure) => {
-      if (active) setError(errorText(codeOf(failure)));
-    });
-    return () => { active = false; };
-  }, [load, revision]);
-  return { data, error };
+    const lastRequest = started.current;
+    // Finish the running request before using the latest revision. Even a slow response
+    // must reach the screen when changes keep arriving.
+    if (lastRequest && (lastRequest.previousResult === result ||
+      (lastRequest.load === load && lastRequest.revision === revision))) return;
+    const run = () => {
+      const request = { load, revision, previousResult: result, startedAt: performance.now() };
+      started.current = request;
+      void load(revision, result.data).then((data) => {
+        if (started.current === request) setResult({ data, settledLoad: load });
+      }, (failure) => {
+        if (started.current === request) {
+          setResult({ data: result.data, error: errorText(codeOf(failure)), settledLoad: load });
+        }
+      });
+    };
+    // A queued refresh can start late. Keep the next live refresh a second from
+    // that actual start, even if its change notification arrived sooner.
+    if (lastRequest?.load === load) {
+      const delay = lastRequest.startedAt + LIVE_RELOAD_MS - performance.now();
+      if (delay > 0) {
+        const timer = setTimeout(run, Math.ceil(delay));
+        return () => clearTimeout(timer);
+      }
+    }
+    run();
+  }, [load, revision, result]);
+  return result;
 }
+
+type LoadedPages<T> = DashboardPage<T> & { revision: number; pages: number; attempt: number };
 
 export function useDashboardPages<T>(
   load: (after?: string) => Promise<DashboardPage<T>>,
   revision: number,
 ) {
-  const [data, setData] = useState<DashboardPage<T>>();
-  const [busy, setBusy] = useState(true);
-  const [error, setError] = useState<string>();
-  const loadedPages = useRef(1);
-  const request = useRef(0);
-
-  useEffect(() => {
-    const id = ++request.current;
-    setBusy(true);
-    setError(undefined);
-    // Rebuild cursors after live changes and keep the number of pages already opened.
-    const refresh = async () => {
-      const first = await load();
-      let nextCursor = first.nextCursor;
-      const rows = [...first.rows];
-      for (let page = 1; page < loadedPages.current && nextCursor && request.current === id; page++) {
-        const next = await load(nextCursor);
-        rows.push(...next.rows);
-        nextCursor = next.nextCursor;
-      }
-      return { rows, nextCursor };
-    };
-    void refresh().then((result) => {
-      if (request.current === id) setData(result);
-    }, (failure) => {
-      if (request.current === id) setError(errorText(codeOf(failure)));
-    }).finally(() => {
-      if (request.current === id) setBusy(false);
-    });
-    return () => { request.current++; };
-  }, [load, revision]);
-
-  const showMore = async () => {
-    if (busy || !data?.nextCursor) return;
-    const id = ++request.current;
-    setBusy(true);
-    setError(undefined);
-    try {
-      const next = await load(data.nextCursor);
-      if (request.current !== id) return;
-      loadedPages.current++;
-      setData({ rows: [...data.rows, ...next.rows], nextCursor: next.nextCursor });
-    } catch (failure) {
-      if (request.current === id) setError(errorText(codeOf(failure)));
-    } finally {
-      if (request.current === id) setBusy(false);
+  const [{ pages, attempt }, setRequested] = useState({ pages: 1, attempt: 0 });
+  const loadPages = useCallback(async (
+    revision: number, previous?: LoadedPages<T>,
+  ): Promise<LoadedPages<T>> => {
+    if (previous?.revision === revision && previous.pages + 1 === pages && previous.nextCursor) {
+      const next = await load(previous.nextCursor);
+      return { rows: [...previous.rows, ...next.rows], nextCursor: next.nextCursor, revision, pages, attempt };
     }
+
+    // Rebuild cursors against the current list, keeping the requested depth through live changes.
+    const first = await load();
+    let nextCursor = first.nextCursor;
+    const rows = [...first.rows];
+    for (let page = 1; page < pages && nextCursor; page++) {
+      const next = await load(nextCursor);
+      rows.push(...next.rows);
+      nextCursor = next.nextCursor;
+    }
+    return { rows, nextCursor, revision, pages, attempt };
+  }, [load, pages, attempt]);
+  const { data, error, settledLoad } = useDashboardData(loadPages, revision);
+  const busy = data?.attempt !== attempt && settledLoad !== loadPages;
+
+  const showMore = () => {
+    if (busy || !data?.nextCursor) return;
+    setRequested((current) => ({
+      pages: data.attempt === current.attempt ? current.pages + 1 : current.pages,
+      attempt: current.attempt + 1,
+    }));
   };
 
   return { data, error, busy, showMore };

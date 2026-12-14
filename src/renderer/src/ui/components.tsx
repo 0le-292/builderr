@@ -185,11 +185,11 @@ export function TypeTag({ type, label }: { type: BaseType; label: string }) {
 }
 
 /** Calls onClose when the author clicks outside `ref` or presses Escape while `open`. */
-export function useDismiss(ref: RefObject<HTMLElement | null>, open: boolean, onClose: () => void) {
+export function useDismiss(ref: RefObject<HTMLElement | null>, open: boolean, onClose: (event: MouseEvent | KeyboardEvent) => void) {
   useEffect(() => {
     if (!open) return;
-    const onDown = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && onClose();
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    const onDown = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && onClose(e);
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose(e);
     window.addEventListener('mousedown', onDown);
     window.addEventListener('keydown', onKey);
     return () => {
