@@ -8,9 +8,11 @@ import { createHmac, randomBytes } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import type { AppState, CreateWorldInput, RecentWorld, WorldInfo } from '../shared/api';
+import { storedAccent, type AppearancePreferences } from '../shared/accent-colors';
+import { THEMES } from '../shared/design.generated';
 import { UUID_PATTERN } from '../shared/server-api';
 import { checkAuthorName } from '../shared/validation';
-import { AppSettingsStore, placeTreeExpansion } from './app-settings';
+import { AppSettingsStore, dashboardPreferences, placeTreeExpansion } from './app-settings';
 import type { AppUpdates } from './app-updates';
 import { localWritingAuthor } from './author-list';
 import { asUpdateInput, fail, onError, readJson } from './http';
@@ -85,14 +87,29 @@ export function createApp(options: ServerOptions) {
     return {
       authorName: s.authorName,
       theme: s.theme,
+      accent: s.accent,
       recentWorlds,
       lastWorldPath: s.lastWorldPath,
       defaultWorldsDir: options.defaultWorldsDir,
       layout: s.layout,
+      dashboard: s.dashboard,
     };
   };
 
   app.get('/api/app', (c) => c.json(appState()));
+
+  app.patch('/api/app/appearance', async (c) => {
+    const body = await readJson(c);
+    if (!body || (!('theme' in body) && !('accent' in body))) return fail(c, 'invalid_input');
+    const patch: Partial<AppearancePreferences> = {};
+    if ('theme' in body) {
+      const theme = THEMES.find((theme) => theme === body.theme);
+      if (!theme) return fail(c, 'invalid_input');
+      patch.theme = theme;
+    }
+    if ('accent' in body) patch.accent = storedAccent(body.accent);
+    return c.json(settings.setAppearance(patch));
+  });
 
   if (updates) {
     app.get('/api/app/updates', (c) => c.json(updates.state()));
@@ -130,6 +147,13 @@ export function createApp(options: ServerOptions) {
       : placeTreeExpansion(body.expandedPlaceTree);
     if (!expandedPlaceTree) return fail(c, 'invalid_input');
     settings.setLayout({ sidebarOpen: body.sidebarOpen, panelOpen: body.panelOpen, expandedPlaceTree });
+    return c.json(appState());
+  });
+
+  app.put('/api/app/dashboard', async (c) => {
+    const body = await readJson(c);
+    if (!body) return fail(c, 'invalid_input');
+    settings.setDashboard(dashboardPreferences(body));
     return c.json(appState());
   });
 

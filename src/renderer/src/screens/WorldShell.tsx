@@ -1,10 +1,11 @@
 // The window while a World is open: sidebar, Title Bar, the open Entry (or the
-// World's home page, settings, search, Network, Family Tree, Structure or Timeline), Writing Mode and the dialogs.
+// World's Dashboard, settings, search, Network, Family Tree, Structure or Timeline), Writing Mode and the dialogs.
 // Ctrl+K anywhere opens the Quick Switcher (in the editor only without selected text, see WebLink).
 // The mouse's side buttons go Back/Forward through the pages opened before (navigation/history.ts).
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
+import type { AppearancePreferences } from '../../../shared/accent-colors';
 import type { EntryDetail, EntrySummary, EntryTypeInfo, LayoutPrefs, PlaceTreeEntry, RelationInfo, TrashedEntry, WorldInfo, WorldTypes } from '../../../shared/api';
 import { IMAGE_MEDIA_TYPES, isStructureType } from '../../../shared/api';
 import { saveBeforeClose } from '../api/before-close';
@@ -15,11 +16,12 @@ import { onTextConflict, saveEntryText } from '../editor/EntryEditor';
 import { plainText } from '../../../shared/text';
 import type { LiveScope } from '../../../shared/server-api';
 import { hasClosedSaveFailure, saveAllEditors, subscribeToClosedSaveFailures } from '../editor/saver';
-import { errorText, formatRelative, formatWorldDateWithEra, t, typeLabel } from '../i18n/i18n';
+import { errorText, t } from '../i18n/i18n';
 import { NavHistory, type Place } from '../navigation/history';
 import type { DiagramViewport } from '../ui/diagram-zoom';
-import { Button, TypeIcon, useScrollingClass } from '../ui/components';
+import { Button, useScrollingClass } from '../ui/components';
 import { isTextTarget, requestContextMenu, type MenuEntry } from '../ui/ContextMenu';
+import { DashboardPage, type DashboardSettings } from './DashboardPage';
 import { EntryPage } from './EntryPage';
 import { FamilyTreePage } from './FamilyTreePage';
 import { NetworkPage, newNetworkMemory, prepareStructureNetwork, type NetworkMemory } from './NetworkPage';
@@ -40,6 +42,9 @@ interface Props {
   world: WorldInfo;
   authorName: string;
   layout: LayoutPrefs;
+  appearance: AppearancePreferences;
+  onAppearance: (patch: Partial<AppearancePreferences>) => Promise<void>;
+  dashboard: DashboardSettings;
   onWorld: (w: WorldInfo) => void;
   onSwitchWorld: () => Promise<void>;
   onOpenMoved: () => Promise<void>;
@@ -57,7 +62,7 @@ const TOAST_MS = 8000;
 /** Changes of others arrive in bursts (one save per second while typing): reload at most this often. */
 const LIVE_RELOAD_MS = 1000;
 
-export function WorldShell({ world, authorName, layout: savedLayout, onWorld, onSwitchWorld, onOpenMoved }: Props) {
+export function WorldShell({ world, authorName, layout: savedLayout, appearance, onAppearance, dashboard, onWorld, onSwitchWorld, onOpenMoved }: Props) {
   const readOnly = !!world.moved;
   const [membersOpen, setMembersOpen] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
@@ -109,6 +114,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
   const [imageError, setImageError] = useState<{ id: string; text: string } | null>(null);
   const [imageEdit, setImageEdit] = useState<Pick<EntryDetail, 'id' | 'updatedAt' | 'updatedBy'>>();
   const [connectionsRevision, setConnectionsRevision] = useState(0);
+  const [editRevision, setEditRevision] = useState(0);
   const [switcherOpen, setSwitcherOpen] = useState<'search' | SpecialView['kind'] | null>(null);
   /** The search page is open while this is set. */
   const [searchOpen, setSearchOpen] = useState(false);
@@ -327,6 +333,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
       const rest = (list ?? []).filter((x) => x.id !== e.id);
       return e.trashedAt ? rest : [...rest, summary];
     });
+    setEditRevision((revision) => revision + 1);
   }, []);
 
   const applyImage = (entry: EntryDetail) => {
@@ -499,6 +506,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
 
   const connectionsChanged = () => {
     setConnectionsRevision((n) => n + 1);
+    setEditRevision((revision) => revision + 1);
     // Both endpoints count as edited. Keep a more recent local edit if one arrived meanwhile.
     void api.entries(world.id).then((list) => {
       const byId = new Map(list.map((entry) => [entry.id, entry]));
@@ -537,22 +545,31 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
     }
   };
 
+  const networkEntry = networkId ? (entries?.find((e) => e.id === networkId) ?? null) : null;
+  const specialViewEntry = specialView ? entries?.find((e) => e.id === specialView.id) : undefined;
+
   // The page shown right now, as the history sees it. Every change the author makes is a step;
   // Back/Forward move the history first, so the page they show is no new step.
   const place: Place = trashView ?? (settingsOpen
     ? { kind: 'settings' }
     : searchOpen
       ? { kind: 'search', query: searchQuery }
-      : networkId
-        ? { kind: 'network', id: networkId }
-        : specialView
+      : networkEntry
+        ? { kind: 'network', id: networkEntry.id }
+        : specialView && specialViewEntry
         ? specialView
         : timeline
         ? { kind: 'timeline', highlight: timeline.highlight }
-        : selectedId
-        ? { kind: 'entry', id: selectedId }
-        : { kind: 'home' });
+        : selected
+        ? { kind: 'entry', id: selected.id }
+        : { kind: 'dashboard' });
   const placeKey = JSON.stringify(place);
+  const dashboardOpen = place.kind === 'dashboard';
+  useLayoutEffect(() => {
+    if (!dashboardOpen) return;
+    if (contentRef.current) contentRef.current.scrollTop = 0;
+    setWriting(false);
+  }, [dashboardOpen, contentRef]);
 
   /** Skip pages whose Entry is no longer available in that view. */
   const gone = useCallback(
@@ -581,7 +598,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
       setSettingsOpen(p.kind === 'settings');
       setSearchOpen(p.kind === 'search');
       if (p.kind === 'search') setSearchQuery(p.query);
-      if (p.kind === 'home') setSelectedId(null);
+      if (p.kind === 'dashboard') setSelectedId(null);
       if (p.kind !== 'network') setNetworkId(null);
       setSpecialView(null);
       if (p.kind !== 'timeline') setTimeline(null);
@@ -672,8 +689,6 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
   };
 
   const panelOpen = layout.panelOpen && !writing;
-  const networkEntry = networkId ? (entries?.find((e) => e.id === networkId) ?? null) : null;
-  const specialViewEntry = specialView ? entries?.find((e) => e.id === specialView.id) : undefined;
   const entryShown = selected && !trashView && !settingsOpen && !searchOpen && !networkEntry && !specialViewEntry && !timeline;
   const inspectedTrashEntry = trashView?.kind === 'trashed-entry' ? trash?.find((entry) => entry.id === trashView.id) : undefined;
   const trashActions = {
@@ -837,6 +852,8 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
             })
           }
           onOpenEntry={(id) => openEntry(id)}
+          dashboardOpen={dashboardOpen}
+          onDashboard={() => show({ kind: 'dashboard' })}
           timelineOpen={!!timeline && !settingsOpen && !searchOpen}
           onTimeline={() => openTimeline(null)}
           sync={live ? syncStatus(connection) : undefined}
@@ -889,6 +906,8 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
               world={world}
               catalog={catalog}
               entries={entries}
+              appearance={appearance}
+              onAppearance={onAppearance}
               onWorld={(updated) => {
                 if (updated.present.value !== world.present.value) timelineMemory.current.view = null;
                 onWorld(updated);
@@ -981,7 +1000,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
               onDismissRevision={() => setRevisionNotice(null)}
             />
           ) : (
-            entries && <WorldHome world={world} types={typeById} entries={entries} onOpen={openEntry} onNew={() => setNewEntryOpen(true)} />
+            entries && dashboardOpen && <DashboardPage world={world} types={typeById} entries={entries} onOpen={openEntry} settings={dashboard} editRevision={editRevision} />
           )}
         </div>
       </main>
@@ -1053,60 +1072,6 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
           onConfirm={() => void permanentlyDelete()}
         />,
         document.body,
-      )}
-    </div>
-  );
-}
-
-const RECENT_MAX = 8;
-
-interface HomeProps {
-  world: WorldInfo;
-  types: Map<string, EntryTypeInfo>;
-  entries: EntrySummary[];
-  onOpen: (id: string) => void;
-  onNew: () => void;
-}
-
-/** What the World shows while no Entry is open: its name, the Present and the latest edits. */
-function WorldHome({ world, types, entries, onOpen, onNew }: HomeProps) {
-  const recent = [...entries].sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : -1)).slice(0, RECENT_MAX);
-  return (
-    <div className="shell-page">
-      <h1 className="shell-world-title text-entry-title">{world.name}</h1>
-      <p className="shell-world-meta text-ui">{t('shell.present', { date: formatWorldDateWithEra(world.present, world.eraSuffix) })}</p>
-      {recent.length === 0 ? (
-        <div className="shell-empty">
-          <p className="text-ui-strong">{t('shell.emptyTitle')}</p>
-          <p className="text-ui">{t('shell.emptyBody')}</p>
-          {!world.moved && <div className="shell-empty-action">
-            <Button variant="primary" icon="plus" onClick={onNew}>
-              {t('shell.newEntry')}
-            </Button>
-          </div>}
-        </div>
-      ) : (
-        <section className="start-section">
-          <h2 className="start-section-title text-section">{t('shell.recentTitle')}</h2>
-          <ul className="start-list">
-            {recent.map((e) => {
-              const ty = types.get(e.typeId);
-              return (
-                <li key={e.id}>
-                  <button type="button" className="start-world-open" data-entry-id={e.id} onClick={() => onOpen(e.id)}>
-                    {ty && <TypeIcon type={ty.baseType} />}
-                    <span className="start-world-text">
-                      <span className="start-world-name text-ui-strong">{e.name}</span>
-                      <span className="start-world-path text-caption">
-                        {t('shell.recentMeta', { type: ty ? typeLabel(ty) : '', when: formatRelative(e.updatedAt) })}
-                      </span>
-                    </span>
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-        </section>
       )}
     </div>
   );

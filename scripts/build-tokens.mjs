@@ -46,9 +46,12 @@ const textClasses = tokens.type.groups.flatMap((g) =>
 // Every var(--x) used in the app's CSS must exist, or the layout silently falls apart.
 const css0 = [fontFaces, rootVars.join('\n'), ...themeBlocks].join('\n');
 const defined = new Set([...css0.matchAll(/--([a-z0-9-]+):/g)].map((m) => m[1]));
-const extra = new Set(['duration-fast', 'duration-base', 'ease']); // motion, defined in components.css
+const extra = new Set([
+  'duration-fast', 'duration-base', 'ease', // Motion in components.css.
+  'weeks', // The number of calendar columns, supplied by DashboardCalendar.
+]);
 const missing = new Set();
-const appCss = ['components.css', 'app.css'].map((file) => [file, readFileSync(resolve(root, 'src/renderer/src/styles', file), 'utf8')]);
+const appCss = ['components.css', 'app.css', 'dashboard.css'].map((file) => [file, readFileSync(resolve(root, 'src/renderer/src/styles', file), 'utf8')]);
 // Local helpers in the app's own CSS (e.g. --tl-color for the Timeline marks) count as defined,
 // but only when they just pass on a design variable, so no raw value slips in this way.
 for (const [file, text] of appCss) {
@@ -69,15 +72,25 @@ if (missing.size) {
 const css = [header, fontFaces, `:root {\n${rootVars.join('\n')}\n}`, ...themeBlocks, ...textClasses].join('\n\n') + '\n';
 writeFileSync(resolve(root, 'src/renderer/src/styles/tokens.css'), css);
 
-// The main process needs a few values before any CSS is loaded (window background).
-const surface = Object.fromEntries(
-  themes.map((theme) => [theme, tokens.color.tokens.find((t) => t.name === 'surface').value[theme]]),
-);
+// Share the window background and the inputs for the appearance calculation.
+const color = (theme, name) => tokens.color.tokens.find((t) => t.name === name).value[theme];
+const perTheme = (values) => Object.fromEntries(themes.map((theme) => [theme, values(theme)]));
+const accentChoices = tokens.color.tokens
+  .filter((token) => token.name.startsWith('accent-choice-'))
+  .map((token) => token.name.slice('accent-choice-'.length));
 const ts = `${header.replace('/*', '//').replace(' */', '')}
 export const THEMES = ${JSON.stringify(themes)} as const;
 export type ThemeId = (typeof THEMES)[number];
 export const DEFAULT_THEME: ThemeId = ${JSON.stringify(themes[0])};
-export const THEME_SURFACE: Record<ThemeId, string> = ${JSON.stringify(surface)};
+export const THEME_SURFACE: Record<ThemeId, string> = ${JSON.stringify(perTheme((theme) => color(theme, 'surface')))};
+export const ACCENT_CHOICES = ${JSON.stringify(accentChoices)} as const;
+export const THEME_ACCENTS = ${JSON.stringify(perTheme((theme) => Object.fromEntries(
+  accentChoices.map((id) => [id, color(theme, `accent-choice-${id}`)]),
+)))};
+export const THEME_ACCENT_CONTRAST = ${JSON.stringify(perTheme((theme) => ({
+  raised: color(theme, 'surface-raised'), active: color(theme, 'surface-active'),
+  ink: color(theme, 'ink'), dark: color(theme, 'on-accent'),
+})))};
 `;
 writeFileSync(resolve(root, 'src/shared/design.generated.ts'), ts);
 

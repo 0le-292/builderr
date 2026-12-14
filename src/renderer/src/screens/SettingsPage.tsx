@@ -1,6 +1,7 @@
 // Settings for this installation and the open World, shown in place of the entry page.
 
 import { useState } from 'react';
+import type { AppearancePreferences } from '../../../shared/accent-colors';
 import {
   BASE_TYPES,
   type BaseType,
@@ -18,6 +19,7 @@ import { api, codeOf } from '../api/client';
 import { errorText, fieldLabel, optionLabel, t, typeLabel, type TextKey } from '../i18n/i18n';
 import { Button, ConfirmDialog, Input, MenuItem, TypeIcon, useMenu } from '../ui/components';
 import { AppUpdateSettings } from './AppUpdates';
+import { AppearanceSettings } from './AppearanceSettings';
 import { FieldForm } from './FieldForm';
 import { InlineText } from './FieldsPanel';
 import { RelationSettings } from './RelationSettings';
@@ -40,12 +42,14 @@ interface Props {
   world: WorldInfo;
   catalog: WorldTypes;
   entries: EntrySummary[];
+  appearance: AppearancePreferences;
+  onAppearance: (patch: Partial<AppearancePreferences>) => Promise<void>;
   onWorld: (world: WorldInfo) => void;
   onTypes: (types: WorldTypes) => void;
   onClose: () => void;
 }
 
-export function SettingsPage({ world, catalog, entries, onWorld, onTypes, onClose }: Props) {
+export function SettingsPage({ world, catalog, entries, appearance, onAppearance, onWorld, onTypes, onClose }: Props) {
   const [tab, setTab] = useState<SettingsTab>('general');
   return (
     <div className="settings">
@@ -71,7 +75,10 @@ export function SettingsPage({ world, catalog, entries, onWorld, onTypes, onClos
           ))}
         </div>
         <div className="settings-body" id="settings-panel" role="tabpanel" aria-labelledby={`settings-tab-${tab}`}>
-          {tab === 'general' && <AppUpdateSettings />}
+          {tab === 'general' && <>
+            <AppUpdateSettings />
+            <AppearanceSettings appearance={appearance} onSave={onAppearance} />
+          </>}
           {tab === 'world' && <WorldSettings world={world} onSaved={onWorld} />}
           {tab === 'types' && <TypeSettings worldId={world.id} catalog={catalog} entries={entries} onTypes={onTypes} onOpenList={setTab} />}
           {tab === 'relations' && <RelationSettings worldId={world.id} />}

@@ -1,11 +1,9 @@
+import type { ChangeKind } from '../shared/change-log';
 import { transaction } from './db/transaction';
 import type { WorldDb } from './db/world-db';
 
 // These are computer timestamps. World Dates use the calendar in ADR 0003.
 export const now = () => new Date().toISOString();
-
-type ChangeKind = 'text' | 'field' | 'alias' | 'image' | 'relation' | 'trash' | 'restore'
-  | 'delete_forever' | 'settings' | 'create' | 'rename';
 
 /** Called within the same transaction as the change. A text save updates its Revision's log row for each affected kind. */
 export function recordChange(

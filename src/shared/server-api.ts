@@ -5,7 +5,7 @@
  * Raised only when an app and a server of different versions can no longer work
  * together. The app compares it when connecting ("Server needs update" / "Please update Builderr").
  */
-export const INTERFACE_VERSION = 3;
+export const INTERFACE_VERSION = 4;
 
 /** Answered without signing in. */
 export interface ServerInfo {
@@ -107,8 +107,10 @@ export type LockReason = 'claimed' | 'released' | 'taken_over' | 'expired' | 'tr
 
 /** Messages on the live connection, sent as `data: <JSON>`. */
 export type LiveEvent =
-  /** First message: this program's id and all current Edit Locks of the World. */
-  | { type: 'hello'; clientId: string; locks: Record<string, LockHolder> }
+  /** First message: this program, the connected Accounts and all current Edit Locks. */
+  | { type: 'hello'; clientId: string; accountId: string; whosHere: AccountRef[]; locks: Record<string, LockHolder> }
+  /** The connected Accounts changed. Join with Edit Locks by accountId. */
+  | { type: 'whos_here'; whosHere: AccountRef[] }
   /** Another program changed something. */
   | { type: 'changed'; scopes: LiveScope[]; entryId: string | null }
   /** An Edit Lock began, moved or ended. `previous` is the holder before, `by` who moved the Entry to the Trash. */

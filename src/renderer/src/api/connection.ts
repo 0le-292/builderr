@@ -3,7 +3,7 @@
 // API client, the live connection and the screens can share it.
 
 import { useSyncExternalStore } from 'react';
-import type { LockHolder } from '../../../shared/server-api';
+import type { AccountRef, LockHolder } from '../../../shared/server-api';
 
 export type SyncStatus = 'saved' | 'saving' | 'offline';
 
@@ -15,13 +15,15 @@ export interface ConnectionState {
   online: boolean;
   /** This program, as the server knows it. Null until the first live message. */
   clientId: string | null;
+  accountId: string | null;
+  whosHere: readonly AccountRef[];
   locks: ReadonlyMap<string, LockHolder>;
   /** Changes sent and not yet answered, plus editor text not yet sent. */
   writing: number;
   unsavedText: boolean;
 }
 
-const EMPTY: ConnectionState = { worldId: null, serverName: '', online: true, clientId: null, locks: new Map(), writing: 0, unsavedText: false };
+const EMPTY: ConnectionState = { worldId: null, serverName: '', online: true, clientId: null, accountId: null, whosHere: [], locks: new Map(), writing: 0, unsavedText: false };
 let state = EMPTY;
 const listeners = new Set<() => void>();
 

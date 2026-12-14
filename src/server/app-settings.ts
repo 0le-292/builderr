@@ -7,7 +7,12 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from '
 import { dirname, join } from 'node:path';
 import type { ConnectedServer, ServerWorld } from '../shared/server-api';
 import type { LayoutPrefs } from '../shared/api';
+import {
+  CALENDAR_MONTHS, DASHBOARD_DEFAULTS, DASHBOARD_SECTIONS,
+  type CalendarMonths, type DashboardPreferences, type DashboardSection,
+} from '../shared/dashboard';
 import type { UpdatePreferences } from '../shared/app-updates';
+import { DEFAULT_ACCENT, storedAccent, type AppearancePreferences } from '../shared/accent-colors';
 import { DEFAULT_THEME, THEMES, type ThemeId } from '../shared/design.generated';
 
 import type { LocalAuthor } from './author-list';
@@ -24,14 +29,14 @@ export interface StoredServer extends ConnectedServer {
   cachedWorlds?: ServerWorld[];
 }
 
-export interface AppSettings {
+export interface AppSettings extends AppearancePreferences {
   authorName: string | null;
   authorId: string | null;
   previousAuthorNames: string[];
-  theme: ThemeId;
   recentWorlds: StoredRecentWorld[];
   lastWorldPath: string | null;
   layout: LayoutPrefs;
+  dashboard: DashboardPreferences;
   updates: UpdatePreferences;
   servers: StoredServer[];
 }
@@ -42,9 +47,11 @@ const DEFAULTS: AppSettings = {
   authorId: null,
   previousAuthorNames: [],
   theme: DEFAULT_THEME,
+  accent: DEFAULT_ACCENT,
   recentWorlds: [],
   lastWorldPath: null,
   layout: DEFAULT_LAYOUT,
+  dashboard: DASHBOARD_DEFAULTS,
   servers: [],
   updates: { autoUpdate: true, lastCheck: null, pendingInstall: null },
 };
@@ -110,6 +117,16 @@ export class AppSettingsStore {
     this.update({ layout });
   }
 
+  setAppearance(patch: Partial<AppearancePreferences>): AppearancePreferences {
+    this.update(patch);
+    const { theme, accent } = this.settings;
+    return { theme, accent };
+  }
+
+  setDashboard(dashboard: DashboardPreferences): void {
+    this.update({ dashboard });
+  }
+
   getUpdatePreferences(): UpdatePreferences {
     return structuredClone(this.settings.updates);
   }
@@ -150,6 +167,7 @@ export class AppSettingsStore {
         previousAuthorNames: Array.isArray(raw.previousAuthorNames)
           ? raw.previousAuthorNames.filter((name) => typeof name === 'string' && name.length > 0) : [],
         theme: THEMES.includes(raw.theme as ThemeId) ? (raw.theme as ThemeId) : DEFAULT_THEME,
+        accent: storedAccent(raw.accent),
         recentWorlds: Array.isArray(raw.recentWorlds)
           ? raw.recentWorlds
               .filter((w) => w && typeof w.path === 'string' && typeof w.name === 'string')
@@ -161,6 +179,7 @@ export class AppSettingsStore {
           panelOpen: typeof raw.layout?.panelOpen === 'boolean' ? raw.layout.panelOpen : DEFAULT_LAYOUT.panelOpen,
           expandedPlaceTree: placeTreeExpansion(raw.layout?.expandedPlaceTree) ?? [],
         },
+        dashboard: dashboardPreferences(raw.dashboard),
         updates: storedUpdatePreferences(raw.updates),
         servers: Array.isArray(raw.servers) ? raw.servers.filter((server) =>
           server && typeof server.id === 'string' && typeof server.address === 'string'
@@ -172,6 +191,18 @@ export class AppSettingsStore {
       return structuredClone(DEFAULTS);
     }
   }
+}
+
+export function dashboardPreferences(raw: unknown): DashboardPreferences {
+  const values = raw as { hidden?: unknown; calendarMonths?: unknown } | null | undefined;
+  const { hidden, calendarMonths } = values ?? {};
+  return {
+    hidden: Array.isArray(hidden) && hidden.every((section: unknown) =>
+      DASHBOARD_SECTIONS.includes(section as DashboardSection))
+      ? [...new Set<DashboardSection>(hidden)]
+      : [...DASHBOARD_DEFAULTS.hidden],
+    calendarMonths: CALENDAR_MONTHS.find((months) => months === calendarMonths) ?? DASHBOARD_DEFAULTS.calendarMonths,
+  };
 }
 
 function storedUpdatePreferences(raw: UpdatePreferences | undefined): UpdatePreferences {
