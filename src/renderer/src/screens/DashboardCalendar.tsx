@@ -2,7 +2,7 @@ import { useCallback, useMemo, useRef, useState, type CSSProperties, type Keyboa
 import { CALENDAR_MONTHS, type ActivityCalendar, type CalendarMonths } from '../../../shared/dashboard';
 import { api } from '../api/client';
 import { t } from '../i18n/i18n';
-import { Button, useScrollingClass } from '../ui/components';
+import { Button } from '../ui/components';
 import { DashboardStatus, useDashboardData } from './dashboard-data';
 
 const WEEK_DAYS = 7;
@@ -70,7 +70,21 @@ function calendarDays({ from, through, days }: ActivityCalendar) {
       label: [fullDate.format(date), ...(authors ?? [t('dashboard.noActivity')])].join(t('dashboard.activitySeparator')),
     });
   }
+  // Drop the label of a month that only gets a sliver at the start, so it cannot collide with the next one.
+  const [first, second] = result.filter(({ month }) => month);
+  if (first && second && second.week - first.week < 3) first.month = null;
   return result;
+}
+
+/** Grid positions of the first and last week that lie outside the range, e.g. the rest of this week. */
+function outsideDays(days: ReturnType<typeof calendarDays>) {
+  const first = days[0];
+  const last = days.at(-1);
+  if (!first || !last) return [];
+  return [
+    ...Array.from({ length: first.row - 2 }, (_, i) => ({ week: first.week, row: i + 2 })),
+    ...Array.from({ length: WEEK_DAYS + 1 - last.row }, (_, i) => ({ week: last.week, row: last.row + i + 1 })),
+  ];
 }
 
 function CalendarGrid({ calendar }: { calendar: ActivityCalendar }) {
@@ -78,7 +92,6 @@ function CalendarGrid({ calendar }: { calendar: ActivityCalendar }) {
   const [hovered, setHovered] = useState<string>();
   const [focused, setFocused] = useState<string>();
   const [tabStop, setTabStop] = useState<string>();
-  const scroll = useScrollingClass<HTMLDivElement>();
   const grid = useRef<HTMLDivElement>(null);
   const inspected = days.find((day) => day.key === (hovered ?? focused));
   const defaultTabStop = days.some(({ key }) => key === tabStop) ? tabStop : days[0]?.key;
@@ -96,7 +109,7 @@ function CalendarGrid({ calendar }: { calendar: ActivityCalendar }) {
   };
   return (
     <>
-      <div className="dashboard-calendar-scroll wb-scroll" ref={scroll}>
+      <div className="dashboard-calendar-fit">
         <div className="dashboard-calendar-grid text-caption" ref={grid}
           style={{ '--weeks': (days.at(-1)?.week ?? 1) - 1 } as CSSProperties}>
           {(['monday', 'wednesday', 'friday'] as const).map((weekday, index) => (
@@ -118,18 +131,22 @@ function CalendarGrid({ calendar }: { calendar: ActivityCalendar }) {
               onClick={() => setFocused(day.key)}
             />
           ))}
+          {outsideDays(days).map(({ week, row }) => (
+            <span className="dashboard-day is-outside" key={`${week}-${row}`} style={{ gridColumn: week, gridRow: row }} aria-hidden />
+          ))}
           {days.filter(({ month }) => month).map(({ key, week, month }) => (
             <span key={key} className="dashboard-month dashboard-muted" style={{ gridColumn: week, gridRow: 1 }} aria-hidden>{month}</span>
           ))}
         </div>
       </div>
       <div className="dashboard-calendar-foot text-caption">
-        <span className="dashboard-legend dashboard-muted">
-          {t('dashboard.lessActivity')}
-          {LEVELS.map((level) => <span className="dashboard-day" key={level} data-level={level} aria-hidden />)}
-          {t('dashboard.moreActivity')}
-        </span>
-        {inspected && <span className="dashboard-calendar-tooltip wb-number" role="tooltip">{inspected.label}</span>}
+        {inspected ? <span className="dashboard-calendar-tooltip wb-number" role="tooltip">{inspected.label}</span> : (
+          <span className="dashboard-legend dashboard-muted">
+            {t('dashboard.lessActivity')}
+            {LEVELS.map((level) => <span className="dashboard-day" key={level} data-level={level} aria-hidden />)}
+            {t('dashboard.moreActivity')}
+          </span>
+        )}
       </div>
     </>
   );

@@ -78,6 +78,8 @@ export function activityCalendar(
   const lastDay = new Date(start);
   lastDay.setUTCMonth(lastDay.getUTCMonth() + 1, 0);
   start.setUTCDate(Math.min(day, lastDay.getUTCDate()));
+  // The calendar draws whole weeks, so the range starts on the Monday of that week.
+  start.setUTCDate(start.getUTCDate() - (start.getUTCDay() + 6) % 7);
   const from = start.toISOString().slice(0, 10);
 
   type Change = { entryId: string; authorId: string; authorName: string; changedAt: string };

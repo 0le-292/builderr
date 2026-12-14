@@ -45,7 +45,8 @@ export function DashboardPage({ world, entries, types, onOpen, settings, editRev
   const sections = DASHBOARD_SECTIONS.filter((section) => section !== 'whosHere' || remote);
   const visible = (section: typeof sections[number]) => !preferences.hidden.includes(section);
   const showRecent = visible('recentlyEdited');
-  const showRight = sections.some((section) => section !== 'recentlyEdited' && visible(section));
+  // Statistics and Activity Calendar span the whole width, so a whole year fits without scrolling.
+  const showSide = sections.some((section) => (section === 'whosHere' || section === 'needsWork') && visible(section));
 
   return (
     <div className="dashboard text-ui">
@@ -54,19 +55,21 @@ export function DashboardPage({ world, entries, types, onOpen, settings, editRev
         <Customize sections={sections} preferences={preferences} onChange={onChange} />
       </header>
       {error && <p className="dashboard-error" role="alert">{error}</p>}
-      {!ready ? <DashboardStatus pending /> : <div className={`dashboard-board${showRecent && showRight ? ' has-two-columns' : ''}`}>
-        {showRecent && <RecentlyEditedPanel worldId={world.id} empty={entries.length === 0} revision={revision} {...links} />}
-        {showRight && <div className="dashboard-rail">
-          {visible('counts') && <CountsPanel worldId={world.id} revision={revision} />}
-          {visible('activityCalendar') && <ActivityCalendarPanel
-            worldId={world.id}
-            revision={revision}
-            months={preferences.calendarMonths}
-            onChange={(calendarMonths) => onChange({ ...preferences, calendarMonths })}
-          />}
-          {remote && visible('whosHere') && <WhosHerePanel worldId={world.id} connection={connection} entries={entries} {...links} />}
-          {visible('needsWork') && <NeedsWorkPanel worldId={world.id} revision={revision} {...links} />}
-        </div>}
+      {!ready ? <DashboardStatus pending /> : <div className="dashboard-stack">
+        {visible('counts') && <CountsPanel worldId={world.id} revision={revision} />}
+        {visible('activityCalendar') && <ActivityCalendarPanel
+          worldId={world.id}
+          revision={revision}
+          months={preferences.calendarMonths}
+          onChange={(calendarMonths) => onChange({ ...preferences, calendarMonths })}
+        />}
+        <div className={`dashboard-board${showRecent && showSide ? ' has-two-columns' : ''}`}>
+          {showRecent && <RecentlyEditedPanel worldId={world.id} empty={entries.length === 0} revision={revision} {...links} />}
+          {showSide && <div className="dashboard-rail">
+            {remote && visible('whosHere') && <WhosHerePanel worldId={world.id} connection={connection} entries={entries} {...links} />}
+            {visible('needsWork') && <NeedsWorkPanel worldId={world.id} revision={revision} {...links} />}
+          </div>}
+        </div>
       </div>}
     </div>
   );

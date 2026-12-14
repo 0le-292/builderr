@@ -24,8 +24,7 @@
 .dashboard-options .check input:focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring); outline-offset: var(--focus-ring-width); }
 .dashboard-options .check { min-height: var(--size-row); padding-inline: var(--space-2); }
 
-.dashboard-board, .dashboard-rail { display: grid; align-items: start; gap: var(--space-5); min-width: 0; }
-.dashboard-board > :only-child { width: 100%; max-width: var(--width-prose); }
+.dashboard-stack, .dashboard-board, .dashboard-rail { display: grid; align-items: start; gap: var(--space-5); min-width: 0; }
 @container (min-width: 820px) {
   .dashboard-board.has-two-columns { grid-template-columns: minmax(0, 1fr) minmax(0, calc(var(--width-dialog) + var(--space-4))); }
 }
@@ -81,23 +80,22 @@
 }
 .dashboard-period { display: flex; flex-wrap: wrap; gap: var(--space-1); }
 .dashboard-period [aria-pressed="true"] { background: var(--surface-active); color: var(--ink); }
-.dashboard-calendar-scroll {
-  overflow: auto;
-  padding: var(--space-1);
-  margin: calc(-1 * var(--space-1));
-  scroll-padding-inline-start: calc(var(--space-6) + var(--space-1) + var(--focus-ring-width));
-}
+.dashboard-calendar-fit { container-type: inline-size; }
 .dashboard-calendar-grid {
   display: grid;
-  grid-template-columns: var(--space-6) repeat(var(--weeks), minmax(calc(var(--space-3) - var(--line-width)), var(--space-3)));
-  grid-template-rows: var(--space-5) repeat(7, var(--space-3));
-  gap: var(--space-1);
-  width: min(100%, calc(var(--space-6) + var(--weeks) * (var(--space-3) + var(--space-1))));
-  min-width: calc(var(--space-6) + var(--weeks) * (calc(var(--space-3) - var(--line-width)) + var(--space-1)));
+  /* Cells share the panel width, up to a maximum size; spare room is split evenly on both sides. */
+  grid-template-columns: var(--space-6) repeat(var(--weeks), minmax(0, var(--space-4)));
+  grid-template-rows: var(--space-5);
+  grid-auto-rows: auto;
+  justify-content: center;
+  gap: clamp(var(--line-width), 0.4cqi, var(--space-1));
 }
 .dashboard-weekday, .dashboard-month { align-self: center; white-space: nowrap; }
-.dashboard-weekday { grid-column: 1; position: sticky; inset-inline-start: 0; background: var(--surface); z-index: 2; }
-.dashboard-day { padding: 0; border: 0; border-radius: var(--radius-sm); background: var(--calendar-activity-0); }
+/* No height of their own: otherwise the labelled rows grow taller than the others. */
+.dashboard-weekday { grid-column: 1; display: flex; align-items: center; block-size: 0; }
+.dashboard-day { padding: 0; border: 0; border-radius: min(var(--radius-sm), 25%); background: var(--calendar-activity-0); }
+.dashboard-calendar-grid .dashboard-day { aspect-ratio: 1; min-width: 0; }
+.dashboard-day.is-outside { background: transparent; box-shadow: inset 0 0 0 var(--line-width) var(--line); }
 .dashboard-day[data-level="1"] { background: var(--calendar-activity-1); }
 .dashboard-day[data-level="2"] { background: var(--calendar-activity-2); }
 .dashboard-day[data-level="3"] { background: var(--calendar-activity-3); }
@@ -110,10 +108,8 @@ button.dashboard-day:focus-visible {
 }
 .dashboard-calendar-foot {
   display: flex;
+  justify-content: center;
   align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: var(--space-1) var(--space-2);
   min-height: var(--size-control);
   margin-block-start: var(--space-2);
   margin-block-end: var(--space-1);
@@ -122,7 +118,6 @@ p.dashboard-muted { margin: 0; }
 .dashboard-legend { display: flex; align-items: center; gap: var(--space-1); }
 .dashboard-legend .dashboard-day { width: var(--space-2); height: var(--space-2); border-radius: var(--line-width); }
 .dashboard-calendar-tooltip {
-  margin-inline-start: auto;
   padding: var(--space-1) var(--space-2);
   border: var(--line-width) solid var(--line-strong);
   border-radius: var(--radius-md);
