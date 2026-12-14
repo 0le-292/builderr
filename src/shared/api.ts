@@ -2,6 +2,7 @@
 // Shared by both sides so they can never drift apart.
 
 import type { WorldDate } from './calendar';
+import type { DashboardPreferences } from './dashboard';
 import type { ThemeId } from './design.generated';
 import type { TextDoc } from './text';
 import type { TimeSpan } from './time-span';
@@ -45,6 +46,7 @@ export interface AppState {
   /** Suggested place for new worlds. */
   defaultWorldsDir: string;
   layout: LayoutPrefs;
+  dashboard: DashboardPreferences;
 }
 
 /** Which panels and Place Tree branches are open. Remembered per installation. */

@@ -10,7 +10,7 @@ import { resolve } from 'node:path';
 import type { AppState, CreateWorldInput, RecentWorld, WorldInfo } from '../shared/api';
 import { UUID_PATTERN } from '../shared/server-api';
 import { checkAuthorName } from '../shared/validation';
-import { AppSettingsStore, placeTreeExpansion } from './app-settings';
+import { AppSettingsStore, dashboardPreferences, placeTreeExpansion } from './app-settings';
 import type { AppUpdates } from './app-updates';
 import { localWritingAuthor } from './author-list';
 import { asUpdateInput, fail, onError, readJson } from './http';
@@ -89,6 +89,7 @@ export function createApp(options: ServerOptions) {
       lastWorldPath: s.lastWorldPath,
       defaultWorldsDir: options.defaultWorldsDir,
       layout: s.layout,
+      dashboard: s.dashboard,
     };
   };
 
@@ -130,6 +131,13 @@ export function createApp(options: ServerOptions) {
       : placeTreeExpansion(body.expandedPlaceTree);
     if (!expandedPlaceTree) return fail(c, 'invalid_input');
     settings.setLayout({ sidebarOpen: body.sidebarOpen, panelOpen: body.panelOpen, expandedPlaceTree });
+    return c.json(appState());
+  });
+
+  app.put('/api/app/dashboard', async (c) => {
+    const body = await readJson(c);
+    if (!body) return fail(c, 'invalid_input');
+    settings.setDashboard(dashboardPreferences(body));
     return c.json(appState());
   });
 

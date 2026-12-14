@@ -59,7 +59,7 @@ async function twoPrograms() {
   await settle();
   const catalog = (await tarin.call('GET', '/relation-types')).body as { types: Array<{ id: string; key: string }> };
   const locatedIn = catalog.types.find((t) => t.key === 'located-in')!.id;
-  return { s, live, locatedIn, world, tarin, mara, entry, tarinAccount, maraAccount, advance: (ms: number) => { now += ms; } };
+  return { s, live, locatedIn, world, tarin, mara, entry, program, tarinAccount, maraAccount, advance: (ms: number) => { now += ms; } };
 }
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
@@ -68,7 +68,10 @@ const locksOf = (events: LiveEvent[]) => events.filter((e) => e.type === 'lock')
 describe('live connection', () => {
   it('starts with the World\'s Edit Locks and reports what others change', async () => {
     const p = await twoPrograms();
-    expect(p.mara.events[0]).toEqual({ type: 'hello', clientId: p.mara.clientId, locks: {} });
+    expect(p.mara.events[0]).toEqual({
+      type: 'hello', clientId: p.mara.clientId, accountId: p.maraAccount.id, locks: {},
+      whosHere: [{ id: p.tarinAccount.id, writerName: 'Tarin' }, { id: p.maraAccount.id, writerName: 'Mara' }],
+    });
     // Mara hears about Tarin's new Entry, Tarin not about his own.
     expect(p.mara.events).toContainEqual({ type: 'changed', scopes: ['entry'], entryId: null });
     expect(p.tarin.events.filter((e) => e.type === 'changed')).toEqual([]);
@@ -96,6 +99,52 @@ describe('live connection', () => {
     });
     const first = (await late.body!.pipeThrough(new TextDecoderStream()).getReader().read()).value!;
     expect(JSON.parse(first.slice(6)).locks[p.entry.id]).toMatchObject({ clientId: p.tarin.clientId, writerName: 'Tarin' });
+  });
+});
+
+describe("Who's Here", () => {
+  it('announces arrivals and departures, counts an Account once, and pairs it with its Edit Lock', async () => {
+    const p = await twoPrograms();
+    const tarin = { id: p.tarinAccount.id, writerName: 'Tarin' };
+    const mara = { id: p.maraAccount.id, writerName: 'Mara' };
+    expect(p.tarin.events).toContainEqual({ type: 'whos_here', whosHere: [tarin, mara] });
+
+    await p.mara.call('PUT', `/entries/${p.entry.id}/lock`);
+    const secondMara = p.program(p.maraAccount.token);
+    await secondMara.connect();
+    expect(secondMara.events[0]).toMatchObject({
+      type: 'hello',
+      accountId: mara.id,
+      whosHere: [tarin, mara],
+      locks: { [p.entry.id]: { accountId: mara.id, clientId: p.mara.clientId, writerName: 'Mara' } },
+    });
+
+    secondMara.disconnect();
+    await settle();
+    expect(p.tarin.events.at(-1)).toEqual({ type: 'whos_here', whosHere: [tarin, mara] });
+    await p.mara.call('DELETE', `/entries/${p.entry.id}/lock`);
+    p.mara.disconnect();
+    await settle();
+    expect(p.tarin.events.at(-1)).toEqual({ type: 'whos_here', whosHere: [tarin] });
+
+    await p.mara.connect();
+    await p.mara.call('PUT', `/entries/${p.entry.id}/lock`);
+    p.advance(LOCK_TIMEOUT_MS - 1);
+    await p.tarin.call('POST', '/live/ping');
+    p.live.sweep();
+    await settle();
+    expect(p.tarin.events.at(-1)).toMatchObject({ type: 'lock', holder: { accountId: mara.id } });
+
+    p.advance(1);
+    p.live.sweep(); // Mara's stream is still open, but she missed two minutes of pings.
+    await settle();
+    expect(p.tarin.events.at(-1)).toEqual({ type: 'whos_here', whosHere: [tarin] });
+    expect(locksOf(p.tarin.events).at(-1)).toMatchObject({ holder: null, reason: 'expired', entryId: p.entry.id });
+
+    await p.mara.connect();
+    expect(p.mara.events.filter((event) => event.type === 'hello').at(-1)).toMatchObject({
+      whosHere: [tarin, mara], locks: {},
+    });
   });
 });
 
@@ -141,6 +190,7 @@ describe('Edit Lock', () => {
     // Tarin's WLAN goes away.
     p.tarin.disconnect();
     p.advance(LOCK_TIMEOUT_MS);
+    await p.mara.call('POST', '/live/ping');
     p.live.sweep();
     await settle();
     expect(p.live.holder(p.world.id, p.entry.id)).toBeNull();
@@ -247,6 +297,19 @@ describe('the app between window and server', () => {
 
       // The lock taken through the app belongs to the program the live connection announced.
       const entry = (await local.call('POST', `/api/worlds/${created.id}/entries`, { typeId: 'place', name: 'Kethra IV' })).body;
+      const dashboard = `/api/worlds/${created.id}/dashboard`;
+      expect(await local.call('GET', `${dashboard}/counts`)).toEqual({
+        status: 200, body: { entries: 1, events: 0, relations: 0 },
+      });
+      expect((await local.call('GET', `${dashboard}/recently-edited`)).body.rows).toMatchObject([
+        { entryId: entry.id, authorName: 'Mara', kinds: ['create'] },
+      ]);
+      expect((await local.call('GET', `${dashboard}/needs-work`)).body.rows).toMatchObject([
+        { entryId: entry.id, reasons: ['no_text', 'not_connected'] },
+      ]);
+      expect((await local.call('GET', `${dashboard}/activity-calendar?months=3&timeZone=Pacific%2FAuckland`)).body.days)
+        .toMatchObject([{ entryCount: 1, authors: [{ authorName: 'Mara', entryCount: 1 }] }]);
+
       expect((await local.call('PUT', `/api/worlds/${created.id}/entries/${entry.id}/lock`)).status).toBe(204);
       const lock = JSON.parse((await reader.read()).value!.slice(6)) as LiveEvent;
       expect(lock).toMatchObject({ type: 'lock', reason: 'claimed', holder: { clientId: hello.type === 'hello' && hello.clientId } });

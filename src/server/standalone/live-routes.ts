@@ -51,7 +51,7 @@ export function liveRoutes(live: LiveHub, worlds: WorldStore) {
     const holder = holderOf(c);
     const worldId = c.req.param('id')!;
     const suffix = suffixOf(c);
-    live.touch(holder);
+    live.touch(worldId, holder);
     const locking = c.req.method !== 'GET' && LOCKING.exec(suffix);
     if (locking) {
       const other = live.claim(worldId, locking[1]!, holder);
