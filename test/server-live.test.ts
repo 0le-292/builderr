@@ -183,6 +183,7 @@ describe('Edit Lock', () => {
     await p.tarin.call('PUT', `/entries/${p.entry.id}/lock`);
     p.advance(LOCK_TIMEOUT_MS - 1000);
     await p.tarin.call('POST', '/live/ping');
+    await p.mara.call('POST', '/live/ping');
     p.advance(LOCK_TIMEOUT_MS - 1000);
     p.live.sweep();
     expect(p.live.holder(p.world.id, p.entry.id)).not.toBeNull();
