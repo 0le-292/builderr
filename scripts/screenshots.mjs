@@ -3032,8 +3032,10 @@ async function previousScreenshots() {
     canvas.getContext('2d').drawImage(bitmap, 0, 0);
     return canvas.toDataURL('image/png');
   }, [...readFileSync(imageAsset('halcyon-gate'))]);
-  await app.evaluate(({ clipboard, nativeImage }, png) => {
-    clipboard.writeImage(nativeImage.createFromDataURL(png));
+  await app.evaluate(({ clipboard, ClipboardItem }, png) => {
+    const bytes = Buffer.from(png.split(',')[1], 'base64');
+    const blob = new Blob([bytes], { type: 'image/png' });
+    return clipboard.write([new ClipboardItem({ 'image/png': blob })]);
   }, clipboardPng);
   await paragraphs.filter({ hasText: 'Halcyon Gate' }).click();
   await page.keyboard.press('End');
