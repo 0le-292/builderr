@@ -38,3 +38,7 @@ Die alten Entwürfe (`docs/entwuerfe/*.dc.html`) laufen nur in der Design-Fläch
 ## Entwürfe für M6 Server-Modus
 
 [Ansichten und Zustände aus Issue #48](../../docs/entwuerfe/README.md#m60-server-modus) mit je einer HTML-Seite und einem Bild. Die Entwürfe übernehmen den Startbildschirm und die Eintragsseite aus M5. Die Übersicht enthält die neuen Muster und offenen Prüfungen.
+
+## Entwürfe für M7 Dashboard & Appearance
+
+[Dashboard-Varianten und Appearance aus Issue #70](../../docs/entwuerfe/README.md#m70-dashboard--appearance) mit je einer HTML-Seite und einem Bild pro Zustand. Die Dashboard-Entwürfe und die eigene Akzentfarbe sind in Graphite aufgenommen. Das zweite Appearance-Bild zeigt Ink mit Brass.
