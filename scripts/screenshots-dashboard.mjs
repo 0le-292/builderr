@@ -116,8 +116,13 @@ export async function localDashboardScreenshots({ page, shot, check, date }) {
   });
 
   await page.setViewportSize({ width: 900, height: 560 });
-  check(await page.locator('.dashboard-calendar-scroll').evaluate((element) => element.scrollWidth > element.clientWidth),
-    'the 12-month calendar scrolls inside its panel at the minimum window width');
+  check(await calendar(page).evaluate((panel) => {
+    const box = panel.getBoundingClientRect();
+    const cells = [...panel.querySelectorAll('.dashboard-calendar-grid > *')].map((cell) => cell.getBoundingClientRect());
+    return panel.scrollWidth <= panel.clientWidth && cells.every((cell) => cell.left >= box.left && cell.right <= box.right);
+  }), 'the whole 12-month calendar fits its panel at the minimum window width');
+  check(await calendar(page).evaluate((panel) => panel.querySelectorAll('.dashboard-calendar-grid .dashboard-day').length % 7 === 0),
+    'the calendar shows whole weeks only');
   check(await page.locator('.shell-content').evaluate((element) => element.scrollWidth === element.clientWidth),
     'the Dashboard fits inside the minimum window width');
   await page.setViewportSize({ width: 1440, height: 900 });

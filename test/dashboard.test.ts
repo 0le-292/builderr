@@ -90,7 +90,7 @@ describe('Dashboard data', () => {
     const now = new Date('2026-05-31T12:00:00.000Z');
     const format = activityDateFormat('America/Los_Angeles');
     expect(activityCalendar(s.db, 3, format, now)).toEqual({
-      from: '2026-02-28',
+      from: '2026-02-23', // whole weeks: the Monday before February 28
       through: '2026-05-31',
       days: [
         { date: '2026-02-28', entryCount: 2, authors: [
@@ -100,8 +100,8 @@ describe('Dashboard data', () => {
         { date: '2026-03-01', entryCount: 1, authors: [{ authorId: s.mara, authorName: 'Mara', entryCount: 1 }] },
       ],
     });
-    expect(activityCalendar(s.db, 6, format, now).from).toBe('2025-11-30');
-    expect(activityCalendar(s.db, 12, format, now).from).toBe('2025-05-31');
+    expect(activityCalendar(s.db, 6, format, now).from).toBe('2025-11-24');
+    expect(activityCalendar(s.db, 12, format, now).from).toBe('2025-05-26');
     expect(activityCalendar(s.db, 3, activityDateFormat('UTC'), now).days).toHaveLength(1);
     expect((await s.getDashboard('activity-calendar?months=4')).status).toBe(400);
     expect((await s.getDashboard('activity-calendar?timeZone=not-a-zone')).status).toBe(400);
