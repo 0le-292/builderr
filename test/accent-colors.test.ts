@@ -17,6 +17,7 @@ describe.each(THEMES)('%s accents', (theme) => {
     const { variables: css } = accentColors(theme, setting);
     expect(css['--accent']).toBe(hex);
     expect(contrastRatio(css['--accent-text'], THEME_ACCENT_CONTRAST[theme].raised)).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio(css['--accent-text-active'], THEME_ACCENT_CONTRAST[theme].active)).toBeGreaterThanOrEqual(4.5);
     expect(contrastRatio(css['--on-accent'], hex)).toBeGreaterThanOrEqual(4.5);
     expect(contrastRatio(css['--on-accent-hover'], css['--accent-hover'])).toBeGreaterThanOrEqual(4.5);
   });

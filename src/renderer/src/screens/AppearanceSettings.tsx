@@ -66,7 +66,7 @@ export function AppearanceSettings({ appearance: { theme, accent }, onSave }: Pr
           {ACCENT_CHOICES.map((id) => (
             <div className="appearance-swatch text-caption" key={id}>
               <Button iconOnly style={{ backgroundColor: `var(--accent-choice-${id})` }}
-                aria-pressed={!custom && accent.kind === 'choice' && accent.id === id}
+                aria-pressed={accent.kind === 'choice' && accent.id === id}
                 onClick={() => {
                   setEditingCustom(false);
                   clearHexDraft();
@@ -78,8 +78,8 @@ export function AppearanceSettings({ appearance: { theme, accent }, onSave }: Pr
             </div>
           ))}
           <label className="appearance-swatch text-caption">
-            <span className="wb-btn wb-btn-icon appearance-custom-swatch" data-selected={custom}>
-              <Icon name="plus" />
+            <span className="wb-btn wb-btn-icon appearance-custom-swatch" data-selected={accent.kind === 'custom'}>
+              {accent.kind !== 'custom' && <Icon name="plus" />}
               <input className="appearance-picker" type="color" aria-label={t('appearance.chooseCustom')}
                 value={parseAccentHex(hexDraft) ?? hex}
                 onClick={() => setEditingCustom(true)}

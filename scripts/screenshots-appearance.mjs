@@ -24,6 +24,7 @@ export async function appearanceScreenshots({ launch, quit, shot, check, openSet
     const hex = () => page.getByRole('textbox', { name: 'Hex' });
     const notice = () => page.getByText('The accent color is lightened where it is used for text to keep it readable');
     const picker = page.getByLabel('Choose custom color');
+    const swatch = page.locator('.appearance-custom-swatch');
 
     await themeIs('graphite');
     await button('Lapis', true).waitFor();
@@ -33,12 +34,24 @@ export async function appearanceScreenshots({ launch, quit, shot, check, openSet
     await picker.evaluate((input) => input.addEventListener('click', (event) => event.preventDefault(), { once: true }));
     await picker.click();
     await hex().waitFor();
+    check(await button('Lapis', true).count() === 1 && await swatch.getAttribute('data-selected') === 'false',
+      'opening the picker leaves the applied preset selected');
+    await page.keyboard.press('Tab');
+    check(await hex().evaluate((input) => input === document.activeElement &&
+      getComputedStyle(input.parentElement).outlineStyle === 'solid'), 'the Hex field shows keyboard focus');
     await picker.evaluate((input) => {
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, '#ff70ba');
       input.dispatchEvent(new Event('input', { bubbles: true }));
       input.dispatchEvent(new Event('change', { bubbles: true }));
     });
     await page.waitForFunction(() => document.documentElement.style.getPropertyValue('--accent') === '#ff70ba');
+    await swatch.evaluate(async (element) => {
+      await Promise.all(element.getAnimations().map((animation) => animation.finished));
+    });
+    check(await swatch.getAttribute('data-selected') === 'true' &&
+      await swatch.locator('svg').count() === 0 &&
+      await swatch.evaluate((element) => getComputedStyle(element).backgroundColor) === 'rgb(255, 112, 186)',
+    'the Custom swatch shows the chosen color in place of the plus');
     await hex().fill('oops');
     await hex().press('Enter');
     await page.getByText('Enter a # followed by six hex digits').waitFor();
@@ -87,11 +100,11 @@ export async function appearanceScreenshots({ launch, quit, shot, check, openSet
       await shot(page, `m7.3-entry-${id}`);
       await page.locator('.entry-editor').press('Control+Home');
       await page.keyboard.type('@keth');
-      const match = page.locator('.wb-suggest-name mark').first();
+      const match = page.locator('.wb-suggest-item.is-active .wb-suggest-name mark').first();
       await match.waitFor();
       check(await match.evaluate((mark) => {
         const sample = document.createElement('span');
-        sample.style.color = 'var(--accent-text)';
+        sample.style.color = 'var(--accent-text-active)';
         mark.append(sample);
         const matching = getComputedStyle(mark).color === getComputedStyle(sample).color;
         sample.remove();

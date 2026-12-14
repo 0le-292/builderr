@@ -72,13 +72,13 @@ function AppContent() {
 
   const saveAppearance = (patch: Partial<AppearancePreferences>) => {
     // Keep rapid selections in order, even while the system picker is open.
-    const write = appearanceWrites.current.then(async () => {
+    const write = appearanceWrites.current.catch(() => undefined).then(async () => {
       const saved = await api.setAppearance(patch);
       setPhase((current) => current.kind === 'ready'
         ? { kind: 'ready', state: { ...current.state, ...saved } }
         : current);
     });
-    appearanceWrites.current = write.catch(() => undefined);
+    appearanceWrites.current = write;
     return write;
   };
 
@@ -144,7 +144,7 @@ function AppContent() {
           // fails, stay and let the author try saving again.
           if (!(await saveAllEditors())) return;
           await api.closeWorld(world.id).catch(() => undefined);
-          await appearanceWrites.current;
+          await appearanceWrites.current.catch(() => undefined);
           setWorld(null);
           setStartError(null);
           setState(await api.appState());

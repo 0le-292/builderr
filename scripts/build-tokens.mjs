@@ -85,7 +85,8 @@ export const THEME_ACCENTS = ${JSON.stringify(perTheme((theme) => Object.fromEnt
   accentChoices.map((id) => [id, color(theme, `accent-choice-${id}`)]),
 )))};
 export const THEME_ACCENT_CONTRAST = ${JSON.stringify(perTheme((theme) => ({
-  raised: color(theme, 'surface-raised'), ink: color(theme, 'ink'), dark: color(theme, 'on-accent'),
+  raised: color(theme, 'surface-raised'), active: color(theme, 'surface-active'),
+  ink: color(theme, 'ink'), dark: color(theme, 'on-accent'),
 })))};
 `;
 writeFileSync(resolve(root, 'src/shared/design.generated.ts'), ts);

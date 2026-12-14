@@ -146,7 +146,7 @@ export function accentColors(theme: ThemeId, setting: Accent) {
   const accent = accentHex(theme, setting);
   const lab = toOklab(accent);
   const [lightness, a, b] = lab;
-  const { raised, ink, dark } = THEME_ACCENT_CONTRAST[theme];
+  const { raised, active, ink, dark } = THEME_ACCENT_CONTRAST[theme];
   const hover = atLightness(Math.min(1, lightness + 0.05), a, b);
   const [r, g, blue] = rgb(accent);
   const [sr, sg, sb] = rgb(THEME_SURFACE[theme]);
@@ -159,6 +159,7 @@ export function accentColors(theme: ThemeId, setting: Accent) {
       '--accent-hover': hover,
       '--accent-soft': toHex([blend(r, sr), blend(g, sg), blend(blue, sb)]),
       '--accent-text': text,
+      '--accent-text-active': readableAccent(accent, active, lab),
       '--on-accent': foreground(accent, ink, dark),
       '--on-accent-hover': foreground(hover, ink, dark),
     },

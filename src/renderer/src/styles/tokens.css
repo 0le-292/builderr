@@ -132,6 +132,7 @@
   --accent-hover: #79b1f9;
   --accent-soft: #132946;
   --accent-text: #8cbaf7;
+  --accent-text-active: var(--accent-text);
   --on-accent: #08121f;
   --on-accent-hover: var(--on-accent);
   --focus-ring: #a8ceff;
@@ -196,6 +197,7 @@
   --accent-hover: #79b1f9;
   --accent-soft: #1d3451;
   --accent-text: #8cbaf7;
+  --accent-text-active: var(--accent-text);
   --on-accent: #08121f;
   --on-accent-hover: var(--on-accent);
   --focus-ring: #a8ceff;
