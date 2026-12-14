@@ -35,7 +35,7 @@ import { CALENDAR_MONTHS, DASHBOARD_DEFAULTS } from '../shared/dashboard';
 import { checkTextDoc } from '../shared/text';
 import { readTimeSpan, type TimeSpan } from '../shared/time-span';
 import { changeSettings } from './change-log';
-import { activityCalendar, activityDateFormat, dashboardCounts, needsWork, recentlyEdited } from './dashboard';
+import { activityCalendar, activityDateFormat, dashboardCounts, dashboardCursor, needsWork, recentlyEdited } from './dashboard';
 import type { WorldDb } from './db/world-db';
 import { EntryStore } from './entry-store';
 import { EntryViewStore } from './entry-views';
@@ -117,28 +117,30 @@ export function worldContentRoutes({ worlds, authorId, views }: WorldContentOpti
 
   const dashboardPath = '/api/worlds/:id/dashboard';
   app.get(`${dashboardPath}/recently-edited`, (c) => {
-    const offset = dashboardOffset(c.req.query('offset'));
-    if (offset === null) return fail(c, 'invalid_input');
-    return c.json(recentlyEdited(worlds.db(c.req.param('id')!), offset));
+    const raw = c.req.query('after');
+    const after = raw === undefined ? undefined : dashboardCursor(raw);
+    if (after === null || (after && (!/^\d+$/.test(after.id) || !Number.isSafeInteger(Number(after.id))))) return fail(c, 'invalid_input');
+    return c.json(recentlyEdited(worlds.db(c.req.param('id')!), after));
   });
   app.get(`${dashboardPath}/activity-calendar`, (c) => {
     const monthsQuery = c.req.query('months') ?? String(DASHBOARD_DEFAULTS.calendarMonths);
     const months = CALENDAR_MONTHS.find((value) => String(value) === monthsQuery);
     if (!months) return fail(c, 'invalid_input');
-    let format: Intl.DateTimeFormat;
+    let localDate: ReturnType<typeof activityDateFormat>;
     try {
-      format = activityDateFormat(c.req.query('timeZone') ?? 'UTC');
+      localDate = activityDateFormat(c.req.query('timeZone') ?? 'UTC');
     } catch (error) {
       if (error instanceof RangeError) return fail(c, 'invalid_input');
       throw error;
     }
-    return c.json(activityCalendar(worlds.db(c.req.param('id')!), months, format));
+    return c.json(activityCalendar(worlds.db(c.req.param('id')!), months, localDate));
   });
   app.get(`${dashboardPath}/counts`, (c) => c.json(dashboardCounts(worlds.db(c.req.param('id')!))));
   app.get(`${dashboardPath}/needs-work`, (c) => {
-    const offset = dashboardOffset(c.req.query('offset'));
-    if (offset === null) return fail(c, 'invalid_input');
-    return c.json(needsWork(worlds.db(c.req.param('id')!), offset));
+    const raw = c.req.query('after');
+    const after = raw === undefined ? undefined : dashboardCursor(raw);
+    if (after === null) return fail(c, 'invalid_input');
+    return c.json(needsWork(worlds.db(c.req.param('id')!), after));
   });
 
   app.post('/api/worlds/:id/entries', async (c) => {
@@ -578,9 +580,4 @@ function asRelationPatch(b: Record<string, unknown> | null): UpdateRelationInput
 function asIdList(b: Record<string, unknown> | null): string[] | null {
   const ids = b?.ids;
   return Array.isArray(ids) && ids.every((x) => typeof x === 'string') ? (ids as string[]) : null;
-}
-
-function dashboardOffset(raw = '0'): number | null {
-  const offset = Number(raw);
-  return /^\d+$/.test(raw) && Number.isSafeInteger(offset) ? offset : null;
 }

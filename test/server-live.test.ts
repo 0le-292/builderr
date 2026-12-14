@@ -1,18 +1,21 @@
-// Working at the same time (M6.5): two programs on one server, without network.
+// Working at the same time: two programs on one isolated server.
+import { serve } from '@hono/node-server';
 import { randomUUID } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { LiveHub } from '../src/server/standalone/live';
 import { CLIENT_HEADER, LOCK_TIMEOUT_MS, type LiveEvent } from '../src/shared/server-api';
+import { track } from './helpers';
 import { standaloneServer } from './server-helpers';
 
 const NEW_WORLD = { name: 'Andara', eraSuffix: 'GZ', present: '50214' };
 const text = (words: string) => ({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: words }] }] });
 
 /** Tarin owns "Andara", Mara is a Member. Each writes from a program of their own. The clock is ours. */
-async function twoPrograms() {
+async function twoPrograms(overHttp = false) {
   let now = Date.parse('2026-12-12T10:00:00Z');
   const live = new LiveHub(() => now, null);
-  const s = standaloneServer({ live });
+  const s = standaloneServer({ live, testServer: overHttp });
+  const request = overHttp ? await serveTestApp(s.app) : (path: string, init: RequestInit) => s.app.request(path, init);
   const tarinAccount = await s.register('Tarin');
   const maraAccount = await s.register('Mara');
   const world = (await tarinAccount.call('POST', '/api/worlds', NEW_WORLD)).body;
@@ -23,7 +26,7 @@ async function twoPrograms() {
     const clientId = randomUUID();
     const headers = { host: '100.64.0.1:4100', 'content-type': 'application/json', authorization: `Bearer ${token}`, [CLIENT_HEADER]: clientId };
     const call = async (method: string, path: string, body?: unknown) => {
-      const res = await s.app.request(base + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+      const res = await request(base + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
       const raw = await res.text();
       return { status: res.status, body: raw ? JSON.parse(raw) : null };
     };
@@ -31,11 +34,11 @@ async function twoPrograms() {
     let stop = () => {};
     const connect = async () => {
       const abort = new AbortController();
-      const res = await s.app.request(`${base}/live`, { headers, signal: abort.signal });
+      const res = await request(`${base}/live`, { headers, signal: abort.signal });
       expect(res.headers.get('content-type')).toBe('text/event-stream');
       const reader = res.body!.pipeThrough(new TextDecoderStream()).getReader();
       stop = () => { abort.abort(); void reader.cancel().catch(() => undefined); };
-      void (async () => {
+      const ended = (async () => {
         let buffer = '';
         for (;;) {
           const { done, value } = await reader.read().catch(() => ({ done: true, value: undefined }));
@@ -47,6 +50,7 @@ async function twoPrograms() {
         }
       })();
       await settle();
+      return { ended };
     };
     return { clientId, call, events, connect, disconnect: () => stop() };
   };
@@ -60,6 +64,18 @@ async function twoPrograms() {
   const catalog = (await tarin.call('GET', '/relation-types')).body as { types: Array<{ id: string; key: string }> };
   const locatedIn = catalog.types.find((t) => t.key === 'located-in')!.id;
   return { s, live, locatedIn, world, tarin, mara, entry, program, tarinAccount, maraAccount, advance: (ms: number) => { now += ms; } };
+}
+
+async function serveTestApp(app: ReturnType<typeof standaloneServer>['app']) {
+  const url = await new Promise<string>((resolve, reject) => {
+    const server = serve({ fetch: app.fetch, hostname: '127.0.0.1', port: 0 }, ({ port }) => resolve(`http://127.0.0.1:${port}`));
+    track({ worlds: { closeAll: () => {
+      server.close();
+      if ('closeAllConnections' in server) server.closeAllConnections();
+    } } });
+    server.once('error', reject);
+  });
+  return (path: string, init: RequestInit) => fetch(url + path, init);
 }
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
@@ -104,13 +120,14 @@ describe('live connection', () => {
 
 describe("Who's Here", () => {
   it('announces arrivals and departures, counts an Account once, and pairs it with its Edit Lock', async () => {
-    const p = await twoPrograms();
+    const p = await twoPrograms(true);
     const tarin = { id: p.tarinAccount.id, writerName: 'Tarin' };
     const mara = { id: p.maraAccount.id, writerName: 'Mara' };
     expect(p.tarin.events).toContainEqual({ type: 'whos_here', whosHere: [tarin, mara] });
 
     await p.mara.call('PUT', `/entries/${p.entry.id}/lock`);
     const secondMara = p.program(p.maraAccount.token);
+    const before = p.tarin.events.filter((event) => event.type === 'whos_here');
     await secondMara.connect();
     expect(secondMara.events[0]).toMatchObject({
       type: 'hello',
@@ -120,12 +137,14 @@ describe("Who's Here", () => {
     });
 
     secondMara.disconnect();
-    await settle();
-    expect(p.tarin.events.at(-1)).toEqual({ type: 'whos_here', whosHere: [tarin, mara] });
+    await p.maraAccount.call('PATCH', '/api/account', { writerName: 'Mara Vale' });
+    const renamed = { ...mara, writerName: 'Mara Vale' };
+    await expect.poll(() => p.tarin.events.filter((event) => event.type === 'whos_here')).toEqual([
+      ...before, { type: 'whos_here', whosHere: [tarin, renamed] },
+    ]);
     await p.mara.call('DELETE', `/entries/${p.entry.id}/lock`);
     p.mara.disconnect();
-    await settle();
-    expect(p.tarin.events.at(-1)).toEqual({ type: 'whos_here', whosHere: [tarin] });
+    await expect.poll(() => p.tarin.events.at(-1)).toEqual({ type: 'whos_here', whosHere: [tarin] });
 
     await p.mara.connect();
     await p.mara.call('PUT', `/entries/${p.entry.id}/lock`);
@@ -137,13 +156,23 @@ describe("Who's Here", () => {
 
     p.advance(1);
     p.live.sweep(); // Mara's stream is still open, but she missed two minutes of pings.
-    await settle();
-    expect(p.tarin.events.at(-1)).toEqual({ type: 'whos_here', whosHere: [tarin] });
+    await expect.poll(() => p.tarin.events.at(-1)).toEqual({ type: 'whos_here', whosHere: [tarin] });
     expect(locksOf(p.tarin.events).at(-1)).toMatchObject({ holder: null, reason: 'expired', entryId: p.entry.id });
 
     await p.mara.connect();
     expect(p.mara.events.filter((event) => event.type === 'hello').at(-1)).toMatchObject({
-      whosHere: [tarin, mara], locks: {},
+      whosHere: [tarin, renamed], locks: {},
+    });
+  });
+
+  it('replaces an old stream when the same program reconnects, and announces its later departure', async () => {
+    const p = await twoPrograms();
+    const { ended } = await p.mara.connect();
+    await p.mara.connect();
+    await ended;
+    p.mara.disconnect();
+    await expect.poll(() => p.tarin.events.at(-1)).toEqual({
+      type: 'whos_here', whosHere: [{ id: p.tarinAccount.id, writerName: 'Tarin' }],
     });
   });
 });

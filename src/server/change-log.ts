@@ -1,4 +1,4 @@
-import type { ChangeKind } from '../shared/dashboard';
+import type { ChangeKind } from '../shared/change-log';
 import { transaction } from './db/transaction';
 import type { WorldDb } from './db/world-db';
 

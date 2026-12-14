@@ -53,19 +53,20 @@ describe('Dashboard data', () => {
         { entryId: station.id, authorId: s.mara, changedAt: at(2), kinds: ['text'] },
         { entryId: station.id, authorId: ilya, changedAt: at(1), kinds: ['rename'] },
       ],
-      nextOffset: null,
+      nextCursor: null,
     });
 
     for (let second = 10; second < 31; second++) {
       recordChange(s.db, ilya, 'field', second % 2 ? station.id : moon.id, at(second));
     }
     const first = (await s.getDashboard('recently-edited')).body;
-    const second = (await s.getDashboard(`recently-edited?offset=${first.nextOffset}`)).body;
+    recordChange(s.db, ilya, 'rename', station.id, at(31));
+    const second = (await s.getDashboard(`recently-edited?after=${encodeURIComponent(first.nextCursor)}`)).body;
     expect(first.rows).toHaveLength(20);
     expect(first.rows.at(-1)).toMatchObject({ entryId: station.id, changedAt: at(11) });
     expect(second.rows.map(({ changedAt }: RecentlyEdited) => changedAt)).toEqual([at(10), at(6), at(2), at(1)]);
-    expect(second.nextOffset).toBeNull();
-    expect((await s.getDashboard('recently-edited?offset=-1')).status).toBe(400);
+    expect(second.nextCursor).toBeNull();
+    expect((await s.getDashboard('recently-edited?after=invalid')).status).toBe(400);
   });
 
   it('counts distinct Entries per author and day in the program time zone, including deleted Entries', async () => {
@@ -145,11 +146,17 @@ describe('Dashboard data', () => {
 
     for (let i = 0; i < 20; i++) await s.create(`Entry ${i}`);
     const first = (await s.getDashboard('needs-work')).body;
-    const second = (await s.getDashboard(`needs-work?offset=${first.nextOffset}`)).body;
+    await s.trash(first.rows[1].entryId);
+    const second = (await s.getDashboard(`needs-work?after=${encodeURIComponent(first.nextCursor)}`)).body;
     expect(first.rows).toHaveLength(20);
     expect(second.rows).toHaveLength(4);
-    expect(second.nextOffset).toBeNull();
+    expect(second.nextCursor).toBeNull();
     expect(new Set([...first.rows, ...second.rows].map(({ entryId }: NeedsWork) => entryId)).size).toBe(24);
+
+    await s.call('POST', `${s.base}/entries/${trashed.id}/restore`);
+    // Give the restore a unique timestamp without depending on the clock resolution of the test runner.
+    s.db.prepare("UPDATE change_log SET changed_at = '2027-01-01T00:00:00.000Z' WHERE entry_id = ? AND kind = 'restore'").run(trashed.id);
+    expect((await s.getDashboard('needs-work')).body.rows[0]).toMatchObject({ entryId: trashed.id, updatedAt: '2027-01-01T00:00:00.000Z' });
   });
 });
 

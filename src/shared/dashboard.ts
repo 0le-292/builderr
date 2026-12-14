@@ -1,3 +1,5 @@
+import type { ChangeKind } from './change-log';
+
 export const DASHBOARD_SECTIONS = ['recentlyEdited', 'activityCalendar', 'counts', 'whosHere', 'needsWork'] as const;
 export type DashboardSection = typeof DASHBOARD_SECTIONS[number];
 
@@ -10,9 +12,6 @@ export interface DashboardPreferences {
 }
 
 export const DASHBOARD_DEFAULTS: DashboardPreferences = { hidden: ['needsWork'], calendarMonths: 6 };
-
-export type ChangeKind = 'text' | 'field' | 'alias' | 'image' | 'relation' | 'trash' | 'restore'
-  | 'delete_forever' | 'settings' | 'create' | 'rename';
 
 interface DashboardEntry {
   entryId: string;
@@ -29,7 +28,8 @@ export interface RecentlyEdited extends DashboardEntry {
 
 export interface DashboardPage<T> {
   rows: T[];
-  nextOffset: number | null;
+  /** Pass back as `after` to continue below the last row. */
+  nextCursor: string | null;
 }
 
 export interface ActivityCalendar {
