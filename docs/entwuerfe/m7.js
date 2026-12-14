@@ -225,9 +225,10 @@ function AppearanceSettings({ ink }) {
               'aria-selected': label === 'General'
             }, label))))),
         h('div', { className: 'settings-body', role: 'tabpanel', 'aria-label': 'General' },
-          h(Appearance, { ink }),
-          h('div', { className: 'form-stack' },
+          // Version and Auto-update stay on top (user decision on PR #76), Appearance follows below.
+          h('div', { className: 'form-stack m7-updates' },
             h('span', { className: 'text-ui' }, 'Installed version 0.5.0'),
             h('label', { className: 'check text-ui' }, h('input', { type: 'checkbox', defaultChecked: true }), 'Auto-update'),
-            h('div', null, h(W.Button, { size: 'sm' }, 'Check for updates')))))));
+            h('div', null, h(W.Button, { size: 'sm' }, 'Check for updates'))),
+          h(Appearance, { ink })))));
 }

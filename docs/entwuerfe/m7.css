@@ -91,7 +91,8 @@
 }
 .m7-empty { margin: 0; }
 
-.m7-appearance { display: grid; gap: var(--space-5); padding-block-end: var(--space-6); margin-block-end: var(--space-6); border-block-end: var(--line-width) solid var(--line); }
+.m7-updates { padding-block-end: var(--space-6); margin-block-end: var(--space-6); border-block-end: var(--line-width) solid var(--line); }
+.m7-appearance { display: grid; gap: var(--space-5); }
 .m7-appearance fieldset { display: grid; gap: var(--space-2); margin: 0; padding: 0; border: 0; }
 .m7-appearance legend { margin-block-end: var(--space-2); padding: 0; }
 .m7-themes, .m7-swatches { display: flex; flex-wrap: wrap; gap: var(--space-2); }

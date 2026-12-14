@@ -57,7 +57,14 @@ Die gefüllten Ansichten zeigen je 20 zusammengefasste Änderungen mit „Show m
 
 **Abweichungen.** Der Tooltip und der Hinweis zur Lesbarkeit sind als feste Zustände gezeichnet. Die HTML-Entwürfe zeigen Beispielwerte für die Akzent-Töne. Die Berechnung und der System-Farbwähler folgen in M7.3.
 
-**Offen zur Freigabe.** Der Nutzer wählt eine Dashboard-Variante. Claude prüft die Entwürfe auf Widersprüche zur Spec.
+**Freigabe (14.12.2026).** Der Nutzer hat **Dashboard B** gewählt. Variante A bleibt nur als Vergleich im Ordner. In Settings → General stehen Version, Auto-update und „Check for updates“ oben, Appearance folgt darunter nach einer Trennlinie. Die beiden Appearance-Bilder sind entsprechend neu aufgenommen.
+
+**Widerspruchs-Check (Claude).** Keine Widersprüche zur Spec, die den Bau blockieren. Vorgaben für M7.2 und M7.3:
+
+- **Who’s Here ohne Edit Lock.** Der Entwurf zeigt nur „Tarin Sol is editing Ilya Corrin“. Nach User Story 14 erscheint auch ein Autor, der die World offen hat, ohne einen Eintrag zu sperren. Dann steht nur der Writer Name in der Zeile, ohne „is editing“ und ohne Schloss. Mehrere Autoren stehen untereinander.
+- **Needs Work** ist in den gefüllten Bildern sichtbar, die Voreinstellung bleibt aber „aus“ (User Story 17–19, Customize-Bild).
+- **Customize-Liste** darf beim Öffnen den Umschalter des Kalenders überdecken, sie schließt bei Klick daneben und mit `Esc`.
+- **Eigene Farbe.** Ist „Custom“ ausgewählt, zeigt das siebte Feld die gewählte Farbe statt des Plus-Zeichens. Das Plus steht nur, solange noch keine eigene Farbe gewählt wurde.
 
 ## M6.0 Server-Modus
 
