@@ -28,6 +28,44 @@ Zu jedem Entwurf gibt es ein Bild im Farbthema Graphite, 1440 px breit. Bei den 
 
 Die `*.dc.html` stammen aus der Design-Fläche. Die Seiten ab M4.1 lassen sich direkt im Browser öffnen und verwenden die Bausteine aus `design/system/` und die Stile des Programms. Die Bilder zeigen die Beispielzustände für die Freigabe.
 
+## M7.0 Dashboard & Appearance
+
+Entwürfe für [Issue #70](https://github.com/0le-292/builderr/issues/70) nach der [M7-Spec](../specs/m7-dashboard-appearance.md). Alle Bilder sind 1440 px breit. Kethra Reach liefert die Beispiel-Einträge. Die Änderungen, Lücken und Aktivitätstage der beiden Beispiel-Autoren sind für die Entwürfe gesetzt.
+
+### Dashboard
+
+Variante A gibt dem Activity Calendar die ganze Breite. Darunter stehen Recently edited links und Who’s Here sowie Needs Work rechts. Variante B stellt Recently edited direkt unter den Seitentitel. Die Kennzahlen und die übrigen Bereiche stehen in einer festen rechten Spalte.
+
+| Zustand | A · Kalender über die ganze Breite | B · Änderungen links |
+|---|---|---|
+| Server World mit Edit Lock und Kalender-Tooltip | [PNG](m7-dashboard-a.png) · [HTML](m7-dashboard-a.html) | [PNG](m7-dashboard-b.png) · [HTML](m7-dashboard-b.html) |
+| Customize offen, Needs Work ausgeblendet | [PNG](m7-dashboard-a-customize.png) · [HTML](m7-dashboard-a-customize.html) | [PNG](m7-dashboard-b-customize.png) · [HTML](m7-dashboard-b-customize.html) |
+| Local World ohne Who’s Here | [PNG](m7-dashboard-a-local.png) · [HTML](m7-dashboard-a-local.html) | [PNG](m7-dashboard-b-local.png) · [HTML](m7-dashboard-b-local.html) |
+| Server World mit „Only you right now“ | [PNG](m7-dashboard-a-alone.png) · [HTML](m7-dashboard-a-alone.html) | [PNG](m7-dashboard-b-alone.png) · [HTML](m7-dashboard-b-alone.html) |
+| Leere Local World | [PNG](m7-dashboard-a-empty.png) · [HTML](m7-dashboard-a-empty.html) | [PNG](m7-dashboard-b-empty.png) · [HTML](m7-dashboard-b-empty.html) |
+
+Die gefüllten Ansichten zeigen je 20 zusammengefasste Änderungen mit „Show more“. Needs Work ist in diesen Beispielen aktiviert. Die offene Customize-Liste zeigt die Voreinstellung mit Needs Work aus. Die vier aktiven Kalenderstufen zeigen die Zahl unterschiedlicher bearbeiteter Einträge. Im Tooltip steht die Zahl je Autor.
+
+### Appearance in Settings → General
+
+| Zustand | Bild | HTML |
+|---|---|---|
+| Graphite mit eigener Farbe, Hex-Feld und Hinweis zur Lesbarkeit | [PNG](m7-appearance.png) | [HTML](m7-appearance.html) |
+| Ink mit Brass, sichtbar bis in die Titelleiste | [PNG](m7-appearance-2.png) | [HTML](m7-appearance-2.html) |
+
+**Neue Muster.** Der Activity Calendar verwendet ein Wochenraster mit einer gemeinsamen Farbskala und einem Tooltip pro Tag. Unter Appearance wählt jedes der sechs benannten Farbfelder direkt die jeweilige Farbe aus. Das siebte Feld ist der Einstieg in die System-Farbauswahl. Bei eigener Farbe steht das Hex-Feld darunter.
+
+**Abweichungen.** Der Tooltip und der Hinweis zur Lesbarkeit sind als feste Zustände gezeichnet. Die HTML-Entwürfe zeigen Beispielwerte für die Akzent-Töne. Die Berechnung und der System-Farbwähler folgen in M7.3.
+
+**Freigabe (14.12.2026).** Der Nutzer hat **Dashboard B** gewählt. Variante A bleibt nur als Vergleich im Ordner. In Settings → General stehen Version, Auto-update und „Check for updates“ oben, Appearance folgt darunter nach einer Trennlinie. Die beiden Appearance-Bilder sind entsprechend neu aufgenommen.
+
+**Widerspruchs-Check (Claude).** Keine Widersprüche zur Spec, die den Bau blockieren. Vorgaben für M7.2 und M7.3:
+
+- **Who’s Here ohne Edit Lock.** Der Entwurf zeigt nur „Tarin Sol is editing Ilya Corrin“. Nach User Story 14 erscheint auch ein Autor, der die World offen hat, ohne einen Eintrag zu sperren. Dann steht nur der Writer Name in der Zeile, ohne „is editing“ und ohne Schloss. Mehrere Autoren stehen untereinander.
+- **Needs Work** ist in den gefüllten Bildern sichtbar, die Voreinstellung bleibt aber „aus“ (User Story 17–19, Customize-Bild).
+- **Customize-Liste** darf beim Öffnen den Umschalter des Kalenders überdecken, sie schließt bei Klick daneben und mit `Esc`.
+- **Eigene Farbe.** Ist „Custom“ ausgewählt, zeigt das siebte Feld die gewählte Farbe statt des Plus-Zeichens. Das Plus steht nur, solange noch keine eigene Farbe gewählt wurde.
+
 ## M6.0 Server-Modus
 
 Entwürfe für [Issue #48](https://github.com/0le-292/builderr/issues/48) nach der [M6-Spec](../specs/m6-server-modus.md). Jedes Bild zeigt einen Zustand mit Beispieldaten im Thema Graphite.

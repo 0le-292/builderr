@@ -104,7 +104,7 @@ Danach: Codex-Review über `m7`, Abschluss-Review durch Claude, Abnahme durch de
 
 **Appearance (M7.3)**
 
-- Neuer Bereich „Appearance“ über den Update-Einstellungen im Tab General (`SettingsPage.tsx`).
+- Neuer Bereich „Appearance“ **unter** den Update-Einstellungen im Tab General (`SettingsPage.tsx`): Version und Auto-update bleiben oben, Appearance folgt nach einer Trennlinie (Entscheidung des Nutzers bei der Freigabe von M7.0, PR #76).
 - `theme` ist in `AppSettings` schon vorhanden und wird in `App.tsx` gesetzt. Es fehlt nur die Oberfläche und eine Route zum Speichern.
 - Neues Feld `accent` in `AppSettings`: entweder `{ kind: 'choice'; id: 'lapis' | 'violet' | 'heather' | 'verdigris' | 'brass' | 'moss' }` oder `{ kind: 'custom'; hex: string }`. Standard: Lapis. Ungültige Werte fallen auf Lapis zurück.
 - Die vier abgeleiteten Töne werden im Programm berechnet (eine reine Funktion in `src/shared/`, z. B. `accent-colors.ts`, mit schnellen Tests) und als CSS-Variablen auf `document.documentElement` gesetzt. Sie gelten pro Theme, weil `accent-soft` und `accent-text` von `surface` und `surface-raised` abhängen. Die festen Werte in `tokens.css` bleiben als Rückfall.
