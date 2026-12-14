@@ -5,7 +5,7 @@
 
 body { margin: 0; font-family: var(--font-sans); background: var(--surface); color: var(--ink); -webkit-font-smoothing: antialiased; }
 .wb-icon { display: block; flex: none; }
-:where(.wb-btn, .wb-side-row, .wb-world, .wb-entry-link, .wb-input input):focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+:where(.wb-btn, .wb-side-row, .wb-world, .wb-entry-link):focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 .wb-number, .wb-date, .wb-side-count, .wb-rel-span, .wb-ts-date { font-variant-numeric: tabular-nums; }
 
 /* Keycap */
@@ -40,7 +40,7 @@ body { margin: 0; font-family: var(--font-sans); background: var(--surface); col
 .wb-btn-icon { width: var(--size-control); padding: 0; }
 .wb-btn-sm.wb-btn-icon { width: var(--size-control-sm); }
 .wb-btn-primary { background: var(--accent); color: var(--on-accent); }
-.wb-btn-primary:hover { background: var(--accent-hover); }
+.wb-btn-primary:hover { background: var(--accent-hover); color: var(--on-accent-hover); }
 .wb-btn-secondary { background: var(--surface-raised); border-color: var(--line); color: var(--ink); }
 .wb-btn-secondary:hover { border-color: var(--line-strong); background: var(--surface-hover); }
 .wb-btn-ghost { background: transparent; color: var(--ink-secondary); }
@@ -55,6 +55,7 @@ body { margin: 0; font-family: var(--font-sans); background: var(--surface); col
 .wb-input-sm { height: var(--size-control-sm); padding: 0 var(--space-2); }
 .wb-input:hover { border-color: var(--line-strong); }
 .wb-input:focus-within { border-color: var(--accent); }
+.wb-input:has(input:focus-visible) { outline: var(--focus-ring-width) solid var(--focus-ring); outline-offset: var(--focus-ring-width); }
 .wb-input input { flex: 1; min-width: 0; height: 100%; border: 0; padding: 0; background: transparent; color: inherit; font: inherit; outline: none; }
 .wb-input input::placeholder { color: var(--ink-muted); }
 .wb-input-icon { color: var(--ink-muted); display: inline-flex; }
@@ -136,7 +137,8 @@ body { margin: 0; font-family: var(--font-sans); background: var(--surface); col
 .wb-suggest-item, .wb-suggest-create { display: flex; align-items: center; gap: var(--space-2); height: var(--size-control); padding: 0 var(--space-2); border-radius: var(--radius-md); cursor: pointer; }
 .wb-suggest-item.is-active { background: var(--surface-active); color: var(--ink); }
 .wb-suggest-name { color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.wb-suggest-name mark, .wb-suggest-alias mark { background: transparent; color: var(--accent-text); }
+.wb-suggest-item mark { background: transparent; color: var(--accent-text); }
+.wb-suggest-item.is-active mark { color: var(--accent-text-active); }
 .wb-suggest-alias { color: var(--ink-muted); white-space: nowrap; }
 .wb-suggest-type { margin-left: auto; color: var(--ink-muted); white-space: nowrap; }
 .wb-suggest-create { margin-top: var(--space-1); border-top: 1px solid var(--line); border-radius: 0 0 var(--radius-md) var(--radius-md); color: var(--ink-secondary); }

@@ -125,6 +125,25 @@
     "newEntry": "New entry",
     "recentMeta": "{type} · {when}"
   },
+  "appearance": {
+    "title": "Appearance",
+    "theme": "Theme",
+    "graphite": "Graphite",
+    "ink": "Ink",
+    "accent": "Accent color",
+    "lapis": "Lapis",
+    "violet": "Violet",
+    "heather": "Heather",
+    "verdigris": "Verdigris",
+    "brass": "Brass",
+    "moss": "Moss",
+    "custom": "Custom",
+    "chooseCustom": "Choose custom color",
+    "hex": "Hex",
+    "invalidHex": "Enter a # followed by six hex digits",
+    "lightened": "The accent color is lightened where it is used for text to keep it readable",
+    "saveFailed": "Couldn’t save appearance. Choose a color or theme to try again."
+  },
   "updates": {
     "version": "Version {version}",
     "installedVersion": "Installed version {version}",

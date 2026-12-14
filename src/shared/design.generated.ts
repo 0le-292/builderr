@@ -4,3 +4,6 @@ export const THEMES = ["graphite","ink"] as const;
 export type ThemeId = (typeof THEMES)[number];
 export const DEFAULT_THEME: ThemeId = "graphite";
 export const THEME_SURFACE: Record<ThemeId, string> = {"graphite":"#0f0f0f","ink":"#1c1e21"};
+export const ACCENT_CHOICES = ["lapis","violet","heather","verdigris","brass","moss"] as const;
+export const THEME_ACCENTS = {"graphite":{"lapis":"#69a1e8","violet":"#a48fe1","heather":"#be92c8","verdigris":"#6bbdab","brass":"#d3aa64","moss":"#98b77a"},"ink":{"lapis":"#69a1e8","violet":"#a48fe1","heather":"#be92c8","verdigris":"#6bbdab","brass":"#d3aa64","moss":"#98b77a"}};
+export const THEME_ACCENT_CONTRAST = {"graphite":{"raised":"#191919","active":"#282828","ink":"#e8e8e8","dark":"#08121f"},"ink":{"raised":"#242729","active":"#333638","ink":"#e9e6e0","dark":"#08121f"}};
