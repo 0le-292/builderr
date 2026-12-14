@@ -40,7 +40,7 @@ body { margin: 0; font-family: var(--font-sans); background: var(--surface); col
 .wb-btn-icon { width: var(--size-control); padding: 0; }
 .wb-btn-sm.wb-btn-icon { width: var(--size-control-sm); }
 .wb-btn-primary { background: var(--accent); color: var(--on-accent); }
-.wb-btn-primary:hover { background: var(--accent-hover); }
+.wb-btn-primary:hover { background: var(--accent-hover); color: var(--on-accent-hover); }
 .wb-btn-secondary { background: var(--surface-raised); border-color: var(--line); color: var(--ink); }
 .wb-btn-secondary:hover { border-color: var(--line-strong); background: var(--surface-hover); }
 .wb-btn-ghost { background: transparent; color: var(--ink-secondary); }

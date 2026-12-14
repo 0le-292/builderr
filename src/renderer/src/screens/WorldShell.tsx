@@ -5,6 +5,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
+import type { AppearancePreferences } from '../../../shared/accent-colors';
 import type { EntryDetail, EntrySummary, EntryTypeInfo, LayoutPrefs, PlaceTreeEntry, RelationInfo, TrashedEntry, WorldInfo, WorldTypes } from '../../../shared/api';
 import { IMAGE_MEDIA_TYPES, isStructureType } from '../../../shared/api';
 import { saveBeforeClose } from '../api/before-close';
@@ -40,6 +41,8 @@ interface Props {
   world: WorldInfo;
   authorName: string;
   layout: LayoutPrefs;
+  appearance: AppearancePreferences;
+  onAppearance: (patch: Partial<AppearancePreferences>) => Promise<void>;
   onWorld: (w: WorldInfo) => void;
   onSwitchWorld: () => Promise<void>;
   onOpenMoved: () => Promise<void>;
@@ -57,7 +60,7 @@ const TOAST_MS = 8000;
 /** Changes of others arrive in bursts (one save per second while typing): reload at most this often. */
 const LIVE_RELOAD_MS = 1000;
 
-export function WorldShell({ world, authorName, layout: savedLayout, onWorld, onSwitchWorld, onOpenMoved }: Props) {
+export function WorldShell({ world, authorName, layout: savedLayout, appearance, onAppearance, onWorld, onSwitchWorld, onOpenMoved }: Props) {
   const readOnly = !!world.moved;
   const [membersOpen, setMembersOpen] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
@@ -889,6 +892,8 @@ export function WorldShell({ world, authorName, layout: savedLayout, onWorld, on
               world={world}
               catalog={catalog}
               entries={entries}
+              appearance={appearance}
+              onAppearance={onAppearance}
               onWorld={(updated) => {
                 if (updated.present.value !== world.present.value) timelineMemory.current.view = null;
                 onWorld(updated);

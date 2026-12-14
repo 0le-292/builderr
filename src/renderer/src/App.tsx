@@ -1,5 +1,6 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { AppState, WorldInfo } from '../../shared/api';
+import { accentColors, type AppearancePreferences } from '../../shared/accent-colors';
 import { api, ApiError, codeOf } from './api/client';
 import { saveBeforeClose, useCloseQuestion } from './api/before-close';
 import { saveAllEditors } from './editor/saver';
@@ -18,6 +19,14 @@ type Phase = { kind: 'loading' } | { kind: 'failed' } | { kind: 'ready'; state: 
 
 function StartWindow({ children }: { children: ReactNode }) {
   return <div className="start-window"><TitleBar />{children}</div>;
+}
+
+function applyAppearance({ theme, accent }: AppearancePreferences) {
+  const root = document.documentElement;
+  root.dataset.theme = theme;
+  for (const [name, value] of Object.entries(accentColors(theme, accent).variables)) {
+    root.style.setProperty(name, value);
+  }
 }
 
 export function App() {
@@ -51,6 +60,27 @@ function AppContent() {
   const [phase, setPhase] = useState<Phase>({ kind: 'loading' });
   const [world, setWorld] = useState<WorldInfo | null>(null);
   const [startError, setStartError] = useState<string | null>(null);
+  const appearanceWrites = useRef(Promise.resolve());
+  const theme = phase.kind === 'ready' ? phase.state.theme : null;
+  const accent = phase.kind === 'ready' ? phase.state.accent : null;
+
+  useEffect(() => saveBeforeClose(() => appearanceWrites.current), []);
+
+  useLayoutEffect(() => {
+    if (theme && accent) applyAppearance({ theme, accent });
+  }, [theme, accent]);
+
+  const saveAppearance = (patch: Partial<AppearancePreferences>) => {
+    // Keep rapid selections in order, even while the system picker is open.
+    const write = appearanceWrites.current.then(async () => {
+      const saved = await api.setAppearance(patch);
+      setPhase((current) => current.kind === 'ready'
+        ? { kind: 'ready', state: { ...current.state, ...saved } }
+        : current);
+    });
+    appearanceWrites.current = write.catch(() => undefined);
+    return write;
+  };
 
   useEffect(() => {
     (async () => {
@@ -60,7 +90,7 @@ function AppContent() {
       } catch {
         return setPhase({ kind: 'failed' });
       }
-      document.documentElement.dataset.theme = state.theme;
+      applyAppearance(state);
       // Open the World that was open last time, like Obsidian does with a vault.
       const last = state.lastWorldPath && state.recentWorlds.find((w) => w.path === state.lastWorldPath && w.available);
       if (state.authorName && last) {
@@ -98,6 +128,8 @@ function AppContent() {
         world={world}
         authorName={world.remote?.writerName ?? state.authorName}
         layout={state.layout}
+        appearance={state}
+        onAppearance={saveAppearance}
         onWorld={setWorld}
         onOpenMoved={async () => {
           if (!world.moved) return;
@@ -112,6 +144,7 @@ function AppContent() {
           // fails, stay and let the author try saving again.
           if (!(await saveAllEditors())) return;
           await api.closeWorld(world.id).catch(() => undefined);
+          await appearanceWrites.current;
           setWorld(null);
           setStartError(null);
           setState(await api.appState());

@@ -1,6 +1,7 @@
 // Talks to the internal server. The secret is added by the desktop app, not here.
 
 import { IMAGE_MAX_BYTES } from '../../../shared/api';
+import type { AppearancePreferences } from '../../../shared/accent-colors';
 import type {
   ApiErrorBody,
   ApiErrorDetails,
@@ -119,6 +120,7 @@ export const api = {
   uploadAuthors: (path: string) => call<{ id: string; name: string }[]>('POST', '/api/local-transfer/authors', { path }),
   cancelMove: (path: string) => call<{ published: boolean }>('POST', '/api/local-transfer/cancel', { path }),
   appState: () => call<AppState>('GET', '/api/app'),
+  setAppearance: (patch: Partial<AppearancePreferences>) => call<AppearancePreferences>('PATCH', '/api/app/appearance', patch),
   appUpdates: () => call<AppUpdateState>('GET', '/api/app/updates'),
   checkForUpdates: () => call<void>('POST', '/api/app/updates/check'),
   setAutoUpdate: (enabled: boolean) => call<void>('PUT', '/api/app/updates/auto', { enabled }),

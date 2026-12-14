@@ -2,7 +2,7 @@
 // Shared by both sides so they can never drift apart.
 
 import type { WorldDate } from './calendar';
-import type { ThemeId } from './design.generated';
+import type { AppearancePreferences } from './accent-colors';
 import type { TextDoc } from './text';
 import type { TimeSpan } from './time-span';
 import type { MovedWorldLocation, RemoteWorldLocation } from './server-api';
@@ -35,10 +35,9 @@ export interface RecentWorld {
   moved?: MovedWorldLocation;
 }
 
-export interface AppState {
+export interface AppState extends AppearancePreferences {
   /** Null until the author has entered a name on first start. */
   authorName: string | null;
-  theme: ThemeId;
   recentWorlds: RecentWorld[];
   /** Path of the world that was open when the app was last closed. */
   lastWorldPath: string | null;

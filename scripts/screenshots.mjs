@@ -9,6 +9,7 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
 import { serverModeScreenshots } from './screenshots-server-mode.mjs';
+import { appearanceScreenshots } from './screenshots-appearance.mjs';
 
 const outDir = join(process.cwd(), process.env.WB_SHOTS_DIR ?? 'screenshots');
 mkdirSync(outDir, { recursive: true });
@@ -92,8 +93,11 @@ const openSettings = async (page) => {
 };
 
 try {
-  if (!process.env.WB_SERVER_MODE_SHOTS_ONLY) await previousScreenshots();
-  await serverModeScreenshots({ launch, quit, shot, check, worldsDir });
+  if (!process.env.WB_SERVER_MODE_SHOTS_ONLY) {
+    await appearanceScreenshots({ launch, quit, shot, check, openSettings, worldsDir });
+    if (!process.env.WB_APPEARANCE_SHOTS_ONLY) await previousScreenshots();
+  }
+  if (!process.env.WB_APPEARANCE_SHOTS_ONLY) await serverModeScreenshots({ launch, quit, shot, check, worldsDir });
   console.log('all checks passed');
 } finally {
   rmSync(userData, { recursive: true, force: true });
