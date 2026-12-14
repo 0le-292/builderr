@@ -8,29 +8,6 @@ const customize = (page) => page.getByRole('group', { name: 'Customize', exact: 
 const calendar = (page) => region(page, 'Activity calendar');
 const presence = (page) => region(page, 'Who’s here');
 
-export function seedDashboard(db) {
-  const author = db.prepare('SELECT id FROM author_list WHERE name = ?');
-  const mara = author.get('Mara').id;
-  const tarin = author.get('Tarin').id;
-  const entries = db.prepare(`SELECT id FROM entry WHERE trashed_at IS NULL
-    ORDER BY CASE name WHEN 'Kethra IV' THEN 0 WHEN 'Ilya Corrin' THEN 1 ELSE 2 END, name`).all();
-  const insert = db.prepare('INSERT INTO change_log (changed_at, author_id, entry_id, kind) VALUES (?, ?, ?, ?)');
-  const now = new Date();
-  now.setUTCHours(12, 0, 0, 0);
-  for (let day = 0; day < 180; day++) {
-    const date = new Date(now);
-    date.setUTCDate(date.getUTCDate() - day - 1);
-    const count = day === 0 ? 6 : (day * day + Math.floor(day / 5)) % 10;
-    for (let edit = 0; edit < count; edit++) {
-      const entry = entries[(day * 9 + edit) % entries.length];
-      const writer = edit % 4 === 1 ? tarin : mara;
-      insert.run(date.toISOString(), writer, entry.id, 'text');
-      if (edit % 3 === 0) insert.run(date.toISOString(), writer, entry.id, 'relation');
-    }
-  }
-  return new Date(now.setUTCDate(now.getUTCDate() - 1)).toISOString().slice(0, 10);
-}
-
 async function appRequest(page, method, path, body) {
   return page.evaluate(async ({ method, path, body }) => {
     const res = await fetch(window.wb.serverUrl + path, {
@@ -78,6 +55,9 @@ export async function localDashboardScreenshots({ page, shot, check, date }) {
   await calendar(page).getByRole('tooltip').waitFor({ state: 'hidden' });
 
   check(await recentRows.count() === 20, 'Recently edited starts with 20 grouped rows');
+  check(await recentRows.first().getByRole('button', { name: 'Kethra IV', exact: true }).count() === 1 &&
+    (await recentRows.first().innerText()).includes('Mara · text, relations'),
+    'the acceptance ZIP shows both changes to Kethra IV in one row');
   await button(recent, 'Show more').click();
   await recentRows.nth(39).waitFor();
   await recentRows.first().getByRole('button').click();
@@ -103,10 +83,24 @@ export async function localDashboardScreenshots({ page, shot, check, date }) {
   await button(page, 'Customize').click();
   await needsWork.check();
   await page.keyboard.press('Escape');
-  const reasons = region(page, 'Needs work').getByRole('listitem').filter({ hasText: /no text|not connected/ });
-  await reasons.first().waitFor();
+  const needsWorkRows = region(page, 'Needs work').getByRole('listitem');
+  for (const [name, expected] of [
+    ['Drift beacon', ['no text', 'not connected']],
+    ['Uncharted relay', ['not connected']],
+    ['Relay survey notes', ['no text']],
+  ]) {
+    const row = needsWorkRows.filter({ has: button(page, name) });
+    await row.waitFor();
+    const text = await row.innerText();
+    check(['no text', 'not connected'].every((reason) => text.includes(reason) === expected.includes(reason)),
+      `the acceptance ZIP shows the expected Needs work reasons for ${name}`);
+  }
   await resetDashboardView(page);
   await shot(page, 'm7-dashboard-local');
+  await day.hover();
+  await calendar(page).getByRole('tooltip').filter({ hasText: /Mara 4 entries.*Tarin 2 entries/ }).waitFor();
+  await shot(page, 'm7-dashboard-local-calendar');
+  await heading(page).hover();
 
   for (const months of [3, 12]) {
     const response = page.waitForResponse((response) =>

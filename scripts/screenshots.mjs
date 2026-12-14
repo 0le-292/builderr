@@ -1944,11 +1944,12 @@ async function previousScreenshots() {
   const extracted = join(worldsDir, 'acceptance');
   execFileSync('unzip', ['-q', archive, '-d', extracted]);
   const worldFolder = join(extracted, 'Kethra Reach');
-  // Capture the shipped M5 names before Builderr opens and migrates its copy.
-  const legacyDb = new DatabaseSync(join(worldFolder, 'world.sqlite'), { readOnly: true });
-  const legacyPlanet = legacyDb.prepare("SELECT updated_by FROM entry WHERE name = 'Kethra IV'").get();
-  const legacyTrash = legacyDb.prepare('SELECT name, trashed_by FROM entry WHERE trashed_at IS NOT NULL').all();
-  legacyDb.close();
+  const fixtureDb = new DatabaseSync(join(worldFolder, 'world.sqlite'), { readOnly: true });
+  const planetAuthor = fixtureDb.prepare(`SELECT a.name FROM entry e JOIN author_list a ON a.id = e.updated_by
+    WHERE e.name = 'Kethra IV'`).get().name;
+  const fixtureTrash = fixtureDb.prepare(`SELECT e.name, a.name AS author FROM entry e
+    JOIN author_list a ON a.id = e.trashed_by WHERE e.trashed_at IS NOT NULL`).all();
+  fixtureDb.close();
 
   // Supply the folder selection in place of interacting with the native dialog under Xvfb.
   await app.evaluate(({ dialog }, folder) => {
@@ -1963,10 +1964,6 @@ async function previousScreenshots() {
   await page.getByRole('button', { name: 'Open world folder', exact: true }).click();
   const response = await opened;
   check(response.ok(), 'Open world folder accepts the extracted Kethra Reach folder');
-  const backup = new DatabaseSync(join(worldFolder, 'world.sqlite.before-v11'), { readOnly: true });
-  const backupVersion = backup.prepare('PRAGMA user_version').get().user_version;
-  backup.close();
-  check(backupVersion === 11, 'Opening Kethra Reach kept an SQLite snapshot at schema version 11');
   const world = await response.json();
   await page.getByRole('heading', { name: 'Dashboard', exact: true }).waitFor();
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -2005,7 +2002,7 @@ async function previousScreenshots() {
   await page.locator('.entry-image-open img').evaluate((img) => img.decode());
   check(await page.locator('.inline-image-block figcaption').first().textContent() === 'Kethra IV from orbit', 'acceptance caption survives ZIP handover');
   await shot(page, 'm5.7-acceptance-images');
-  await page.locator('.wb-entry-meta').filter({ hasText: `Last edited by ${legacyPlanet.updated_by},` }).waitFor();
+  await page.locator('.wb-entry-meta').filter({ hasText: `Last edited by ${planetAuthor},` }).waitFor();
   await shot(page, 'm6.1-kethra-entry');
   const acceptanceTrash = await fixtureApi('GET', `${fixtureBase}/trash`);
   check(acceptanceTrash.length === 2, 'acceptance ZIP contains two trashed Entries');
@@ -2013,9 +2010,9 @@ async function previousScreenshots() {
   await page.getByRole('menuitem', { name: 'Trash (2)', exact: true }).click();
   const acceptanceTrashHeading = page.getByRole('heading', { name: 'Trash', exact: true });
   await acceptanceTrashHeading.waitFor();
-  for (const { name, trashed_by } of legacyTrash) {
+  for (const { name, author } of fixtureTrash) {
     const row = page.getByRole('row').filter({ has: page.getByRole('button', { name, exact: true }) });
-    await row.getByRole('cell', { name: trashed_by, exact: true }).waitFor();
+    await row.getByRole('cell', { name: author, exact: true }).waitFor();
   }
   await acceptanceTrashHeading.hover();
   await shot(page, 'm6.1-kethra-trash');

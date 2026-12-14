@@ -7,7 +7,7 @@ import { createInterface } from 'node:readline';
 import { randomUUID } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
-import { localDashboardScreenshots, seedDashboard, serverDashboardScreenshots } from './screenshots-dashboard.mjs';
+import { localDashboardScreenshots, serverDashboardScreenshots } from './screenshots-dashboard.mjs';
 
 const credentials = { email: 'mara@example.test', password: 'a screenshot fixture' };
 
@@ -154,8 +154,37 @@ export async function serverModeScreenshots({ launch, quit, shot, check, worldsD
     let dashboardDate;
     try {
       db.exec('BEGIN IMMEDIATE');
-      db.prepare('INSERT INTO author_list VALUES (?, ?), (?, ?)').run('local-tarin', 'Tarin', 'local-sera', 'Sera');
-      dashboardDate = seedDashboard(db);
+      const mismatchedEdits = db.prepare(`
+        SELECT e.name FROM entry e JOIN change_log c ON c.id = (
+          SELECT id FROM change_log WHERE entry_id = e.id ORDER BY changed_at DESC, id DESC LIMIT 1
+        )
+        WHERE e.updated_at <> c.changed_at OR e.updated_by <> c.author_id
+      `).all();
+      check(!mismatchedEdits.length, 'the acceptance ZIP matches last edit times and authors to the Change Log');
+      const editsBeforeCreation = db.prepare(`
+        SELECT e.name FROM entry e JOIN change_log c ON c.entry_id = e.id
+        WHERE c.changed_at < e.created_at OR (c.kind = 'create' AND c.changed_at <> e.created_at)
+      `).all();
+      check(!editsBeforeCreation.length, 'the acceptance ZIP records changes from each Entry’s creation onward');
+      const mismatchedRevisions = db.prepare(`
+        SELECT c.id FROM change_log c LEFT JOIN entry_revision r ON r.id = c.revision_id
+        WHERE c.kind = 'text' AND (r.id IS NULL OR r.entry_id <> c.entry_id OR r.author <> c.author_id
+          OR r.started_at > r.saved_at OR r.saved_at <> c.changed_at)
+      `).all();
+      check(!mismatchedRevisions.length, 'the acceptance ZIP links text changes to matching Revisions');
+      db.prepare('INSERT INTO author_list VALUES (?, ?)').run('local-sera', 'Sera');
+      const { latest } = db.prepare('SELECT substr(max(changed_at), 1, 10) AS latest FROM change_log').get();
+      check(Boolean(latest), 'the acceptance ZIP contains recorded activity');
+      dashboardDate = latest;
+      const yesterday = new Date();
+      yesterday.setUTCHours(0, 0, 0, 0);
+      yesterday.setUTCDate(yesterday.getUTCDate() - 1);
+      const offset = (yesterday.getTime() - Date.parse(latest)) / 86_400_000;
+      // Shift only the temporary copy if the real dates are outside the test window.
+      if (offset > 60 || offset < 0) {
+        db.prepare("UPDATE change_log SET changed_at = strftime('%Y-%m-%dT%H:%M:%fZ', changed_at, ?)").run(`${offset} days`);
+        dashboardDate = yesterday.toISOString().slice(0, 10);
+      }
       db.exec('COMMIT');
     } finally {
       db.close();
