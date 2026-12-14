@@ -7,6 +7,7 @@ import { createInterface } from 'node:readline';
 import { randomUUID } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
+import { localDashboardScreenshots, seedDashboard, serverDashboardScreenshots } from './screenshots-dashboard.mjs';
 
 const credentials = { email: 'mara@example.test', password: 'a screenshot fixture' };
 
@@ -62,7 +63,7 @@ export async function serverModeScreenshots({ launch, quit, shot, check, worldsD
   try {
     const launched = await launch({ userDataOverride: userData });
     app = launched.app;
-    const { page } = launched;
+    let { page } = launched;
     await page.setViewportSize({ width: 1440, height: 900 });
     const button = (name, root = page) => root.getByRole('button', { name, exact: true });
     const dialog = (name) => page.getByRole('dialog', { name, exact: true });
@@ -149,8 +150,13 @@ export async function serverModeScreenshots({ launch, quit, shot, check, worldsD
     await myWorlds().waitFor();
     const local = await chooseFolder(worldFolder);
     const db = new DatabaseSync(join(worldFolder, 'world.sqlite'));
+    db.exec('PRAGMA busy_timeout = 5000');
+    let dashboardDate;
     try {
+      db.exec('BEGIN IMMEDIATE');
       db.prepare('INSERT INTO author_list VALUES (?, ?), (?, ?)').run('local-tarin', 'Tarin', 'local-sera', 'Sera');
+      dashboardDate = seedDashboard(db);
+      db.exec('COMMIT');
     } finally {
       db.close();
     }
@@ -168,6 +174,16 @@ export async function serverModeScreenshots({ launch, quit, shot, check, worldsD
     await page.locator('.side-timeline').click();
     await page.locator('.timeline-row').first().waitFor();
     const localTimelineLabels = await timelineLabels();
+    await page.locator('.wb-sidebar-top').getByRole('button', { name: 'Dashboard', exact: true }).click();
+    await localDashboardScreenshots({ page, shot, check, date: dashboardDate });
+    await quit(app);
+    ({ app, page } = await launch({ userDataOverride: userData }));
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.getByRole('heading', { name: 'Dashboard', exact: true }).waitFor();
+    await page.getByRole('region', { name: 'Needs work' }).waitFor();
+    check(await button('12 months').getAttribute('aria-pressed') === 'true',
+      'Customize and the calendar period survive a full program restart');
+
     await switchWorld();
     await shotState('my-worlds-local');
     await createDialog(false);
@@ -232,7 +248,8 @@ export async function serverModeScreenshots({ launch, quit, shot, check, worldsD
     const creation = await createDialog(true);
     await shotState('create-on-server');
     await button('Create world', creation).click();
-    await page.locator('.shell-world-title', { hasText: 'Ashfall Chronicles' }).waitFor();
+    await page.getByRole('heading', { name: 'Dashboard', exact: true }).waitFor();
+    check((await page.title()).startsWith('Ashfall Chronicles – '), 'opened Ashfall Chronicles');
     await switchWorld();
     await page.getByText(/Owner: Mara Vale/).waitFor();
     await shotState('my-worlds-server');
@@ -303,7 +320,8 @@ export async function serverModeScreenshots({ launch, quit, shot, check, worldsD
     const releaseSlow = await holdFetch(extra.url + '/api/version');
     try {
       await button('Open Ashfall Chronicles').click();
-      await page.locator('.shell-world-title', { hasText: 'Ashfall Chronicles' }).waitFor();
+      await page.getByRole('heading', { name: 'Dashboard', exact: true }).waitFor();
+      check((await page.title()).startsWith('Ashfall Chronicles – '), 'opened Ashfall Chronicles');
       await switchWorld();
       const outer = page.locator('.start-world', { hasText: 'Outer Reach' });
       await outer.getByText('Checking server…').waitFor();
@@ -358,7 +376,8 @@ export async function serverModeScreenshots({ launch, quit, shot, check, worldsD
     await uploaded.waitFor({ timeout: 30_000 });
     await shotState('upload-finished');
     await button('Open server world', uploaded).click();
-    await page.locator('.shell-world-title', { hasText: 'Kethra Reach' }).waitFor();
+    await page.getByRole('heading', { name: 'Dashboard', exact: true }).waitFor();
+    check((await page.title()).startsWith('Kethra Reach – '), 'opened Kethra Reach');
 
     const savedServer = (await api('/api/servers')).find(({ address }) => address === server.url);
     const connected = await api(`/api/servers/${savedServer.id}`);
@@ -426,12 +445,18 @@ export async function serverModeScreenshots({ launch, quit, shot, check, worldsD
     check(await button('Restore').count() === 0 && await button('Empty trash').count() === 0,
       'the moved local World shows Trash without write actions');
     await button('Open server world').click();
-    await page.locator('.shell-world-title', { hasText: 'Kethra Reach' }).waitFor();
+    await page.getByRole('heading', { name: 'Dashboard', exact: true }).waitFor();
+    check((await page.title()).startsWith('Kethra Reach – '), 'opened Kethra Reach');
     check(await button('New entry').isVisible(), 'Open server world returns to the editable copy');
 
+    const kethraId = entries.find((entry) => entry.name === 'Kethra IV').id;
+    await serverDashboardScreenshots({
+      page, launch, quit, shot, check, worldsDir, server, tarin, tarinLogin, worldId: hosted.id,
+      remoteBase, ilyaId: ilya.id, kethraId, date: dashboardDate,
+    });
     await liveScreenshots({
       page, app, shot, check, button, dialog, openEntry, worldsDir, server, tarin,
-      remoteBase, worldId: hosted.id, kethraId: entries.find((entry) => entry.name === 'Kethra IV').id,
+      worldId: hosted.id, kethraId,
     });
 
     await switchWorld();
@@ -460,7 +485,8 @@ export async function serverModeScreenshots({ launch, quit, shot, check, worldsD
     await form.getByLabel('Name', { exact: true }).fill('Drift Notes');
     await form.getByLabel('Present', { exact: true }).fill('50240');
     await button('Create world', form).click();
-    await page.locator('.shell-world-title', { hasText: 'Drift Notes' }).waitFor();
+    await page.getByRole('heading', { name: 'Dashboard', exact: true }).waitFor();
+    check((await page.title()).startsWith('Drift Notes – '), 'opened Drift Notes');
     await switchWorld();
     const drift = (await api('/api/app')).recentWorlds.find(({ name }) => name === 'Drift Notes');
     const pending = new DatabaseSync(join(drift.path, 'world.sqlite'));
@@ -487,7 +513,8 @@ export async function serverModeScreenshots({ launch, quit, shot, check, worldsD
     await cancel.waitFor({ state: 'hidden' });
     await driftRow.getByText(drift.path, { exact: true }).waitFor();
     await button('Open Drift Notes').click();
-    await page.locator('.shell-world-title', { hasText: 'Drift Notes' }).waitFor();
+    await page.getByRole('heading', { name: 'Dashboard', exact: true }).waitFor();
+    check((await page.title()).startsWith('Drift Notes – '), 'opened Drift Notes');
     check(await button('New entry').first().isVisible(), 'a cancelled move leaves the local World editable');
   } finally {
     if (app) await quit(app);
@@ -578,14 +605,8 @@ async function inlineImageClipboard({ page, app, button, dialog, check, shot, sw
  * Working at the same time (M6.5). Mara works in the app; Tarin Sol is a second program
  * that talks to the server directly.
  */
-async function liveScreenshots({ page, app, shot, check, button, dialog, openEntry, worldsDir, server, tarin, remoteBase, worldId, kethraId }) {
+async function liveScreenshots({ page, app, shot, check, button, dialog, openEntry, worldsDir, server, tarin, worldId, kethraId }) {
   const liveShot = (name) => shot(page, `m6.5-${name}`);
-  const appCall = (method, path, body) => page.evaluate(async ([m, p, b]) => {
-    const response = await fetch(window.wb.serverUrl + p, {
-      method: m, headers: b === undefined ? {} : { 'content-type': 'application/json' }, body: b === undefined ? undefined : JSON.stringify(b),
-    });
-    return response.status;
-  }, [method, path, body]);
   const tarinClient = randomUUID();
   const asTarin = async (method, path, body) => {
     const response = await fetch(`${server.url}/api/worlds/${worldId}${path}`, {
@@ -619,7 +640,6 @@ async function liveScreenshots({ page, app, shot, check, button, dialog, openEnt
     }
   };
 
-  check(await appCall('PUT', `${remoteBase}/members/${tarin.account.id}`) === 200, 'Tarin Sol becomes a Member of Kethra Reach');
   await openEntry('Kethra IV');
   await page.locator('.sync-line.is-saved').waitFor();
   await top();

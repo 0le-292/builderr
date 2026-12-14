@@ -116,14 +116,59 @@
   "shell": {
     "toggleSidebar": "Toggle sidebar",
     "togglePanel": "Toggle fields",
-    "present": "Present {date}",
-    "emptyTitle": "This world has no entries yet",
-    "emptyBody": "Characters, places, organizations and everything else you write about will appear here.",
-    "recentTitle": "Recently edited",
     "writingMode": "Writing mode",
     "exitWritingMode": "Exit writing mode",
-    "newEntry": "New entry",
-    "recentMeta": "{type} · {when}"
+    "newEntry": "New entry"
+  },
+  "dashboard": {
+    "title": "Dashboard",
+    "customize": "Customize",
+    "sections": {
+      "recentlyEdited": "Recently edited",
+      "activityCalendar": "Activity calendar",
+      "counts": "World statistics",
+      "whosHere": "Who’s here",
+      "needsWork": "Needs work"
+    },
+    "emptyWorld": "This world has no entries yet",
+    "emptyRecent": "No edits to show yet",
+    "emptyNeedsWork": "No entries need work",
+    "counts": {
+      "entries": "Entries",
+      "relations": "Relations",
+      "events": "Events"
+    },
+    "changes": {
+      "create": "created",
+      "rename": "renamed",
+      "text": "text",
+      "field": "fields",
+      "alias": "aliases",
+      "image": "images",
+      "relation": "relations",
+      "restore": "restored"
+    },
+    "reasons": {
+      "no_text": "no text",
+      "not_connected": "not connected"
+    },
+    "recentMeta": "{author} · {changes} · {when}",
+    "showMore": "Show more",
+    "onlyYou": "Only you right now",
+    "isEditing": "is editing",
+    "calendarPeriod": "Activity calendar period",
+    "months": "{count} months",
+    "oneEntryBy": "{name} {count} entry",
+    "entriesBy": "{name} {count} entries",
+    "activitySeparator": " · ",
+    "noActivity": "No activity",
+    "lessActivity": "Less",
+    "moreActivity": "More",
+    "weekdays": {
+      "monday": "Mon",
+      "wednesday": "Wed",
+      "friday": "Fri"
+    }
   },
   "appearance": {
     "title": "Appearance",

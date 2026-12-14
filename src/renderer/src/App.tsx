@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import type { AppState, WorldInfo } from '../../shared/api';
 import { accentColors, type AppearancePreferences } from '../../shared/accent-colors';
+import type { AppState, WorldInfo } from '../../shared/api';
+import type { DashboardPreferences } from '../../shared/dashboard';
 import { api, ApiError, codeOf } from './api/client';
 import { saveBeforeClose, useCloseQuestion } from './api/before-close';
 import { saveAllEditors } from './editor/saver';
@@ -60,11 +61,14 @@ function AppContent() {
   const [phase, setPhase] = useState<Phase>({ kind: 'loading' });
   const [world, setWorld] = useState<WorldInfo | null>(null);
   const [startError, setStartError] = useState<string | null>(null);
+  const [dashboardError, setDashboardError] = useState<string | null>(null);
+  const dashboardWrite = useRef(Promise.resolve());
+  const savedDashboard = useRef<DashboardPreferences | null>(null);
   const appearanceWrites = useRef(Promise.resolve());
   const theme = phase.kind === 'ready' ? phase.state.theme : null;
   const accent = phase.kind === 'ready' ? phase.state.accent : null;
 
-  useEffect(() => saveBeforeClose(() => appearanceWrites.current), []);
+  useEffect(() => saveBeforeClose(() => Promise.all([appearanceWrites.current, dashboardWrite.current])), []);
 
   useLayoutEffect(() => {
     if (theme && accent) applyAppearance({ theme, accent });
@@ -116,7 +120,31 @@ function AppContent() {
     );
 
   const { state } = phase;
-  const setState = (s: AppState) => setPhase({ kind: 'ready', state: s });
+  const setState = (s: AppState) => {
+    savedDashboard.current = s.dashboard;
+    setPhase({ kind: 'ready', state: s });
+  };
+  const updateDashboard = (dashboard: DashboardPreferences) => {
+    setPhase((current) => current.kind === 'ready'
+      ? { kind: 'ready', state: { ...current.state, dashboard } }
+      : current);
+  };
+  const changeDashboard = (next: DashboardPreferences) => {
+    const previous = (savedDashboard.current ??= state.dashboard);
+    setDashboardError(null);
+    updateDashboard(next);
+    // Keep rapid changes in order and roll back only the latest failed change.
+    const write = dashboardWrite.current.then(async () => {
+      try {
+        savedDashboard.current = (await api.setDashboard(next)).dashboard;
+      } catch (error) {
+        if (dashboardWrite.current !== write) return;
+        updateDashboard(savedDashboard.current ?? previous);
+        setDashboardError(errorText(codeOf(error)));
+      }
+    });
+    dashboardWrite.current = write;
+  };
 
   if (!state.authorName) return <StartWindow><WelcomeScreen onDone={setState} /></StartWindow>;
 
@@ -130,6 +158,7 @@ function AppContent() {
         layout={state.layout}
         appearance={state}
         onAppearance={saveAppearance}
+        dashboard={{ preferences: state.dashboard, onChange: changeDashboard, error: dashboardError }}
         onWorld={setWorld}
         onOpenMoved={async () => {
           if (!world.moved) return;
@@ -143,6 +172,7 @@ function AppContent() {
           // Text still being saved must reach the World before it closes (#52). If a save
           // fails, stay and let the author try saving again.
           if (!(await saveAllEditors())) return;
+          await dashboardWrite.current;
           await api.closeWorld(world.id).catch(() => undefined);
           await appearanceWrites.current.catch(() => undefined);
           setWorld(null);

@@ -46,9 +46,12 @@ const textClasses = tokens.type.groups.flatMap((g) =>
 // Every var(--x) used in the app's CSS must exist, or the layout silently falls apart.
 const css0 = [fontFaces, rootVars.join('\n'), ...themeBlocks].join('\n');
 const defined = new Set([...css0.matchAll(/--([a-z0-9-]+):/g)].map((m) => m[1]));
-const extra = new Set(['duration-fast', 'duration-base', 'ease']); // motion, defined in components.css
+const extra = new Set([
+  'duration-fast', 'duration-base', 'ease', // Motion in components.css.
+  'weeks', // The number of calendar columns, supplied by DashboardCalendar.
+]);
 const missing = new Set();
-const appCss = ['components.css', 'app.css'].map((file) => [file, readFileSync(resolve(root, 'src/renderer/src/styles', file), 'utf8')]);
+const appCss = ['components.css', 'app.css', 'dashboard.css'].map((file) => [file, readFileSync(resolve(root, 'src/renderer/src/styles', file), 'utf8')]);
 // Local helpers in the app's own CSS (e.g. --tl-color for the Timeline marks) count as defined,
 // but only when they just pass on a design variable, so no raw value slips in this way.
 for (const [file, text] of appCss) {

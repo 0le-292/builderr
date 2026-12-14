@@ -4,7 +4,7 @@
 
 /** A page of the World window. */
 export type Place =
-  | { kind: 'home' }
+  | { kind: 'dashboard' }
   | { kind: 'entry'; id: string }
   | { kind: 'trash' }
   | { kind: 'trashed-entry'; id: string }

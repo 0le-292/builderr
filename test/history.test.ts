@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { HISTORY_MAX, NavHistory, type Place } from '../src/renderer/src/navigation/history';
 
 const entry = (id: string): Place => ({ kind: 'entry', id });
-const home: Place = { kind: 'home' };
+const dashboard: Place = { kind: 'dashboard' };
 
 describe('back and forward', () => {
   it('A → B → C, back twice gives A, forward gives B', () => {
@@ -38,21 +38,21 @@ describe('back and forward', () => {
 
   it('opening the same page again adds no step', () => {
     const h = new NavHistory();
-    h.visit(home);
+    h.visit(dashboard);
     h.visit(entry('A'));
     h.visit(entry('A'));
-    expect(h.back()).toEqual(home);
+    expect(h.back()).toEqual(dashboard);
   });
 
   it('keeps the search words; typing changes the current step instead of adding one per key', () => {
     const h = new NavHistory();
-    h.visit(home);
+    h.visit(dashboard);
     h.visit({ kind: 'search', query: 'k' });
     h.visit({ kind: 'search', query: 'ke' });
     h.visit({ kind: 'search', query: 'kethra' });
     h.visit(entry('A'));
     expect(h.back()).toEqual({ kind: 'search', query: 'kethra' });
-    expect(h.back()).toEqual(home);
+    expect(h.back()).toEqual(dashboard);
   });
 
   it('skips entries that went to the trash, and the copy that leaves behind', () => {

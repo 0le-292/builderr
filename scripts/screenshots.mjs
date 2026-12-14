@@ -195,8 +195,7 @@ async function previousScreenshots() {
   }), 'the disabled search stays dim on hover while entries load');
   await shot(page, 'm5.3-search-loading');
   entriesLoaded.resolve();
-  await page.locator('.shell-world-title', { hasText: 'Andara Reach' }).waitFor();
-  check((await page.locator('.shell-world-meta').textContent()) === 'Present 3.50214 GZ', 'Present shows the month and era suffix');
+  await page.getByRole('heading', { name: 'Dashboard', exact: true }).waitFor();
   check((await page.title()) === 'Andara Reach – Builderr', 'window title shows world');
   await shot(page, '05-world');
   await page.locator('.wb-world').click();
@@ -229,8 +228,7 @@ async function previousScreenshots() {
   await page.getByRole('button', { name: 'Save changes' }).click();
   await page.locator('.settings-saved').waitFor();
   await page.getByRole('button', { name: 'Close settings' }).click();
-  await page.getByText('Present 12.3.50220 GZ').waitFor();
-  check(true, 'the Present changed to a day in world settings');
+  await page.getByRole('heading', { name: 'Dashboard', exact: true }).waitFor();
   updates.status = { kind: 'ready', version: nextVersion };
   const readyToast = page.locator('.update-toast');
   const menuUpdate = page.locator('.world-menu-update');
@@ -267,8 +265,11 @@ async function previousScreenshots() {
   // 5. Close the app with the world open, start again: world opens by itself
   await quit(app);
   ({ app, page } = await launch());
-  await page.locator('.shell-world-title', { hasText: 'Andara Reach' }).waitFor();
-  check((await page.locator('.shell-world-meta').textContent()) === 'Present 12.3.50220 GZ', 'world reopened after restart with saved settings');
+  await page.getByRole('heading', { name: 'Dashboard', exact: true }).waitFor();
+  await openSettings(page);
+  await page.getByRole('tab', { name: 'World', exact: true }).click();
+  check(await page.getByLabel('Present').inputValue() === '12.3.50220', 'world reopened after restart with the saved Present');
+  await page.getByRole('button', { name: 'Close settings' }).click();
 
   // --- M1.2: entries, types, aliases, favorites, trash, panels, writing mode ---
   const bar = page.locator('.title-bar');
@@ -281,6 +282,10 @@ async function previousScreenshots() {
   };
   await page.getByText('This world has no entries yet').waitFor();
   await shot(page, '11-world-empty');
+  await page.setViewportSize({ width: 1440, height: 920 });
+  await page.getByRole('region', { name: 'Activity calendar' }).locator('button[data-date]').first().waitFor();
+  await shot(page, 'm7-dashboard-empty');
+  await page.setViewportSize({ width: 1280, height: 800 });
 
   await bar.getByRole('button', { name: 'New entry' }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Create entry' }).click();
@@ -344,7 +349,7 @@ async function previousScreenshots() {
 
   await quit(app);
   ({ app, page } = await launch({ testUpdates: true }));
-  await page.locator('.shell-world-title', { hasText: 'Andara Reach' }).waitFor();
+  await page.getByRole('heading', { name: 'Dashboard', exact: true }).waitFor();
   check((await page.locator('.wb-sidebar').count()) === 0, 'closed sidebar remembered after restart');
   await page.locator('.title-bar').getByRole('button', { name: 'Toggle sidebar' }).click();
   await page.locator('.wb-side-fav', { hasText: 'Ilya Corrin' }).click();
@@ -372,8 +377,10 @@ async function previousScreenshots() {
   await page.getByRole('menuitem', { name: 'Switch world' }).click();
   await page.getByText('My worlds').waitFor();
   await page.getByRole('button', { name: /Open Andara Reach/ }).click();
-  await page.getByText('Recently edited').waitFor();
-  check((await page.locator('.start-world-name').count()) === 5, 'home lists the five remaining entries');
+  const recent = page.getByRole('region', { name: 'Recently edited' });
+  await recent.getByRole('button', { name: 'Kethra IV', exact: true }).first().waitFor();
+  check(await recent.getByRole('button', { name: 'Aren Corrin', exact: true }).count() === 0, 'dashboard omits a trashed entry from Recently edited');
+  check(await page.getByRole('region', { name: 'World statistics' }).locator('dd').first().textContent() === '5', 'dashboard counts the five remaining entries');
   await shot(page, '21-world-home');
 
   // --- M1.3: templates, fields, own types, place kinds ---
@@ -1846,7 +1853,7 @@ async function previousScreenshots() {
   // Close the window right away (the last save happens while closing) and start again.
   await closeWindow(app, page);
   ({ app, page } = await launch());
-  await page.locator('.shell-world-title').waitFor();
+  await page.getByRole('heading', { name: 'Dashboard', exact: true }).waitFor();
   await openByName('Kira');
   const restoredView = page.waitForResponse((response) =>
     response.request().method() === 'GET' && response.url().endsWith('/network-view') && response.ok(),
@@ -1961,8 +1968,7 @@ async function previousScreenshots() {
   backup.close();
   check(backupVersion === 11, 'Opening Kethra Reach kept an SQLite snapshot at schema version 11');
   const world = await response.json();
-  await page.locator('.shell-world-title', { hasText: 'Kethra Reach' }).waitFor();
-  await page.getByText('Present 50260 GZ', { exact: true }).waitFor();
+  await page.getByRole('heading', { name: 'Dashboard', exact: true }).waitFor();
   await page.setViewportSize({ width: 1440, height: 900 });
   await shot(page, '108-kethra-reach-opened');
 
@@ -1988,7 +1994,7 @@ async function previousScreenshots() {
   await openByName('Kethra IV');
   await titleIs('Kethra IV');
   await back.click();
-  await page.locator('.shell-world-title').waitFor();
+  await page.getByRole('heading', { name: 'Dashboard', exact: true }).waitFor();
   await forward.click();
   await titleIs('Kethra IV');
   // Verify the actual shipped ZIP, including the image files after extraction.
@@ -2754,7 +2760,7 @@ async function previousScreenshots() {
     return restore.getBoundingClientRect().top === remove.getBoundingClientRect().top;
   }), 'Restore and Delete forever sit side by side');
   await trashBack.click();
-  await page.locator('.shell-world-title').waitFor();
+  await page.getByRole('heading', { name: 'Dashboard', exact: true }).waitFor();
   await trashForward.click();
   await trashHeading.waitFor();
   await trashHeading.hover();
@@ -3017,13 +3023,20 @@ async function previousScreenshots() {
     data.items.add(new File([new Uint8Array(bytes)], name, { type: 'image/webp' }));
     return data;
   }, { bytes: [...readFileSync(imageAsset(name))], name: `${name}.webp` });
-  await page.context().grantPermissions(['clipboard-write']);
-  await page.evaluate(async (bytes) => {
+  // Put the fixture onto the OS clipboard, like an image copied from another program.
+  const clipboardPng = await page.evaluate(async (bytes) => {
     const bitmap = await createImageBitmap(new Blob([new Uint8Array(bytes)], { type: 'image/webp' }));
-    const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+    const canvas = document.createElement('canvas');
+    canvas.width = bitmap.width;
+    canvas.height = bitmap.height;
     canvas.getContext('2d').drawImage(bitmap, 0, 0);
-    await navigator.clipboard.write([new ClipboardItem({ 'image/png': await canvas.convertToBlob() })]);
+    return canvas.toDataURL('image/png');
   }, [...readFileSync(imageAsset('halcyon-gate'))]);
+  await app.evaluate(({ clipboard, ClipboardItem }, png) => {
+    const bytes = Buffer.from(png.split(',')[1], 'base64');
+    const blob = new Blob([bytes], { type: 'image/png' });
+    return clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+  }, clipboardPng);
   await paragraphs.filter({ hasText: 'Halcyon Gate' }).click();
   await page.keyboard.press('End');
   await page.keyboard.press('Control+v');

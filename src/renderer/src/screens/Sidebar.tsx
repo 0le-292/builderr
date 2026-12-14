@@ -19,6 +19,8 @@ interface Props {
   onTogglePlaceBranch: (id: string) => void;
   onToggleSection: (typeId: string) => void;
   onOpenEntry: (id: string) => void;
+  dashboardOpen: boolean;
+  onDashboard: () => void;
   /** The Timeline page is shown. */
   timelineOpen: boolean;
   onTimeline: () => void;
@@ -46,6 +48,15 @@ export function Sidebar(p: Props) {
   return (
     <nav className="wb-sidebar text-ui" aria-label={p.world.name}>
       <div className="wb-sidebar-top">
+        <button
+          type="button"
+          className={`wb-side-row${p.dashboardOpen ? ' is-selected' : ''}`}
+          aria-current={p.dashboardOpen ? 'page' : undefined}
+          onClick={p.onDashboard}
+        >
+          <span className="wb-side-icon"><Icon name="dashboard" /></span>
+          <span className="wb-side-label">{t('dashboard.title')}</span>
+        </button>
         <button
           type="button"
           className={`wb-side-row side-timeline${p.timelineOpen ? ' is-selected' : ''}`}
