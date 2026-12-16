@@ -18,6 +18,10 @@ _Avoid_: Entity, Artikel, Seite, Node, Objekt
 Ein weiterer Name, unter dem ein **Entry** gefunden und verlinkt werden kann.
 _Avoid_: Spitzname-Feld, Tag
 
+**Family Name** (Familienname):
+Das letzte Wort im Namen eines Characters, dessen Name aus mindestens zwei Wörtern besteht, z. B. „Varos“ in „Kael Varos“ (bei „van der Berg“ nur „Berg“). Kein eigenes Feld. Wird es beim Umbenennen geändert, bietet das Programm an, den **Family Name** bei Verwandten mitzuändern, die über **Relations** der **Relation Group** Family erreichbar sind und denselben **Family Name** tragen.
+_Avoid_: Nachname-Feld, Haus, Sippe
+
 **Note** (Notiz):
 Ein **Entry** für lose Gedanken, Plot-Ideen und alles, was (noch) kein Ding in der Welt ist.
 
@@ -316,11 +320,11 @@ Teil des **Dashboard** einer **Server World**: die anderen **Authors**, deren Pr
 _Avoid_: Presence, Online-Liste
 
 **Theme** (Farbthema):
-Ein fester Satz aller Farben des Programms, z. B. Graphite oder Ink. Jeder **Author** wählt sein **Theme** in seinem Programm; die **World** merkt es sich nicht.
+Ein fester Satz aller Farben des Programms: Graphite, Zinc, Ink, Ember, Paper oder Chalk (Paper und Chalk sind hell). Jeder **Author** wählt sein **Theme** in seinem Programm; die **World** merkt es sich nicht.
 _Avoid_: Preset, Skin, Design-Preset
 
 **Accent Color** (Akzentfarbe):
-Die eine Farbe für Hervorhebungen: Hauptknopf, Fokus, Auswahl in Listen. Jeder **Author** wählt sie in seinem Programm aus Vorschlägen oder frei; alle davon abgeleiteten Töne berechnet das Programm so, dass Text lesbar bleibt.
+Die eine Farbe für Hervorhebungen: Hauptknopf, Fokus, Auswahl in Listen. Jeder **Author** wählt sie in seinem Programm: „Theme default“ (die Akzentfarbe, die sein **Theme** mitbringt, z. B. Orange bei Ember), einen der Vorschläge oder frei; alle davon abgeleiteten Töne berechnet das Programm so, dass Text lesbar bleibt.
 _Avoid_: Primärfarbe, Highlight-Farbe (Verwechslung mit **Highlight**)
 
 **Title Bar** (Titelleiste):
@@ -341,6 +345,10 @@ Eine veröffentlichte Version des Programms auf der Releases-Seite des Repos, mi
 
 **Test Build** (Testversion):
 Ein Installer aus einem Pull Request, gedacht für eine Abnahme. Installiert sich als eigenes Programm „Builderr Test“ neben der normalen Installation und sucht keine **App Updates**.
+
+**AI Access** (KI-Zugriff):
+Ein Zugang, über den eine KI des **Author** die geöffnete **World** als Sparringspartner **nur lesen** kann, solange sein Programm läuft. Jeder **Author** schaltet ihn in seinem Programm ein (Standard: aus). Der **Owner** einer **Server World** kann ihn für alle **Members** dieser **World** verbieten.
+_Avoid_: MCP (nur im Code und in der Einrichtungsanleitung), KI-Integration, Assistent
 
 ## Zusammenarbeit
 
