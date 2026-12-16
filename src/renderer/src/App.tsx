@@ -22,9 +22,12 @@ function StartWindow({ children }: { children: ReactNode }) {
   return <div className="start-window"><TitleBar />{children}</div>;
 }
 
-function applyAppearance({ theme, accent }: AppearancePreferences) {
+function applyAppearance({ theme, accent, coloredTypeIcons, underlineEntryNames, dashboardSectionFrames }: AppearancePreferences) {
   const root = document.documentElement;
   root.dataset.theme = theme;
+  root.toggleAttribute('data-muted-type-icons', !coloredTypeIcons);
+  root.toggleAttribute('data-hover-entry-underlines', !underlineEntryNames);
+  root.toggleAttribute('data-frameless-dashboard', !dashboardSectionFrames);
   for (const [name, value] of Object.entries(accentColors(theme, accent).variables)) {
     root.style.setProperty(name, value);
   }
@@ -67,12 +70,15 @@ function AppContent() {
   const appearanceWrites = useRef(Promise.resolve());
   const theme = phase.kind === 'ready' ? phase.state.theme : null;
   const accent = phase.kind === 'ready' ? phase.state.accent : null;
+  const coloredTypeIcons = phase.kind === 'ready' ? phase.state.coloredTypeIcons : true;
+  const underlineEntryNames = phase.kind === 'ready' ? phase.state.underlineEntryNames : true;
+  const dashboardSectionFrames = phase.kind === 'ready' ? phase.state.dashboardSectionFrames : true;
 
   useEffect(() => saveBeforeClose(() => Promise.all([appearanceWrites.current, dashboardWrite.current])), []);
 
   useLayoutEffect(() => {
-    if (theme && accent) applyAppearance({ theme, accent });
-  }, [theme, accent]);
+    if (theme && accent) applyAppearance({ theme, accent, coloredTypeIcons, underlineEntryNames, dashboardSectionFrames });
+  }, [theme, accent, coloredTypeIcons, underlineEntryNames, dashboardSectionFrames]);
 
   const saveAppearance = (patch: Partial<AppearancePreferences>) => {
     // Keep rapid selections in order, even while the system picker is open.

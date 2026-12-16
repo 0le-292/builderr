@@ -169,7 +169,7 @@ export function useScrollingClass<T extends HTMLElement>() {
 /** The icon of a Base Type in its type colour (--type-<id>). */
 export function TypeIcon({ type, size = 16 }: { type: BaseType; size?: number }) {
   return (
-    <span className="wb-type-icon" style={{ color: `var(--type-${type})` }}>
+    <span className="wb-type-icon" style={{ color: `var(--type-icon-override, var(--type-${type}))` }}>
       <Icon name={type} size={size} />
     </span>
   );

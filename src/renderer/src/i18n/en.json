@@ -187,9 +187,21 @@
     "hex": "Hex",
     "invalidHex": "Enter a # followed by six hex digits",
     "lightened": "The accent color is lightened where it is used for text to keep it readable",
-    "saveFailed": "Couldn’t save appearance. Choose a color or theme to try again."
+    "saveFailed": "Couldn’t save appearance. Change the setting again to retry.",
+    "toggleGroups": {
+      "coloredTypeIcons": "Sidebar",
+      "underlineEntryNames": "Lists",
+      "dashboardSectionFrames": "Dashboard"
+    },
+    "toggles": {
+      "coloredTypeIcons": "Colored type icons",
+      "underlineEntryNames": "Underline entry names",
+      "dashboardSectionFrames": "Frames around sections"
+    }
   },
   "updates": {
+    "title": "Updates",
+    "versionLabel": "Version",
     "version": "Version {version}",
     "installedVersion": "Installed version {version}",
     "autoUpdate": "Auto-update",

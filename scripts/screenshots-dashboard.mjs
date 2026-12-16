@@ -102,6 +102,7 @@ export async function localDashboardScreenshots({ page, shot, check, date }) {
   await shot(page, 'm7-dashboard-local-calendar');
   await heading(page).hover();
 
+  const shortWidth = (await calendar(page).boundingBox()).width;
   for (const months of [3, 12]) {
     const response = page.waitForResponse((response) =>
       response.ok() && response.url().includes(`/dashboard/activity-calendar?months=${months}&`));
@@ -110,6 +111,9 @@ export async function localDashboardScreenshots({ page, shot, check, date }) {
     await calendar(page).locator(`button[data-date="${range.from}"]`).waitFor();
     check(await button(page, `${months} months`).getAttribute('aria-pressed') === 'true',
       `the calendar loads and selects ${months} months`);
+    if (months === 3) check((await calendar(page).boundingBox()).width === shortWidth,
+      'the calendar keeps its width when switching from six to three months');
+    await shot(page, `m8-dashboard-${months}-months`);
   }
   await appRequest(page, 'GET', '/api/app').then(({ dashboard }) => {
     check(dashboard.calendarMonths === 12 && !dashboard.hidden.includes('needsWork'), 'both choices are saved in App Settings');

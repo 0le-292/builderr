@@ -45,7 +45,9 @@ export function DashboardPage({ world, entries, types, onOpen, settings, editRev
   const sections = DASHBOARD_SECTIONS.filter((section) => section !== 'whosHere' || remote);
   const visible = (section: typeof sections[number]) => !preferences.hidden.includes(section);
   const showRecent = visible('recentlyEdited');
-  // Statistics and Activity Calendar span the whole width, so a whole year fits without scrolling.
+  const showCounts = visible('counts');
+  const showCalendar = visible('activityCalendar');
+  const shortPeriod = preferences.calendarMonths !== 12;
   const showSide = sections.some((section) => (section === 'whosHere' || section === 'needsWork') && visible(section));
 
   return (
@@ -56,13 +58,17 @@ export function DashboardPage({ world, entries, types, onOpen, settings, editRev
       </header>
       {error && <p className="dashboard-error" role="alert">{error}</p>}
       {!ready ? <DashboardStatus pending /> : <div className="dashboard-stack">
-        {visible('counts') && <CountsPanel worldId={world.id} revision={revision} />}
-        {visible('activityCalendar') && <ActivityCalendarPanel
-          worldId={world.id}
-          revision={revision}
-          months={preferences.calendarMonths}
-          onChange={(calendarMonths) => onChange({ ...preferences, calendarMonths })}
-        />}
+        {(showCalendar || showCounts) && (
+          <div className="dashboard-summary" data-period={shortPeriod ? 'short' : 'year'} data-paired={showCalendar && showCounts || undefined}>
+            {showCalendar && <ActivityCalendarPanel
+              worldId={world.id}
+              revision={revision}
+              months={preferences.calendarMonths}
+              onChange={(calendarMonths) => onChange({ ...preferences, calendarMonths })}
+            />}
+            {showCounts && <CountsPanel worldId={world.id} revision={revision} />}
+          </div>
+        )}
         <div className={`dashboard-board${showRecent && showSide ? ' has-two-columns' : ''}`}>
           {showRecent && <RecentlyEditedPanel worldId={world.id} empty={entries.length === 0} revision={revision} {...links} />}
           {showSide && <div className="dashboard-rail">
@@ -176,12 +182,12 @@ function CountsPanel({ worldId, revision }: { worldId: string; revision: number 
   const load = useCallback(() => api.dashboardCounts(worldId), [worldId]);
   const { data, error } = useDashboardData(load, revision);
   return (
-    <section className="dashboard-panel dashboard-counts" aria-label={t('dashboard.sections.counts')}>
+    <section className="dashboard-counts" aria-label={t('dashboard.sections.counts')}>
       {data && <dl className="dashboard-stats">
         {(['entries', 'relations', 'events'] as const).map((count) => (
           <div key={count}>
             <dt className="dashboard-muted text-label">{t(`dashboard.counts.${count}`)}</dt>
-            <dd className="text-ui-strong">{data[count].toLocaleString(t('app.locale'))}</dd>
+            <dd className="text-title">{data[count].toLocaleString(t('app.locale'))}</dd>
           </div>
         ))}
       </dl>}

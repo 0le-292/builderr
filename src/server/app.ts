@@ -8,7 +8,7 @@ import { createHmac, randomBytes } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import type { AppState, CreateWorldInput, RecentWorld, WorldInfo } from '../shared/api';
-import { storedAccent, type AppearancePreferences } from '../shared/accent-colors';
+import { APPEARANCE_TOGGLES, storedAccent, type AppearancePreferences } from '../shared/accent-colors';
 import { THEMES } from '../shared/design.generated';
 import { UUID_PATTERN } from '../shared/server-api';
 import { checkAuthorName } from '../shared/validation';
@@ -86,8 +86,7 @@ export function createApp(options: ServerOptions) {
     }));
     return {
       authorName: s.authorName,
-      theme: s.theme,
-      accent: s.accent,
+      ...settings.appearance(),
       recentWorlds,
       lastWorldPath: s.lastWorldPath,
       defaultWorldsDir: options.defaultWorldsDir,
@@ -100,7 +99,7 @@ export function createApp(options: ServerOptions) {
 
   app.patch('/api/app/appearance', async (c) => {
     const body = await readJson(c);
-    if (!body || (!('theme' in body) && !('accent' in body))) return fail(c, 'invalid_input');
+    if (!body) return fail(c, 'invalid_input');
     const patch: Partial<AppearancePreferences> = {};
     if ('theme' in body) {
       const theme = THEMES.find((theme) => theme === body.theme);
@@ -108,6 +107,13 @@ export function createApp(options: ServerOptions) {
       patch.theme = theme;
     }
     if ('accent' in body) patch.accent = storedAccent(body.accent);
+    for (const key of APPEARANCE_TOGGLES) {
+      if (!(key in body)) continue;
+      const value = body[key];
+      if (typeof value !== 'boolean') return fail(c, 'invalid_input');
+      patch[key] = value;
+    }
+    if (Object.keys(patch).length === 0) return fail(c, 'invalid_input');
     return c.json(settings.setAppearance(patch));
   });
 

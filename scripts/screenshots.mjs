@@ -205,7 +205,10 @@ async function previousScreenshots() {
   const worldGroup = page.getByRole('group', { name: 'World', exact: true });
   await appGroup.getByRole('tab', { name: 'General' }).waitFor();
   check(await worldGroup.getByRole('tab').count() === 5, 'Settings groups App and World show the requested tabs');
-  await page.getByText('Installed version 0.5.0', { exact: true }).waitFor();
+  const versionRow = page.locator('.settings-row').filter({ has: page.getByText('Version', { exact: true }) });
+  await versionRow.getByText('0.5.0', { exact: true }).waitFor();
+  check(await versionRow.getByRole('button', { name: 'Check for updates' }).isVisible(),
+    'the update check is beside the installed version');
   const autoUpdate = page.getByRole('switch', { name: 'Auto-update' });
   check(await autoUpdate.isChecked(), 'Auto-update is on by default');
   await autoUpdate.click();
@@ -1661,8 +1664,9 @@ async function previousScreenshots() {
   await shot(page, '87-edit-relation-time');
   await saveRelation();
   await connection('Kethran Navy').getByText('50179 – 50184 GZ', { exact: true }).waitFor();
-  check(await connection('Kethran Navy').locator('.connection-entry + .wb-rel-span + .connection-details').textContent() === 'Pilot',
-    'the membership time span comes between the entry name and role');
+  check(await connection('Kethran Navy').locator('.connection-entry + .connection-details + .wb-rel-span').count() === 1
+    && await connection('Kethran Navy').locator('.connection-details').textContent() === 'Pilot',
+  'the membership role stays next to the entry name and the time span follows it');
 
   await chooseDirection('member of');
   await enableRelationTime();

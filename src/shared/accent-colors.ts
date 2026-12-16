@@ -7,7 +7,17 @@ export type Accent = { kind: 'choice'; id: (typeof ACCENT_CHOICES)[number] } | {
 export interface AppearancePreferences {
   theme: ThemeId;
   accent: Accent;
+  coloredTypeIcons: boolean;
+  underlineEntryNames: boolean;
+  dashboardSectionFrames: boolean;
 }
+
+export const APPEARANCE_TOGGLES = ['coloredTypeIcons', 'underlineEntryNames', 'dashboardSectionFrames'] as const;
+export const DEFAULT_APPEARANCE_TOGGLES = {
+  coloredTypeIcons: true,
+  underlineEntryNames: true,
+  dashboardSectionFrames: true,
+};
 
 export const DEFAULT_ACCENT: Accent = { kind: 'choice', id: 'lapis' };
 

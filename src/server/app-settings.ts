@@ -12,7 +12,7 @@ import {
   type CalendarMonths, type DashboardPreferences, type DashboardSection,
 } from '../shared/dashboard';
 import type { UpdatePreferences } from '../shared/app-updates';
-import { DEFAULT_ACCENT, storedAccent, type AppearancePreferences } from '../shared/accent-colors';
+import { DEFAULT_ACCENT, DEFAULT_APPEARANCE_TOGGLES, storedAccent, type AppearancePreferences } from '../shared/accent-colors';
 import { DEFAULT_THEME, THEMES, type ThemeId } from '../shared/design.generated';
 
 import type { LocalAuthor } from './author-list';
@@ -48,6 +48,7 @@ const DEFAULTS: AppSettings = {
   previousAuthorNames: [],
   theme: DEFAULT_THEME,
   accent: DEFAULT_ACCENT,
+  ...DEFAULT_APPEARANCE_TOGGLES,
   recentWorlds: [],
   lastWorldPath: null,
   layout: DEFAULT_LAYOUT,
@@ -119,8 +120,12 @@ export class AppSettingsStore {
 
   setAppearance(patch: Partial<AppearancePreferences>): AppearancePreferences {
     this.update(patch);
-    const { theme, accent } = this.settings;
-    return { theme, accent };
+    return this.appearance();
+  }
+
+  appearance(): AppearancePreferences {
+    const { theme, accent, coloredTypeIcons, underlineEntryNames, dashboardSectionFrames } = this.settings;
+    return { theme, accent, coloredTypeIcons, underlineEntryNames, dashboardSectionFrames };
   }
 
   setDashboard(dashboard: DashboardPreferences): void {
@@ -168,6 +173,9 @@ export class AppSettingsStore {
           ? raw.previousAuthorNames.filter((name) => typeof name === 'string' && name.length > 0) : [],
         theme: THEMES.includes(raw.theme as ThemeId) ? (raw.theme as ThemeId) : DEFAULT_THEME,
         accent: storedAccent(raw.accent),
+        coloredTypeIcons: typeof raw.coloredTypeIcons === 'boolean' ? raw.coloredTypeIcons : DEFAULTS.coloredTypeIcons,
+        underlineEntryNames: typeof raw.underlineEntryNames === 'boolean' ? raw.underlineEntryNames : DEFAULTS.underlineEntryNames,
+        dashboardSectionFrames: typeof raw.dashboardSectionFrames === 'boolean' ? raw.dashboardSectionFrames : DEFAULTS.dashboardSectionFrames,
         recentWorlds: Array.isArray(raw.recentWorlds)
           ? raw.recentWorlds
               .filter((w) => w && typeof w.path === 'string' && typeof w.name === 'string')
