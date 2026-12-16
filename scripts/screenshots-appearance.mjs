@@ -28,7 +28,13 @@ export async function appearanceScreenshots({ launch, quit, shot, check, openSet
 
     await themeIs('graphite');
     await button('Theme default', true).waitFor();
-    await page.getByRole('switch', { name: 'Auto-update', checked: true }).waitFor();
+    const autoUpdate = page.getByRole('switch', { name: 'Auto-update' });
+    const autoUpdateLabel = page.locator('label.settings-row-label').filter({ hasText: /^Auto-update$/ });
+    await autoUpdate.and(page.getByRole('switch', { checked: true })).waitFor();
+    await autoUpdateLabel.click();
+    await autoUpdate.and(page.getByRole('switch', { checked: false })).waitFor();
+    await autoUpdateLabel.click();
+    await autoUpdate.and(page.getByRole('switch', { checked: true })).waitFor();
 
     // Simulate the chooser's result without opening a native window during the suite.
     await picker.evaluate((input) => input.addEventListener('click', (event) => event.preventDefault(), { once: true }));
@@ -177,6 +183,13 @@ export async function appearanceScreenshots({ launch, quit, shot, check, openSet
     await page.locator('.entry-title-button').hover();
     check(await iconColor() === colored, 'an expanded type keeps its color');
     await typeHeader.click();
+    const emptyHeader = page.locator('.wb-side-head.is-empty[aria-expanded="false"]').first();
+    const emptyIcon = emptyHeader.locator('.wb-type-icon');
+    await page.locator('.entry-title-button').hover();
+    const emptyMuted = await emptyIcon.evaluate((element) => getComputedStyle(element).color);
+    await emptyHeader.hover();
+    const emptyHover = await emptyIcon.evaluate((element) => getComputedStyle(element).color);
+    check(emptyHover !== emptyMuted, 'hover reveals the type color even when the sidebar group is empty');
     await page.locator('.entry-title-button').hover();
     const mention = page.locator('.wb-prose .mention .wb-entry-link-name').first();
     const listLink = page.locator('.place-overview .wb-entry-link').first();
@@ -235,6 +248,20 @@ export async function appearanceScreenshots({ launch, quit, shot, check, openSet
     }
     await button('Theme default', false).click();
     await button('Theme default', true).waitFor();
+
+    await page.setViewportSize({ width: 900, height: 560 });
+    const themeGrid = page.locator('.appearance-themes');
+    await themeGrid.scrollIntoViewIfNeeded();
+    check(await themeGrid.getByRole('button').evaluateAll((buttons) => buttons.every((button) => {
+      const { left, right } = button.getBoundingClientRect();
+      const dots = button.querySelector('.appearance-theme-dots').getBoundingClientRect();
+      const name = button.querySelector('.appearance-theme-preview > :last-child').getBoundingClientRect();
+      return dots.left >= left && dots.right <= right && name.left >= left && name.right <= right
+        && Math.abs(dots.left + dots.right - left - right) < 1;
+    })), 'theme labels and previews fit inside every button at the minimum window width');
+    await shot(page, 'm8.3-appearance-narrow');
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.locator('.settings-title').scrollIntoViewIfNeeded();
 
     const settingsTitle = page.locator('.settings-title');
     const closeSettings = () => page.getByRole('button', { name: 'Close settings' }).click();
@@ -298,6 +325,17 @@ export async function appearanceScreenshots({ launch, quit, shot, check, openSet
       await capture(name('timeline'), page.locator('.tl-marks').first());
 
       await openEntry('Ilya Corrin');
+      if (palette.scheme === 'light') {
+        await page.locator('.wb-entry-head-actions').getByRole('button', { name: 'Show on timeline' }).click();
+        const mark = page.locator('.timeline-row.is-highlighted .tl-marks').first();
+        await capture(name('timeline-highlight'), mark);
+        check(await mark.evaluate((element) => {
+          const style = getComputedStyle(element);
+          const accent = style.getPropertyValue('--accent-text-active');
+          return style.getPropertyValue('--tl-color') === accent && style.getPropertyValue('--tl-hatch') === accent;
+        }), `${theme} uses the contrast-adjusted accent for highlighted time marks`);
+        await openEntry('Ilya Corrin');
+      }
       await button('Family tree').click();
       await capture(name('family-tree'), page.locator('.family-card').first());
 

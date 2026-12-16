@@ -68,12 +68,11 @@
   width: min(100%, var(--width-dialog));
 }
 .m8-theme-grid .m8-theme-button {
-  flex-direction: column;
-  gap: var(--space-1);
   height: auto;
   min-height: var(--space-12);
   padding: var(--space-2);
 }
+.m8-theme-preview { display: grid; justify-items: center; gap: var(--space-1); }
 .m8-theme-button[aria-pressed="true"] { border-color: var(--accent-text); background: var(--surface-active); }
 .m8-theme-button:not([aria-pressed="true"]):is(:hover, .is-hover-preview) {
   border-color: var(--line-strong);

@@ -62,12 +62,14 @@ export function AppearanceSettings({ appearance, onSave }: Props) {
         <div className="appearance-themes">
           {THEMES.map((id) => (
             <Button key={id} aria-pressed={theme === id} onClick={() => void save({ theme: id })}>
-              <span className="appearance-theme-dots" aria-hidden="true">
-                <span style={{ backgroundColor: THEME_SURFACE[id] }} />
-                <span style={{ backgroundColor: THEME_ACCENT_CONTRAST[id].raised }} />
-                <span style={{ backgroundColor: THEME_DEFAULT_ACCENTS[id] }} />
+              <span className="appearance-theme-preview">
+                <span className="appearance-theme-dots" aria-hidden="true">
+                  <span style={{ backgroundColor: THEME_SURFACE[id] }} />
+                  <span style={{ backgroundColor: THEME_ACCENT_CONTRAST[id].raised }} />
+                  <span style={{ backgroundColor: THEME_DEFAULT_ACCENTS[id] }} />
+                </span>
+                <span>{t(`appearance.${id}`)}</span>
               </span>
-              {t(`appearance.${id}`)}
             </Button>
           ))}
         </div>

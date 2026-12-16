@@ -33,8 +33,8 @@ function ThemeEntry() {
   const fields = [
     { label: 'Kind', value: 'City' },
     { label: 'Climate', value: 'Cool coastal' },
-    { label: 'Gravity', value: '0,91 g', kind: 'number' },
-    { label: 'Population', value: '82.000', kind: 'number' },
+    { label: 'Gravity', value: '0.91 g', kind: 'number' },
+    { label: 'Population', value: '82,000', kind: 'number' },
     { label: 'Located in', kind: 'reference', refs: [{ type: 'place', name: 'Ashfall Region' }] }
   ];
   const groups = [{ label: 'Controlled by', items: [
@@ -72,8 +72,10 @@ function ThemeGrid({ theme }) {
       return h(W.Button, {
         key: id, className: 'm8-theme-button swatch-' + id + (id === hoverPreview ? ' is-hover-preview' : ''),
         'aria-pressed': id === theme
-      }, h('span', { className: 'm8-theme-dots', 'aria-hidden': true },
-        [1, 2, 3].map(dot => h('span', { key: dot, className: 'm8-theme-dot' }))), name);
+      }, h('span', { className: 'm8-theme-preview' },
+        h('span', { className: 'm8-theme-dots', 'aria-hidden': true },
+          [1, 2, 3].map(dot => h('span', { key: dot, className: 'm8-theme-dot' }))),
+        h('span', null, name)));
     }));
 }
 
