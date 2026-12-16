@@ -50,9 +50,9 @@ const closeWindow = async (app, page) => {
   await Promise.race([exited, timeout]);
   return proc.exitCode;
 };
-const shot = async (page, name) => {
+const shot = async (page, name, options) => {
   await page.waitForTimeout(250);
-  await page.screenshot({ path: join(outDir, `${name}.png`) });
+  await page.screenshot({ ...options, path: join(outDir, `${name}.png`) });
   console.log('saved', name);
 };
 const check = (cond, msg) => {
