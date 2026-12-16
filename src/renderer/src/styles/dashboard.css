@@ -34,10 +34,26 @@
   border-radius: var(--radius-lg);
   padding: var(--space-4);
 }
+[data-frameless-dashboard] .dashboard-panel { border: 0; border-radius: 0; padding: 0; }
+[data-frameless-dashboard] :is(.dashboard-stack, .dashboard-board, .dashboard-rail) { gap: var(--space-10); }
+[data-frameless-dashboard] .dashboard-head { margin-block-end: var(--space-8); }
 .dashboard-panel > h2 { margin-block-end: var(--space-3); }
 .dashboard-muted { color: var(--ink-muted); }
 .dashboard-error { color: var(--danger); margin-block: var(--space-2); }
-.dashboard-counts { padding-block: var(--space-2); }
+.dashboard-summary {
+  --calendar-weekday-width: var(--space-6);
+  --calendar-day-max: var(--space-5);
+  --calendar-gap-max: var(--space-1);
+  display: grid;
+  min-width: 0;
+  gap: var(--space-5);
+}
+.dashboard-summary[data-paired][data-period="short"] {
+  /* Match the draft's 27-week width in both short periods. Extra weeks fit by shrinking the cells. */
+  grid-template-columns: minmax(0, calc(var(--calendar-weekday-width) + 27 * (var(--calendar-day-max) + var(--calendar-gap-max)) + 2 * (var(--space-4) + var(--line-width)))) minmax(max-content, 1fr);
+  align-items: center;
+}
+.dashboard-summary[data-paired][data-period="year"] { grid-template-columns: minmax(0, 1fr) max-content; }
 .dashboard-stats {
   display: flex;
   flex-wrap: wrap;
@@ -47,17 +63,33 @@
 }
 .dashboard-stats > div { display: flex; align-items: baseline; gap: var(--space-2); }
 .dashboard-stats dd { margin: 0; order: -1; }
+.dashboard-summary[data-paired][data-period="short"] .dashboard-counts { justify-self: center; }
+.dashboard-summary[data-paired][data-period="short"] .dashboard-stats {
+  display: grid;
+  grid-template-columns: max-content max-content;
+  gap: var(--space-4) var(--space-2);
+}
+.dashboard-summary[data-paired][data-period="short"] .dashboard-stats > div {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+}
+.dashboard-summary[data-paired][data-period="short"] .dashboard-stats dd { justify-self: end; }
+.dashboard-summary[data-paired][data-period="short"] .dashboard-stats dt { color: var(--ink-secondary); }
+.dashboard-summary[data-paired][data-period="year"] .dashboard-counts { padding-block-start: var(--space-4); }
+.dashboard-summary[data-paired][data-period="year"] .dashboard-stats { flex-direction: column; gap: var(--space-5); }
+.dashboard-summary[data-paired][data-period="year"] .dashboard-stats > div { flex-direction: column; align-items: start; gap: 0; }
 
-.dashboard-list, .dashboard-whos-here-list { list-style: none; margin: 0; padding: 0; }
-.dashboard-list li { border-block-start: var(--line-width) solid var(--line); }
-.dashboard-list li:last-child { border-block-end: var(--line-width) solid var(--line); }
+.dashboard-list, .dashboard-whos-here-list { list-style: none; margin: 0 calc(-1 * var(--space-2)); padding: 0; }
+:is(.dashboard-row, .dashboard-whos-here) { padding-inline: var(--space-2); border-radius: var(--radius-md); }
+:is(.dashboard-row, .dashboard-whos-here):is(:hover, :focus-within) { background: var(--surface-hover); }
 .dashboard-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-1) var(--space-3);
   flex-wrap: wrap;
-  min-height: calc(var(--size-control) - var(--line-width));
+  min-height: var(--size-control);
   padding-block: var(--space-1);
   box-sizing: border-box;
 }
@@ -84,11 +116,11 @@
 .dashboard-calendar-grid {
   display: grid;
   /* Cells share the panel width, up to a maximum size; spare room is split evenly on both sides. */
-  grid-template-columns: var(--space-6) repeat(var(--weeks), minmax(0, var(--space-4)));
+  grid-template-columns: var(--calendar-weekday-width) repeat(var(--weeks), minmax(0, var(--calendar-day-max)));
   grid-template-rows: var(--space-5);
   grid-auto-rows: auto;
   justify-content: center;
-  gap: clamp(var(--line-width), 0.4cqi, var(--space-1));
+  gap: clamp(var(--line-width), 0.6cqi, var(--calendar-gap-max));
 }
 .dashboard-weekday, .dashboard-month { align-self: center; white-space: nowrap; }
 /* No height of their own: otherwise the labelled rows grow taller than the others. */

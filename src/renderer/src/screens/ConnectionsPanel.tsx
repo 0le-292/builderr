@@ -161,8 +161,8 @@ export function ConnectionRow({ connection, baseType, worldTime, inField = false
           </span>
         ) : undefined}
       </RelationEntryLink>
-      {!inField && <RelationTimeSpan span={span} era={worldTime.eraSuffix} />}
       <ConnectionDetails connection={connection} inField={inField} />
+      {!inField && <RelationTimeSpan span={span} era={worldTime.eraSuffix} />}
       {connection.kind === 'relation' && onEdit && (
         <Button variant="ghost" size="sm" icon="pencil" iconOnly onClick={() => onEdit(connection.relation)}>
           {t('connections.edit', { name: connection.entry.name })}

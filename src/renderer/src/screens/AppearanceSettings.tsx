@@ -1,15 +1,17 @@
 import { useId, useState } from 'react';
-import { accentColors, accentHex, parseAccentHex, type AppearancePreferences } from '../../../shared/accent-colors';
+import { APPEARANCE_TOGGLES, accentColors, accentHex, parseAccentHex, type AppearancePreferences } from '../../../shared/accent-colors';
 import { ACCENT_CHOICES, THEMES } from '../../../shared/design.generated';
 import { t } from '../i18n/i18n';
-import { Button, Icon, Input } from '../ui/components';
+import { Button, Checkbox, Icon, Input } from '../ui/components';
+import { SettingsRow } from '../ui/SettingsRow';
 
 interface Props {
   appearance: AppearancePreferences;
   onSave: (patch: Partial<AppearancePreferences>) => Promise<void>;
 }
 
-export function AppearanceSettings({ appearance: { theme, accent }, onSave }: Props) {
+export function AppearanceSettings({ appearance, onSave }: Props) {
+  const { theme, accent } = appearance;
   const [editingCustom, setEditingCustom] = useState(false);
   const [hexDraft, setHexDraft] = useState<string | null>(null);
   const [invalidHex, setInvalidHex] = useState(false);
@@ -48,10 +50,9 @@ export function AppearanceSettings({ appearance: { theme, accent }, onSave }: Pr
   };
 
   return (
-    <section className="appearance-settings">
+    <section className="settings-section">
       <h2 className="text-section">{t('appearance.title')}</h2>
-      <fieldset>
-        <legend className="text-label">{t('appearance.theme')}</legend>
+      <SettingsRow label={t('appearance.theme')} group>
         <div className="appearance-themes">
           {THEMES.map((id) => (
             <Button key={id} aria-pressed={theme === id} onClick={() => void save({ theme: id })}>
@@ -59,9 +60,8 @@ export function AppearanceSettings({ appearance: { theme, accent }, onSave }: Pr
             </Button>
           ))}
         </div>
-      </fieldset>
-      <fieldset>
-        <legend className="text-label">{t('appearance.accent')}</legend>
+      </SettingsRow>
+      <SettingsRow label={t('appearance.accent')} group>
         <div className="appearance-swatches">
           {ACCENT_CHOICES.map((id) => (
             <div className="appearance-swatch text-caption" key={id}>
@@ -115,7 +115,15 @@ export function AppearanceSettings({ appearance: { theme, accent }, onSave }: Pr
             {showHint && <p id={hintId} className="appearance-hint text-label" role="status">{t('appearance.lightened')}</p>}
           </div>
         )}
-      </fieldset>
+      </SettingsRow>
+      <div className="appearance-toggles">
+        {APPEARANCE_TOGGLES.map((key) => (
+          <SettingsRow key={key} label={t(`appearance.toggleGroups.${key}`)}>
+            <Checkbox label={t(`appearance.toggles.${key}`)} checked={appearance[key]}
+              onChange={(checked) => void save({ [key]: checked })} />
+          </SettingsRow>
+        ))}
+      </div>
       {saveFailed && <p className="wb-field-error-text text-label" role="alert">{t('appearance.saveFailed')}</p>}
     </section>
   );

@@ -121,6 +121,18 @@ export async function appearanceScreenshots({ launch, quit, shot, check, openSet
     await hex().fill('#122030');
     await hex().press('Enter');
     await page.waitForFunction(() => document.documentElement.style.getPropertyValue('--accent') === '#122030');
+    const toggles = [
+      ['Colored type icons', 'data-muted-type-icons'],
+      ['Underline entry names', 'data-hover-entry-underlines'],
+      ['Frames around sections', 'data-frameless-dashboard'],
+    ];
+    for (const [name, attribute] of toggles) {
+      const checkbox = page.getByRole('checkbox', { name });
+      check(await checkbox.isChecked(), `${name} defaults to on`);
+      await checkbox.click();
+      await page.locator(`html[${attribute}]`).waitFor();
+      check(!(await checkbox.isChecked()), `${name} can be turned off`);
+    }
     await quit(app);
     ({ app, page } = await start());
     await openSettings(page);
@@ -128,6 +140,62 @@ export async function appearanceScreenshots({ launch, quit, shot, check, openSet
     await button('Ink', true).waitFor();
     await hex().waitFor();
     check(await hex().inputValue() === '#122030', 'theme and custom color survive a real app restart');
+    for (const [name] of toggles) {
+      check(!(await page.getByRole('checkbox', { name }).isChecked()), `${name} stays off after restart`);
+    }
+    await button('Graphite', false).click();
+    await themeIs('graphite');
+    await button('Lapis', false).click();
+    await button('Lapis', true).waitFor();
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.locator('.settings-title').click();
+    await shot(page, 'm8-settings-switches-off');
+    await page.getByRole('button', { name: 'Close settings' }).click();
+    await page.locator('.title-search').click();
+    await page.locator('.switcher input').fill('Kethra IV');
+    await page.keyboard.press('Enter');
+    await page.locator('.entry-title-button', { hasText: 'Kethra IV' }).waitFor();
+    await page.locator('.entry-title-button').hover();
+    const overviewDates = page.locator('.place-overview-row .wb-rel-span');
+    const relationDates = page.locator('.connection-sections .wb-rel-span');
+    await overviewDates.first().waitFor({ state: 'attached' });
+    await relationDates.first().waitFor({ state: 'attached' });
+    const timeEdges = await overviewDates.or(relationDates)
+      .evaluateAll((spans) => spans.map((span) => span.getBoundingClientRect().right));
+    check(Math.max(...timeEdges) - Math.min(...timeEdges) < 1,
+      'Place overview and Relations align all dates on the same right edge');
+    const typeHeader = page.locator('[data-entry-type="character"] .wb-side-head');
+    if (await typeHeader.getAttribute('aria-expanded') === 'true') await typeHeader.click();
+    await page.locator('.entry-title-button').hover();
+    const typeIcon = typeHeader.locator('.wb-type-icon');
+    const iconColor = () => typeIcon.evaluate((element) => getComputedStyle(element).color);
+    const muted = await iconColor();
+    await typeHeader.hover();
+    const colored = await iconColor();
+    check(colored !== muted, 'hover reveals a muted sidebar type icon’s color');
+    await typeHeader.click();
+    await page.locator('.entry-title-button').hover();
+    check(await iconColor() === colored, 'an expanded type keeps its color');
+    await typeHeader.click();
+    await page.locator('.entry-title-button').hover();
+    const mention = page.locator('.wb-prose .mention .wb-entry-link-name').first();
+    const listLink = page.locator('.place-overview .wb-entry-link').first();
+    const decoration = (name) => getComputedStyle(name).textDecorationColor;
+    check(await mention.evaluate(decoration) !== 'rgba(0, 0, 0, 0)', 'mentions in prose keep their underline');
+    check(await listLink.locator('.wb-entry-link-name').evaluate(decoration) === 'rgba(0, 0, 0, 0)',
+      'an entry name in a list has no underline at rest');
+    await shot(page, 'm8-entry-muted');
+    await listLink.hover();
+    await page.waitForFunction(() => {
+      const name = document.querySelector('.place-overview .wb-entry-link:hover .wb-entry-link-name');
+      return name && getComputedStyle(name).textDecorationColor !== 'rgba(0, 0, 0, 0)';
+    });
+    await page.locator('.wb-sidebar-top button').first().click();
+    const activity = page.getByRole('region', { name: 'Activity calendar' });
+    await activity.locator('.dashboard-day').first().waitFor();
+    check(await activity.evaluate((panel) => getComputedStyle(panel).borderTopWidth === '0px'),
+      'dashboard sections become frameless');
+    await shot(page, 'm8-dashboard-frameless');
   } finally {
     if (app.process().exitCode === null) await quit(app);
   }
