@@ -31,6 +31,20 @@
 .draft-top-row.is-compact .dashboard-calendar-grid { grid-template-columns: var(--space-6) repeat(var(--weeks), var(--space-5)); gap: var(--space-1); justify-content: center; }
 .draft-top-row.is-compact .dashboard-counts { justify-self: center; }
 .draft-top-row.is-compact .dashboard-stats { gap: var(--space-6); }
+/* 3 und 6 Monate: Kennzahlen auch senkrecht mittig neben dem Kasten, Bezeichnung direkt hinter der Zahl */
+.draft-top-row.is-compact { align-items: center; }
+.draft-top-row.is-compact .dashboard-counts { padding: 0; }
+.draft-top-row.is-compact .dashboard-stats > div { flex-direction: row; align-items: baseline; gap: var(--space-2); }
+.draft-top-row.is-compact .dashboard-stats dt { color: var(--ink-secondary); }
+/* Zahlen rechtsbündig untereinander, Bezeichnungen in einer Spalte dahinter */
+.draft-top-row.is-compact .dashboard-stats { display: grid; grid-template-columns: max-content max-content; column-gap: var(--space-2); row-gap: var(--space-4); align-items: baseline; }
+.draft-top-row.is-compact .dashboard-stats > div { display: contents; }
+.draft-top-row.is-compact .dashboard-stats dd { justify-self: end; }
+.draft-top-row.is-compact .dashboard-stats dd { order: 0; grid-column: 1; }
+.draft-top-row.is-compact .dashboard-stats dt { grid-column: 2; }
+.draft-top-row.is-compact .dashboard-stats > div:nth-child(1) > * { grid-row: 1; }
+.draft-top-row.is-compact .dashboard-stats > div:nth-child(2) > * { grid-row: 2; }
+.draft-top-row.is-compact .dashboard-stats > div:nth-child(3) > * { grid-row: 3; }
 </style>
 </head>
 <body>
