@@ -9,10 +9,15 @@ export async function appearanceScreenshots({ launch, quit, shot, check, openSet
   execFileSync('unzip', ['-q', archive, '-d', extracted]);
   const world = { name: 'Kethra Reach', path: join(extracted, 'Kethra Reach') };
   const profile = join(extracted, 'profile');
+  const settings = { authorName: 'Mara Vale', recentWorlds: [world], lastWorldPath: world.path };
   mkdirSync(profile);
-  writeFileSync(join(profile, 'settings.json'), JSON.stringify({
-    authorName: 'Mara Vale', recentWorlds: [world], lastWorldPath: world.path,
-  }));
+  writeFileSync(join(profile, 'settings.json'), JSON.stringify(settings));
+
+  const acceptanceDir = process.env.WB_M8_ACCEPTANCE_SHOTS === '1'
+    ? fileURLToPath(new URL('../docs/screenshots/m8.4/', import.meta.url))
+    : undefined;
+  if (acceptanceDir) mkdirSync(acceptanceDir, { recursive: true });
+  const acceptanceShot = (page, name, options) => shot(page, name, { ...options, directory: acceptanceDir });
 
   const start = () => launch({ userDataOverride: profile, testUpdates: true });
   let { app, page } = await start();
@@ -23,7 +28,7 @@ export async function appearanceScreenshots({ launch, quit, shot, check, openSet
     const themeIs = (theme) => page.locator(`html[data-theme="${theme}"] .settings`).waitFor();
     const hex = () => page.getByRole('textbox', { name: 'Hex' });
     const notice = () => page.getByText('The accent color is adjusted where it is used for text to keep it readable');
-    const picker = page.getByLabel('Choose custom color');
+    const picker = () => page.getByLabel('Choose custom color');
     const swatch = page.locator('.appearance-custom-swatch');
 
     await themeIs('graphite');
@@ -37,15 +42,15 @@ export async function appearanceScreenshots({ launch, quit, shot, check, openSet
     await autoUpdate.and(page.getByRole('switch', { checked: true })).waitFor();
 
     // Simulate the chooser's result without opening a native window during the suite.
-    await picker.evaluate((input) => input.addEventListener('click', (event) => event.preventDefault(), { once: true }));
-    await picker.click();
+    await picker().evaluate((input) => input.addEventListener('click', (event) => event.preventDefault(), { once: true }));
+    await picker().click();
     await hex().waitFor();
     check(await button('Theme default', true).count() === 1 && await swatch.getAttribute('data-selected') === 'false',
       'opening the picker leaves the applied preset selected');
     await page.keyboard.press('Tab');
     check(await hex().evaluate((input) => input === document.activeElement &&
       getComputedStyle(input.parentElement).outlineStyle === 'solid'), 'the Hex field shows keyboard focus');
-    await picker.evaluate((input) => {
+    await picker().evaluate((input) => {
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, '#ff70ba');
       input.dispatchEvent(new Event('input', { bubbles: true }));
       input.dispatchEvent(new Event('change', { bubbles: true }));
@@ -122,8 +127,8 @@ export async function appearanceScreenshots({ launch, quit, shot, check, openSet
       await openSettings(page);
     }
 
-    await picker.evaluate((input) => input.addEventListener('click', (event) => event.preventDefault(), { once: true }));
-    await picker.click();
+    await picker().evaluate((input) => input.addEventListener('click', (event) => event.preventDefault(), { once: true }));
+    await picker().click();
     await hex().fill('#122030');
     await hex().press('Enter');
     await page.waitForFunction(() => document.documentElement.style.getPropertyValue('--accent') === '#122030');
@@ -149,13 +154,15 @@ export async function appearanceScreenshots({ launch, quit, shot, check, openSet
     for (const [name] of toggles) {
       check(!(await page.getByRole('checkbox', { name }).isChecked()), `${name} stays off after restart`);
     }
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await acceptanceShot(page, 'm8-ink-restart');
     await button('Graphite', false).click();
     await themeIs('graphite');
     await button('Lapis', false).click();
     await button('Lapis', true).waitFor();
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.locator('.settings-title').click();
-    await shot(page, 'm8-settings-switches-off');
+    await acceptanceShot(page, 'm8-settings-switches-off');
     await page.getByRole('button', { name: 'Close settings' }).click();
     await page.locator('.title-search').click();
     await page.locator('.switcher input').fill('Kethra IV');
@@ -197,7 +204,7 @@ export async function appearanceScreenshots({ launch, quit, shot, check, openSet
     check(await mention.evaluate(decoration) !== 'rgba(0, 0, 0, 0)', 'mentions in prose keep their underline');
     check(await listLink.locator('.wb-entry-link-name').evaluate(decoration) === 'rgba(0, 0, 0, 0)',
       'an entry name in a list has no underline at rest');
-    await shot(page, 'm8-entry-muted');
+    await acceptanceShot(page, 'm8-entry-muted');
     await listLink.hover();
     await page.waitForFunction(() => {
       const name = document.querySelector('.place-overview .wb-entry-link:hover .wb-entry-link-name');
@@ -208,7 +215,7 @@ export async function appearanceScreenshots({ launch, quit, shot, check, openSet
     await activity.locator('.dashboard-day').first().waitFor();
     check(await activity.evaluate((panel) => getComputedStyle(panel).borderTopWidth === '0px'),
       'dashboard sections become frameless');
-    await shot(page, 'm8-dashboard-frameless');
+    await acceptanceShot(page, 'm8-dashboard-frameless');
 
     // Match the draft's image and certainty examples in the extracted test world.
     const portImage = readFileSync(new URL('../docs/entwuerfe/m5-bilder/port-vale.webp', import.meta.url));
@@ -259,7 +266,7 @@ export async function appearanceScreenshots({ launch, quit, shot, check, openSet
       return dots.left >= left && dots.right <= right && name.left >= left && name.right <= right
         && Math.abs(dots.left + dots.right - left - right) < 1;
     })), 'theme labels and previews fit inside every button at the minimum window width');
-    await shot(page, 'm8.3-appearance-narrow');
+    await acceptanceShot(page, 'm8-appearance-narrow');
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.locator('.settings-title').scrollIntoViewIfNeeded();
 
@@ -276,11 +283,11 @@ export async function appearanceScreenshots({ launch, quit, shot, check, openSet
     const capture = async (name, ready) => {
       await ready.waitFor();
       await page.mouse.move(0, 0);
-      await shot(page, name);
+      await acceptanceShot(page, name);
     };
     for (const theme of ['Graphite', 'Zinc', 'Ink', 'Ember', 'Paper', 'Chalk']) {
       const id = theme.toLowerCase();
-      const name = (view) => `m8.3-${id}-${view}`;
+      const name = (view) => `m8-${id}-${view}`;
       await button(theme).click();
       await themeIs(id);
       await button(theme, true).waitFor();
@@ -295,14 +302,16 @@ export async function appearanceScreenshots({ launch, quit, shot, check, openSet
       await capture(name('appearance'), settingsTitle);
 
       if (theme === 'Paper') {
-        const customPicker = page.getByLabel('Choose custom color');
-        await customPicker.evaluate((input) => input.addEventListener('click', (event) => event.preventDefault(), { once: true }));
-        await customPicker.click();
+        await picker().evaluate((input) => input.addEventListener('click', (event) => event.preventDefault(), { once: true }));
+        await picker().click();
         await hex().fill('#ffffff');
         await hex().press('Enter');
         await notice().waitFor();
         await page.waitForFunction(() => document.documentElement.style.getPropertyValue('--accent') === '#ffffff');
         await capture(name('custom-accent'), notice());
+        await hex().fill('oops');
+        await hex().press('Enter');
+        await capture(name('hex-error'), page.getByText('Enter a # followed by six hex digits'));
         await button('Theme default', false).click();
         await button('Theme default', true).waitFor();
         await notice().waitFor({ state: 'hidden' });
@@ -316,7 +325,7 @@ export async function appearanceScreenshots({ launch, quit, shot, check, openSet
       await page.evaluate(() => document.activeElement?.blur());
       await capture(name('entry'), image);
       if (theme === 'Paper' || theme === 'Ink') {
-        await shot(page, name('title-bar'), { clip: await page.locator('.title-bar').boundingBox() });
+        await acceptanceShot(page, name('title-bar'), { clip: await page.locator('.title-bar').boundingBox() });
       }
       await button('Network').click();
       await capture(name('network'), page.locator('.network-page .network-entry.is-root'));
@@ -344,10 +353,38 @@ export async function appearanceScreenshots({ launch, quit, shot, check, openSet
       await capture(name('structure'), page.locator('.structure-card').first());
 
       await openSidebarView('Dashboard');
-      await capture(name('dashboard'), page.getByRole('heading', { name: 'Dashboard', exact: true }));
+      await capture(name('dashboard'), activity.locator('.dashboard-day').first());
       if (theme !== 'Chalk') await openSettings(page);
     }
   } finally {
     if (app.process().exitCode === null) await quit(app);
+  }
+
+  const freshProfile = join(extracted, 'first-start');
+  ({ app, page } = await launch({ userDataOverride: freshProfile }));
+  try {
+    await page.getByRole('heading', { name: 'Welcome to Builderr' }).waitFor();
+    await acceptanceShot(page, 'm8-first-start');
+  } finally {
+    await quit(app);
+  }
+
+  // Use a separate profile with the appearance settings as stored before M8.
+  const legacyProfile = join(extracted, 'before-m8');
+  mkdirSync(legacyProfile);
+  writeFileSync(join(legacyProfile, 'settings.json'), JSON.stringify({
+    ...settings, theme: 'ink', accent: { kind: 'choice', id: 'lapis' },
+  }));
+  ({ app, page } = await launch({ userDataOverride: legacyProfile }));
+  try {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await openSettings(page);
+    await page.locator('html[data-theme="zinc"] .settings').waitFor();
+    await page.getByRole('button', { name: 'Zinc', exact: true, pressed: true }).waitFor();
+    await page.getByRole('button', { name: 'Theme default', exact: true, pressed: true }).waitFor();
+    check(true, 'a pre-M8 Ink profile opens in Zinc with Theme default');
+    await acceptanceShot(page, 'm8-ink-to-zinc');
+  } finally {
+    await quit(app);
   }
 }
