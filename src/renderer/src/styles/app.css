@@ -323,15 +323,18 @@ body:has(.undo-toast) .update-toast { bottom: calc(var(--space-6) + var(--size-c
   height: auto;
   min-height: var(--space-12);
   padding: var(--space-2);
+  background: var(--preview-surface);
+  border-color: var(--preview-line);
+  color: var(--preview-ink);
 }
 .appearance-theme-preview { display: grid; justify-items: center; gap: var(--space-1); }
-.appearance-themes .wb-btn:hover { border-color: var(--line-strong); color: var(--ink); }
-.appearance-themes .wb-btn[aria-pressed="true"] { background: var(--surface-active); border-color: var(--accent-text-active); }
+.appearance-themes .wb-btn:hover { background: var(--preview-hover); }
+.appearance-themes .wb-btn[aria-pressed="true"] { border-color: var(--accent-text-active); }
 .appearance-theme-dots { display: flex; gap: var(--space-1); }
 .appearance-theme-dots > span {
   width: var(--space-3);
   height: var(--space-3);
-  border: var(--divider-width) solid var(--line-strong);
+  border: var(--divider-width) solid var(--preview-line);
   border-radius: 50%;
   box-sizing: border-box;
 }

@@ -309,7 +309,24 @@ export async function appearanceScreenshots({ launch, quit, shot, check, openSet
       }));
       check(palette.accent === (theme === 'Ember' ? '#f06f2b' : '#69a1e8'), `${theme} uses its default accent`);
       check(palette.scheme === (theme === 'Paper' || theme === 'Chalk' ? 'light' : 'dark'), `${theme} uses the right color scheme`);
-      check(await button(theme).locator('.appearance-theme-dots > span').count() === 3, `${theme} shows three preview dots`);
+      check(await button(theme).locator('.appearance-theme-dots > span').count() === 2, `${theme} shows two preview dots`);
+      await button(theme).hover();
+      check(await button(theme).evaluate(async (preview) => {
+        const style = getComputedStyle(preview);
+        const sample = document.createElement('span');
+        sample.style.color = style.getPropertyValue('--preview-hover').trim();
+        const hover = sample.style.color;
+        sample.style.color = style.getPropertyValue('--accent-text-active').trim();
+        const selected = sample.style.color;
+        await Promise.all(preview.getAnimations().map((animation) => animation.finished));
+        return preview.matches(':hover') && style.backgroundColor === hover && style.borderTopColor === selected;
+      }), `${theme} uses its preview hover with the active selection border`);
+      check(await button('Theme default').evaluate((swatch) => {
+        const icon = swatch.querySelector('svg');
+        const sample = document.createElement('span');
+        sample.style.color = getComputedStyle(swatch).getPropertyValue('--on-accent').trim();
+        return icon && getComputedStyle(icon).stroke === sample.style.color;
+      }) && await button('Lapis').locator('svg').count() === 0, `${theme} shows a contrasting link icon only on Theme default`);
       await checkTitleBar(`${theme} with Theme default`);
       await capture(name('appearance'), settingsTitle);
 

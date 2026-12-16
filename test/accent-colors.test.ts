@@ -2,8 +2,8 @@ import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import tokens from '../design/tokens.json';
-import { accentColors, contrastRatio, DEFAULT_ACCENT, DEFAULT_APPEARANCE_TOGGLES, parseAccentHex } from '../src/shared/accent-colors';
-import { ACCENT_CHOICES, LIGHT_THEMES, THEMES, THEME_ACCENTS, THEME_ACCENT_CONTRAST } from '../src/shared/design.generated';
+import { accentColors, contrastRatio, DEFAULT_ACCENT, DEFAULT_APPEARANCE_TOGGLES, parseAccentHex, storedAccent } from '../src/shared/accent-colors';
+import { ACCENT_CHOICES, LIGHT_THEMES, THEMES, THEME_ACCENTS, THEME_ACCENT_CONTRAST, THEME_PREVIEW } from '../src/shared/design.generated';
 import { tempDir, testServer } from './helpers';
 
 describe.each(THEMES)('%s accents', (theme) => {
@@ -46,6 +46,12 @@ describe.each(THEMES)('%s palette', (theme) => {
   };
   const surfaces = ['surface', 'surface-raised', 'surface-sunken', 'surface-hover', 'surface-active'];
 
+  it('keeps the preview label legible at rest and on hover', () => {
+    const { ink, surface, hover } = THEME_PREVIEW[theme];
+    expect(contrastRatio(ink, surface)).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio(ink, hover)).toBeGreaterThanOrEqual(4.5);
+  });
+
   it.each(['ink', 'ink-secondary', 'ink-muted'])('keeps %s legible on its surfaces', (name) => {
     for (const surface of surfaces) {
       expect(contrastRatio(color(name), color(surface)), surface).toBeGreaterThanOrEqual(4.5);
@@ -56,6 +62,12 @@ describe.each(THEMES)('%s palette', (theme) => {
       expect(contrastRatio(color(`kind-${kind}`), color(surface)), surface).toBeGreaterThanOrEqual(3);
     }
   });
+});
+
+it('reads an explicit Theme default without returning the fallback object', () => {
+  const accent = storedAccent({ kind: 'theme' });
+  expect(accent).toEqual({ kind: 'theme' });
+  expect(accent).not.toBe(DEFAULT_ACCENT);
 });
 
 it('normalizes valid hex codes and rejects other input', () => {

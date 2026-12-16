@@ -139,6 +139,7 @@
   --accent-text: #8cbaf7;
   --accent-text-active: var(--accent-text);
   --on-accent: #08121f;
+  --on-accent-light: #e8e8e8;
   --on-accent-hover: var(--on-accent);
   --focus-ring: #a8ceff;
   --accent-choice-lapis: #69a1e8;
@@ -209,6 +210,7 @@
   --accent-text: #8cbaf7;
   --accent-text-active: var(--accent-text);
   --on-accent: #08121f;
+  --on-accent-light: #e9e9ee;
   --on-accent-hover: var(--on-accent);
   --focus-ring: #a8ceff;
   --accent-choice-lapis: #69a1e8;
@@ -279,6 +281,7 @@
   --accent-text: #8cbaf7;
   --accent-text-active: var(--accent-text);
   --on-accent: #08121f;
+  --on-accent-light: #f0f0f0;
   --on-accent-hover: var(--on-accent);
   --focus-ring: #a8ceff;
   --accent-choice-lapis: #69a1e8;
@@ -349,6 +352,7 @@
   --accent-text: #f89563;
   --accent-text-active: var(--accent-text);
   --on-accent: #201209;
+  --on-accent-light: #f1eae4;
   --on-accent-hover: var(--on-accent);
   --focus-ring: #ffad7a;
   --accent-choice-lapis: #69a1e8;
@@ -419,6 +423,7 @@
   --accent-text: #2d5d9c;
   --accent-text-active: var(--accent-text);
   --on-accent: #08121f;
+  --on-accent-light: #fff8f7;
   --on-accent-hover: var(--on-accent);
   --focus-ring: #285b9d;
   --accent-choice-lapis: #69a1e8;
@@ -489,6 +494,7 @@
   --accent-text: #25538f;
   --accent-text-active: var(--accent-text);
   --on-accent: #08121f;
+  --on-accent-light: #fff8f7;
   --on-accent-hover: var(--on-accent);
   --focus-ring: #245393;
   --accent-choice-lapis: #69a1e8;
