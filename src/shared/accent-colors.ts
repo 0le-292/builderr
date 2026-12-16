@@ -29,6 +29,7 @@ export function parseAccentHex(value: unknown): string | null {
 
 export function storedAccent(value: unknown): Accent {
   if (value && typeof value === 'object' && 'kind' in value) {
+    if (value.kind === 'theme') return { kind: 'theme' };
     if (value.kind === 'choice' && 'id' in value) {
       const id = ACCENT_CHOICES.find((id) => id === value.id);
       if (id) return { kind: 'choice', id };

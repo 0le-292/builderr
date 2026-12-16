@@ -1,6 +1,6 @@
-import { useId, useState } from 'react';
-import { APPEARANCE_TOGGLES, DEFAULT_ACCENT, accentColors, accentHex, parseAccentHex, type Accent, type AppearancePreferences } from '../../../shared/accent-colors';
-import { ACCENT_CHOICES, THEMES, THEME_SURFACE, THEME_ACCENT_CONTRAST, THEME_DEFAULT_ACCENTS } from '../../../shared/design.generated';
+import { useId, useState, type CSSProperties } from 'react';
+import { APPEARANCE_TOGGLES, accentColors, accentHex, parseAccentHex, type Accent, type AppearancePreferences } from '../../../shared/accent-colors';
+import { ACCENT_CHOICES, THEMES, THEME_PREVIEW } from '../../../shared/design.generated';
 import { t } from '../i18n/i18n';
 import { Button, Checkbox, Icon, Input } from '../ui/components';
 import { SettingsRow } from '../ui/SettingsRow';
@@ -19,6 +19,7 @@ export function AppearanceSettings({ appearance, onSave }: Props) {
   const hintId = useId();
   const custom = editingCustom || accent.kind === 'custom';
   const hex = accentHex(theme, accent);
+  const themeDefault = accentColors(theme, { kind: 'theme' }).variables;
   const showHint = accent.kind === 'custom' && accentColors(theme, accent).textAdjusted;
 
   const save = async (patch: Partial<AppearancePreferences>) => {
@@ -60,25 +61,34 @@ export function AppearanceSettings({ appearance, onSave }: Props) {
       <h2 className="text-section">{t('appearance.title')}</h2>
       <SettingsRow label={t('appearance.theme')} group>
         <div className="appearance-themes">
-          {THEMES.map((id) => (
-            <Button key={id} aria-pressed={theme === id} onClick={() => void save({ theme: id })}>
-              <span className="appearance-theme-preview">
-                <span className="appearance-theme-dots" aria-hidden="true">
-                  <span style={{ backgroundColor: THEME_SURFACE[id] }} />
-                  <span style={{ backgroundColor: THEME_ACCENT_CONTRAST[id].raised }} />
-                  <span style={{ backgroundColor: THEME_DEFAULT_ACCENTS[id] }} />
+          {THEMES.map((id) => {
+            const preview = THEME_PREVIEW[id];
+            const style = {
+              '--preview-surface': preview.surface,
+              '--preview-hover': preview.hover,
+              '--preview-ink': preview.ink,
+              '--preview-line': preview.line,
+            } as CSSProperties;
+            return (
+              <Button key={id} style={style} aria-pressed={theme === id} onClick={() => void save({ theme: id })}>
+                <span className="appearance-theme-preview">
+                  <span className="appearance-theme-dots" aria-hidden="true">
+                    <span style={{ backgroundColor: preview.raised }} />
+                    <span style={{ backgroundColor: preview.accent }} />
+                  </span>
+                  <span>{t(`appearance.${id}`)}</span>
                 </span>
-                <span>{t(`appearance.${id}`)}</span>
-              </span>
-            </Button>
-          ))}
+              </Button>
+            );
+          })}
         </div>
       </SettingsRow>
       <SettingsRow label={t('appearance.accent')} group>
         <div className="appearance-swatches">
           <div className="appearance-swatch text-caption">
-            <Button iconOnly style={{ backgroundColor: THEME_DEFAULT_ACCENTS[theme] }}
-              aria-pressed={accent.kind === 'theme'} onClick={() => selectAccent(DEFAULT_ACCENT)}>
+            <Button iconOnly icon="link"
+              style={{ backgroundColor: themeDefault['--accent'], color: themeDefault['--on-accent'] }}
+              aria-pressed={accent.kind === 'theme'} onClick={() => selectAccent({ kind: 'theme' })}>
               {t('appearance.themeDefault')}
             </Button>
             <span aria-hidden="true">{t('appearance.themeDefault')}</span>

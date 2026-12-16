@@ -49,6 +49,7 @@ const defined = new Set([...css0.matchAll(/--([a-z0-9-]+):/g)].map((m) => m[1]))
 const extra = new Set([
   'duration-fast', 'duration-base', 'ease', // Motion in components.css.
   'weeks', // The number of calendar columns, supplied by DashboardCalendar.
+  'preview-surface', 'preview-hover', 'preview-ink', 'preview-line', // Theme colors supplied by AppearanceSettings.
 ]);
 const missing = new Set();
 const appCss = ['components.css', 'app.css', 'dashboard.css'].map((file) => [file, readFileSync(resolve(root, 'src/renderer/src/styles', file), 'utf8')]);
@@ -85,6 +86,10 @@ export type ThemeId = (typeof THEMES)[number];
 export const DEFAULT_THEME: ThemeId = ${JSON.stringify(themes[0])};
 export const THEME_SURFACE: Record<ThemeId, string> = ${JSON.stringify(perTheme((theme) => color(theme, 'surface')))};
 export const THEME_DEFAULT_ACCENTS = ${JSON.stringify(perTheme((theme) => color(theme, 'accent')))};
+export const THEME_PREVIEW = ${JSON.stringify(perTheme((theme) => ({
+  surface: color(theme, 'surface'), raised: color(theme, 'surface-raised'), hover: color(theme, 'surface-hover'),
+  ink: color(theme, 'ink'), line: color(theme, 'line-strong'), accent: color(theme, 'accent'),
+})))};
 export const LIGHT_THEMES: readonly ThemeId[] = ${JSON.stringify(lightThemes)};
 export const ACCENT_CHOICES = ${JSON.stringify(accentChoices)} as const;
 export const THEME_ACCENTS = ${JSON.stringify(perTheme((theme) => Object.fromEntries(
@@ -92,7 +97,7 @@ export const THEME_ACCENTS = ${JSON.stringify(perTheme((theme) => Object.fromEnt
 )))};
 export const THEME_ACCENT_CONTRAST = ${JSON.stringify(perTheme((theme) => ({
   raised: color(theme, 'surface-raised'), active: color(theme, 'surface-active'),
-  light: color(theme, lightThemes.includes(theme) ? 'on-danger' : 'ink'), dark: color(theme, 'on-accent'),
+  light: color(theme, 'on-accent-light'), dark: color(theme, 'on-accent'),
 })))};
 `;
 writeFileSync(resolve(root, 'src/shared/design.generated.ts'), ts);

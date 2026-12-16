@@ -36,7 +36,7 @@ Aus dem gewählten Akzent berechnet die App diese Werte.
 - `accent-hover` verschiebt die OKLCH-Helligkeit um 0,05. In dunklen Themes wird die Farbe heller, in hellen dunkler.
 - `accent-soft`: die Farbe mit 18 % Deckkraft über `surface`.
 - `accent-text` verschiebt die Helligkeit in derselben Richtung, bis die Farbe 4,5:1 auf `surface-raised` erreicht. Für `accent-text-active` gilt dasselbe auf `surface-active`. Bei einer eigenen Farbe erscheint ein Hinweis, wenn sich die Helligkeit für `accent-text` um mehr als 0,15 ändert.
-- `on-accent` und `on-accent-hover` wählen den hellen oder dunklen Vordergrund mit dem höheren Kontrast. Bei Bedarf sorgt Weiß oder Schwarz für mindestens 4,5:1.
+- Für `on-accent` und `on-accent-hover` vergleicht die App den hellen Kandidaten `on-accent-light` mit dem dunklen Kandidaten `on-accent` aus den Design-Variablen. Sie wählt den höheren Kontrast zur jeweiligen Akzentfläche. Bei Bedarf sorgt Weiß oder Schwarz für mindestens 4,5:1.
 - `focus-ring` hat einen festen Wert pro Theme.
 
 **Typ-Farben:** sechs Familien, gedämpft und gleich hell. Sie färben nur Icons, nie Flächen oder Text.
