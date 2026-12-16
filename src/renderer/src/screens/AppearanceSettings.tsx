@@ -1,15 +1,17 @@
-import { useId, useState } from 'react';
-import { accentColors, accentHex, parseAccentHex, type AppearancePreferences } from '../../../shared/accent-colors';
-import { ACCENT_CHOICES, THEMES } from '../../../shared/design.generated';
+import { useId, useState, type CSSProperties } from 'react';
+import { APPEARANCE_TOGGLES, accentColors, accentHex, parseAccentHex, type Accent, type AppearancePreferences } from '../../../shared/accent-colors';
+import { ACCENT_CHOICES, THEMES, THEME_PREVIEW } from '../../../shared/design.generated';
 import { t } from '../i18n/i18n';
-import { Button, Icon, Input } from '../ui/components';
+import { Button, Checkbox, Icon, Input } from '../ui/components';
+import { SettingsRow } from '../ui/SettingsRow';
 
 interface Props {
   appearance: AppearancePreferences;
   onSave: (patch: Partial<AppearancePreferences>) => Promise<void>;
 }
 
-export function AppearanceSettings({ appearance: { theme, accent }, onSave }: Props) {
+export function AppearanceSettings({ appearance, onSave }: Props) {
+  const { theme, accent } = appearance;
   const [editingCustom, setEditingCustom] = useState(false);
   const [hexDraft, setHexDraft] = useState<string | null>(null);
   const [invalidHex, setInvalidHex] = useState(false);
@@ -17,7 +19,8 @@ export function AppearanceSettings({ appearance: { theme, accent }, onSave }: Pr
   const hintId = useId();
   const custom = editingCustom || accent.kind === 'custom';
   const hex = accentHex(theme, accent);
-  const showHint = accent.kind === 'custom' && accentColors(theme, accent).lightened;
+  const themeDefault = accentColors(theme, { kind: 'theme' }).variables;
+  const showHint = accent.kind === 'custom' && accentColors(theme, accent).textAdjusted;
 
   const save = async (patch: Partial<AppearancePreferences>) => {
     try {
@@ -35,6 +38,12 @@ export function AppearanceSettings({ appearance: { theme, accent }, onSave }: Pr
     setInvalidHex(false);
   };
 
+  const selectAccent = (next: Accent) => {
+    setEditingCustom(false);
+    clearHexDraft();
+    void save({ accent: next });
+  };
+
   const commitHex = async (value: string) => {
     const next = parseAccentHex(value);
     if (!next) {
@@ -48,30 +57,47 @@ export function AppearanceSettings({ appearance: { theme, accent }, onSave }: Pr
   };
 
   return (
-    <section className="appearance-settings">
+    <section className="settings-section">
       <h2 className="text-section">{t('appearance.title')}</h2>
-      <fieldset>
-        <legend className="text-label">{t('appearance.theme')}</legend>
+      <SettingsRow label={t('appearance.theme')} group>
         <div className="appearance-themes">
-          {THEMES.map((id) => (
-            <Button key={id} aria-pressed={theme === id} onClick={() => void save({ theme: id })}>
-              {t(`appearance.${id}`)}
-            </Button>
-          ))}
+          {THEMES.map((id) => {
+            const preview = THEME_PREVIEW[id];
+            const style = {
+              '--preview-surface': preview.surface,
+              '--preview-hover': preview.hover,
+              '--preview-ink': preview.ink,
+              '--preview-line': preview.line,
+            } as CSSProperties;
+            return (
+              <Button key={id} style={style} aria-pressed={theme === id} onClick={() => void save({ theme: id })}>
+                <span className="appearance-theme-preview">
+                  <span className="appearance-theme-dots" aria-hidden="true">
+                    <span style={{ backgroundColor: preview.raised }} />
+                    <span style={{ backgroundColor: preview.accent }} />
+                  </span>
+                  <span>{t(`appearance.${id}`)}</span>
+                </span>
+              </Button>
+            );
+          })}
         </div>
-      </fieldset>
-      <fieldset>
-        <legend className="text-label">{t('appearance.accent')}</legend>
+      </SettingsRow>
+      <SettingsRow label={t('appearance.accent')} group>
         <div className="appearance-swatches">
+          <div className="appearance-swatch text-caption">
+            <Button iconOnly icon="link"
+              style={{ backgroundColor: themeDefault['--accent'], color: themeDefault['--on-accent'] }}
+              aria-pressed={accent.kind === 'theme'} onClick={() => selectAccent({ kind: 'theme' })}>
+              {t('appearance.themeDefault')}
+            </Button>
+            <span aria-hidden="true">{t('appearance.themeDefault')}</span>
+          </div>
           {ACCENT_CHOICES.map((id) => (
             <div className="appearance-swatch text-caption" key={id}>
               <Button iconOnly style={{ backgroundColor: `var(--accent-choice-${id})` }}
                 aria-pressed={accent.kind === 'choice' && accent.id === id}
-                onClick={() => {
-                  setEditingCustom(false);
-                  clearHexDraft();
-                  void save({ accent: { kind: 'choice', id } });
-                }}>
+                onClick={() => selectAccent({ kind: 'choice', id })}>
                 {t(`appearance.${id}`)}
               </Button>
               <span aria-hidden="true">{t(`appearance.${id}`)}</span>
@@ -112,10 +138,18 @@ export function AppearanceSettings({ appearance: { theme, accent }, onSave }: Pr
                   clearHexDraft();
                 }
               }} />
-            {showHint && <p id={hintId} className="appearance-hint text-label" role="status">{t('appearance.lightened')}</p>}
+            {showHint && <p id={hintId} className="appearance-hint text-label" role="status">{t('appearance.textAdjusted')}</p>}
           </div>
         )}
-      </fieldset>
+      </SettingsRow>
+      <div className="appearance-toggles">
+        {APPEARANCE_TOGGLES.map((key) => (
+          <SettingsRow key={key} label={t(`appearance.toggleGroups.${key}`)}>
+            <Checkbox label={t(`appearance.toggles.${key}`)} checked={appearance[key]}
+              onChange={(checked) => void save({ [key]: checked })} />
+          </SettingsRow>
+        ))}
+      </div>
       {saveFailed && <p className="wb-field-error-text text-label" role="alert">{t('appearance.saveFailed')}</p>}
     </section>
   );

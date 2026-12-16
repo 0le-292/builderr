@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Port Vale · Zinc – Builderr draft</title>
+<link rel="stylesheet" href="../../src/renderer/src/styles/tokens.css">
+<link rel="stylesheet" href="../../src/renderer/src/styles/components.css">
+<link rel="stylesheet" href="../../src/renderer/src/styles/app.css">
+<link rel="stylesheet" href="m5.css">
+<link rel="stylesheet" href="m8-themes.css">
+<style>
+/* Farbwerte für M8.3. */
+:root {
+  color-scheme: dark;
+  --surface-sunken: #111114;
+  --surface: #18181b;
+  --surface-raised: #27272c;
+  --surface-hover: #2f2f35;
+  --surface-active: #38383f;
+  --line: #303036;
+  --line-strong: #484851;
+  --scrollbar-thumb: #494952;
+  --scrollbar-thumb-hover: #656570;
+  --ink: #e9e9ee;
+  --ink-secondary: #bbbbc4;
+  --ink-muted: #a1a1ad;
+  --ink-faint: #777783;
+  --accent-hover: #79b1f9;
+  --accent-soft: #21344e;
+  --accent-text: #8cbaf7;
+  --on-accent: #08121f;
+  --focus-ring: #a8ceff;
+  --accent: var(--accent-choice-lapis);
+}
+</style>
+<script src="../../design/system/components/lib/react.production.min.js"></script>
+<script src="../../design/system/components/lib/react-dom.production.min.js"></script>
+<script src="../../design/system/components/bundle.js"></script>
+<script src="m5.js"></script>
+<script src="m8-themes.js"></script>
+</head>
+<body>
+<div id="root"></div>
+<script>
+renderDraft(() => h(ThemeEntry, { theme: 'zinc' }));
+</script>
+</body>
+</html>

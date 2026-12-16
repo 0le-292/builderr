@@ -12,8 +12,8 @@ import {
   type CalendarMonths, type DashboardPreferences, type DashboardSection,
 } from '../shared/dashboard';
 import type { UpdatePreferences } from '../shared/app-updates';
-import { DEFAULT_ACCENT, storedAccent, type AppearancePreferences } from '../shared/accent-colors';
-import { DEFAULT_THEME, THEMES, type ThemeId } from '../shared/design.generated';
+import { DEFAULT_ACCENT, DEFAULT_APPEARANCE_TOGGLES, storedAccent, type AppearancePreferences } from '../shared/accent-colors';
+import { DEFAULT_THEME, THEMES } from '../shared/design.generated';
 
 import type { LocalAuthor } from './author-list';
 
@@ -30,6 +30,7 @@ export interface StoredServer extends ConnectedServer {
 }
 
 export interface AppSettings extends AppearancePreferences {
+  appearanceVersion: number;
   authorName: string | null;
   authorId: string | null;
   previousAuthorNames: string[];
@@ -42,12 +43,15 @@ export interface AppSettings extends AppearancePreferences {
 }
 
 const DEFAULT_LAYOUT: LayoutPrefs = { sidebarOpen: true, panelOpen: true, expandedPlaceTree: [] };
+const APPEARANCE_VERSION = 2;
 const DEFAULTS: AppSettings = {
+  appearanceVersion: APPEARANCE_VERSION,
   authorName: null,
   authorId: null,
   previousAuthorNames: [],
   theme: DEFAULT_THEME,
   accent: DEFAULT_ACCENT,
+  ...DEFAULT_APPEARANCE_TOGGLES,
   recentWorlds: [],
   lastWorldPath: null,
   layout: DEFAULT_LAYOUT,
@@ -119,8 +123,12 @@ export class AppSettingsStore {
 
   setAppearance(patch: Partial<AppearancePreferences>): AppearancePreferences {
     this.update(patch);
-    const { theme, accent } = this.settings;
-    return { theme, accent };
+    return this.appearance();
+  }
+
+  appearance(): AppearancePreferences {
+    const { theme, accent, coloredTypeIcons, underlineEntryNames, dashboardSectionFrames } = this.settings;
+    return { theme, accent, coloredTypeIcons, underlineEntryNames, dashboardSectionFrames };
   }
 
   setDashboard(dashboard: DashboardPreferences): void {
@@ -161,13 +169,20 @@ export class AppSettingsStore {
     if (!existsSync(this.file)) return structuredClone(DEFAULTS);
     try {
       const raw = JSON.parse(readFileSync(this.file, 'utf8')) as Partial<AppSettings>;
+      const legacyAppearance = (raw.appearanceVersion ?? 0) < APPEARANCE_VERSION;
+      const theme = THEMES.find((id) => id === raw.theme) ?? DEFAULT_THEME;
+      const accent = storedAccent(raw.accent);
       return {
+        appearanceVersion: APPEARANCE_VERSION,
         authorName: typeof raw.authorName === 'string' && raw.authorName.trim() ? raw.authorName.trim() : null,
         authorId: typeof raw.authorId === 'string' && raw.authorId ? raw.authorId : null,
         previousAuthorNames: Array.isArray(raw.previousAuthorNames)
           ? raw.previousAuthorNames.filter((name) => typeof name === 'string' && name.length > 0) : [],
-        theme: THEMES.includes(raw.theme as ThemeId) ? (raw.theme as ThemeId) : DEFAULT_THEME,
-        accent: storedAccent(raw.accent),
+        theme: legacyAppearance && theme === 'ink' ? 'zinc' : theme,
+        accent: legacyAppearance && accent.kind === 'choice' && accent.id === 'lapis' ? DEFAULT_ACCENT : accent,
+        coloredTypeIcons: typeof raw.coloredTypeIcons === 'boolean' ? raw.coloredTypeIcons : DEFAULTS.coloredTypeIcons,
+        underlineEntryNames: typeof raw.underlineEntryNames === 'boolean' ? raw.underlineEntryNames : DEFAULTS.underlineEntryNames,
+        dashboardSectionFrames: typeof raw.dashboardSectionFrames === 'boolean' ? raw.dashboardSectionFrames : DEFAULTS.dashboardSectionFrames,
         recentWorlds: Array.isArray(raw.recentWorlds)
           ? raw.recentWorlds
               .filter((w) => w && typeof w.path === 'string' && typeof w.name === 'string')

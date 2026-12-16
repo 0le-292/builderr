@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Port Vale · Chalk – Builderr draft</title>
+<link rel="stylesheet" href="../../src/renderer/src/styles/tokens.css">
+<link rel="stylesheet" href="../../src/renderer/src/styles/components.css">
+<link rel="stylesheet" href="../../src/renderer/src/styles/app.css">
+<link rel="stylesheet" href="m5.css">
+<link rel="stylesheet" href="m8-themes.css">
+<style>
+/* Farbwerte für M8.3. */
+:root {
+  color-scheme: light;
+  --surface-sunken: #d2d2ce;
+  --surface: #e6e6e4;
+  --surface-raised: #dcdcd9;
+  --surface-hover: #d5d5d2;
+  --surface-active: #cdcdca;
+  --line: #c1c1bd;
+  --line-strong: #a5a5a0;
+  --scrollbar-thumb: #a1a19b;
+  --scrollbar-thumb-hover: #80807b;
+  --ink: #232322;
+  --ink-secondary: #3f3f3c;
+  --ink-muted: #514f4c;
+  --ink-faint: #73736f;
+  --accent-hover: #245393;
+  --accent-soft: #ccd9e9;
+  --accent-text: #25538f;
+  --on-accent: #08121f;
+  --focus-ring: #245393;
+  --accent: var(--accent-choice-lapis);
+  --kind-being: #7a4835;
+  --kind-place: #425d3e;
+  --kind-group: #2d6065;
+  --kind-happening: #6e4569;
+  --kind-thing: #545326;
+  --kind-idea: #544576;
+  --kind-note: #5f5851;
+  --certainty-rumor: #704716;
+  --certainty-disputed: #893440;
+  --time-span: #53616e;
+  --time-uncertain: #596676;
+  --danger: #8c2f2d;
+  --danger-soft: #ebd4d2;
+  --on-danger: #fff8f7;
+  --calendar-activity-0: var(--surface-active);
+  --calendar-activity-1: color-mix(in oklch, var(--accent-text) 25%, var(--surface-active));
+  --calendar-activity-2: color-mix(in oklch, var(--accent-text) 50%, var(--surface-active));
+  --calendar-activity-3: color-mix(in oklch, var(--accent-text) 75%, var(--surface-active));
+  --calendar-activity-4: var(--accent-text);
+  --shadow-popover: 0 8px 24px #302c231f, 0 0 0 1px #302c231c;
+  --shadow-dialog: 0 24px 64px #302c2333, 0 0 0 1px #302c2326;
+}
+</style>
+<script src="../../design/system/components/lib/react.production.min.js"></script>
+<script src="../../design/system/components/lib/react-dom.production.min.js"></script>
+<script src="../../design/system/components/bundle.js"></script>
+<script src="m5.js"></script>
+<script src="m8-themes.js"></script>
+</head>
+<body>
+<div id="root"></div>
+<script>
+renderDraft(() => h(ThemeEntry, { theme: 'chalk' }));
+</script>
+</body>
+</html>

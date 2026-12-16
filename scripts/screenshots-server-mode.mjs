@@ -561,6 +561,7 @@ async function inlineImageClipboard({ page, app, button, dialog, check, shot, sw
     await waitImage();
     const url = new URL(await image().getAttribute('src'));
     url.search = '';
+    const imageId = url.pathname.split('/').pop();
     await image().click();
     const viewer = page.getByRole('dialog', { name: caption, exact: true });
     await viewer.waitFor();
@@ -568,13 +569,20 @@ async function inlineImageClipboard({ page, app, button, dialog, check, shot, sw
     await viewer.waitFor({ state: 'detached' });
     await prose.focus();
     await page.keyboard.press('Control+c');
-    const html = await app.evaluate(async ({ clipboard }) => {
-      const [item] = await clipboard.read();
-      return item?.types.includes('text/html') ? (await item.getType('text/html')).text() : '';
-    });
-    const sourceId = html.match(/data-image-source="([^"]+)"/)?.[1];
-    check(sourceId && html.includes('data-image-id'), 'copy selects the Inline Image and identifies its source');
-    const imageId = url.pathname.split('/').pop();
+    const sourceId = await app.evaluate(async ({ clipboard }, id) => {
+      // The system clipboard can still return the previous copy just after Ctrl+C.
+      const deadline = Date.now() + 3000;
+      do {
+        const [item] = await clipboard.read();
+        const html = item?.types.includes('text/html') ? await (await item.getType('text/html')).text() : '';
+        const figure = html.match(new RegExp(`<figure\\b[^>]*\\bdata-image-id="${id}"[^>]*>`))?.[0];
+        const source = figure?.match(/\bdata-image-source="([^"]+)"/)?.[1];
+        if (source) return source;
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      } while (Date.now() < deadline);
+      return null;
+    }, imageId);
+    check(sourceId, 'copy selects the current Inline Image and identifies its source');
     url.pathname = `/api/clipboard/worlds/${sourceId}/images/${imageId}`;
     return url.href;
   };

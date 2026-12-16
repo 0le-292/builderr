@@ -27,13 +27,13 @@ const rootVars = [
   ...[tokens.spacing, tokens.radius, tokens.size].flatMap((group) => group.tokens.map((t) => `  --${t.name}: ${t.value};`)),
 ];
 
-const themeBlocks = themes.map((theme, i) => {
+const themeBlocks = tokens.color.themes.map(({ id: theme, scheme }, i) => {
   const lines = [];
   for (const t of tokens.color.tokens) lines.push(`  --${t.name}: ${ref(t.value[theme])};`);
   for (const t of tokens.shadow.tokens) lines.push(`  --${t.name}: ${ref(typeof t.value === 'string' ? t.value : t.value[theme])};`);
   // The first theme is the default and also applies before data-theme is set.
   const selector = i === 0 ? `:root, [data-theme="${theme}"]` : `[data-theme="${theme}"]`;
-  return `${selector} {\n  color-scheme: dark;\n${lines.join('\n')}\n}`;
+  return `${selector} {\n  color-scheme: ${scheme};\n${lines.join('\n')}\n}`;
 });
 
 const textClasses = tokens.type.groups.flatMap((g) =>
@@ -49,6 +49,7 @@ const defined = new Set([...css0.matchAll(/--([a-z0-9-]+):/g)].map((m) => m[1]))
 const extra = new Set([
   'duration-fast', 'duration-base', 'ease', // Motion in components.css.
   'weeks', // The number of calendar columns, supplied by DashboardCalendar.
+  'preview-surface', 'preview-hover', 'preview-ink', 'preview-line', // Theme colors supplied by AppearanceSettings.
 ]);
 const missing = new Set();
 const appCss = ['components.css', 'app.css', 'dashboard.css'].map((file) => [file, readFileSync(resolve(root, 'src/renderer/src/styles', file), 'utf8')]);
@@ -75,6 +76,7 @@ writeFileSync(resolve(root, 'src/renderer/src/styles/tokens.css'), css);
 // Share the window background and the inputs for the appearance calculation.
 const color = (theme, name) => tokens.color.tokens.find((t) => t.name === name).value[theme];
 const perTheme = (values) => Object.fromEntries(themes.map((theme) => [theme, values(theme)]));
+const lightThemes = tokens.color.themes.filter(({ scheme }) => scheme === 'light').map(({ id }) => id);
 const accentChoices = tokens.color.tokens
   .filter((token) => token.name.startsWith('accent-choice-'))
   .map((token) => token.name.slice('accent-choice-'.length));
@@ -83,13 +85,19 @@ export const THEMES = ${JSON.stringify(themes)} as const;
 export type ThemeId = (typeof THEMES)[number];
 export const DEFAULT_THEME: ThemeId = ${JSON.stringify(themes[0])};
 export const THEME_SURFACE: Record<ThemeId, string> = ${JSON.stringify(perTheme((theme) => color(theme, 'surface')))};
+export const THEME_DEFAULT_ACCENTS = ${JSON.stringify(perTheme((theme) => color(theme, 'accent')))};
+export const THEME_PREVIEW = ${JSON.stringify(perTheme((theme) => ({
+  surface: color(theme, 'surface'), raised: color(theme, 'surface-raised'), hover: color(theme, 'surface-hover'),
+  ink: color(theme, 'ink'), line: color(theme, 'line-strong'), accent: color(theme, 'accent'),
+})))};
+export const LIGHT_THEMES: readonly ThemeId[] = ${JSON.stringify(lightThemes)};
 export const ACCENT_CHOICES = ${JSON.stringify(accentChoices)} as const;
 export const THEME_ACCENTS = ${JSON.stringify(perTheme((theme) => Object.fromEntries(
   accentChoices.map((id) => [id, color(theme, `accent-choice-${id}`)]),
 )))};
 export const THEME_ACCENT_CONTRAST = ${JSON.stringify(perTheme((theme) => ({
   raised: color(theme, 'surface-raised'), active: color(theme, 'surface-active'),
-  ink: color(theme, 'ink'), dark: color(theme, 'on-accent'),
+  light: color(theme, 'on-accent-light'), dark: color(theme, 'on-accent'),
 })))};
 `;
 writeFileSync(resolve(root, 'src/shared/design.generated.ts'), ts);

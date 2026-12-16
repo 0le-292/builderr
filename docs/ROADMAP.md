@@ -1,6 +1,6 @@
 # Roadmap
 
-Stand: 2026-12-16 (M1 bis M7 abgenommen, M8 Design und M9 Family Name & AI Access geplant). Seit 07.12.2026 im öffentlichen Repo `0le-292/builderr`; Issue-/PR-Nummern bis #97 in älteren Zeilen meinen das private Archiv `0le-292/worldbuilding`. Begriffe siehe [GLOSSARY.md](../GLOSSARY.md), Grundsatzentscheidungen siehe [docs/adr/](adr/).
+Stand: 2026-12-16 (M1 bis M7 abgenommen, M8 Design bereit für die Reviews, M9 Family Name & AI Access geplant). Seit 07.12.2026 im öffentlichen Repo `0le-292/builderr`; Issue-/PR-Nummern bis #97 in älteren Zeilen meinen das private Archiv `0le-292/worldbuilding`. Begriffe siehe [GLOSSARY.md](../GLOSSARY.md), Grundsatzentscheidungen siehe [docs/adr/](adr/).
 
 ## Aktueller Stand
 
@@ -15,7 +15,8 @@ Stand: 2026-12-16 (M1 bis M7 abgenommen, M8 Design und M9 Family Name & AI Acces
 | Erledigt in M5 | Release-Weg und Updates, Einstellungen, Titelleiste, Papierkorb sowie Entry Images und Inline Images sind auf `m5` umgesetzt. Die [Testwelt](abnahme/kethra-reach.zip) und [Klick-Liste](abnahme/m5.md) dienten der Abnahme (Issue #12). Am 08.12.2026 ohne Beanstandung abgenommen, das Update auf die M5-Version kam beim Nutzer an. |
 | Erledigt in M6 | Autoren-Kennung und Change Log, Konten und Rechte, Docker-Stack mit Sicherungen und Test-Image, My worlds mit Hoch- und Herunterladen sowie Live-Aktualisierung, Edit Lock und Take Over, Kopieren von Inline Images zwischen Welten ([Klick-Liste](abnahme/m6.md)). Abgenommen, echte Welt auf dem VPS. |
 | Erledigt in M7 | Dashboard mit Recently edited, Activity Calendar, Kennzahlen, Who’s Here und Needs Work. Customize und Kalenderdauer bleiben pro Autor gespeichert. In Appearance stehen Graphite, Ink, sechs Akzentfarben und eine eigene Farbe zur Wahl. [Kethra Reach](abnahme/kethra-reach.zip) enthält rund vier Monate Beispielaktivität von zwei Autoren. Die [Klick-Liste](abnahme/m7.md) deckt Dashboard, Appearance und den Test zu zweit ab (#70–#74). Abgenommen mit PR #80; aus der Abnahme: Activity Calendar nach dem Vorbild von GitHub (ganze Wochen, ein Jahr ohne Scrollen). |
-| Nächster Schritt | Planungs-PR mergen, dann `m8` von `main` abzweigen. Claude macht M8.0 (`/unslop-ui`-Vorschläge), der Nutzer entscheidet pro Änderung. |
+| Erledigt in M8 | Freigegebene Designänderungen an Eintragsseite, Dashboard und Settings, sechs Themes (Graphite, Zinc, Ink, Ember, Paper, Chalk) und „Theme default“ mit Orange in Ember und Lapis in den übrigen Themes. Altes Ink wechselt zu Zinc. [Klick-Liste](abnahme/m8.md) und [Screenshots](screenshots/m8.4/) liegen für die Abnahme bereit (Issues #86–#90). |
+| Nächster Schritt | Codex-Review über `m8`, danach Claude-Abschluss-Review mit Lesbarkeitsprüfung. Anschließend M8 mit Builderr Test und der [Klick-Liste](abnahme/m8.md) abnehmen. M9 beginnt nach der M8-Abnahme. |
 | Vorgemerkt | Rechtschreibung auf Windows prüfen (in der Cloud nicht testbar) |
 | Echte Inhalte schreiben erlaubt | ja, seit Abschluss von M3 (06.12.2026) |
 

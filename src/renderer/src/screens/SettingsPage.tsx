@@ -63,7 +63,7 @@ export function SettingsPage({ world, catalog, entries, appearance, onAppearance
         <div className="settings-tabs" role="tablist" aria-label={t('settings.title')} aria-orientation="vertical">
           {TAB_GROUPS.map(({ label, tabs }) => (
             <div key={label} role="group" aria-labelledby={label} className="settings-tab-group">
-              <span id={label} className="wb-section-title text-section">{t(label)}</span>
+              <span id={label} className="settings-tab-label text-label">{t(label)}</span>
               {tabs.map(([id, name]) => (
                 <button type="button" key={id} id={`settings-tab-${id}`} role="tab"
                   aria-selected={tab === id} aria-controls="settings-panel" className="wb-side-row settings-tab text-ui"
@@ -74,7 +74,7 @@ export function SettingsPage({ world, catalog, entries, appearance, onAppearance
             </div>
           ))}
         </div>
-        <div className="settings-body" id="settings-panel" role="tabpanel" aria-labelledby={`settings-tab-${tab}`}>
+        <div className={tab === 'general' ? 'settings-general' : undefined} id="settings-panel" role="tabpanel" aria-labelledby={`settings-tab-${tab}`}>
           {tab === 'general' && <>
             <AppUpdateSettings />
             <AppearanceSettings appearance={appearance} onSave={onAppearance} />

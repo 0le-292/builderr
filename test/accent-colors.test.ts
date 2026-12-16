@@ -1,12 +1,14 @@
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { accentColors, contrastRatio, DEFAULT_ACCENT, parseAccentHex } from '../src/shared/accent-colors';
-import { ACCENT_CHOICES, THEMES, THEME_ACCENTS, THEME_ACCENT_CONTRAST } from '../src/shared/design.generated';
+import tokens from '../design/tokens.json';
+import { accentColors, contrastRatio, DEFAULT_ACCENT, DEFAULT_APPEARANCE_TOGGLES, parseAccentHex, storedAccent } from '../src/shared/accent-colors';
+import { ACCENT_CHOICES, LIGHT_THEMES, THEMES, THEME_ACCENTS, THEME_ACCENT_CONTRAST, THEME_PREVIEW } from '../src/shared/design.generated';
 import { tempDir, testServer } from './helpers';
 
 describe.each(THEMES)('%s accents', (theme) => {
   const cases = [
+    [DEFAULT_ACCENT, theme === 'ember' ? '#f06f2b' : '#69a1e8'] as const,
     ...ACCENT_CHOICES.map((id) => [{ kind: 'choice', id }, THEME_ACCENTS[theme][id]] as const),
     ...['#000000', '#080212', '#3d3d3d', '#777777', '#ff0000', '#0000ff', '#ffffe8', '#ffffff'].map(
       (hex) => [{ kind: 'custom', hex }, hex] as const,
@@ -23,9 +25,49 @@ describe.each(THEMES)('%s accents', (theme) => {
   });
 
   it('only shows the notice after a substantial lightness change', () => {
-    expect(accentColors(theme, { kind: 'custom', hex: '#3d3d3d' }).lightened).toBe(true);
-    expect(accentColors(theme, { kind: 'custom', hex: '#ffffff' }).lightened).toBe(false);
+    const lightTheme = LIGHT_THEMES.includes(theme);
+    for (const [hex, adjusted] of [['#000000', !lightTheme], ['#ffffff', lightTheme]] as const) {
+      expect(accentColors(theme, { kind: 'custom', hex }).textAdjusted).toBe(adjusted);
+    }
   });
+
+  it('moves hover toward more contrast against the theme surface', () => {
+    const { variables: css } = accentColors(theme, DEFAULT_ACCENT);
+    const { raised } = THEME_ACCENT_CONTRAST[theme];
+    expect(contrastRatio(css['--accent-hover'], raised)).toBeGreaterThan(contrastRatio(css['--accent'], raised));
+  });
+});
+
+describe.each(THEMES)('%s palette', (theme) => {
+  const color = (name: string) => {
+    const token = tokens.color.tokens.find((token) => token.name === name);
+    if (!token) throw new Error(`Missing color token: ${name}`);
+    return token.value[theme];
+  };
+  const surfaces = ['surface', 'surface-raised', 'surface-sunken', 'surface-hover', 'surface-active'];
+
+  it('keeps the preview label legible at rest and on hover', () => {
+    const { ink, surface, hover } = THEME_PREVIEW[theme];
+    expect(contrastRatio(ink, surface)).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio(ink, hover)).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it.each(['ink', 'ink-secondary', 'ink-muted'])('keeps %s legible on its surfaces', (name) => {
+    for (const surface of surfaces) {
+      expect(contrastRatio(color(name), color(surface)), surface).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+  it.each(['being', 'place', 'group', 'happening', 'thing', 'idea', 'note'])('keeps %s icons visible', (kind) => {
+    for (const surface of surfaces) {
+      expect(contrastRatio(color(`kind-${kind}`), color(surface)), surface).toBeGreaterThanOrEqual(3);
+    }
+  });
+});
+
+it('reads an explicit Theme default without returning the fallback object', () => {
+  const accent = storedAccent({ kind: 'theme' });
+  expect(accent).toEqual({ kind: 'theme' });
+  expect(accent).not.toBe(DEFAULT_ACCENT);
 });
 
 it('normalizes valid hex codes and rejects other input', () => {
@@ -36,27 +78,56 @@ it('normalizes valid hex codes and rejects other input', () => {
 });
 
 describe('installation appearance settings', () => {
-  it('defaults to Lapis for older settings or an invalid saved hex code', async () => {
+  it('upgrades old Ink to Zinc and old Lapis to Theme default', async () => {
     const appDataDir = tempDir();
     const settings = join(appDataDir, 'settings.json');
-    for (const fields of [{ theme: 'ink' }, { theme: 'ink', accent: { kind: 'custom', hex: '#what?' } }]) {
+    for (const fields of [
+      { theme: 'ink' },
+      { theme: 'ink', accent: { kind: 'custom', hex: '#what?' } },
+      { theme: 'ink', accent: { kind: 'choice', id: 'lapis' } },
+    ]) {
       writeFileSync(settings, JSON.stringify(fields));
       const { call } = testServer(appDataDir);
-      expect((await call('GET', '/api/app')).body).toMatchObject({ theme: 'ink', accent: DEFAULT_ACCENT });
+      expect((await call('GET', '/api/app')).body)
+        .toMatchObject({ theme: 'zinc', accent: DEFAULT_ACCENT, ...DEFAULT_APPEARANCE_TOGGLES });
     }
+  });
+
+  it('preserves a preset chosen after the upgrade and recovers from unknown stored values', async () => {
+    const appDataDir = tempDir();
+    const settings = join(appDataDir, 'settings.json');
+    writeFileSync(settings, JSON.stringify({ theme: 'unknown', accent: { kind: 'choice', id: 'unknown' } }));
+    const { call } = testServer(appDataDir);
+    expect((await call('GET', '/api/app')).body).toMatchObject({ theme: 'graphite', accent: DEFAULT_ACCENT });
+
+    const selected = { theme: 'ember', accent: { kind: 'choice', id: 'lapis' } };
+    await call('PATCH', '/api/app/appearance', selected);
+    expect((await testServer(appDataDir).call('GET', '/api/app')).body).toMatchObject(selected);
   });
 
   it('persists theme and accent independently and falls back on invalid API values', async () => {
     const { call, appDataDir } = testServer();
     const route = '/api/app/appearance';
-    expect((await call('PATCH', route, { theme: 'ink' })).body).toEqual({ theme: 'ink', accent: DEFAULT_ACCENT });
+    expect((await call('PATCH', route, { theme: 'ink' })).body)
+      .toEqual({ theme: 'ink', accent: DEFAULT_ACCENT, ...DEFAULT_APPEARANCE_TOGGLES });
     expect((await call('PATCH', route, { accent: { kind: 'custom', hex: '#ABCDEF' } })).body)
-      .toEqual({ theme: 'ink', accent: { kind: 'custom', hex: '#abcdef' } });
+      .toEqual({ theme: 'ink', accent: { kind: 'custom', hex: '#abcdef' }, ...DEFAULT_APPEARANCE_TOGGLES });
     expect((await call('PATCH', route, { theme: 'unknown' })).status).toBe(400);
     const restarted = testServer(appDataDir);
     expect((await restarted.call('GET', '/api/app')).body)
       .toMatchObject({ theme: 'ink', accent: { kind: 'custom', hex: '#abcdef' } });
     expect((await restarted.call('PATCH', route, { accent: { kind: 'custom', hex: 'red' } })).body)
-      .toEqual({ theme: 'ink', accent: DEFAULT_ACCENT });
+      .toEqual({ theme: 'ink', accent: DEFAULT_ACCENT, ...DEFAULT_APPEARANCE_TOGGLES });
+  });
+
+  it('saves each appearance switch independently and rejects invalid values without applying the patch', async () => {
+    const { call, appDataDir } = testServer();
+    const route = '/api/app/appearance';
+    const saved = { coloredTypeIcons: false, underlineEntryNames: false, dashboardSectionFrames: true };
+    expect((await call('PATCH', route, { coloredTypeIcons: false })).status).toBe(200);
+    expect((await call('PATCH', route, { underlineEntryNames: false })).body).toMatchObject(saved);
+    expect((await call('PATCH', route, { coloredTypeIcons: true, dashboardSectionFrames: 'false' })).status).toBe(400);
+    const restarted = testServer(appDataDir);
+    expect((await restarted.call('GET', '/api/app')).body).toMatchObject(saved);
   });
 });

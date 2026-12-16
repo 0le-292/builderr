@@ -19,7 +19,8 @@ body { margin: 0; font-family: var(--font-sans); background: var(--surface); col
 /* Entry link (mentions, reference fields, relations) */
 .wb-entry-link { display: inline-flex; align-items: center; gap: var(--space-1); color: var(--ink); text-decoration: none; border-radius: var(--radius-sm); }
 .wb-entry-link .wb-entry-link-name { text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 3px; text-decoration-thickness: 1px; transition: text-decoration-color var(--duration-fast) var(--ease); }
-.wb-entry-link:hover .wb-entry-link-name { text-decoration-color: var(--accent-text); }
+.wb-entry-link:is(:hover, :focus-visible) .wb-entry-link-name { text-decoration-color: var(--accent-text); }
+[data-hover-entry-underlines] .wb-entry-link:not(.mention, :hover, :focus-visible) .wb-entry-link-name { text-decoration-color: transparent; }
 
 /* Certainty: line style is the meaning */
 .wb-certainty { display: inline-flex; align-items: center; gap: var(--space-2); }

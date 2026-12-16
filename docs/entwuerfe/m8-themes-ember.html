@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Port Vale · Ember – Builderr draft</title>
+<link rel="stylesheet" href="../../src/renderer/src/styles/tokens.css">
+<link rel="stylesheet" href="../../src/renderer/src/styles/components.css">
+<link rel="stylesheet" href="../../src/renderer/src/styles/app.css">
+<link rel="stylesheet" href="m5.css">
+<link rel="stylesheet" href="m8-themes.css">
+<style>
+/* Farbwerte für M8.3. */
+:root {
+  color-scheme: dark;
+  --surface-sunken: #070605;
+  --surface: #0c0b0a;
+  --surface-raised: #1c1917;
+  --surface-hover: #27211e;
+  --surface-active: #302823;
+  --line: #302823;
+  --line-strong: #4b3b33;
+  --scrollbar-thumb: #4c3a31;
+  --scrollbar-thumb-hover: #695549;
+  --ink: #f1eae4;
+  --ink-secondary: #c6b8af;
+  --ink-muted: #a99a8f;
+  --ink-faint: #716159;
+  --accent-hover: #ff803b;
+  --accent-soft: #3f2417;
+  --accent-text: #f89563;
+  --on-accent: #201209;
+  --focus-ring: #ffad7a;
+  --accent: #f06f2b;
+}
+</style>
+<script src="../../design/system/components/lib/react.production.min.js"></script>
+<script src="../../design/system/components/lib/react-dom.production.min.js"></script>
+<script src="../../design/system/components/bundle.js"></script>
+<script src="m5.js"></script>
+<script src="m8-themes.js"></script>
+</head>
+<body>
+<div id="root"></div>
+<script>
+renderDraft(() => h(ThemeEntry, { theme: 'ember' }));
+</script>
+</body>
+</html>

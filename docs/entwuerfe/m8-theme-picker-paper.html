@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Appearance · Paper – Builderr draft</title>
+<link rel="stylesheet" href="../../src/renderer/src/styles/tokens.css">
+<link rel="stylesheet" href="../../src/renderer/src/styles/components.css">
+<link rel="stylesheet" href="../../src/renderer/src/styles/app.css">
+<link rel="stylesheet" href="m5.css">
+<link rel="stylesheet" href="m8-themes.css">
+<style>
+/* Farbwerte für M8.3. */
+:root {
+  color-scheme: light;
+  --surface-sunken: #eae7e0;
+  --surface: #f7f6f3;
+  --surface-raised: #efede8;
+  --surface-hover: #e7e3db;
+  --surface-active: #ded9cf;
+  --line: #d5cfc4;
+  --line-strong: #b5ada0;
+  --scrollbar-thumb: #b1a89a;
+  --scrollbar-thumb-hover: #8f8577;
+  --ink: #282520;
+  --ink-secondary: #49423a;
+  --ink-muted: #5d554b;
+  --ink-faint: #81786b;
+  --accent-hover: #285b9d;
+  --accent-soft: #dce8f6;
+  --accent-text: #2d5d9c;
+  --on-accent: #08121f;
+  --focus-ring: #285b9d;
+  --accent: var(--accent-choice-lapis);
+  --kind-being: #8d543c;
+  --kind-place: #4d6948;
+  --kind-group: #336d73;
+  --kind-happening: #7b5077;
+  --kind-thing: #62622d;
+  --kind-idea: #605286;
+  --kind-note: #696156;
+  --certainty-rumor: #80521d;
+  --certainty-disputed: #9b4049;
+  --time-span: #5d6e7d;
+  --time-uncertain: #627181;
+  --danger: #9b3733;
+  --danger-soft: #f4dedb;
+  --on-danger: #fff8f7;
+  --calendar-activity-0: var(--surface-active);
+  --calendar-activity-1: color-mix(in oklch, var(--accent-text) 25%, var(--surface-active));
+  --calendar-activity-2: color-mix(in oklch, var(--accent-text) 50%, var(--surface-active));
+  --calendar-activity-3: color-mix(in oklch, var(--accent-text) 75%, var(--surface-active));
+  --calendar-activity-4: var(--accent-text);
+  --shadow-popover: 0 8px 24px #302c231f, 0 0 0 1px #302c231c;
+  --shadow-dialog: 0 24px 64px #302c2333, 0 0 0 1px #302c2326;
+}
+</style>
+<script src="../../design/system/components/lib/react.production.min.js"></script>
+<script src="../../design/system/components/lib/react-dom.production.min.js"></script>
+<script src="../../design/system/components/bundle.js"></script>
+<script src="m5.js"></script>
+<script src="m8-themes.js"></script>
+</head>
+<body>
+<div id="root"></div>
+<script>
+renderDraft(() => h(ThemeSettings, { theme: 'paper' }));
+</script>
+</body>
+</html>

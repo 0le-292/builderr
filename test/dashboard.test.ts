@@ -168,7 +168,7 @@ describe('Dashboard preferences', () => {
     writeFileSync(file, JSON.stringify({ theme: 'ink', dashboard: { hidden: ['unknown'], calendarMonths: 3 } }));
     const reopened = testServer(s.appDataDir);
     expect((await reopened.call('GET', '/api/app')).body).toMatchObject({
-      theme: 'ink', dashboard: { hidden: ['needsWork'], calendarMonths: 3 },
+      theme: 'zinc', dashboard: { hidden: ['needsWork'], calendarMonths: 3 },
     });
     const set = await reopened.call('PUT', '/api/app/dashboard', { hidden: ['counts', 'counts'], calendarMonths: 5 });
     expect(set.body.dashboard).toEqual({ hidden: ['counts'], calendarMonths: 6 });

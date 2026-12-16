@@ -1,8 +1,9 @@
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import type { AppUpdate, AppUpdateState, UpdateStatus } from '../../../shared/app-updates';
 import { api } from '../api/client';
 import { t } from '../i18n/i18n';
 import { Button, Dialog, useScrollingClass } from '../ui/components';
+import { SettingsRow } from '../ui/SettingsRow';
 
 const UpdateContext = createContext<AppUpdateState | null>(null);
 
@@ -91,6 +92,7 @@ function RestartButton({ startScreen = false }: { startScreen?: boolean }) {
 }
 
 function UpdateControls({ state, startScreen = false }: { state: AppUpdateState; startScreen?: boolean }) {
+  const autoUpdateId = useId();
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<'updates.checkFailed' | 'updates.autoUpdateFailed' | null>(null);
   const [checkRequested, setCheckRequested] = useState(false);
@@ -105,20 +107,10 @@ function UpdateControls({ state, startScreen = false }: { state: AppUpdateState;
       setBusy(false);
     }
   };
-  if (state.availability !== 'enabled') {
-    return <span className="text-caption">{t(state.availability === 'test-build' ? 'updates.testBuild' : 'updates.unavailable')}</span>;
-  }
   const { status } = state;
+  const available = state.availability === 'enabled';
   const showStatus = !startScreen || (checkRequested && status.kind !== 'ready');
-  return (
-    <>
-      {!startScreen && (
-        <label className="check text-ui">
-          <input type="checkbox" role="switch" className="update-switch" checked={state.autoUpdate} disabled={busy}
-            onChange={(event) => void action(() => api.setAutoUpdate(event.target.checked), 'updates.autoUpdateFailed')} />
-          {t('updates.autoUpdate')}
-        </label>
-      )}
+  const controls = available ? (
       <div className="update-actions">
         {status.kind === 'ready' ? <RestartButton startScreen={startScreen} /> : (
           <Button size="sm" variant={startScreen ? 'ghost' : undefined}
@@ -134,6 +126,25 @@ function UpdateControls({ state, startScreen = false }: { state: AppUpdateState;
           {failure ? t(failure) : showStatus ? statusText(status) : ''}
         </span>
       </div>
+  ) : (
+    <span className="text-caption">{t(state.availability === 'test-build' ? 'updates.testBuild' : 'updates.unavailable')}</span>
+  );
+  if (startScreen) return controls;
+  return (
+    <>
+      <SettingsRow label={t('updates.versionLabel')}>
+        <span className="text-ui wb-number">{state.version}</span>
+        {controls}
+      </SettingsRow>
+      {available && (
+        <SettingsRow label={t('updates.autoUpdate')} htmlFor={autoUpdateId}>
+          <span className="check">
+            <input id={autoUpdateId} type="checkbox" role="switch" className="update-switch"
+              checked={state.autoUpdate} disabled={busy}
+              onChange={(event) => void action(() => api.setAutoUpdate(event.target.checked), 'updates.autoUpdateFailed')} />
+          </span>
+        </SettingsRow>
+      )}
     </>
   );
 }
@@ -142,8 +153,8 @@ export function AppUpdateSettings() {
   const state = useContext(UpdateContext);
   if (!state) return null;
   return (
-    <section className="settings-narrow form-stack update-settings">
-      <p className="text-ui wb-number">{t('updates.installedVersion', { version: state.version })}</p>
+    <section className="settings-section">
+      <h2 className="text-section">{t('updates.title')}</h2>
       <UpdateControls state={state} />
     </section>
   );

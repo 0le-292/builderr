@@ -20,21 +20,24 @@ Ein Desktop-Programm, in dem zwei Autoren eine Welt festhalten: Einträge, ihre 
 
 ## Farbe
 
-**Zwei dunkle Themes.** Beide haben dieselben Namen, nur andere Werte für Flächen, Linien und Text; Akzent, Typ-Farben und Gewissheit sind gleich. Im Code wählt `data-theme="graphite"` bzw. `data-theme="ink"` am äußersten Element das Theme.
+**Sechs Themes.** `data-theme` am äußersten Element wählt die gemeinsam benannten Variablen aus `design/tokens.json`.
 - **Graphite** (Standard, entschieden am 02.12.2026): reines Grau ohne Farbstich, tief und kontrastreich, die Seitenleiste dunkler als die Seite. Angelehnt an T3 Code.
-- **Ink** (Auswahl in den Einstellungen): Graphit mit einem Hauch Tintenblau, Text leicht warm wie Papier. Etwas heller, weicher.
+- **Zinc** hat einen kühlen Grauton und übernimmt die Einstellungen aus dem früheren Ink.
+- **Ink** bietet einen schwarzen Hintergrund. **Ember** verbindet warme Grautöne mit einem orangefarbenen Standardakzent.
+- **Paper** und **Chalk** sind hell und haben eigene Farben für Typ-Icons, Gewissheit, Fehler und Zeitmarkierungen.
 
 **Flächen (von hinten nach vorn):** `surface-sunken` (Seitenleiste) → `surface` (Hauptseite) → `surface-raised` (Eingabefelder, Popover, Dialoge). `surface-hover` und `surface-active` für Zustände auf jeder dieser Flächen. Tiefe entsteht durch diese Stufen und Haarlinien (`line`, `line-strong`), nicht durch Schatten. Nur Popover und Dialoge haben `shadow-popover` / `shadow-dialog`.
 
 **Text:** drei Rollen. `ink` für Namen, Werte und Fließtext; `ink-secondary` für Seitenleiste und Dialogtext; `ink-muted` für Zähler, Zeitangaben, Zweitnamen, Platzhalter. `ink-faint` nur für Deaktiviertes. Alle drei lesbaren Rollen haben mindestens 4,5:1 auf den Flächen, die ihre Notiz nennt.
 
-**Akzent:** genau eine Farbe, frei wählbar, selten benutzt: Primär-Button, Links im Text beim Überfahren, Hervorhebung in der Vorschlagsliste, Fokus. Standard ist `accent-choice-lapis` (Blau). Weitere Vorschläge für den Farbwähler: `accent-choice-violet`, `-heather`, `-verdigris`, `-brass`, `-moss`.
-Wählt der Nutzer eine eigene Farbe, berechnet die App die vier abgeleiteten Werte, statt sie zu erfragen:
-- `accent-hover`: die Farbe etwas heller (OKLCH-Helligkeit + 0,05).
+**Akzent:** Eine Farbe für Primär-Buttons, Links im Text beim Überfahren und Hervorhebungen in der Vorschlagsliste. „Theme default“ folgt dem Theme (Orange in Ember, Lapis in den übrigen Themes). Lapis, Violet, Heather, Verdigris, Brass und Moss stehen als feste Vorschläge zur Wahl. Eine eigene Farbe gilt ebenfalls in jedem Theme.
+Aus dem gewählten Akzent berechnet die App diese Werte.
+
+- `accent-hover` verschiebt die OKLCH-Helligkeit um 0,05. In dunklen Themes wird die Farbe heller, in hellen dunkler.
 - `accent-soft`: die Farbe mit 18 % Deckkraft über `surface`.
-- `accent-text`: die Farbe, aufgehellt bis sie 4,5:1 auf `surface-raised` erreicht.
-- `on-accent`: `ink` oder ein fast schwarzer Ton, je nachdem, was auf der Farbe mehr Kontrast hat (mindestens 4,5:1).
-- `focus-ring`: bleibt fest, damit der Tastatur-Fokus nie verschwindet.
+- `accent-text` verschiebt die Helligkeit in derselben Richtung, bis die Farbe 4,5:1 auf `surface-raised` erreicht. Für `accent-text-active` gilt dasselbe auf `surface-active`. Bei einer eigenen Farbe erscheint ein Hinweis, wenn sich die Helligkeit für `accent-text` um mehr als 0,15 ändert.
+- Für `on-accent` und `on-accent-hover` vergleicht die App den hellen Kandidaten `on-accent-light` mit dem dunklen Kandidaten `on-accent` aus den Design-Variablen. Sie wählt den höheren Kontrast zur jeweiligen Akzentfläche. Bei Bedarf sorgt Weiß oder Schwarz für mindestens 4,5:1.
+- `focus-ring` hat einen festen Wert pro Theme.
 
 **Typ-Farben:** sechs Familien, gedämpft und gleich hell. Sie färben nur Icons, nie Flächen oder Text.
 
