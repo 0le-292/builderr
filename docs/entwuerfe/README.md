@@ -28,6 +28,10 @@ Zu jedem Entwurf gibt es ein Bild im Farbthema Graphite, 1440 px breit. Bei den 
 
 Die `*.dc.html` stammen aus der Design-Fläche. Die Seiten ab M4.1 lassen sich direkt im Browser öffnen und verwenden die Bausteine aus `design/system/` und die Stile des Programms. Die Bilder zeigen die Beispielzustände für die Freigabe.
 
+## M8.0 `/unslop-ui`-Vorschläge
+
+Elf einzelne Änderungen für Eintragsseite, Dashboard und Settings → General, jede mit Vorher-Bild (`m8-unslop-vorher-*.png`), Nachher-Entwurf (`m8-unslop-<nr>.html` und `.png`) und Kästchen für die Entscheidung: [m8-unslop.md](m8-unslop.md). Dazu je ein Gesamtbild pro Bildschirm (`m8-unslop-alle-*.png`). Anders als die übrigen Entwürfe sind diese Seiten ein Schnappschuss der echten Oberfläche plus Vorschlags-CSS (Begründung in der Liste unter „Abweichungen“).
+
 ## M7.0 Dashboard & Appearance
 
 Entwürfe für [Issue #70](https://github.com/0le-292/builderr/issues/70) nach der [M7-Spec](../specs/m7-dashboard-appearance.md). Alle Bilder sind 1440 px breit. Kethra Reach liefert die Beispiel-Einträge. Die Änderungen, Lücken und Aktivitätstage der beiden Beispiel-Autoren sind für die Entwürfe gesetzt.
