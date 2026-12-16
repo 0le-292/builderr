@@ -22,6 +22,11 @@ export async function appearanceScreenshots({ launch, quit, shot, check, openSet
   const start = () => launch({ userDataOverride: profile, testUpdates: true });
   let { app, page } = await start();
   try {
+    const activity = () => page.getByRole('region', { name: 'Activity calendar' });
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await activity().locator('.dashboard-day').first().waitFor();
+    await acceptanceShot(page, 'm8-first-world');
+
     await page.setViewportSize({ width: 1440, height: 820 });
     await openSettings(page);
     const button = (name, pressed) => page.getByRole('button', { name, exact: true, pressed });
@@ -29,7 +34,30 @@ export async function appearanceScreenshots({ launch, quit, shot, check, openSet
     const hex = () => page.getByRole('textbox', { name: 'Hex' });
     const notice = () => page.getByText('The accent color is adjusted where it is used for text to keep it readable');
     const picker = () => page.getByLabel('Choose custom color');
-    const swatch = page.locator('.appearance-custom-swatch');
+    const openCustomColor = async () => {
+      const input = picker();
+      // Exercise the app's custom color field without opening a native window.
+      await input.evaluate((element) => element.addEventListener('click', (event) => event.preventDefault(), { once: true }));
+      await input.click();
+    };
+    const titleBar = () => page.locator('.title-bar');
+    const checkTitleBar = async (label) => {
+      await page.waitForFunction(() => {
+        const bar = document.querySelector('.title-bar');
+        const activeButton = bar?.querySelector('.is-on');
+        if (!activeButton) return false;
+        const sample = document.createElement('span');
+        sample.style.color = 'var(--accent-text)';
+        sample.style.backgroundColor = 'var(--surface)';
+        document.body.append(sample);
+        const style = getComputedStyle(sample);
+        const matches = getComputedStyle(bar).backgroundColor === style.backgroundColor &&
+          getComputedStyle(activeButton).color === style.color;
+        sample.remove();
+        return matches;
+      });
+      check(true, `the Title Bar follows ${label}`);
+    };
 
     await themeIs('graphite');
     await button('Theme default', true).waitFor();
@@ -41,10 +69,9 @@ export async function appearanceScreenshots({ launch, quit, shot, check, openSet
     await autoUpdateLabel.click();
     await autoUpdate.and(page.getByRole('switch', { checked: true })).waitFor();
 
-    // Simulate the chooser's result without opening a native window during the suite.
-    await picker().evaluate((input) => input.addEventListener('click', (event) => event.preventDefault(), { once: true }));
-    await picker().click();
+    await openCustomColor();
     await hex().waitFor();
+    const swatch = page.locator('.appearance-custom-swatch');
     check(await button('Theme default', true).count() === 1 && await swatch.getAttribute('data-selected') === 'false',
       'opening the picker leaves the applied preset selected');
     await page.keyboard.press('Tab');
@@ -81,22 +108,7 @@ export async function appearanceScreenshots({ launch, quit, shot, check, openSet
     await button('Brass', false).click();
     await button('Brass', true).waitFor();
     await hex().waitFor({ state: 'hidden' });
-    const titleColors = await page.evaluate(() => {
-      const sample = document.createElement('span');
-      sample.style.color = 'var(--accent-text)';
-      sample.style.backgroundColor = 'var(--surface)';
-      document.body.append(sample);
-      const style = getComputedStyle(sample);
-      const colors = { color: style.color, background: style.backgroundColor };
-      sample.remove();
-      return colors;
-    });
-    await page.waitForFunction(({ color, background }) => {
-      const bar = document.querySelector('.title-bar');
-      const button = bar.querySelector('.is-on');
-      return getComputedStyle(bar).backgroundColor === background && getComputedStyle(button).color === color;
-    }, titleColors);
-    check(true, 'the Title Bar follows the current theme and accent');
+    await checkTitleBar('Ink with Brass');
     await page.locator('.settings-title').click();
     await shot(page, 'm7.3-appearance-ink');
 
@@ -127,8 +139,7 @@ export async function appearanceScreenshots({ launch, quit, shot, check, openSet
       await openSettings(page);
     }
 
-    await picker().evaluate((input) => input.addEventListener('click', (event) => event.preventDefault(), { once: true }));
-    await picker().click();
+    await openCustomColor();
     await hex().fill('#122030');
     await hex().press('Enter');
     await page.waitForFunction(() => document.documentElement.style.getPropertyValue('--accent') === '#122030');
@@ -158,9 +169,8 @@ export async function appearanceScreenshots({ launch, quit, shot, check, openSet
     await acceptanceShot(page, 'm8-ink-restart');
     await button('Graphite', false).click();
     await themeIs('graphite');
-    await button('Lapis', false).click();
-    await button('Lapis', true).waitFor();
-    await page.setViewportSize({ width: 1440, height: 900 });
+    await button('Theme default', false).click();
+    await button('Theme default', true).waitFor();
     await page.locator('.settings-title').click();
     await acceptanceShot(page, 'm8-settings-switches-off');
     await page.getByRole('button', { name: 'Close settings' }).click();
@@ -211,9 +221,8 @@ export async function appearanceScreenshots({ launch, quit, shot, check, openSet
       return name && getComputedStyle(name).textDecorationColor !== 'rgba(0, 0, 0, 0)';
     });
     await page.locator('.wb-sidebar-top button').first().click();
-    const activity = page.getByRole('region', { name: 'Activity calendar' });
-    await activity.locator('.dashboard-day').first().waitFor();
-    check(await activity.evaluate((panel) => getComputedStyle(panel).borderTopWidth === '0px'),
+    await activity().locator('.dashboard-day').first().waitFor();
+    check(await activity().evaluate((panel) => getComputedStyle(panel).borderTopWidth === '0px'),
       'dashboard sections become frameless');
     await acceptanceShot(page, 'm8-dashboard-frameless');
 
@@ -253,13 +262,10 @@ export async function appearanceScreenshots({ launch, quit, shot, check, openSet
       await page.getByRole('checkbox', { name, checked: false }).click();
       await page.locator(`html[${attribute}]`).waitFor({ state: 'detached' });
     }
-    await button('Theme default', false).click();
-    await button('Theme default', true).waitFor();
-
     await page.setViewportSize({ width: 900, height: 560 });
     const themeGrid = page.locator('.appearance-themes');
     await themeGrid.scrollIntoViewIfNeeded();
-    check(await themeGrid.getByRole('button').evaluateAll((buttons) => buttons.every((button) => {
+    check(await themeGrid.getByRole('button').evaluateAll((buttons) => buttons.length === 6 && buttons.every((button) => {
       const { left, right } = button.getBoundingClientRect();
       const dots = button.querySelector('.appearance-theme-dots').getBoundingClientRect();
       const name = button.querySelector('.appearance-theme-preview > :last-child').getBoundingClientRect();
@@ -282,6 +288,11 @@ export async function appearanceScreenshots({ launch, quit, shot, check, openSet
       .getByRole('button', { name, exact: true }).click();
     const capture = async (name, ready) => {
       await ready.waitFor();
+      // Keep navigation and scroll state comparable between themes. Entry searches
+      // expand the matching sidebar group automatically.
+      for (const group of await page.locator('.wb-side-head').all()) {
+        if (await group.getAttribute('aria-expanded') === 'true') await group.click();
+      }
       await page.mouse.move(0, 0);
       await acceptanceShot(page, name);
     };
@@ -299,11 +310,11 @@ export async function appearanceScreenshots({ launch, quit, shot, check, openSet
       check(palette.accent === (theme === 'Ember' ? '#f06f2b' : '#69a1e8'), `${theme} uses its default accent`);
       check(palette.scheme === (theme === 'Paper' || theme === 'Chalk' ? 'light' : 'dark'), `${theme} uses the right color scheme`);
       check(await button(theme).locator('.appearance-theme-dots > span').count() === 3, `${theme} shows three preview dots`);
+      await checkTitleBar(`${theme} with Theme default`);
       await capture(name('appearance'), settingsTitle);
 
-      if (theme === 'Paper') {
-        await picker().evaluate((input) => input.addEventListener('click', (event) => event.preventDefault(), { once: true }));
-        await picker().click();
+      if (palette.scheme === 'light') {
+        await openCustomColor();
         await hex().fill('#ffffff');
         await hex().press('Enter');
         await notice().waitFor();
@@ -312,6 +323,9 @@ export async function appearanceScreenshots({ launch, quit, shot, check, openSet
         await hex().fill('oops');
         await hex().press('Enter');
         await capture(name('hex-error'), page.getByText('Enter a # followed by six hex digits'));
+        check(await hex().getAttribute('aria-invalid') === 'true' &&
+          await page.locator('html').evaluate((root) => root.style.getPropertyValue('--accent')) === '#ffffff',
+        `${theme} marks invalid hex and keeps the applied color`);
         await button('Theme default', false).click();
         await button('Theme default', true).waitFor();
         await notice().waitFor({ state: 'hidden' });
@@ -325,7 +339,9 @@ export async function appearanceScreenshots({ launch, quit, shot, check, openSet
       await page.evaluate(() => document.activeElement?.blur());
       await capture(name('entry'), image);
       if (theme === 'Paper' || theme === 'Ink') {
-        await acceptanceShot(page, name('title-bar'), { clip: await page.locator('.title-bar').boundingBox() });
+        const clip = await titleBar().boundingBox();
+        check(clip, `${theme} has a visible Title Bar to capture`);
+        await acceptanceShot(page, name('title-bar'), { clip });
       }
       await button('Network').click();
       await capture(name('network'), page.locator('.network-page .network-entry.is-root'));
@@ -353,7 +369,7 @@ export async function appearanceScreenshots({ launch, quit, shot, check, openSet
       await capture(name('structure'), page.locator('.structure-card').first());
 
       await openSidebarView('Dashboard');
-      await capture(name('dashboard'), activity.locator('.dashboard-day').first());
+      await capture(name('dashboard'), activity().locator('.dashboard-day').first());
       if (theme !== 'Chalk') await openSettings(page);
     }
   } finally {
