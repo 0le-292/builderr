@@ -31,6 +31,7 @@
 .settings-body .draft-row-value > .wb-btn { margin-inline-start: var(--space-3); }
 /* 12 – Drei Schalter in Appearance für die Wahl-Änderungen 1, 3 und 9 (Standard: alles an = heutiges Aussehen) */
 .draft-check { display: inline-flex; align-items: center; gap: var(--space-2); color: var(--ink); }
+.draft-row.is-first-toggle { margin-block-start: var(--space-4); }
 </style>
 </head>
 <body>
@@ -81,8 +82,9 @@ ap.replaceChildren(ah, row('Theme', [themes]), row('Accent color', [sw]));
     var v = document.createElement('div'); v.className = 'draft-row-value'; v.append(node);
     r.append(a, v); return r;
   }
+  var first = row('Sidebar', toggle('Colored type icons')); first.classList.add('is-first-toggle');
   ap.append(
-    row('Sidebar', toggle('Colored type icons')),
+    first,
     row('Lists', toggle('Underline entry names')),
     row('Dashboard', toggle('Frames around sections')));
 })();

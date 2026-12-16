@@ -14,13 +14,13 @@ Issue #86, Spec `docs/specs/m8-design.md` (User Stories 1–3, „Implementation
 | 4 | Nein |
 | 5 | Ja |
 | 6 | Ja, als Teil von 7b |
-| 7 | Nein, stattdessen **7b** (Gegenvorschlag des Nutzers, Entwurf unten) |
+| 7 | Nein, stattdessen **7b** (Gegenvorschlag des Nutzers, siehe unten) |
 | 8 | Ja |
 | 9 | **Wählbar**, Standard mit Rahmen (wie heute). Schalter siehe Nr. 12 |
 | 10 | Ja |
 | 11 | Ja |
-| 7b | offen, Entwurf unten |
-| 12 | offen, Entwurf unten |
+| 7b | Ja, mit Anpassung: Bei 3 und 6 Monaten ist der Kalender-Kasten nur so breit wie der Kalender, die Kennzahlen bekommen den Rest |
+| 12 | Ja, mit Anpassung: mehr Abstand zwischen „Accent color“ und den Schaltern |
 
 Die Schalter für 1, 3 und 9 sind eine kleine neue Funktion. Annahme: Sie gelten pro Autor auf seinem PC, so wie Theme und Akzentfarbe, und die World speichert nichts davon.
 
@@ -233,7 +233,7 @@ Entwurf: [m8-unslop-11.html](m8-unslop-11.html) · Variablen: keine neuen (`widt
 
 **Warum:** Neben dem Kalender war viel leerer Platz, und die Kennzahlen daneben füllen ihn, statt eine eigene Zeile zu belegen.
 
-So sieht es aus: Der Kalender-Kasten wird schmaler, rechts daneben stehen die drei Kennzahlen untereinander (große Zahl wie Nr. 6, ohne Kasten). Die Kästchen dürfen etwas größer werden (`space-5` statt `space-4`), damit 6 Monate die Breite besser füllen. Bei 12 Monaten werden die Kästchen kleiner, bis alles hineinpasst (rauszoomen). Eine Scrollleiste gibt es nicht. Das zweite Bild zeigt 12 Monate.
+So sieht es aus: Rechts neben dem Kalender stehen die drei Kennzahlen untereinander (große Zahl wie Nr. 6, ohne Kasten). Bei **3 und 6 Monaten** ist der Kalender-Kasten nur so breit wie der Kalender (Kästchen `space-5`, Abstand `space-1`), den Rest bekommen die Kennzahlen. Bei **12 Monaten** nimmt der Kalender die ganze Breite neben den Kennzahlen, und die Kästchen werden kleiner, bis alles hineinpasst (rauszoomen). Eine Scrollleiste gibt es nicht.
 
 | Vorher (6 months) | Nachher (6 months) |
 |---|---|
@@ -243,7 +243,11 @@ So sieht es aus: Der Kalender-Kasten wird schmaler, rechts daneben stehen die dr
 |---|---|
 | ![](m8-unslop-vorher-dashboard-12.png) | ![](m8-unslop-7b-2.png) |
 
-Entwürfe: [m8-unslop-7b.html](m8-unslop-7b.html), [m8-unslop-7b-2.html](m8-unslop-7b-2.html) · Variablen: keine neuen (`space-5`, Klasse `text-title`)
+| Nachher (3 months) |
+|---|
+| ![](m8-unslop-7b-3.png) |
+
+Entwürfe: [m8-unslop-7b.html](m8-unslop-7b.html), [m8-unslop-7b-2.html](m8-unslop-7b-2.html), [m8-unslop-7b-3.html](m8-unslop-7b-3.html) · Variablen: keine neuen (`space-5`, Klasse `text-title`)
 
 - [ ] Ja
 - [ ] Nein
@@ -252,7 +256,7 @@ Entwürfe: [m8-unslop-7b.html](m8-unslop-7b.html), [m8-unslop-7b-2.html](m8-unsl
 
 **Warum:** Wer die ruhigere Fassung von 1, 3 oder 9 möchte, schaltet sie hier um, und ohne Umschalten bleibt alles wie heute.
 
-So sieht es aus: drei Zeilen unter „Accent color“ im Aufbau von Nr. 11, jeweils mit einem Kästchen wie bei „Auto-update“, alle standardmäßig an. Neue Texte: „Sidebar“ / „Colored type icons“, „Lists“ / „Underline entry names“, „Dashboard“ / „Frames around sections“. Das Bild zeigt 10 und 11 mit eingebaut.
+So sieht es aus: drei Zeilen unter „Accent color“ (mit zusätzlichem Abstand `space-4` davor) im Aufbau von Nr. 11, jeweils mit einem Kästchen wie bei „Auto-update“, alle standardmäßig an. Neue Texte: „Sidebar“ / „Colored type icons“, „Lists“ / „Underline entry names“, „Dashboard“ / „Frames around sections“. Das Bild zeigt 10 und 11 mit eingebaut.
 
 | Vorher | Nachher |
 |---|---|

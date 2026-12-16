@@ -20,6 +20,12 @@
 .draft-top-row .dashboard-stats > div { flex-direction: column; align-items: flex-start; gap: 0; }
 .draft-top-row .dashboard-stats dd { color: var(--ink); }
 .dashboard-calendar-grid { grid-template-columns: var(--space-6) repeat(var(--weeks), minmax(0, var(--space-5))); }
+/* 3 und 6 Monate: Kalender-Kasten nur so breit wie der Kalender, die Kennzahlen bekommen den Rest. */
+.draft-top-row.is-compact { grid-template-columns: max-content minmax(0, 1fr); gap: var(--space-10); }
+.draft-top-row.is-compact .dashboard-calendar-fit { container-type: normal; }
+.draft-top-row.is-compact .dashboard-calendar-grid { grid-template-columns: var(--space-6) repeat(var(--weeks), var(--space-5)); gap: var(--space-1); }
+.draft-top-row.is-compact .dashboard-calendar-head { gap: var(--space-8); }
+.draft-top-row.is-compact .dashboard-stats { gap: var(--space-6); }
 </style>
 </head>
 <body>
@@ -34,7 +40,9 @@
   var counts = stack.querySelector('.dashboard-counts');
   var cal = stack.querySelector('[aria-label="Activity calendar"]');
   var row = document.createElement('div'); row.className = 'draft-top-row';
-  stack.insertBefore(row, cal); row.append(cal, counts);
+  stack.insertBefore(row, cal);
+  var weeks = parseInt(cal.querySelector('.dashboard-calendar-grid').style.getPropertyValue('--weeks'), 10);
+  if (weeks < 40) row.classList.add('is-compact'); row.append(cal, counts);
   counts.querySelectorAll('dd').forEach(function (d) { d.className = 'text-title'; });
 })();
 document.querySelector('.shell-content').scrollTop = 0;
