@@ -4,6 +4,26 @@ Issue #86, Spec `docs/specs/m8-design.md` (User Stories 1–3, „Implementation
 
 **So entscheidest du:** Unter jeder Änderung steht ein Kästchen. Kreuze **Ja** oder **Nein** an, direkt hier im Pull Request (Datei bearbeiten) oder als Kommentar („1 ja, 2 nein …“). Jede Änderung ist für sich gebaut, du kannst also beliebig mischen. Was du freigibst, baut Codex in M8.1 überall, wo dasselbe Muster vorkommt, nicht nur auf diesen drei Bildschirmen.
 
+## Entscheidung des Nutzers (16.12.2026, Kommentar in PR #96)
+
+| Nr. | Entscheidung |
+|---|---|
+| 1 | **Wählbar**, Standard bunt (wie heute). Schalter siehe Nr. 12 |
+| 2 | Ja |
+| 3 | **Wählbar**, Standard unterstrichen (wie heute). Schalter siehe Nr. 12 |
+| 4 | Nein |
+| 5 | Ja |
+| 6 | Ja, als Teil von 7b |
+| 7 | Nein, stattdessen **7b** (Gegenvorschlag des Nutzers, Entwurf unten) |
+| 8 | Ja |
+| 9 | **Wählbar**, Standard mit Rahmen (wie heute). Schalter siehe Nr. 12 |
+| 10 | Ja |
+| 11 | Ja |
+| 7b | offen, Entwurf unten |
+| 12 | offen, Entwurf unten |
+
+Die Schalter für 1, 3 und 9 sind eine kleine neue Funktion. Annahme: Sie gelten pro Autor auf seinem PC, so wie Theme und Akzentfarbe, und die World speichert nichts davon.
+
 ## Ergebnis vorweg
 
 Builderr hat **kaum „KI-Look“**. Es gibt keine Farbverläufe, kein Leuchten, keine Emojis, keine Großbuchstaben-Labels und keine schreienden Texte, und das Design System ist sauber durchgezogen. Der Skill arbeitet deshalb im **Feinschliff-Modus**: Richtung, Farben, Schriften und Aufbau bleiben, nur die gefundenen Unruhe-Stellen werden angefasst. Die Liste ist mit **11 Änderungen** kürzer als die erlaubten 15. Ich habe nichts dazuerfunden, nur um die Liste zu füllen.
@@ -205,6 +225,40 @@ Entwurf: [m8-unslop-10.html](m8-unslop-10.html) · Variablen: keine neuen (Klass
 | ![](m8-unslop-vorher-settings.png) | ![](m8-unslop-11.png) |
 
 Entwurf: [m8-unslop-11.html](m8-unslop-11.html) · Variablen: keine neuen (`width-field-label`, `space-1` bis `space-8`, `line`, `divider-width`)
+
+- [ ] Ja
+- [ ] Nein
+
+## 7b. Dashboard: Kennzahlen rechts neben dem Kalender (Gegenvorschlag zu 7)
+
+**Warum:** Neben dem Kalender war viel leerer Platz, und die Kennzahlen daneben füllen ihn, statt eine eigene Zeile zu belegen.
+
+So sieht es aus: Der Kalender-Kasten wird schmaler, rechts daneben stehen die drei Kennzahlen untereinander (große Zahl wie Nr. 6, ohne Kasten). Die Kästchen dürfen etwas größer werden (`space-5` statt `space-4`), damit 6 Monate die Breite besser füllen. Bei 12 Monaten werden die Kästchen kleiner, bis alles hineinpasst (rauszoomen). Eine Scrollleiste gibt es nicht. Das zweite Bild zeigt 12 Monate.
+
+| Vorher (6 months) | Nachher (6 months) |
+|---|---|
+| ![](m8-unslop-vorher-dashboard.png) | ![](m8-unslop-7b.png) |
+
+| Vorher (12 months) | Nachher (12 months) |
+|---|---|
+| ![](m8-unslop-vorher-dashboard-12.png) | ![](m8-unslop-7b-2.png) |
+
+Entwürfe: [m8-unslop-7b.html](m8-unslop-7b.html), [m8-unslop-7b-2.html](m8-unslop-7b-2.html) · Variablen: keine neuen (`space-5`, Klasse `text-title`)
+
+- [ ] Ja
+- [ ] Nein
+
+## 12. Schalter für 1, 3 und 9 in Appearance
+
+**Warum:** Wer die ruhigere Fassung von 1, 3 oder 9 möchte, schaltet sie hier um, und ohne Umschalten bleibt alles wie heute.
+
+So sieht es aus: drei Zeilen unter „Accent color“ im Aufbau von Nr. 11, jeweils mit einem Kästchen wie bei „Auto-update“, alle standardmäßig an. Neue Texte: „Sidebar“ / „Colored type icons“, „Lists“ / „Underline entry names“, „Dashboard“ / „Frames around sections“. Das Bild zeigt 10 und 11 mit eingebaut.
+
+| Vorher | Nachher |
+|---|---|
+| ![](m8-unslop-vorher-settings.png) | ![](m8-unslop-12.png) |
+
+Entwurf: [m8-unslop-12.html](m8-unslop-12.html) · Variablen: keine neuen
 
 - [ ] Ja
 - [ ] Nein
