@@ -2,7 +2,7 @@
 <!-- Entwurf M8.0 (#86): M8.0 alle Änderungen zusammen: eintragsseite (1 2 3 4 5)
      Grundlage: Schnappschuss der echten Oberfläche (Kethra Reach, Graphite), Stile direkt aus src/renderer/src/styles.
      Der Vorschlag steht ausschließlich im <style id="vorschlag"> unten (nur Design-Variablen). -->
-<html lang="en" data-theme="graphite" style="--accent: #69a1e8; --accent-hover: #78b1f9; --accent-soft: #1f2936; --accent-text: #69a1e8; --accent-text-active: #69a1e8; --on-accent: #08121f; --on-accent-hover: #08121f;">
+<html lang="en" data-theme="graphite">
 <head>
 <meta charset="utf-8">
 <title>M8.0 alle Änderungen zusammen: eintragsseite (1 2 3 4 5)</title>
@@ -13,6 +13,7 @@
 <style>html, body, #root { height: 100%; } * { transition: none !important; }</style>
 <style id="vorschlag">
 /* 1 – Seitenleiste: Typ-Icons in der Textfarbe; die Typfarbe erscheint beim Überfahren und bei der aufgeklappten Gruppe */
+/* !important nur im Entwurf, weil die Typfarbe im Programm direkt am Element steht. M8.1: Farbe dort nur bei Überfahren/aufgeklappt setzen. */
 .wb-sidebar .wb-side-head:not(:hover):not([aria-expanded="true"]) .wb-type-icon { color: var(--ink-muted) !important; }
 .wb-sidebar .wb-side-head.is-empty .wb-type-icon { color: var(--ink-faint) !important; }
 /* 2 – Seitenleiste: sichtbarer Abstand zwischen „Dashboard/Timeline“ und den Typen */

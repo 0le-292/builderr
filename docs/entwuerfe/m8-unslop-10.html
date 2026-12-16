@@ -2,7 +2,7 @@
 <!-- Entwurf M8.0 (#86): M8.0 Änderung 10: Settings: Navigation
      Grundlage: Schnappschuss der echten Oberfläche (Kethra Reach, Graphite), Stile direkt aus src/renderer/src/styles.
      Der Vorschlag steht ausschließlich im <style id="vorschlag"> unten (nur Design-Variablen). -->
-<html lang="en" data-theme="graphite" style="--accent: #69a1e8; --accent-hover: #78b1f9; --accent-soft: #1f2936; --accent-text: #69a1e8; --accent-text-active: #69a1e8; --on-accent: #08121f; --on-accent-hover: #08121f;">
+<html lang="en" data-theme="graphite">
 <head>
 <meta charset="utf-8">
 <title>M8.0 Änderung 10: Settings: Navigation</title>
@@ -13,6 +13,7 @@
 <style>html, body, #root { height: 100%; } * { transition: none !important; }</style>
 <style id="vorschlag">
 /* 10 – Settings-Navigation: Gruppenüberschriften als leise kleine Bezeichnung, Trennlinie über die ganze Höhe */
+/* Nur im Entwurf: Mindesthöhe, damit man sieht, dass die Trennlinie bis unten reicht. Im Programm: Trennlinie über die volle Höhe der Seite. */
 .settings-layout { align-items: stretch; min-height: calc(100vh - var(--space-16) * 4); }
 .settings-tabs { gap: var(--space-6); }
 .settings-tab-group { display: flex; flex-direction: column; }

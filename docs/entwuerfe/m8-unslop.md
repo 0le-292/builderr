@@ -16,7 +16,7 @@ Die Richtung übernehme ich aus `design/system/README.md`, weil sie schon passt:
 - **Highlights:** der Text der Autoren (Literata) und die Zeichnungen (Netz, Timeline, Stammbaum).
 - **Signatur:** Gewissheit als Linienart und unsichere Zeit als Schraffur (bleibt unverändert).
 
-Fast alle Vorschläge folgen derselben Idee: **Rahmen, Linien und Farbe weg von der Bedienung, hin zum Inhalt.**
+Fast alle Vorschläge folgen derselben Idee: **Rahmen, Linien und Farbe weg von der Bedienung, hin zum Inhalt.** Unter jedem „Warum“ steht bei Bedarf noch kurz, wie es genau aussieht oder was man abwägen sollte.
 
 ## Übersicht
 
@@ -32,9 +32,9 @@ Fast alle Vorschläge folgen derselben Idee: **Rahmen, Linien und Farbe weg von 
 | 8 | Listen ohne Linie zwischen jeder Zeile | Dashboard | keine |
 | 9 | Bereiche ohne Rahmen | Dashboard | keine |
 | 10 | Settings-Navigation mit leisen Gruppennamen | Settings | keine |
-| 11 | General in Abschnitten und Zeilen | Settings | keine (zwei neue Texte) |
+| 11 | General in Abschnitten und Zeilen | Settings | keine (neue Texte, neues Muster) |
 
-**Keine Änderung braucht neue oder umbenannte Design-Variablen.** Für M8.3 ist also nichts zusätzlich in allen Themes zu besetzen. Alle Entwürfe benutzen nur vorhandene Variablen (`var(--…)`) und vorhandene Schriftklassen (`text-*`).
+**Keine Änderung braucht neue oder umbenannte Design-Variablen.** Für M8.3 ist also nichts zusätzlich in allen Themes zu besetzen. Alle Entwürfe benutzen nur vorhandene Variablen (`var(--…)`) und vorhandene Schriftklassen (`text-*`). Einziges neues Muster ist die Einstellungszeile aus Nr. 11 (siehe „Neue Muster“).
 
 Zum Vergleich gibt es pro Bildschirm ein Bild mit **allen Änderungen zusammen**:
 
@@ -46,9 +46,9 @@ Zum Vergleich gibt es pro Bildschirm ein Bild mit **allen Änderungen zusammen**
 
 ## 1. Typ-Icons in der Seitenleiste leise
 
-**Warum:** Zwölf bunte Symbole untereinander sind heute die lauteste Stelle des Fensters und ziehen den Blick vom Text weg. Grau, nur beim Überfahren und bei der aufgeklappten Gruppe farbig, wird die Leiste ruhig, und die Farbe bleibt dort, wo Einträge im Inhalt auftauchen (Text, Listen, Netz).
+**Warum:** Zwölf bunte Symbole untereinander sind heute die lauteste Stelle im Fenster und ziehen den Blick vom Text weg.
 
-Abwägung: Wer Typen heute über die Farbe findet, muss kurz umlernen. Name und Symbol bleiben gleich.
+So sieht es aus: Die Symbole sind grau und werden nur beim Überfahren und bei der aufgeklappten Gruppe farbig. Im Inhalt (Text, Listen, Netz) bleiben die Farben. Abwägung: Wer Typen heute über die Farbe findet, muss kurz umlernen.
 
 | Vorher | Nachher |
 |---|---|
@@ -61,7 +61,7 @@ Entwurf: [m8-unslop-1.html](m8-unslop-1.html) · Variablen: keine neuen (`ink-mu
 
 ## 2. Abstand zwischen Navigation und Typen
 
-**Warum:** Ohne Favoriten gehen „Dashboard“ und „Timeline“ heute nahtlos in die Typen über, als wären „Timeline“ und „Characters“ dasselbe. Ein kleiner Abstand trennt „wohin gehe ich“ von „was gibt es in der Welt“.
+**Warum:** Ohne Favoriten gehen „Dashboard“ und „Timeline“ heute nahtlos in die Typen über, ein kleiner Abstand trennt „wohin gehe ich“ von „was gibt es in der Welt“.
 
 | Vorher | Nachher |
 |---|---|
@@ -74,9 +74,9 @@ Entwurf: [m8-unslop-2.html](m8-unslop-2.html) · Variablen: keine neuen (`space-
 
 ## 3. Namen in Listen ohne Dauer-Unterstrich
 
-**Warum:** In langen Listen ist jeder Name unterstrichen, das sieht aus wie eine Wand aus Linien. Name und Typ-Symbol zeigen schon, dass man klicken kann. Der Unterstrich erscheint beim Überfahren in der Akzentfarbe und bleibt im Fließtext, wo er Erwähnungen vom übrigen Text unterscheidet.
+**Warum:** In langen Listen ist jeder Name unterstrichen, und das sieht aus wie eine Wand aus Linien, obwohl Name und Symbol schon zeigen, dass man klicken kann.
 
-Gilt für alle Listen mit Einträgen: Felder mit Verweisen, Ortsübersicht, Verbindungen, „Mentioned in“, Dashboard-Listen.
+So sieht es aus: Der Strich erscheint beim Überfahren. Im geschriebenen Text der Einträge bleibt er, damit man Erwähnungen dort weiter erkennt. Gilt für alle Listen mit Einträgen: Felder mit Verweisen, Ortsübersicht, Verbindungen, „Mentioned in“, Dashboard-Listen.
 
 | Vorher | Nachher |
 |---|---|
@@ -89,7 +89,9 @@ Entwurf: [m8-unslop-3.html](m8-unslop-3.html) · Variablen: keine neuen (`accent
 
 ## 4. Rechte Spalte: klare Stufen der Überschriften
 
-**Warum:** Heute sind „Inside“ und „Life forms from here“ unterschiedlich groß, obwohl sie gleichrangig sind, und die Überschriften stehen ein Stück weiter links als die Zeilen darunter. Danach gibt es drei eindeutige Stufen (Bereich → Untergruppe → Art), alle mit derselben linken Kante, und zwischen den Bereichen mehr Luft als innerhalb.
+**Warum:** Gleichrangige Überschriften wie „Inside“ und „Life forms from here“ sind heute unterschiedlich groß und stehen weiter links als ihre Zeilen.
+
+So sieht es aus: drei klare Stufen (Bereich → Untergruppe → Art), alle an derselben linken Kante, zwischen den Bereichen mehr Luft als innerhalb.
 
 | Vorher | Nachher |
 |---|---|
@@ -102,7 +104,9 @@ Entwurf: [m8-unslop-4.html](m8-unslop-4.html) · Variablen: keine neuen (`space-
 
 ## 5. Zeitangaben an einer rechten Kante
 
-**Warum:** „50179 GZ – today“ steht in der Ortsübersicht weiter rechts als dieselbe Angabe in „Relations“ darunter, weil dort Platz für den Bearbeiten-Knopf frei bleibt. Gleicher Platz in allen Listen ergibt eine saubere Spalte, die man von oben nach unten lesen kann.
+**Warum:** „50179 GZ – today“ steht in der Ortsübersicht weiter rechts als dieselbe Angabe unter „Relations“, mit gleichem Rand in allen Listen ergibt sich eine saubere Spalte.
+
+Hintergrund: Unter „Relations“ bleibt Platz für den Bearbeiten-Knopf frei. Diesen Platz bekommt die Ortsübersicht auch.
 
 | Vorher | Nachher |
 |---|---|
@@ -115,7 +119,9 @@ Entwurf: [m8-unslop-5.html](m8-unslop-5.html) · Variablen: keine neuen (`space-
 
 ## 6. Dashboard: Kennzahlen ohne Kasten
 
-**Warum:** Die drei Zahlen sind heute so groß wie ihre Beschriftung und stecken in einem eigenen Rahmen. Als große Zahl mit leiser Beschriftung darunter liest man sie auf einen Blick, und ein Kasten weniger macht die Seite ruhiger.
+**Warum:** Die drei Zahlen sind heute so klein wie ihre Beschriftung und stecken in einem eigenen Rahmen, größer und ohne Kasten liest man sie auf einen Blick.
+
+So sieht es aus: Zahl in der Größe der Seitenüberschrift „Dashboard“, Beschriftung klein und grau darunter.
 
 | Vorher | Nachher |
 |---|---|
@@ -128,7 +134,9 @@ Entwurf: [m8-unslop-6.html](m8-unslop-6.html) · Variablen: keine neuen (Klasse 
 
 ## 7. Dashboard: Kalender linksbündig
 
-**Warum:** Der Kalender schwebt heute mittig mit großen leeren Flächen links und rechts, während die Überschrift links steht. Links ausgerichtet (wie bei GitHub) gehören Überschrift, Kalender und Legende sichtbar zusammen. In der 12-Monats-Ansicht ändert sich fast nichts, weil sie die Breite ohnehin füllt.
+**Warum:** Der Kalender schwebt heute mittig zwischen leeren Flächen, links unter der Überschrift (wie bei GitHub) gehören Überschrift, Kalender und Legende sichtbar zusammen.
+
+In der 12-Monats-Ansicht ändert sich fast nichts, weil sie die Breite ohnehin füllt.
 
 | Vorher | Nachher |
 |---|---|
@@ -141,7 +149,9 @@ Entwurf: [m8-unslop-7.html](m8-unslop-7.html) · Variablen: keine neuen (`space-
 
 ## 8. Dashboard: Listen ohne Linie zwischen jeder Zeile
 
-**Warum:** Eine Linie unter jeder Zeile plus ein Unterstrich unter jedem Namen ergibt viele waagerechte Striche. Ohne Linien und mit einer hellen Fläche beim Überfahren (wie bei den Verbindungen auf der Eintragsseite) sieht die Liste aus wie der Rest des Programms. Im Bild ist die dritte Zeile beispielhaft überfahren.
+**Warum:** Eine Linie unter jeder Zeile plus ein Strich unter jedem Namen ergibt viele waagerechte Striche, ohne Linien sieht die Liste aus wie die Verbindungen auf der Eintragsseite.
+
+So sieht es aus: Die Zeile unter der Maus wird etwas heller (im Bild die dritte Zeile).
 
 | Vorher | Nachher |
 |---|---|
@@ -154,9 +164,9 @@ Entwurf: [m8-unslop-8.html](m8-unslop-8.html) · Variablen: keine neuen (`surfac
 
 ## 9. Dashboard: Bereiche ohne Rahmen
 
-**Warum:** Heute hat jeder Bereich einen eigenen Rahmen, die Seite besteht aus vier Kästen. Mit Überschrift und Abstand statt Rahmen wirkt das Dashboard wie die Eintragsseite, deren rechte Spalte auch ohne Rahmen auskommt.
+**Warum:** Die Seite besteht heute aus vier Kästen, mit Überschrift und Abstand statt Rahmen wirkt sie so ruhig wie die rechte Spalte der Eintragsseite.
 
-Abwägung: Die Grenze zwischen „Recently edited“ und „Needs work“ zeigt dann nur noch der Abstand. Zusammen mit 8 wird die Seite sehr offen, siehe Gesamtbild oben.
+Abwägung: Die Grenze zwischen „Recently edited“ und „Needs Work“ zeigt dann nur noch der Abstand. Zusammen mit 8 wird die Seite sehr offen, siehe Gesamtbild oben.
 
 | Vorher | Nachher |
 |---|---|
@@ -169,7 +179,9 @@ Entwurf: [m8-unslop-9.html](m8-unslop-9.html) · Variablen: keine neuen (`space-
 
 ## 10. Settings-Navigation mit leisen Gruppennamen
 
-**Warum:** „App“ und „World“ sehen heute aus wie anklickbare Punkte und sind sogar größer als diese, deshalb steht „World“ scheinbar zweimal untereinander. Als kleine graue Gruppennamen dicht über ihren Punkten ist sofort klar, was Überschrift und was Seite ist. Die Trennlinie reicht über die ganze Höhe, statt mitten im Bild aufzuhören.
+**Warum:** „App“ und „World“ sehen heute aus wie anklickbare Punkte (deshalb steht „World“ scheinbar zweimal da), als kleine graue Gruppennamen ist sofort klar, was Überschrift und was Seite ist.
+
+Dazu reicht die Trennlinie über die ganze Höhe, statt mitten im Bild aufzuhören.
 
 | Vorher | Nachher |
 |---|---|
@@ -182,9 +194,11 @@ Entwurf: [m8-unslop-10.html](m8-unslop-10.html) · Variablen: keine neuen (Klass
 
 ## 11. General in Abschnitten und Zeilen
 
-**Warum:** Heute hat „Appearance“ eine Überschrift, der Teil mit der Version aber nicht, und jede Einstellung ist anders angeordnet. Danach sind beide Abschnitte gleich gebaut: Überschrift, dann Zeilen mit der Bezeichnung links und der Einstellung rechts. „Check for updates“ steht direkt neben der Versionsnummer, zu der er gehört. So wächst die Seite später ordentlich mit, auch mit der neuen Theme-Auswahl aus M8.2.
+**Warum:** Heute ist jede Einstellung anders angeordnet und nur „Appearance“ hat eine Überschrift, mit gleich gebauten Abschnitten (Bezeichnung links, Einstellung rechts) wächst die Seite später ordentlich mit, auch mit der Theme-Auswahl aus M8.2.
 
-Neue Texte für die Sprachdatei: „Updates“ (Abschnitt), „Version“ (Bezeichnung). „Installed version 0.5.0“ wird dafür zu „0.5.0“. Die Bedienung bleibt gleich, kein Begriff ändert sich.
+„Check for updates“ steht dann direkt neben der Versionsnummer.
+
+**Achtung, diese Änderung ändert Texte** (als einzige): neu sind „Updates“ (Abschnitt) und „Version“ (Bezeichnung). „Installed version 0.5.0“ wird zu „0.5.0“, und „Auto-update“ wandert vom Kästchen in die linke Spalte. Begriffe aus dem Glossar, Abläufe und Daten bleiben gleich. Neues Muster, siehe unten.
 
 | Vorher | Nachher |
 |---|---|
@@ -205,8 +219,14 @@ Entwurf: [m8-unslop-11.html](m8-unslop-11.html) · Variablen: keine neuen (`widt
 - **Zeilenhöhe der Seitenleiste (28 px)** statt der vom Skill empfohlenen 32–36 px: Bei zwölf Typen plus Ortsbaum wäre die Leiste sonst deutlich länger. Für ein Schreibprogramm ist dicht hier richtig.
 - **Ein Bild oder eine Grafik für den Start:** Der Skill empfiehlt sie für Landingpages, nicht für Arbeitsbildschirme. Die Highlights von Builderr sind der Text und die Zeichnungen.
 
+## Neue Muster
+
+- **Einstellungszeile (Nr. 11):** Bezeichnung links in `ink-secondary`, so breit wie `width-field-label`, Einstellung rechts, Zeilenabstand `space-1`. Abschnitte bekommen eine Überschrift (`text-section`), zwischen Abschnitten eine Haarlinie. Im Entwurf heißen die Klassen vorläufig `draft-row`, `draft-row-label`, `draft-row-value`, `draft-section-title`. Warum nicht die Feldliste der Eintragsseite (`wb-field-row`): Die ist für Werte gedacht, die man anklickt und bearbeitet, mit heller Fläche beim Überfahren und fester Zeilenhöhe. Einstellungen enthalten Knöpfe und Farbfelder und sollen beim Überfahren nicht aufleuchten. Gleiche Maße wie dort (Breite der Bezeichnung, Abstand) halten beides optisch verwandt.
+
 ## Abweichungen von `design/system/ENTWUERFE.md`
 
 - Die Entwürfe sind **nicht aus `entwurf-start.html` nachgebaut**, sondern ein **Schnappschuss der echten Oberfläche**. Jede Seite lädt die Stile direkt aus `src/renderer/src/styles/` und trägt den Vorschlag nur im `<style id="vorschlag">` (bei 4, 6, 8, 10 und 11 dazu ein kleines Skript, das Klassen tauscht oder Elemente umstellt). Grund: Für einen Vorher/Nachher-Vergleich muss „vorher“ exakt das Programm sein. Mit einem Nachbau sähe man Unterschiede, die gar nicht vorgeschlagen sind. Für Codex steht damit der Kern jeder Änderung schon als CSS da.
 - Die Bilder sind 1440 × 900 statt 1440 × 1000 groß, wie die Screenshots des Programms.
 - Die Platzhalter-Bilder der Einträge kommen aus der Abnahme-Welt (`m8-unslop-bilder/`).
+- Nr. 1 setzt im Entwurf `!important`, weil die Typfarbe im Programm direkt am Element steht. In M8.1 setzt das Programm die Farbe stattdessen nur beim Überfahren und bei aufgeklappter Gruppe.
+- Die Gesamtbilder (`m8-unslop-alle-*`) enthalten dasselbe CSS wie die Einzelentwürfe. Gilt nach der Entscheidung nur ein Teil, zählen die Einzelentwürfe.

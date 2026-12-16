@@ -2,7 +2,7 @@
 <!-- Entwurf M8.0 (#86): M8.0 Änderung 4: Rechte Spalte: klare Stufen
      Grundlage: Schnappschuss der echten Oberfläche (Kethra Reach, Graphite), Stile direkt aus src/renderer/src/styles.
      Der Vorschlag steht ausschließlich im <style id="vorschlag"> unten (nur Design-Variablen). -->
-<html lang="en" data-theme="graphite" style="--accent: #69a1e8; --accent-hover: #78b1f9; --accent-soft: #1f2936; --accent-text: #69a1e8; --accent-text-active: #69a1e8; --on-accent: #08121f; --on-accent-hover: #08121f;">
+<html lang="en" data-theme="graphite">
 <head>
 <meta charset="utf-8">
 <title>M8.0 Änderung 4: Rechte Spalte: klare Stufen</title>
@@ -26,8 +26,11 @@
 
 
 <script>
+(function () {
 // Alle Unterüberschriften der Ortsübersicht auf dieselbe Stufe (text-ui-strong), heute teils text-section
 document.querySelectorAll('.place-overview-heading').forEach(function (h) { h.classList.remove('text-section'); h.classList.add('text-ui-strong'); });
+
+})();
 document.querySelector('.shell-content').scrollTop = 620;
 </script>
 </body>

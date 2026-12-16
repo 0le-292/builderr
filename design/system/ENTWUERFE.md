@@ -42,3 +42,7 @@ Die alten Entwürfe (`docs/entwuerfe/*.dc.html`) laufen nur in der Design-Fläch
 ## Entwürfe für M7 Dashboard & Appearance
 
 [Dashboard-Varianten und Appearance aus Issue #70](../../docs/entwuerfe/README.md#m70-dashboard--appearance) mit je einer HTML-Seite und einem Bild pro Zustand. Die Dashboard-Entwürfe und die eigene Akzentfarbe sind in Graphite aufgenommen. Das zweite Appearance-Bild zeigt Ink mit Brass. **Freigegeben: Dashboard B** (Änderungen links), Appearance unter Version und Auto-update.
+
+## Entwürfe für M8 Design
+
+[`/unslop-ui`-Vorschläge aus Issue #86](../../docs/entwuerfe/m8-unslop.md): elf einzelne Änderungen mit Vorher/Nachher. Diese Entwürfe sind ausnahmsweise ein Schnappschuss der echten Oberfläche plus Vorschlags-CSS (`<style id="vorschlag">`), damit „vorher“ exakt dem Programm entspricht. Neue Entwürfe ab M8.2 bauen wieder auf `entwurf-start.html` auf.
