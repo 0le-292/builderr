@@ -1,6 +1,6 @@
 # Spec M8 Design
 
-Spec für Meilenstein **M8 Design**. Ergebnis der Befragung vom 16.12.2026 (Claude-Sitzung „grill-with-docs“, vier Runden, Grundlage: Roadmap „M8 Design (vorgemerkt)“ und ein Screenshot des Nutzers mit sechs Farbthemen). Gebaut wird in den Teil-Issues M8.x auf dem Branch `m8`, der von `main` abzweigt. Begriffe siehe `GLOSSARY.md` (Theme, Accent Color, Title Bar), Gestaltungsregeln siehe `design/system/README.md`.
+Spec für Meilenstein **M8 Design**. Ergebnis der Befragung vom 16.12.2026 (Claude-Sitzung „grill-with-docs“, vier Runden, Grundlage: Roadmap „M8 Design (vorgemerkt)“ und ein Screenshot des Nutzers mit sechs Farbthemen). Spec-Issue #85. Gebaut wird in den Teil-Issues M8.0–M8.4 (#86–#90) auf dem Branch `m8`, der von `main` abzweigt. Begriffe siehe `GLOSSARY.md` (Theme, Accent Color, Title Bar), Gestaltungsregeln siehe `design/system/README.md`.
 
 ## Problem Statement
 
@@ -88,7 +88,7 @@ Danach: Codex-Review über `m8`, Abschluss-Review durch Claude, Abnahme durch de
 **M8.1 Freigegebene Änderungen bauen (Codex)**
 
 - Nur die freigegebenen Nummern aus `docs/entwuerfe/m8-unslop.md`. Jede Änderung gilt für alle Stellen mit demselben Muster, nicht nur für die drei Beispiel-Bildschirme.
-- Neue Design-Variablen kommen nach `design/tokens.json` (erzeugt `tokens.css` und `design.generated.ts` über `npm run tokens`), zunächst für Graphite und Zinc.
+- Neue Design-Variablen kommen nach `design/tokens.json` (erzeugt `tokens.css` und `design.generated.ts` über `npm run tokens`), zunächst für Graphite und das bisherige Ink.
 - Keine Änderung an Begriffen, Abläufen oder Daten. Ist eine Änderung nur mit einer neuen Funktion möglich, wird sie zurückgestellt und im PR genannt.
 
 **M8.2 Entwürfe (Codex)**

@@ -1,6 +1,6 @@
 # Spec M9 Family Name & AI Access
 
-Spec für Meilenstein **M9 Family Name & AI Access**. Ergebnis der Befragung vom 16.12.2026 (Claude-Sitzung „grill-with-docs“, vier Runden, Grundlage: Issues #81 „Bulk Editing“ und #83 „MCP Integration“). Gebaut wird **erst nach der M8-Abnahme** in den Teil-Issues M9.x auf dem Branch `m9`, der dann von `main` abzweigt. Begriffe siehe `GLOSSARY.md` (Family Name, AI Access, Edit Lock, Owner, Relation Group, World Date, Present), Grundsatzentscheidungen siehe `docs/adr/` (vor allem ADR 0001, 0003, 0008).
+Spec für Meilenstein **M9 Family Name & AI Access**. Ergebnis der Befragung vom 16.12.2026 (Claude-Sitzung „grill-with-docs“, vier Runden, Grundlage: Issues #81 „Bulk Editing“ und #83 „MCP Integration“). Spec-Issue #91. Gebaut wird **erst nach der M8-Abnahme** in den Teil-Issues M9.1–M9.4 (#92–#95) auf dem Branch `m9`, der dann von `main` abzweigt. Begriffe siehe `GLOSSARY.md` (Family Name, AI Access, Edit Lock, Owner, Relation Group, World Date, Present), Grundsatzentscheidungen siehe `docs/adr/` (vor allem ADR 0001, 0003, 0008).
 
 ## Problem Statement
 
