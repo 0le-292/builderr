@@ -2,7 +2,7 @@
 
 Die ersten drei sind Kopien aus der Design-Fläche „Worldbuilding – Entwürfe“ (Issue #2, freigegeben am 02.12.2026). Sie liegen hier, damit auch Coding-Agenten ohne Zugriff auf die Design-Fläche (Codex) sie lesen können. **Ab M4 entstehen Entwürfe direkt hier** als HTML-Seite plus Bild, gebaut mit dem Design System unter `design/system/`. Wie das geht: [design/system/ENTWUERFE.md](../../design/system/ENTWUERFE.md).
 
-Zu jedem Entwurf gibt es ein Bild im Farbthema Graphite, 1440 px breit. Bei den älteren Bildern aus der Design-Fläche gilt der Stand vom 02.12.2026 mit den unten aufgeführten Änderungen. Die Entwürfe aus M4.1 zeigen Beispieldaten aus Kethra Reach. Für Structure gibt es ein zusätzliches Bild mit hervorgehobenen Linien.
+Zu jedem Entwurf gibt es ein 1440 px breites Bild. Die älteren Entwürfe sind in Graphite aufgenommen. Bei den älteren Bildern aus der Design-Fläche gilt der Stand vom 02.12.2026 mit den unten aufgeführten Änderungen. Die Entwürfe aus M4.1 zeigen Beispieldaten aus Kethra Reach. Für Structure gibt es ein zusätzliches Bild mit hervorgehobenen Linien.
 
 | Bild | Quelltext | Für |
 |---|---|---|
@@ -27,6 +27,26 @@ Zu jedem Entwurf gibt es ein Bild im Farbthema Graphite, 1440 px breit. Bei den 
 | [m5-update-popup-2.png](m5-update-popup-2.png) | [m5-update-popup-2.html](m5-update-popup-2.html) | Update-Erfolg mit 15 Neuerungen in einer scrollbaren Liste (M5.2) |
 
 Die `*.dc.html` stammen aus der Design-Fläche. Die Seiten ab M4.1 lassen sich direkt im Browser öffnen und verwenden die Bausteine aus `design/system/` und die Stile des Programms. Die Bilder zeigen die Beispielzustände für die Freigabe.
+
+## M8.2 Themes und Theme-Auswahl
+
+Die Entwürfe für [Issue #88](https://github.com/0le-292/builderr/issues/88) verwenden in allen sechs Themes denselben Ausschnitt von Port Vale. Die Eintragsseite zeigt ein Inline Image, Typ-Icons, ein Gerücht und einen für den Entwurf ergänzten Streitfall. Die Timeline in Paper zeigt Schraffur, die gestrichelte Kante eines unbekannten Endes und den Pfeil bis zur Present.
+
+| Ansicht | Bild | Quelltext |
+|---|---|---|
+| Theme-Auswahl in Graphite | [PNG](m8-theme-picker.png) | [HTML](m8-theme-picker.html) |
+| Theme-Auswahl in Paper | [PNG](m8-theme-picker-paper.png) | [HTML](m8-theme-picker-paper.html) |
+| Port Vale in Graphite | [PNG](m8-themes-graphite.png) | [HTML](m8-themes-graphite.html) |
+| Port Vale in Zinc | [PNG](m8-themes-zinc.png) | [HTML](m8-themes-zinc.html) |
+| Port Vale in Ink | [PNG](m8-themes-ink.png) | [HTML](m8-themes-ink.html) |
+| Port Vale in Ember | [PNG](m8-themes-ember.png) | [HTML](m8-themes-ember.html) |
+| Port Vale in Paper | [PNG](m8-themes-paper.png) | [HTML](m8-themes-paper.html) |
+| Port Vale in Chalk | [PNG](m8-themes-chalk.png) | [HTML](m8-themes-chalk.html) |
+| Timeline in Paper | [PNG](m8-timeline-paper.png) | [HTML](m8-timeline-paper.html) |
+
+**Neues Muster.** Sechs gleich große Theme-Knöpfe in zwei Reihen mit je drei Farbpunkten für Hintergrund, Fläche und Akzent. Der Akzentrahmen markiert die Auswahl. Zinc in Graphite und Chalk in Paper zeigen den Zustand beim Überfahren. „Theme default“ eröffnet die Akzentreihe. Lapis behält als Farbpunkt seinen Originalwert. In Paper und Chalk bekommt der Rahmen denselben dunkleren Blauton wie Akzenttext.
+
+Die abweichenden Farbwerte stehen oben in den jeweiligen HTML-Seiten. Die Freigabe und der Widerspruchs-Check durch Claude stehen vor M8.3 an.
 
 ## M8.0 `/unslop-ui`-Vorschläge
 

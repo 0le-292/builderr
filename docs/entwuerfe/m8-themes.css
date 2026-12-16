@@ -1,0 +1,101 @@
+/* Drei Farbpunkte pro Theme im Picker. */
+.swatch-graphite {
+  --preview-surface: #0f0f0f;
+  --preview-raised: #191919;
+}
+.swatch-zinc {
+  --preview-surface: #18181b;
+  --preview-raised: #27272c;
+}
+.swatch-ink {
+  --preview-surface: #000000;
+  --preview-raised: #111111;
+}
+.swatch-ember {
+  --preview-surface: #0c0b0a;
+  --preview-raised: #1c1917;
+  --preview-accent: #f06f2b;
+}
+.swatch-paper {
+  --preview-surface: #f7f6f3;
+  --preview-raised: #efede8;
+}
+.swatch-chalk {
+  --preview-surface: #e6e6e4;
+  --preview-raised: #dcdcd9;
+}
+
+/* M8.2: Erprobung der Auswahl und Farben mit den vorhandenen Fenster- und Listenstilen. */
+.m8-window { height: 100vh; }
+.m8-window .shell-main { overflow: auto; }
+.m8-nav { padding-block-end: var(--space-4); }
+.m8-nav button[aria-current="page"] { background: var(--surface-active); color: var(--ink); }
+.m8-entry .m5-inline-figure { margin: var(--space-6) 0; }
+.m8-entry .wb-rel-span { white-space: nowrap; }
+
+/* Entwürfe #86 (10, 11, 12). */
+.m8-settings .settings-layout { min-height: calc(100vh - var(--space-16) * 4); }
+.m8-settings .settings-tabs, .m8-settings .settings-body { gap: var(--space-6); }
+.m8-settings .settings-tab-group .wb-section-title { margin-block-end: var(--space-1); }
+.m8-settings .settings-body { display: grid; align-content: start; }
+.m8-settings .settings-body > section + section {
+  padding-block-start: var(--space-6);
+  border-block-start: var(--divider-width) solid var(--line);
+}
+.m8-settings h2 { margin: 0 0 var(--space-3); }
+.m8-settings-row {
+  display: grid;
+  grid-template-columns: var(--width-field-label) minmax(0, 1fr);
+  align-items: start;
+  gap: var(--space-4);
+  padding-block: var(--space-1);
+}
+.m8-settings-label { color: var(--ink-secondary); padding-block-start: var(--space-1); }
+.m8-settings-value {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  min-height: var(--size-control);
+}
+.m8-settings .check { margin: 0; }
+.m8-settings .m8-toggles { margin-block-start: var(--space-4); }
+
+.m8-theme-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-2);
+  width: min(100%, var(--width-dialog));
+}
+.m8-theme-grid .m8-theme-button {
+  flex-direction: column;
+  gap: var(--space-1);
+  height: auto;
+  min-height: var(--space-12);
+  padding: var(--space-2);
+}
+.m8-theme-button[aria-pressed="true"] { border-color: var(--accent-text); background: var(--surface-active); }
+.m8-theme-button:not([aria-pressed="true"]):is(:hover, .is-hover-preview) {
+  border-color: var(--line-strong);
+  background: var(--surface-hover);
+}
+.m8-theme-dots { display: flex; gap: var(--space-1); }
+.m8-theme-dot {
+  width: var(--space-3);
+  height: var(--space-3);
+  border: var(--divider-width) solid var(--line-strong);
+  border-radius: 50%;
+  box-sizing: border-box;
+}
+.m8-theme-dot:nth-child(1) { background: var(--preview-surface); }
+.m8-theme-dot:nth-child(2) { background: var(--preview-raised); }
+.m8-theme-dot:nth-child(3) { background: var(--preview-accent, var(--accent-choice-lapis)); }
+.m8-settings .appearance-swatches {
+  width: min(100%, var(--width-dialog));
+}
+.m8-settings .appearance-swatch { flex: 1 0 auto; min-width: var(--space-12); }
+
+.m8-timeline-entry .timeline-lane:hover .timeline-names { background: var(--surface); }
+.m8-timeline-entry .timeline-names { border-inline-end: var(--divider-width) solid var(--line); }
+.m8-timeline-note { color: var(--ink-muted); margin: var(--space-3) 0 0; }
+.m8-timeline-entry .timeline-relation .wb-certainty { flex: none; }
