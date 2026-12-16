@@ -1,6 +1,6 @@
 import { useId, useState } from 'react';
-import { APPEARANCE_TOGGLES, accentColors, accentHex, parseAccentHex, type AppearancePreferences } from '../../../shared/accent-colors';
-import { ACCENT_CHOICES, THEMES } from '../../../shared/design.generated';
+import { APPEARANCE_TOGGLES, DEFAULT_ACCENT, accentColors, accentHex, parseAccentHex, type Accent, type AppearancePreferences } from '../../../shared/accent-colors';
+import { ACCENT_CHOICES, THEMES, THEME_SURFACE, THEME_ACCENT_CONTRAST, THEME_DEFAULT_ACCENTS } from '../../../shared/design.generated';
 import { t } from '../i18n/i18n';
 import { Button, Checkbox, Icon, Input } from '../ui/components';
 import { SettingsRow } from '../ui/SettingsRow';
@@ -19,7 +19,7 @@ export function AppearanceSettings({ appearance, onSave }: Props) {
   const hintId = useId();
   const custom = editingCustom || accent.kind === 'custom';
   const hex = accentHex(theme, accent);
-  const showHint = accent.kind === 'custom' && accentColors(theme, accent).lightened;
+  const showHint = accent.kind === 'custom' && accentColors(theme, accent).textAdjusted;
 
   const save = async (patch: Partial<AppearancePreferences>) => {
     try {
@@ -35,6 +35,12 @@ export function AppearanceSettings({ appearance, onSave }: Props) {
   const clearHexDraft = () => {
     setHexDraft(null);
     setInvalidHex(false);
+  };
+
+  const selectAccent = (next: Accent) => {
+    setEditingCustom(false);
+    clearHexDraft();
+    void save({ accent: next });
   };
 
   const commitHex = async (value: string) => {
@@ -56,6 +62,11 @@ export function AppearanceSettings({ appearance, onSave }: Props) {
         <div className="appearance-themes">
           {THEMES.map((id) => (
             <Button key={id} aria-pressed={theme === id} onClick={() => void save({ theme: id })}>
+              <span className="appearance-theme-dots" aria-hidden="true">
+                <span style={{ backgroundColor: THEME_SURFACE[id] }} />
+                <span style={{ backgroundColor: THEME_ACCENT_CONTRAST[id].raised }} />
+                <span style={{ backgroundColor: THEME_DEFAULT_ACCENTS[id] }} />
+              </span>
               {t(`appearance.${id}`)}
             </Button>
           ))}
@@ -63,15 +74,18 @@ export function AppearanceSettings({ appearance, onSave }: Props) {
       </SettingsRow>
       <SettingsRow label={t('appearance.accent')} group>
         <div className="appearance-swatches">
+          <div className="appearance-swatch text-caption">
+            <Button iconOnly style={{ backgroundColor: THEME_DEFAULT_ACCENTS[theme] }}
+              aria-pressed={accent.kind === 'theme'} onClick={() => selectAccent(DEFAULT_ACCENT)}>
+              {t('appearance.themeDefault')}
+            </Button>
+            <span aria-hidden="true">{t('appearance.themeDefault')}</span>
+          </div>
           {ACCENT_CHOICES.map((id) => (
             <div className="appearance-swatch text-caption" key={id}>
               <Button iconOnly style={{ backgroundColor: `var(--accent-choice-${id})` }}
                 aria-pressed={accent.kind === 'choice' && accent.id === id}
-                onClick={() => {
-                  setEditingCustom(false);
-                  clearHexDraft();
-                  void save({ accent: { kind: 'choice', id } });
-                }}>
+                onClick={() => selectAccent({ kind: 'choice', id })}>
                 {t(`appearance.${id}`)}
               </Button>
               <span aria-hidden="true">{t(`appearance.${id}`)}</span>
@@ -112,7 +126,7 @@ export function AppearanceSettings({ appearance, onSave }: Props) {
                   clearHexDraft();
                 }
               }} />
-            {showHint && <p id={hintId} className="appearance-hint text-label" role="status">{t('appearance.lightened')}</p>}
+            {showHint && <p id={hintId} className="appearance-hint text-label" role="status">{t('appearance.textAdjusted')}</p>}
           </div>
         )}
       </SettingsRow>

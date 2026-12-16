@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -22,19 +22,19 @@ export async function appearanceScreenshots({ launch, quit, shot, check, openSet
     const button = (name, pressed) => page.getByRole('button', { name, exact: true, pressed });
     const themeIs = (theme) => page.locator(`html[data-theme="${theme}"] .settings`).waitFor();
     const hex = () => page.getByRole('textbox', { name: 'Hex' });
-    const notice = () => page.getByText('The accent color is lightened where it is used for text to keep it readable');
+    const notice = () => page.getByText('The accent color is adjusted where it is used for text to keep it readable');
     const picker = page.getByLabel('Choose custom color');
     const swatch = page.locator('.appearance-custom-swatch');
 
     await themeIs('graphite');
-    await button('Lapis', true).waitFor();
+    await button('Theme default', true).waitFor();
     await page.getByRole('switch', { name: 'Auto-update', checked: true }).waitFor();
 
     // Simulate the chooser's result without opening a native window during the suite.
     await picker.evaluate((input) => input.addEventListener('click', (event) => event.preventDefault(), { once: true }));
     await picker.click();
     await hex().waitFor();
-    check(await button('Lapis', true).count() === 1 && await swatch.getAttribute('data-selected') === 'false',
+    check(await button('Theme default', true).count() === 1 && await swatch.getAttribute('data-selected') === 'false',
       'opening the picker leaves the applied preset selected');
     await page.keyboard.press('Tab');
     check(await hex().evaluate((input) => input === document.activeElement &&
@@ -196,6 +196,119 @@ export async function appearanceScreenshots({ launch, quit, shot, check, openSet
     check(await activity.evaluate((panel) => getComputedStyle(panel).borderTopWidth === '0px'),
       'dashboard sections become frameless');
     await shot(page, 'm8-dashboard-frameless');
+
+    // Match the draft's image and certainty examples in the extracted test world.
+    const portImage = readFileSync(new URL('../docs/entwuerfe/m5-bilder/port-vale.webp', import.meta.url));
+    await page.evaluate(async ({ path, bytes }) => {
+      const call = async (method, route, body) => {
+        const binary = body instanceof Uint8Array;
+        const response = await fetch(window.wb.serverUrl + route, {
+          method,
+          headers: { 'content-type': binary ? 'application/octet-stream' : 'application/json' },
+          body: binary ? body : JSON.stringify(body),
+        });
+        if (!response.ok) throw new Error(`${method} ${route}: ${response.status} ${await response.text()}`);
+        return response.json();
+      };
+      const { id } = await call('POST', '/api/worlds/open', { path });
+      const base = `/api/worlds/${id}`;
+      const entries = await call('GET', `${base}/entries`);
+      const port = entries.find(({ name }) => name === 'Port Vale');
+      const varn = entries.find(({ name }) => name === 'Varn Protectorate');
+      const entry = `${base}/entries/${port.id}`;
+      const { text } = await call('GET', entry);
+      const image = await call('POST', `${base}/images?name=port-vale.webp`, new Uint8Array(bytes));
+      text.content.push({
+        type: 'inlineImage',
+        attrs: { imageId: image.id, size: 'medium', caption: 'Port Vale cargo quays below the cliff road' },
+      });
+      await call('PUT', `${entry}/text`, { text });
+      await call('POST', `${base}/relations`, {
+        typeId: 'controls', sourceId: varn.id, targetId: port.id, certainty: 'disputed',
+      });
+    }, { path: world.path, bytes: [...portImage] });
+
+    await openSettings(page);
+    for (const [name, attribute] of toggles) {
+      await page.getByRole('checkbox', { name, checked: false }).click();
+      await page.locator(`html[${attribute}]`).waitFor({ state: 'detached' });
+    }
+    await button('Theme default', false).click();
+    await button('Theme default', true).waitFor();
+
+    const settingsTitle = page.locator('.settings-title');
+    const closeSettings = () => page.getByRole('button', { name: 'Close settings' }).click();
+    const openEntry = async (name) => {
+      await page.locator('.title-search').click();
+      await page.locator('.switcher input').fill(name);
+      await page.keyboard.press('Enter');
+      await page.locator('.entry-title-button', { hasText: name }).waitFor();
+    };
+    const openSidebarView = (name) => page.locator('.wb-sidebar-top')
+      .getByRole('button', { name, exact: true }).click();
+    const capture = async (name, ready) => {
+      await ready.waitFor();
+      await page.mouse.move(0, 0);
+      await shot(page, name);
+    };
+    for (const theme of ['Graphite', 'Zinc', 'Ink', 'Ember', 'Paper', 'Chalk']) {
+      const id = theme.toLowerCase();
+      const name = (view) => `m8.3-${id}-${view}`;
+      await button(theme).click();
+      await themeIs(id);
+      await button(theme, true).waitFor();
+      await button('Theme default', true).waitFor();
+      const palette = await page.locator('html').evaluate((root) => ({
+        accent: root.style.getPropertyValue('--accent'),
+        scheme: getComputedStyle(root).colorScheme,
+      }));
+      check(palette.accent === (theme === 'Ember' ? '#f06f2b' : '#69a1e8'), `${theme} uses its default accent`);
+      check(palette.scheme === (theme === 'Paper' || theme === 'Chalk' ? 'light' : 'dark'), `${theme} uses the right color scheme`);
+      check(await button(theme).locator('.appearance-theme-dots > span').count() === 3, `${theme} shows three preview dots`);
+      await capture(name('appearance'), settingsTitle);
+
+      if (theme === 'Paper') {
+        const customPicker = page.getByLabel('Choose custom color');
+        await customPicker.evaluate((input) => input.addEventListener('click', (event) => event.preventDefault(), { once: true }));
+        await customPicker.click();
+        await hex().fill('#ffffff');
+        await hex().press('Enter');
+        await notice().waitFor();
+        await page.waitForFunction(() => document.documentElement.style.getPropertyValue('--accent') === '#ffffff');
+        await capture(name('custom-accent'), notice());
+        await button('Theme default', false).click();
+        await button('Theme default', true).waitFor();
+        await notice().waitFor({ state: 'hidden' });
+      }
+
+      await closeSettings();
+      await openEntry('Port Vale');
+      await page.getByText('disputed', { exact: true }).first().waitFor();
+      const image = page.getByRole('img', { name: 'Port Vale cargo quays below the cliff road' });
+      await image.evaluate((img) => img.decode());
+      await page.evaluate(() => document.activeElement?.blur());
+      await capture(name('entry'), image);
+      if (theme === 'Paper' || theme === 'Ink') {
+        await shot(page, name('title-bar'), { clip: await page.locator('.title-bar').boundingBox() });
+      }
+      await button('Network').click();
+      await capture(name('network'), page.locator('.network-page .network-entry.is-root'));
+
+      await openSidebarView('Timeline');
+      await capture(name('timeline'), page.locator('.tl-marks').first());
+
+      await openEntry('Ilya Corrin');
+      await button('Family tree').click();
+      await capture(name('family-tree'), page.locator('.family-card').first());
+
+      await openEntry('Kethran Republic');
+      await button('Structure').click();
+      await capture(name('structure'), page.locator('.structure-card').first());
+
+      await openSidebarView('Dashboard');
+      await capture(name('dashboard'), page.getByRole('heading', { name: 'Dashboard', exact: true }));
+      if (theme !== 'Chalk') await openSettings(page);
+    }
   } finally {
     if (app.process().exitCode === null) await quit(app);
   }

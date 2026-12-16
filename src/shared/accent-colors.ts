@@ -1,8 +1,8 @@
 import {
-  ACCENT_CHOICES, THEME_ACCENTS, THEME_ACCENT_CONTRAST, THEME_SURFACE, type ThemeId,
+  ACCENT_CHOICES, LIGHT_THEMES, THEME_ACCENTS, THEME_ACCENT_CONTRAST, THEME_DEFAULT_ACCENTS, THEME_SURFACE, type ThemeId,
 } from './design.generated';
 
-export type Accent = { kind: 'choice'; id: (typeof ACCENT_CHOICES)[number] } | { kind: 'custom'; hex: string };
+export type Accent = { kind: 'theme' } | { kind: 'choice'; id: (typeof ACCENT_CHOICES)[number] } | { kind: 'custom'; hex: string };
 
 export interface AppearancePreferences {
   theme: ThemeId;
@@ -19,7 +19,7 @@ export const DEFAULT_APPEARANCE_TOGGLES = {
   dashboardSectionFrames: true,
 };
 
-export const DEFAULT_ACCENT: Accent = { kind: 'choice', id: 'lapis' };
+export const DEFAULT_ACCENT: Accent = { kind: 'theme' };
 
 export function parseAccentHex(value: unknown): string | null {
   if (typeof value !== 'string') return null;
@@ -42,7 +42,9 @@ export function storedAccent(value: unknown): Accent {
 }
 
 export function accentHex(theme: ThemeId, accent: Accent): string {
-  return accent.kind === 'custom' ? accent.hex : THEME_ACCENTS[theme][accent.id];
+  if (accent.kind === 'theme') return THEME_DEFAULT_ACCENTS[theme];
+  if (accent.kind === 'choice') return THEME_ACCENTS[theme][accent.id];
+  return accent.hex;
 }
 
 const MIN_CONTRAST = 4.5;
@@ -122,30 +124,30 @@ function atLightness(lightness: number, a: number, b: number): string {
   return toHex(fromOklab(lightness, a * low, b * low));
 }
 
-function readableAccent(accent: string, surface: string, [lightness, a, b]: Triplet): string {
+function readableAccent(accent: string, surface: string, [lightness, a, b]: Triplet, endpoint: number): string {
   if (contrastRatio(accent, surface) >= MIN_CONTRAST) return accent;
 
-  let low = lightness;
-  let high = 1;
-  let readable = atLightness(high, a, b);
+  let unreadableLightness = lightness;
+  let readableLightness = endpoint;
+  let readable = atLightness(endpoint, a, b);
   for (let step = 0; step < 16; step++) {
-    const next = (low + high) / 2;
+    const next = (unreadableLightness + readableLightness) / 2;
     const candidate = atLightness(next, a, b);
     // Check the rounded color actually passed to CSS.
     if (contrastRatio(candidate, surface) >= MIN_CONTRAST) {
       readable = candidate;
-      high = next;
+      readableLightness = next;
     } else {
-      low = next;
+      unreadableLightness = next;
     }
   }
   return readable;
 }
 
-function foreground(fill: string, ink: string, dark: string): string {
-  const inkContrast = contrastRatio(fill, ink);
+function foreground(fill: string, light: string, dark: string): string {
+  const lightContrast = contrastRatio(fill, light);
   const darkContrast = contrastRatio(fill, dark);
-  if (Math.max(inkContrast, darkContrast) >= MIN_CONTRAST) return inkContrast >= darkContrast ? ink : dark;
+  if (Math.max(lightContrast, darkContrast) >= MIN_CONTRAST) return lightContrast >= darkContrast ? light : dark;
   // Some midtones need an sRGB endpoint for 4.5:1.
   const black = toHex([0, 0, 0]);
   const white = toHex([1, 1, 1]);
@@ -156,12 +158,15 @@ export function accentColors(theme: ThemeId, setting: Accent) {
   const accent = accentHex(theme, setting);
   const lab = toOklab(accent);
   const [lightness, a, b] = lab;
-  const { raised, active, ink, dark } = THEME_ACCENT_CONTRAST[theme];
-  const hover = atLightness(Math.min(1, lightness + 0.05), a, b);
+  const { raised, active, light, dark } = THEME_ACCENT_CONTRAST[theme];
+  const lightTheme = LIGHT_THEMES.includes(theme);
+  const endpoint = lightTheme ? 0 : 1;
+  const hoverLightness = lightTheme ? Math.max(0, lightness - 0.05) : Math.min(1, lightness + 0.05);
+  const hover = atLightness(hoverLightness, a, b);
   const [r, g, blue] = rgb(accent);
   const [sr, sg, sb] = rgb(THEME_SURFACE[theme]);
   const blend = (color: number, surface: number) => color * 0.18 + surface * 0.82;
-  const text = readableAccent(accent, raised, lab);
+  const text = readableAccent(accent, raised, lab, endpoint);
 
   return {
     variables: {
@@ -169,10 +174,10 @@ export function accentColors(theme: ThemeId, setting: Accent) {
       '--accent-hover': hover,
       '--accent-soft': toHex([blend(r, sr), blend(g, sg), blend(blue, sb)]),
       '--accent-text': text,
-      '--accent-text-active': readableAccent(accent, active, lab),
-      '--on-accent': foreground(accent, ink, dark),
-      '--on-accent-hover': foreground(hover, ink, dark),
+      '--accent-text-active': readableAccent(accent, active, lab, endpoint),
+      '--on-accent': foreground(accent, light, dark),
+      '--on-accent-hover': foreground(hover, light, dark),
     },
-    lightened: toOklab(text)[0] - lightness > 0.15,
+    textAdjusted: Math.abs(toOklab(text)[0] - lightness) > 0.15,
   };
 }

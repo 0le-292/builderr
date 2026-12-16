@@ -315,14 +315,32 @@ body:has(.undo-toast) .update-toast { bottom: calc(var(--space-6) + var(--size-c
 .settings-row-value .check input:focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring); outline-offset: var(--focus-ring-width); }
 .settings-row-value .update-actions { gap: var(--space-3); }
 .appearance-toggles { margin-block-start: var(--space-4); }
-.appearance-themes, .appearance-swatches { display: flex; flex-wrap: wrap; gap: var(--space-2); }
-.appearance-themes .wb-btn { min-width: var(--space-16); }
+.appearance-themes, .appearance-swatches { gap: var(--space-2); width: min(100%, var(--width-dialog)); }
+.appearance-themes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.appearance-themes .wb-btn {
+  flex-direction: column;
+  gap: var(--space-1);
+  height: auto;
+  min-height: var(--space-12);
+  padding: var(--space-2);
+}
+.appearance-themes .wb-btn:hover { border-color: var(--line-strong); }
 .appearance-themes .wb-btn[aria-pressed="true"] { background: var(--surface-active); border-color: var(--accent-text); }
+.appearance-theme-dots { display: flex; gap: var(--space-1); }
+.appearance-theme-dots > span {
+  width: var(--space-3);
+  height: var(--space-3);
+  border: var(--divider-width) solid var(--line-strong);
+  border-radius: 50%;
+  box-sizing: border-box;
+}
+.appearance-swatches { display: flex; flex-wrap: wrap; }
 .appearance-swatch {
+  flex: 1 0 auto;
   display: grid;
   justify-items: center;
   gap: var(--space-1);
-  min-width: var(--space-16);
+  min-width: var(--space-12);
   color: var(--ink-secondary);
 }
 .appearance-swatch .wb-btn {
