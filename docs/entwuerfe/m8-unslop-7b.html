@@ -20,11 +20,16 @@
 .draft-top-row .dashboard-stats > div { flex-direction: column; align-items: flex-start; gap: 0; }
 .draft-top-row .dashboard-stats dd { color: var(--ink); }
 .dashboard-calendar-grid { grid-template-columns: var(--space-6) repeat(var(--weeks), minmax(0, var(--space-5))); }
-/* 3 und 6 Monate: Kalender-Kasten nur so breit wie der Kalender, die Kennzahlen bekommen den Rest. */
-.draft-top-row.is-compact { grid-template-columns: max-content minmax(0, 1fr); gap: var(--space-10); }
+/* 3 und 6 Monate: Kalender-Kasten fest so breit wie der 6-Monats-Kalender (27 Wochen), damit er beim Umschalten nicht springt.
+   3 Monate stehen mittig darin. Die Kennzahlen stehen mittig im restlichen Platz. */
+.draft-top-row.is-compact {
+  --draft-calendar-weeks: 27;
+  grid-template-columns: calc(var(--space-6) + var(--draft-calendar-weeks) * (var(--space-5) + var(--space-1)) + 2 * var(--space-4) + 2 * var(--line-width)) minmax(0, 1fr);
+  gap: var(--space-5);
+}
 .draft-top-row.is-compact .dashboard-calendar-fit { container-type: normal; }
-.draft-top-row.is-compact .dashboard-calendar-grid { grid-template-columns: var(--space-6) repeat(var(--weeks), var(--space-5)); gap: var(--space-1); }
-.draft-top-row.is-compact .dashboard-calendar-head { gap: var(--space-8); }
+.draft-top-row.is-compact .dashboard-calendar-grid { grid-template-columns: var(--space-6) repeat(var(--weeks), var(--space-5)); gap: var(--space-1); justify-content: center; }
+.draft-top-row.is-compact .dashboard-counts { justify-self: center; }
 .draft-top-row.is-compact .dashboard-stats { gap: var(--space-6); }
 </style>
 </head>

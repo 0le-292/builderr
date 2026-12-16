@@ -19,7 +19,7 @@ Issue #86, Spec `docs/specs/m8-design.md` (User Stories 1–3, „Implementation
 | 9 | **Wählbar**, Standard mit Rahmen (wie heute). Schalter siehe Nr. 12 |
 | 10 | Ja |
 | 11 | Ja |
-| 7b | Ja, mit Anpassung: Bei 3 und 6 Monaten ist der Kalender-Kasten nur so breit wie der Kalender, die Kennzahlen bekommen den Rest |
+| 7b | Ja, mit Anpassung: Bei 3 und 6 Monaten ist der Kalender-Kasten gleich breit (so breit wie der 6-Monats-Kalender), 3 Monate stehen mittig darin. Die Kennzahlen stehen mittig im restlichen Platz |
 | 12 | Ja, mit Anpassung: mehr Abstand zwischen „Accent color“ und den Schaltern |
 
 Die Schalter für 1, 3 und 9 sind eine kleine neue Funktion. Annahme: Sie gelten pro Autor auf seinem PC, so wie Theme und Akzentfarbe, und die World speichert nichts davon.
@@ -233,7 +233,7 @@ Entwurf: [m8-unslop-11.html](m8-unslop-11.html) · Variablen: keine neuen (`widt
 
 **Warum:** Neben dem Kalender war viel leerer Platz, und die Kennzahlen daneben füllen ihn, statt eine eigene Zeile zu belegen.
 
-So sieht es aus: Rechts neben dem Kalender stehen die drei Kennzahlen untereinander (große Zahl wie Nr. 6, ohne Kasten). Bei **3 und 6 Monaten** ist der Kalender-Kasten nur so breit wie der Kalender (Kästchen `space-5`, Abstand `space-1`), den Rest bekommen die Kennzahlen. Bei **12 Monaten** nimmt der Kalender die ganze Breite neben den Kennzahlen, und die Kästchen werden kleiner, bis alles hineinpasst (rauszoomen). Eine Scrollleiste gibt es nicht.
+So sieht es aus: Rechts neben dem Kalender stehen die drei Kennzahlen untereinander (große Zahl wie Nr. 6, ohne Kasten). Bei **3 und 6 Monaten** ist der Kalender-Kasten gleich breit, nämlich so breit wie der 6-Monats-Kalender (Kästchen `space-5`, Abstand `space-1`), damit beim Umschalten nichts springt. 3 Monate stehen mittig darin. Die Kennzahlen stehen mittig im restlichen Platz, mit gleichem Abstand zum Kasten und zum rechten Rand. Bei **12 Monaten** nimmt der Kalender die ganze Breite neben den Kennzahlen, und die Kästchen werden kleiner, bis alles hineinpasst (rauszoomen). Eine Scrollleiste gibt es nicht.
 
 | Vorher (6 months) | Nachher (6 months) |
 |---|---|
