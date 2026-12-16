@@ -33,8 +33,8 @@ function ThemeEntry() {
   const fields = [
     { label: 'Kind', value: 'City' },
     { label: 'Climate', value: 'Cool coastal' },
-    { label: 'Gravity', value: '0.91 g', kind: 'number' },
-    { label: 'Population', value: '82,000', kind: 'number' },
+    { label: 'Gravity', value: '0,91 g', kind: 'number' },
+    { label: 'Population', value: '82.000', kind: 'number' },
     { label: 'Located in', kind: 'reference', refs: [{ type: 'place', name: 'Ashfall Region' }] }
   ];
   const groups = [{ label: 'Controlled by', items: [
