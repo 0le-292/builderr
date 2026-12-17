@@ -265,6 +265,11 @@ async function previousScreenshots() {
   await app.evaluate(({ clipboard }) => clipboard.clear());
   await access.click();
   await copyClaude.waitFor({ state: 'hidden' });
+  const closed = new Client({ name: 'desktop-test', version: '1' });
+  const refused = await closed.connect(new StdioClientTransport({ ...config, env: { ...config.env, BUILDERR_KEY: rotated } }))
+    .then(() => false, (error) => /Cannot reach Builderr/.test(String(error?.message)));
+  await closed.close().catch(() => undefined);
+  check(refused, 'switching AI Access off closes the port for Claude Desktop');
 
   await worldGroup.getByRole('tab', { name: 'General' }).click();
   const allowAi = page.getByRole('switch', { name: 'Allow AI Access' });

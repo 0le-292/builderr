@@ -8,7 +8,7 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 import { expect, it } from 'vitest';
 import { seedKethraReach } from '../scripts/kethra-reach';
 import { startServer } from '../src/server';
-import { AiAccess } from '../src/server/ai-access';
+import { AiAccess, aiAccessAddressAllowed } from '../src/server/ai-access';
 import { AppSettingsStore } from '../src/server/app-settings';
 import { calendarStart } from '../src/shared/calendar';
 import { tempDir, TOKEN, worldServer } from './helpers';
@@ -129,17 +129,62 @@ it('serves only authenticated, read-only MCP queries for the World selected by t
     await call('PATCH', base, { allowAiAccess: false });
     expect(await read('world_overview', {}, true)).toBe('AI Access is turned off for this world by its owner.');
     await call('PUT', settings, { ...config, enabled: false });
-    expect(await read('world_overview', {}, true)).toBe('AI Access is turned off in Builderr.');
+    // Switched off closes the port: no answer at all, not even a status message.
+    expect(await call('GET', settings)).toMatchObject({ enabled: false, listening: false });
+    await expect(fetch(url, { method: 'POST', headers: { authorization } })).rejects.toThrow();
+    await expect(client.callTool({ name: 'world_overview', arguments: {} })).rejects.toThrow();
+    await server.stop();
+    server = await startServer(options);
+    await expect(fetch(url, { method: 'POST', headers: { authorization } })).rejects.toThrow();
     const rotated = await call('PUT', settings, { ...config, rotate: true });
     expect(rotated.key).not.toBe(key);
     expect((await fetch(url, { headers: { authorization } })).status).toBe(401);
-    if (other) {
-      await call('PUT', settings, { ...config, otherDevices: true });
-      expect((await fetch(`http://${other.address}:${port}/mcp`)).status).toBe(401);
+    await call('PUT', settings, { ...config, otherDevices: true });
+    expect((await fetch(url)).status).toBe(401);
+    // Only Tailscale addresses count as other devices. A LAN or Wi-Fi address stays closed.
+    if (other && !aiAccessAddressAllowed(other.address, true)) {
+      await expect(fetch(`http://${other.address}:${port}/mcp`)).rejects.toThrow();
     }
   } finally {
     await client.close();
     await server.stop();
+  }
+});
+
+it('accepts other devices only over Tailscale and this PC always', () => {
+  for (const local of ['127.0.0.1', '::1', '::ffff:127.0.0.1']) {
+    expect(aiAccessAddressAllowed(local, false)).toBe(true);
+    expect(aiAccessAddressAllowed(local, true)).toBe(true);
+  }
+  for (const tailnet of ['100.64.0.1', '100.101.102.103', '100.127.255.254', '::ffff:100.88.1.2', 'fd7a:115c:a1e0::1a2b']) {
+    expect(aiAccessAddressAllowed(tailnet, false)).toBe(false);
+    expect(aiAccessAddressAllowed(tailnet, true)).toBe(true);
+  }
+  for (const other of ['192.168.0.10', '10.0.0.5', '172.16.1.1', '100.63.255.255', '100.128.0.1', '8.8.8.8',
+    '::ffff:192.168.1.2', 'fe80::1', 'fd00::1', '2001:db8::1', undefined, 'nonsense']) {
+    expect(aiAccessAddressAllowed(other, true)).toBe(false);
+  }
+});
+
+it('keeps the port closed while AI Access is off, also after a restart', async () => {
+  const appDataDir = tempDir();
+  const settings = new AppSettingsStore(appDataDir);
+  const protection = {
+    encrypt: (key: string) => Buffer.from(key).toString('base64'),
+    decrypt: (value: string) => Buffer.from(value, 'base64').toString(),
+  };
+  const port = await freePort();
+  settings.setAiAccess({ enabled: false, port, otherDevices: false }, protection.encrypt('saved-test-key'));
+  const ai = new AiAccess(settings, async () => ({ text: '{}' }), protection);
+  try {
+    await ai.start();
+    expect(ai.state()).toMatchObject({ enabled: false, listening: false, key: 'saved-test-key' });
+    await expect(fetch(`http://127.0.0.1:${port}/mcp`, { method: 'POST' })).rejects.toThrow();
+    await ai.configure({ enabled: true, port, otherDevices: false });
+    expect(ai.state()).toMatchObject({ listening: true, key: 'saved-test-key' });
+    expect((await fetch(`http://127.0.0.1:${port}/mcp`, { method: 'POST' })).status).toBe(401);
+  } finally {
+    await ai.stop();
   }
 });
 
