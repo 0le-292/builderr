@@ -286,14 +286,14 @@ body:has(.undo-toast) .update-toast { bottom: calc(var(--space-6) + var(--size-c
 .check input:disabled { cursor: default; }
 .check-hint { padding-left: calc(var(--size-icon) + var(--space-2)); margin-top: var(--space-1); }
 
-.family-rename-list { display: grid; gap: var(--space-3); overflow-y: auto; max-height: 45vh; padding: var(--space-1); margin: calc(-1 * var(--space-1)); }
+.family-rename-list { display: grid; gap: var(--space-3); overflow-y: auto; max-height: var(--height-family-rename-list); padding: var(--space-1); margin: calc(-1 * var(--space-1)); }
 .family-rename-list .check { color: var(--ink); }
 .family-rename-list .check input { flex: none; }
 .wb-dialog:has(.family-rename-list) { overflow-wrap: anywhere; }
 .wb-dialog:has(.family-rename-list) .wb-dialog-actions { flex-wrap: wrap; }
 .wb-dialog:has(.family-rename-list) .wb-btn-primary { max-width: 100%; }
 .wb-dialog:has(.family-rename-list) .wb-btn-primary span { overflow: hidden; text-overflow: ellipsis; }
-.undo-toast > span { overflow-wrap: anywhere; max-height: 40vh; overflow-y: auto; }
+.undo-toast > span { overflow-wrap: anywhere; max-height: var(--height-toast-message); overflow-y: auto; }
 
 /* ---------- Settings page (M1.3) ---------- */
 .settings { display: flex; flex-direction: column; min-height: 100%; max-width: calc(var(--width-prose) + var(--space-12) + var(--width-panel)); margin: 0 auto; padding: var(--space-10) var(--space-12) var(--space-16); box-sizing: border-box; }
@@ -323,7 +323,7 @@ body:has(.undo-toast) .update-toast { bottom: calc(var(--space-6) + var(--size-c
 .settings-row-label { padding-block-start: var(--space-1); color: var(--ink-secondary); }
 .settings-row-value { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); min-height: var(--size-control); }
 .settings-row-value .check { color: var(--ink); }
-.settings-row-value .check input:focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring); outline-offset: var(--focus-ring-width); }
+:is(.family-rename-list, .settings-row-value) .check input:focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring); outline-offset: var(--focus-ring-width); }
 .settings-row-value .update-actions { gap: var(--space-3); }
 @container settings-general (width < 25rem) {
   .settings-row { grid-template-columns: minmax(0, 1fr); gap: var(--space-1); }

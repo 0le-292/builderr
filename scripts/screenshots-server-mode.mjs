@@ -202,6 +202,7 @@ export async function serverModeScreenshots({ launch, quit, shot, check, worldsD
     check(await relatives.count() === 5 && await familyDialog.locator('input:checked').count() === 5,
       'all five Corrin relatives start selected in a Local World');
     await familyDialog.getByText('child of Aren Corrin', { exact: true }).waitFor();
+    check(await familyDialog.locator('.wb-certainty-line').count() === 5, 'every relative shows the certainty of the relation');
     await shot(page, 'm9.3-family-name');
     await page.keyboard.press('Escape');
     await familyDialog.waitFor({ state: 'hidden' });

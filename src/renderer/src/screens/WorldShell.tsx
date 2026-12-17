@@ -1047,11 +1047,11 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
 
       {undoNotice && (
         <div className="toast undo-toast text-ui" role="status">
-          <span>
+          <ToastMessage>
             {undoError ?? (undoNotice.kind === 'family' ? undoNotice.message : undoNotice.kind === 'entry'
               ? t('entry.trashed', { name: undoNotice.entry.name })
               : undoNotice.kind === 'relation' ? t('connections.removed', { name: undoNotice.name }) : t('images.removed'))}
-          </span>
+          </ToastMessage>
           <Button variant="ghost" size="sm" disabled={undoBusy || trashBusy || (undoNotice.kind === 'image' && !!imageOperation)} onClick={() => void undo()}>
             {t('entry.undo')}
           </Button>
@@ -1063,7 +1063,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
 
       {liveToast && (
         <div className="toast undo-toast text-ui" role="status">
-          <span>{liveToast}</span>
+          <ToastMessage>{liveToast}</ToastMessage>
           <Button variant="ghost" size="sm" iconOnly icon="x" onClick={() => setLiveToast(null)}>
             {t('entry.dismiss')}
           </Button>
@@ -1115,4 +1115,9 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
       )}
     </div>
   );
+}
+
+function ToastMessage({ children }: { children: string }) {
+  const ref = useScrollingClass<HTMLSpanElement>();
+  return <span ref={ref} className="wb-scroll wb-number">{children}</span>;
 }

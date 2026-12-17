@@ -14,6 +14,7 @@ interface FamilyRelation {
   target_id: string;
   key: string | null;
   directed: number;
+  certainty: FamilyMember['certainty'];
   forward_name: string | null;
   backward_name: string | null;
 }
@@ -29,7 +30,7 @@ export function familyMembers(db: WorldDb, id: string): FamilyMember[] {
   if (!surname) return [];
 
   const relations = db.prepare(`
-    SELECT r.source_id, r.target_id, t.key, t.directed, t.forward_name, t.backward_name
+    SELECT r.source_id, r.target_id, r.certainty, t.key, t.directed, t.forward_name, t.backward_name
     FROM relation r JOIN relation_type t ON t.id = r.type_id
     JOIN relation_group g ON g.id = t.group_id
     WHERE g.key = 'family' ORDER BY r.created_at, r.id
@@ -42,6 +43,7 @@ export function familyMembers(db: WorldDb, id: string): FamilyMember[] {
     }
   }
 
+  const original = fold(surname);
   const result: FamilyMember[] = [];
   const seen = new Set([id]);
   const queue = [id];
@@ -53,10 +55,10 @@ export function familyMembers(db: WorldDb, id: string): FamilyMember[] {
       seen.add(next);
       queue.push(next);
       const last = familyName(name);
-      if (!last || fold(last) !== fold(surname)) continue;
+      if (!last || fold(last) !== original) continue;
       const side = row.directed && next === row.target_id ? 'backward' : 'forward';
       const relation = row[`${side}_name`] ?? connectionLabel(row.key, null, side).toLowerCase();
-      result.push({ id: next, name, relation, via: characters.get(current)! });
+      result.push({ id: next, name, relation, certainty: row.certainty, via: characters.get(current)! });
     }
   }
   return result;
@@ -76,7 +78,7 @@ export function renameFamily(
     throw new WorldError('invalid_input');
   }
   const store = new EntryStore(db, authorId);
-  const temporary: string[] = [];
+  const temporary = new Set<string>();
   const claim = (entryId: string) => {
     if (!session) return;
     const { hub, worldId, holder } = session;
@@ -86,8 +88,7 @@ export function renameFamily(
       if (entryId === id || undo) throw new WorldError('entry_locked', { writerName: other.writerName });
       return other;
     }
-    // Undo may be invoked after navigating away from the original page.
-    if (!existing && (entryId !== id || undo)) temporary.push(entryId);
+    if (!existing) temporary.add(entryId);
   };
 
   const result: FamilyRenameResult = { changed: [], skipped: [] };
@@ -104,17 +105,25 @@ export function renameFamily(
       const members = new Map(familyMembers(db, id).map((member) => [member.id, member.name]));
       claim(id);
       save(id, undo ? from : to);
+      const original = fold(familyName(from)!);
       const replacement = familyName(to)!;
       for (const relative of relatives) {
         const last = familyName(relative.name);
-        if (!last || fold(last) !== fold(familyName(from)!)) throw new WorldError('invalid_input');
+        if (!last || fold(last) !== original) throw new WorldError('invalid_input');
         const renamed = relative.name.slice(0, -last.length) + replacement;
-        if (members.get(relative.id) !== (undo ? renamed : relative.name)) throw new WorldError('family_changed');
+        const current = members.get(relative.id);
+        if (!current) throw new WorldError('family_changed');
         const other = claim(relative.id);
-        if (other) result.skipped.push({ name: relative.name, writerName: other.writerName });
-        else save(relative.id, undo ? relative.name : renamed);
+        if (other) {
+          result.skipped.push({ name: current, writerName: other.writerName });
+          continue;
+        }
+        if (current !== (undo ? renamed : relative.name)) throw new WorldError('family_changed');
+        save(relative.id, undo ? relative.name : renamed);
       }
     });
+    // Only a successful edit keeps the open Entry locked. Undo may run on another page.
+    if (!undo) temporary.delete(id);
   } finally {
     if (session) for (const key of temporary) session.hub.release(session.worldId, key, session.holder);
   }

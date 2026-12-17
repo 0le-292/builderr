@@ -2,7 +2,7 @@ import { useCallback, useState } from 'react';
 import { familyName, type FamilyMember, type FamilyRename, type FamilyRenameResult } from '../../../shared/family-name';
 import { api, codeOf } from '../api/client';
 import { errorText, t } from '../i18n/i18n';
-import { Button, Checkbox, Dialog } from '../ui/components';
+import { Button, CertaintyLine, Checkbox, Dialog, useScrollingClass } from '../ui/components';
 
 export interface FamilyProposal extends FamilyRename {
   id: string;
@@ -18,6 +18,7 @@ interface Props {
 
 export function FamilyRenameDialog({ worldId, proposal, onSaved, onClose }: Props) {
   const { id, from, to, relatives } = proposal;
+  const listRef = useScrollingClass<HTMLDivElement>();
   const [selected, setSelected] = useState(() => new Set(relatives.map((member) => member.id)));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -46,17 +47,23 @@ export function FamilyRenameDialog({ worldId, proposal, onSaved, onClose }: Prop
       onClose={close}
       onSubmit={() => void save(false)}
       actions={<>
-        <Button disabled={busy || !selected.size} onClick={() => void save(true)}>
+        <Button className="wb-number" disabled={busy || !selected.size} onClick={() => void save(true)}>
           {t('familyRename.selected', { count: selected.size })}
         </Button>
         <Button type="submit" variant="primary" disabled={busy}>{t('familyRename.only', { name: from })}</Button>
       </>}
     >
       <p>{t('familyRename.change', { from: familyName(from)!, to: familyName(to)! })}</p>
-      <div className="family-rename-list">
+      <div ref={listRef} className="family-rename-list wb-scroll">
         {relatives.map((member) => (
           <Checkbox key={member.id} label={member.name}
-            hint={t('familyRename.relation', { relation: member.relation, name: member.via })}
+            hint={<span className="wb-certainty">
+              <CertaintyLine certainty={member.certainty} />
+              <span>{t('familyRename.relation', { relation: member.relation, name: member.via })}</span>
+              {member.certainty !== 'confirmed' && (
+                <span className={`wb-certainty-text-${member.certainty}`}>{t(`connections.certainty.${member.certainty}`)}</span>
+              )}
+            </span>}
             checked={selected.has(member.id)}
             onChange={(checked) => {
               const next = new Set(selected);

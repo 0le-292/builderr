@@ -352,7 +352,7 @@ describe('the app between window and server', () => {
 });
 
 describe('Family Name on a Server World', () => {
-  it('skips foreign Edit Locks, keeps existing locks and announces only actual changes', async () => {
+  async function family() {
     const { live, world, tarin, mara } = await twoPrograms();
     const create = async (name: string) => {
       const { id } = (await tarin.call('POST', '/entries', { typeId: 'character', name })).body;
@@ -360,15 +360,44 @@ describe('Family Name on a Server World', () => {
     };
     const root = await create('Kael Varos');
     const child = await create('Lio Varos');
+    const connect = async (targetId: string) => {
+      const result = await tarin.call('POST', '/relations', { typeId: 'parent-of', sourceId: root.id, targetId });
+      expect(result.status).toBe(201);
+    };
+    await connect(child.id);
+    const path = `/entries/${root.id}/family-name`;
+    const lock = (id: string) => live.holder(world.id, id)?.clientId;
+    return { tarin, mara, root, child, path, lock, create, connect };
+  }
+
+  it('skips a locked relative whose first name changed after the preview', async () => {
+    const { tarin, mara, root, child, path } = await family();
+    const input = { from: root.name, to: 'Kael Varosh', relatives: [child] };
+    await mara.call('PATCH', `/entries/${child.id}`, { name: 'Leo Varos' });
+    const result = await tarin.call('POST', path, input);
+    expect(result.body.skipped).toEqual([{ name: 'Leo Varos', writerName: 'Mara' }]);
+    expect(result.body.changed).toMatchObject([{ name: input.to }]);
+  });
+
+  it('releases only newly claimed locks when a family rename fails', async () => {
+    const { tarin, root, child, path, lock } = await family();
+    const stale = { from: root.name, to: 'Kael Varosh', relatives: [{ ...child, name: 'Leo Varos' }] };
+    expect((await tarin.call('POST', path, stale)).status).toBe(409);
+    expect(lock(root.id)).toBeUndefined();
+    expect(lock(child.id)).toBeUndefined();
+    await tarin.call('PUT', `/entries/${root.id}/lock`);
+    expect((await tarin.call('POST', path, stale)).status).toBe(409);
+    expect(lock(root.id)).toBe(tarin.clientId);
+  });
+
+  it('skips foreign Edit Locks, keeps existing locks and announces only actual changes', async () => {
+    const { tarin, mara, root, child, path, lock, create, connect } = await family();
     const mine = await create('Ilya Varos');
     const busy = await create('Mira Varos');
     const relatives = [child, mine, busy];
-    for (const relative of relatives) {
-      expect((await tarin.call('POST', '/relations', { typeId: 'parent-of', sourceId: root.id, targetId: relative.id })).status).toBe(201);
-    }
-    const path = `/entries/${root.id}/family-name`;
+    await connect(mine.id);
+    await connect(busy.id);
     const input = { from: root.name, to: 'Kael Varosh', relatives };
-    const lock = (id: string) => live.holder(world.id, id)?.clientId;
     await mara.call('PUT', `/entries/${root.id}/lock`);
     expect((await tarin.call('POST', path, input)).body.error).toEqual({ code: 'entry_locked', writerName: 'Mara' });
     await mara.call('DELETE', `/entries/${root.id}/lock`);

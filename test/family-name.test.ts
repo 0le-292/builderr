@@ -51,8 +51,8 @@ describe('Family Name', () => {
     await s.connect('lives-in', s.root, place);
     await s.connect('lives-in', outsider, place);
     expect((await s.call('GET', s.family)).body).toEqual([
-      { id: parent.id, name: parent.name, relation: 'parent of', via: s.root.name },
-      { id: lio.id, name: lio.name, relation: 'child of', via: mira.name },
+      { id: parent.id, name: parent.name, relation: 'parent of', certainty: 'confirmed', via: s.root.name },
+      { id: lio.id, name: lio.name, relation: 'child of', certainty: 'disputed', via: mira.name },
     ]);
   });
 

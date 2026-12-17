@@ -1,4 +1,4 @@
-import type { BaseType, ConnectionEntry, EntryDetail } from './api';
+import type { BaseType, Certainty, ConnectionEntry, EntryDetail } from './api';
 import { fold } from './find-entries';
 
 export function familyName(name: string): string | null {
@@ -14,6 +14,7 @@ export function changesFamilyName(type: BaseType | undefined, from: string, to: 
 
 export interface FamilyMember extends ConnectionEntry {
   relation: string;
+  certainty: Certainty;
   via: string;
 }
 
