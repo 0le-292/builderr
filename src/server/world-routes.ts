@@ -34,6 +34,7 @@ import {
 import { CALENDAR_MONTHS, DASHBOARD_DEFAULTS } from '../shared/dashboard';
 import { checkTextDoc } from '../shared/text';
 import { readTimeSpan, type TimeSpan } from '../shared/time-span';
+import { queryWorld } from './ai-queries';
 import { changeSettings } from './change-log';
 import { activityCalendar, activityDateFormat, dashboardCounts, dashboardCursor, needsWork, recentlyEdited } from './dashboard';
 import type { WorldDb } from './db/world-db';
@@ -95,6 +96,11 @@ export function worldContentRoutes({ worlds, authorId, views }: WorldContentOpti
       change(store);
       return c.json(store.all(), status);
     });
+
+  app.get('/api/worlds/:id/ai-access', (c) => {
+    const id = c.req.param('id');
+    return c.json(queryWorld(worlds.db(id), worlds.info(id), authorId(c), c.req.query()));
+  });
 
   app.get('/api/worlds/:id/types', (c) => c.json(templates(c).all()));
   app.get('/api/worlds/:id/types/:typeId/extra-reference-fields', (c) =>

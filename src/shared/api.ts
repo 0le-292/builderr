@@ -15,6 +15,7 @@ export interface WorldInfo {
   name: string;
   /** Text after a World Date, e.g. "GZ" in "50214 GZ". May be empty. */
   eraSuffix: string;
+  allowAiAccess: boolean;
   /** Where the story currently stands, given as a year, month or day. */
   present: WorldDate;
   /** Absolute path of the world folder. */
@@ -67,6 +68,7 @@ export interface CreateWorldInput {
 export interface UpdateWorldInput {
   name?: string;
   eraSuffix?: string;
+  allowAiAccess?: boolean;
   present?: string;
 }
 

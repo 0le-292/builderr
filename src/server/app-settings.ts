@@ -29,6 +29,17 @@ export interface StoredServer extends ConnectedServer {
   cachedWorlds?: ServerWorld[];
 }
 
+export interface AiAccessSettings {
+  enabled: boolean;
+  port: number;
+  otherDevices: boolean;
+}
+
+export function validAiAccess(value: Partial<AiAccessSettings> | undefined): value is AiAccessSettings {
+  return typeof value?.enabled === 'boolean' && typeof value.otherDevices === 'boolean'
+    && typeof value.port === 'number' && Number.isInteger(value.port) && value.port > 0 && value.port <= 65535;
+}
+
 export interface AppSettings extends AppearancePreferences {
   appearanceVersion: number;
   authorName: string | null;
@@ -40,6 +51,8 @@ export interface AppSettings extends AppearancePreferences {
   dashboard: DashboardPreferences;
   updates: UpdatePreferences;
   servers: StoredServer[];
+  aiAccess: AiAccessSettings;
+  protectedAiKey: string | null;
 }
 
 const DEFAULT_LAYOUT: LayoutPrefs = { sidebarOpen: true, panelOpen: true, expandedPlaceTree: [] };
@@ -57,6 +70,8 @@ const DEFAULTS: AppSettings = {
   layout: DEFAULT_LAYOUT,
   dashboard: DASHBOARD_DEFAULTS,
   servers: [],
+  aiAccess: { enabled: false, port: 47821, otherDevices: false },
+  protectedAiKey: null,
   updates: { autoUpdate: true, lastCheck: null, pendingInstall: null },
 };
 
@@ -72,6 +87,10 @@ export class AppSettingsStore {
 
   get(): AppSettings {
     return structuredClone(this.settings);
+  }
+
+  setAiAccess(aiAccess: AiAccessSettings, protectedAiKey: string | null): void {
+    this.update({ aiAccess, protectedAiKey });
   }
 
   saveServer(server: StoredServer): void {
@@ -195,6 +214,8 @@ export class AppSettingsStore {
           expandedPlaceTree: placeTreeExpansion(raw.layout?.expandedPlaceTree) ?? [],
         },
         dashboard: dashboardPreferences(raw.dashboard),
+        aiAccess: validAiAccess(raw.aiAccess) ? raw.aiAccess : DEFAULTS.aiAccess,
+        protectedAiKey: typeof raw.protectedAiKey === 'string' ? raw.protectedAiKey : null,
         updates: storedUpdatePreferences(raw.updates),
         servers: Array.isArray(raw.servers) ? raw.servers.filter((server) =>
           server && typeof server.id === 'string' && typeof server.address === 'string'

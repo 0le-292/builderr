@@ -116,6 +116,7 @@ export function createServerApp(options: ServerAppOptions) {
   app.patch('/api/worlds/:id', async (c) => {
     const patch = asUpdateInput(await readJson(c));
     if (!patch) return fail(c, 'invalid_input');
+    if (patch.allowAiAccess !== undefined) serverWorlds.requireManager(c.req.param('id'), c.get('account'));
     return c.json(withoutPath(worlds.update(c.req.param('id'), patch, c.get('account').id)));
   });
 

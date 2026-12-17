@@ -24,9 +24,11 @@
   },
   "dependencies": {
     "@hono/node-server": "^2.1.11",
+    "@modelcontextprotocol/sdk": "^1.32.2",
     "electron-updater": "^6.8.11",
     "hono": "^4.13.23",
-    "sharp": "^0.35.6"
+    "sharp": "^0.35.6",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@tiptap/core": "^3.35.1",

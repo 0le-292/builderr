@@ -73,5 +73,9 @@ export function asUpdateInput(b: Record<string, unknown> | null): UpdateWorldInp
     if (typeof b.present !== 'string') return null;
     patch.present = b.present;
   }
+  if (b.allowAiAccess !== undefined) {
+    if (typeof b.allowAiAccess !== 'boolean') return null;
+    patch.allowAiAccess = b.allowAiAccess;
+  }
   return patch;
 }

@@ -6,6 +6,9 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { createServer } from 'node:net';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
 import { serverModeScreenshots } from './screenshots-server-mode.mjs';
@@ -898,6 +901,25 @@ async function previousScreenshots() {
     );
   const appState = await apiCall('GET', '/api/app');
   const worldId = (await apiCall('POST', '/api/worlds/open', { path: appState.lastWorldPath })).id;
+  // M9.1: only the window reports the active World. Exercise the packaged main process.
+  const probe = createServer();
+  await new Promise(resolve => probe.listen(0, '127.0.0.1', resolve));
+  const port = probe.address().port;
+  await new Promise(resolve => probe.close(resolve));
+  const aiSettings = { enabled: true, port, otherDevices: false };
+  const ai = await apiCall('PUT', '/api/app/ai-access', aiSettings);
+  const client = new Client({ name: 'smoke-test', version: '1' });
+  try {
+    await client.connect(new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${port}/mcp`), {
+      requestInit: { headers: { authorization: `Bearer ${ai.key}` } },
+    }));
+    const result = await client.callTool({ name: 'world_overview', arguments: {} });
+    const current = await apiCall('GET', `/api/worlds/${worldId}`);
+    check(!result.isError && JSON.parse(result.content[0].text).name === current.name, 'AI Access reads the World shown in the window');
+  } finally {
+    await client.close();
+    await apiCall('PUT', '/api/app/ai-access', { ...aiSettings, enabled: false });
+  }
   const relTypes = await apiCall('GET', `/api/worlds/${worldId}/relation-types`);
   check(relTypes.types.length === 34 && relTypes.groups.length === 8, 'world has the start list of relation types');
   const made = async (name, typeId) => apiCall('POST', `/api/worlds/${worldId}/entries`, { name, typeId });

@@ -21,13 +21,24 @@ async function serverWithWorld() {
 describe('Server Worlds', () => {
   it('can be created by any Account, which becomes the Owner', async () => {
     const s = await serverWithWorld();
-    expect(s.world).toEqual({ id: expect.any(String), name: 'Andara', eraSuffix: 'GZ', present: expect.any(Object), path: '' });
+    expect(s.world).toEqual({ id: expect.any(String), name: 'Andara', eraSuffix: 'GZ', present: expect.any(Object), allowAiAccess: true, path: '' });
     expect(existsSync(join(s.dataDir, 'worlds', s.world.id, 'world.sqlite'))).toBe(true);
     // The same name twice is fine: folders are named after the id.
     expect((await s.sera.call('POST', '/api/worlds', NEW_WORLD)).status).toBe(201);
     expect((await s.tarin.call('POST', '/api/worlds', { ...NEW_WORLD, name: ' ' })).body.error.code).toBe('name_required');
     expect((await s.tarin.call('GET', '/api/worlds')).body)
       .toEqual([{ id: s.world.id, name: 'Andara', owner: { id: s.tarin.id, writerName: 'Tarin' }, canManageMembers: true }]);
+  });
+
+  it('reserve AI Access changes for the Owner and Server Admin', async () => {
+    const s = await serverWithWorld();
+    await s.tarin.call('PUT', `${s.base}/members/${s.sera.id}`);
+    expect((await s.tarin.call('PATCH', s.base, { allowAiAccess: false })).body.allowAiAccess).toBe(false);
+    expect((await s.sera.call('PATCH', s.base, { allowAiAccess: true })).status).toBe(403);
+    const query = `${s.base}/ai-access?tool=world_overview`;
+    expect((await s.sera.call('GET', query)).body.isError).toBe(true);
+    expect((await s.mara.call('PATCH', s.base, { allowAiAccess: true })).body.allowAiAccess).toBe(true);
+    expect((await s.sera.call('GET', query)).body.text).toContain('Andara');
   });
 
   it('are listed for their Owner, their Members and the Server Admin only', async () => {

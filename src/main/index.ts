@@ -202,7 +202,10 @@ async function start(): Promise<void> {
   };
   ipcMain.on(IPC.closeAnswering, answering);
   ipcMain.on(IPC.readyToClose, finishClose);
+  win.webContents.on('render-process-gone', () => server?.clearOpenWorld());
+  win.webContents.on('did-start-loading', () => server?.clearOpenWorld());
   win.once('closed', () => {
+    server?.clearOpenWorld();
     clearTimeout(answerTimer);
     ipcMain.removeListener(IPC.closeAnswering, answering);
     ipcMain.removeListener(IPC.readyToClose, finishClose);

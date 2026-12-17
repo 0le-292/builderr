@@ -125,17 +125,21 @@ export class RelationStore {
     return this.activeRows(entryId).map(relationInfo);
   }
 
-  private activeRows(entryId: string): NamedRelationRow[] {
+  activeRelations(): RelationInfo[] {
+    return this.activeRows().map(relationInfo);
+  }
+
+  private activeRows(entryId?: string): NamedRelationRow[] {
     return this.db
       .prepare(
         `SELECT r.*, creator.name AS creator_name, editor.name AS editor_name,
                 s.name AS source_name, t.name AS target_name FROM relation r
          ${RELATION_AUTHORS}
          JOIN entry s ON s.id = r.source_id JOIN entry t ON t.id = r.target_id
-         WHERE (r.source_id = ? OR r.target_id = ?) AND s.trashed_at IS NULL AND t.trashed_at IS NULL
+         WHERE ${entryId === undefined ? '' : '(r.source_id = ? OR r.target_id = ?) AND'} s.trashed_at IS NULL AND t.trashed_at IS NULL
          ORDER BY r.created_at, r.id`,
       )
-      .all(entryId, entryId) as unknown as NamedRelationRow[];
+      .all(...(entryId === undefined ? [] : [entryId, entryId])) as unknown as NamedRelationRow[];
   }
 
   /** The entry page shows a Relation in a matching Reference Field or in Connections. */
