@@ -13,7 +13,7 @@ import { viewStores, worldContentRoutes } from '../world-routes';
 import { WorldStore } from '../world-store';
 import { Accounts } from './accounts';
 import { LiveHub } from './live';
-import { liveRoutes } from './live-routes';
+import { holderOf, liveRoutes } from './live-routes';
 import { openServerDb, SERVER_DB_FILE_NAME } from './db';
 import { transferRoutes } from './transfers';
 import { ServerWorlds, WORLDS_DIR_NAME } from './worlds';
@@ -135,6 +135,7 @@ export function createServerApp(options: ServerAppOptions) {
   app.route('/', worldContentRoutes({
     worlds,
     authorId: (c) => accountOf(c).id,
+    familySession: (c) => ({ hub: live, holder: holderOf(c), worldId: c.req.param('id')! }),
     views: (c) => {
       const installation = c.req.header('x-builderr-installation') ?? '';
       return viewStores(join(options.dataDir, 'views', accountOf(c).id,

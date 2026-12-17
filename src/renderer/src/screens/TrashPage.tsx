@@ -149,7 +149,7 @@ export function EntryReader({ worldId, clipboardSourceId, entry, world }: { worl
   worldRef.current = world;
   const [options] = useState(() => ({
     editable: false,
-    extensions: editorExtensions({ world: worldRef, worldId, clipboardSourceId, entryName: entry.name }),
+    extensions: editorExtensions({ world: worldRef, worldId, clipboardSourceId, entryName: () => entry.name }),
     content: entry.text ?? undefined,
     editorProps: { attributes: { class: 'wb-prose text-prose' } },
   }));

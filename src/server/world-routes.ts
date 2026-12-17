@@ -40,6 +40,7 @@ import { activityCalendar, activityDateFormat, dashboardCounts, dashboardCursor,
 import type { WorldDb } from './db/world-db';
 import { EntryStore } from './entry-store';
 import { EntryViewStore } from './entry-views';
+import { familyMembers, renameFamily, type FamilySession } from './family-name';
 import { asFamilyTreeView, familyTree } from './family-tree';
 import { fail, readJson } from './http';
 import { readImageFile, saveImageFile } from './image-files';
@@ -74,9 +75,10 @@ export interface WorldContentOptions {
   /** Who is writing. Must be in the World's Author List before a change. */
   authorId: (c: Context) => string;
   views: (c: Context) => ViewStores;
+  familySession?: (c: Context) => FamilySession;
 }
 
-export function worldContentRoutes({ worlds, authorId, views }: WorldContentOptions) {
+export function worldContentRoutes({ worlds, authorId, views, familySession }: WorldContentOptions) {
   const app = new Hono();
 
   // --- Entries ---------------------------------------------------------------------
@@ -181,6 +183,17 @@ export function worldContentRoutes({ worlds, authorId, views }: WorldContentOpti
   });
 
   app.get('/api/worlds/:id/entries/:entryId', (c) => c.json(entries(c).get(c.req.param('entryId'))));
+
+  const familyPath = '/api/worlds/:id/entries/:entryId/family-name';
+  app.get(familyPath, (c) => c.json(familyMembers(worlds.db(c.req.param('id')), c.req.param('entryId'))));
+  app.post(familyPath, async (c) => {
+    const body = await readJson(c);
+    if (typeof body?.from !== 'string' || typeof body.to !== 'string' || !Array.isArray(body.relatives)
+      || !body.relatives.every((r) => typeof r?.id === 'string' && typeof r.name === 'string' && r.name.trim() === r.name)
+      || (body.undo !== undefined && typeof body.undo !== 'boolean')) return fail(c, 'invalid_input');
+    const input = { from: body.from, to: body.to.trim(), relatives: body.relatives };
+    return c.json(renameFamily(worlds.db(c.req.param('id')), authorId(c), c.req.param('entryId'), input, body.undo === true, familySession?.(c)));
+  });
 
   app.patch('/api/worlds/:id/entries/:entryId', async (c) => {
     const patch = asEntryPatch(await readJson(c));

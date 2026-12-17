@@ -798,6 +798,7 @@ export const ERROR_CODES = [
   'image_not_found',
   'image_invalid',
   'image_too_large',
+  'family_changed',
   'entry_image_changed',
   'entry_not_in_trash',
   'entry_type_unknown',

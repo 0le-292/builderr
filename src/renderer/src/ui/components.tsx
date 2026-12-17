@@ -227,7 +227,7 @@ export function MenuItem({ icon, children, onSelect, checked, single, disabled }
   );
 }
 
-export function Checkbox({ label, hint, checked, onChange }: { label: string; hint?: string; checked: boolean; onChange: (checked: boolean) => void }) {
+export function Checkbox({ label, hint, checked, onChange }: { label: string; hint?: ReactNode; checked: boolean; onChange: (checked: boolean) => void }) {
   const id = useId();
   return (
     <div className="check-field">

@@ -51,6 +51,7 @@ import type {
 import type {
   ActivityCalendar, CalendarMonths, DashboardCounts, DashboardPage, DashboardPreferences, NeedsWork, RecentlyEdited,
 } from '../../../shared/dashboard';
+import type { FamilyMember, FamilyRename, FamilyRenameResult } from '../../../shared/family-name';
 import type { TimeSpan } from '../../../shared/time-span';
 import type { Account, AccountRef, AuthorAssignment, ConnectedServer, ServerListing, WorldMembers } from '../../../shared/server-api';
 import type { AppUpdateState } from '../../../shared/app-updates';
@@ -185,6 +186,10 @@ export const api = {
   setEntryImage: (world: string, entry: string, imageId: string | null, expected?: string | null) =>
     call<EntryDetail>('PUT', `/api/worlds/${world}/entries/${entry}/image`, { imageId, expected }),
   createEntry: (world: string, input: CreateEntryInput) => call<EntryDetail>('POST', `/api/worlds/${world}/entries`, input),
+  familyMembers: (world: string, id: string) =>
+    call<FamilyMember[]>('GET', `/api/worlds/${world}/entries/${id}/family-name`),
+  renameFamily: (world: string, id: string, input: FamilyRename, undo = false) =>
+    call<FamilyRenameResult>('POST', `/api/worlds/${world}/entries/${id}/family-name`, { ...input, undo }),
   updateEntry: (world: string, id: string, patch: UpdateEntryInput) =>
     call<EntryDetail>('PATCH', `/api/worlds/${world}/entries/${id}`, patch),
   setTimeSpan: (world: string, id: string, span: TimeSpan) =>

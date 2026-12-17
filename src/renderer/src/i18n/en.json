@@ -405,6 +405,17 @@
     "dismiss": "Dismiss",
     "timeline": "Show on timeline"
   },
+  "familyRename": {
+    "title": "Also rename family members?",
+    "change": "Change the family name from {from} to {to} for the selected relatives.",
+    "relation": "{relation} {name}",
+    "only": "Only {name}",
+    "selected": "Rename selected ({count})",
+    "renamed": "Renamed {name}",
+    "renamedMany": "Renamed {count} characters",
+    "skipped": "Not renamed: {names}",
+    "editing": "{name} ({writerName} is editing)"
+  },
   "images": {
     "add": "Add image",
     "adding": "Adding image…",
@@ -529,6 +540,7 @@
     "image_invalid": "Choose a PNG, JPG, WebP or GIF up to 100 MB.",
     "image_too_large": "Choose a PNG, JPG, WebP or GIF up to 100 MB.",
     "image_not_found": "This image could not be found. Choose the image again.",
+    "family_changed": "A name or family relation has changed. Check the entries and try again.",
     "entry_image_changed": "The entry image has changed. Reload the entry and try again.",
     "invalid_input": "Something in the form is not filled in correctly",
     "name_required": "Enter a name",
