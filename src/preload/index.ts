@@ -9,6 +9,7 @@ const serverArg = process.argv.find((a) => a.startsWith('--wb-server='));
 
 const bridge: DesktopBridge = {
   serverUrl: serverArg ? serverArg.slice('--wb-server='.length) : null,
+  reportOpenWorld: (id) => ipcRenderer.send(IPC.reportOpenWorld, id),
   pickFolder: (title, defaultPath) => ipcRenderer.invoke(IPC.pickFolder, title, defaultPath),
   saveWorldZip: (id, name) => ipcRenderer.invoke(IPC.saveWorldZip, id, name),
   onWorldZipStarted: (listener) => {

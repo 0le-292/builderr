@@ -137,6 +137,10 @@ export class ServerWorlds {
     return row;
   }
 
+  requireManager(worldId: string, account: Account): void {
+    this.managedRow(worldId, account);
+  }
+
   private managedRow(worldId: string, account: Account): WorldRow {
     const row = this.usableRow(worldId, account);
     if (!this.mayManage(row, account)) throw new WorldError('forbidden');

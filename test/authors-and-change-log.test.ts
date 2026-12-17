@@ -166,7 +166,8 @@ describe('World migration backup', () => {
     } finally {
       backup.close();
     }
-    expect(s.worlds.db('old').prepare('PRAGMA user_version').get()).toEqual({ user_version: 12 });
+    expect(s.worlds.db('old').prepare('PRAGMA user_version').get()).toEqual({ user_version: 13 });
+    expect(s.worlds.info('old').allowAiAccess).toBe(true);
   });
 
   it('leaves the old World intact when the backup cannot be published, then allows a retry', async () => {

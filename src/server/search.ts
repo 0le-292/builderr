@@ -24,7 +24,9 @@ const EXCERPT_BEFORE = 50;
 /** Full-text hits read before sorting by name/Alias/text. More than shown, so the sorting has room. */
 const CANDIDATES = SEARCH_LIMIT * 5;
 
-export function searchWorld(db: WorldDb, authorId: string, query: string): SearchResult {
+export function searchWorld(
+  db: WorldDb, authorId: string, query: string, projectText?: (id: string, plain: string) => string,
+): SearchResult {
   const words = searchWords(query);
   if (words.length === 0) return { query, hits: [], more: false, textSearched: false };
   const long = words.filter((w) => [...w].length >= SEARCH_MIN_TEXT_CHARS);
@@ -48,10 +50,12 @@ export function searchWorld(db: WorldDb, authorId: string, query: string): Searc
     const name = fold(r.name);
     const aliases = r.aliases ? r.aliases.split('\n') : [];
     const fieldLines = textSearched && r.fields ? r.fields.split('\n') : [];
-    const folded = { name, aliases: aliases.map(fold), fields: fieldLines.map(fold), plain: textSearched ? fold(r.plain) : '' };
+    const plain = textSearched ? projectText?.(r.id, r.plain) ?? r.plain : '';
+    const folded = { name, aliases: aliases.map(fold), fields: fieldLines.map(fold), plain: fold(plain) };
     const all = [folded.name, ...folded.aliases, ...folded.fields, folded.plain].join('\n');
-    // The index only knows the long words; short ones are checked here.
-    if (!short.every((w) => all.includes(w))) return;
+    // The index covers the long words in the stored text. Check them again if that text changed.
+    const unchecked = textSearched && plain !== r.plain ? words : short;
+    if (!unchecked.every((w) => all.includes(w))) return;
 
     const inName = words.every((w) => name.includes(w));
     const aliasIndex = inName ? -1 : folded.aliases.findIndex((a) => words.every((w) => a.includes(w) || name.includes(w)));
@@ -61,7 +65,7 @@ export function searchWorld(db: WorldDb, authorId: string, query: string): Searc
     const fieldIndex =
       inName || alias || !words.every((w) => known.includes(w)) ? -1 : folded.fields.findIndex((f) => words.some((w) => f.includes(w)));
     const field = fieldIndex >= 0 ? fieldLines[fieldIndex]! : null;
-    const excerpt = inName || alias || field || !textSearched ? null : excerptOf(r.plain, words);
+    const excerpt = inName || alias || field || !textSearched ? null : excerptOf(plain, words);
     // Name before Alias before Field before text; within that the order of the full-text index.
     const tier = inName ? nameRank(name, words) : alias ? 5 : field ? 6 : 7;
     hits.push({ hit: { entry: summary(r), alias, field, excerpt }, tier, order });
@@ -92,7 +96,7 @@ function nameRank(name: string, words: readonly string[]): number {
 }
 
 /** The query as folded words, each once. */
-export function searchWords(query: string): string[] {
+function searchWords(query: string): string[] {
   return [...new Set(fold(query).split(/\s+/).filter(Boolean))];
 }
 

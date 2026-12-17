@@ -12,7 +12,8 @@ import { APPEARANCE_TOGGLES, storedAccent, type AppearancePreferences } from '..
 import { THEMES } from '../shared/design.generated';
 import { UUID_PATTERN } from '../shared/server-api';
 import { checkAuthorName } from '../shared/validation';
-import { AppSettingsStore, dashboardPreferences, placeTreeExpansion } from './app-settings';
+import { AiAccess } from './ai-access';
+import { AppSettingsStore, validAiAccess, dashboardPreferences, placeTreeExpansion } from './app-settings';
 import type { AppUpdates } from './app-updates';
 import { localWritingAuthor } from './author-list';
 import { asUpdateInput, fail, onError, readJson } from './http';
@@ -94,6 +95,29 @@ export function createApp(options: ServerOptions) {
       dashboard: s.dashboard,
     };
   };
+
+  const ai = new AiAccess(settings, async (id, params) => {
+    const response = await app.request(`/api/worlds/${id}/ai-access?${params}`, {
+      headers: { host: '127.0.0.1', authorization: `Bearer ${options.token}` },
+    });
+    if (!response.ok) throw new Error('World unavailable');
+    const result = await response.json() as { text?: unknown; isError?: boolean };
+    if (typeof result.text !== 'string') throw new Error('Invalid query response');
+    return { text: result.text, isError: result.isError };
+  }, options.sessionProtection);
+
+  app.get('/api/app/ai-access', (c) => c.json(ai.state()));
+  app.put('/api/app/ai-access', async (c) => {
+    const body = await readJson(c);
+    if (!body || !validAiAccess(body)) return fail(c, 'invalid_input');
+    const { enabled, port, otherDevices } = body;
+    try {
+      await ai.configure({ enabled, port, otherDevices }, body.rotate === true);
+      return c.json(ai.state());
+    } catch {
+      return fail(c, 'internal', 500);
+    }
+  });
 
   app.get('/api/app', (c) => c.json(appState()));
 
@@ -290,7 +314,7 @@ export function createApp(options: ServerOptions) {
     app.get('*', serveStatic({ root, path: 'index.html' }));
   }
 
-  return { app, worlds, settings, updates };
+  return { app, worlds, settings, updates, ai };
 }
 
 function asCreateInput(b: Record<string, unknown> | null): CreateWorldInput | null {
