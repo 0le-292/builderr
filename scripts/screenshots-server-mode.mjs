@@ -154,13 +154,23 @@ export async function serverModeScreenshots({ launch, quit, shot, check, worldsD
     let dashboardDate;
     try {
       db.exec('BEGIN IMMEDIATE');
+      // Moving an Entry into or out of Trash does not update its last edit.
       const mismatchedEdits = db.prepare(`
         SELECT e.name FROM entry e JOIN change_log c ON c.id = (
-          SELECT id FROM change_log WHERE entry_id = e.id ORDER BY changed_at DESC, id DESC LIMIT 1
+          SELECT id FROM change_log WHERE entry_id = e.id AND kind NOT IN ('trash', 'restore')
+          ORDER BY changed_at DESC, id DESC LIMIT 1
         )
         WHERE e.updated_at <> c.changed_at OR e.updated_by <> c.author_id
       `).all();
       check(!mismatchedEdits.length, 'the acceptance ZIP matches last edit times and authors to the Change Log');
+      const mismatchedTrash = db.prepare(`
+        SELECT e.name FROM entry e JOIN change_log c ON c.id = (
+          SELECT id FROM change_log WHERE entry_id = e.id AND kind = 'trash'
+          ORDER BY changed_at DESC, id DESC LIMIT 1
+        )
+        WHERE e.trashed_at IS NOT NULL AND (e.trashed_at <> c.changed_at OR e.trashed_by <> c.author_id)
+      `).all();
+      check(!mismatchedTrash.length, 'the acceptance ZIP matches Trash metadata to the Change Log');
       const editsBeforeCreation = db.prepare(`
         SELECT e.name FROM entry e JOIN change_log c ON c.entry_id = e.id
         WHERE c.changed_at < e.created_at OR (c.kind = 'create' AND c.changed_at <> e.created_at)
@@ -196,16 +206,6 @@ export async function serverModeScreenshots({ launch, quit, shot, check, worldsD
     const localTimeline = await api(`${localBase}/timeline`);
     const familyLabels = () => page.locator('.family-card, .family-line-label, .family-pair-years').allTextContents();
     const timelineLabels = () => page.locator('.timeline-row-names, .timeline-row-date').allTextContents();
-    await openEntry('Kael Varos');
-    const varos = await proposeFamilyRename(page, 'Kael Loran');
-    check(await varos.getByRole('checkbox').count() === 3, 'only three active Varos relatives are offered');
-    for (const name of ['Elda Varos', 'Nilo Varos', 'Rina Varos']) {
-      check(await varos.getByRole('checkbox', { name }).isChecked(), `${name} starts selected`);
-    }
-    await shot(page, 'm9.4-varos');
-    await page.keyboard.press('Escape');
-    await varos.waitFor({ state: 'hidden' });
-
     await openEntry('Ilya Corrin');
     const familyDialog = await proposeFamilyRename(page);
     const relatives = familyDialog.getByRole('checkbox');
@@ -658,7 +658,7 @@ async function inlineImageClipboard({ page, app, button, dialog, check, shot, sw
   await shot(page, 'm6.6-inline-image-local-copy');
 }
 
-async function proposeFamilyRename(page, newName = 'Ilya Corran') {
+export async function proposeFamilyRename(page, newName = 'Ilya Corran') {
   await page.locator('.entry-title-button').click();
   await page.locator('.entry-title-input').fill(newName);
   await page.keyboard.press('Enter');
@@ -726,6 +726,7 @@ async function liveScreenshots({ page, app, shot, check, button, dialog, openEnt
     changedNames.filter((name) => name.endsWith(' Corran')).length === 4, 'only selected, unlocked relatives are renamed');
   await page.locator('.entry-editor [data-placeholder*="Ilya Corran"]').waitFor();
   await shot(page, 'm9.3-family-skipped');
+  await shot(page, 'm9.4-family-skipped');
   await button('Undo').click();
   await page.getByRole('heading', { name: 'Ilya Corrin', exact: true }).waitFor();
   await page.locator('.entry-editor [data-placeholder*="Ilya Corrin"]').waitFor();

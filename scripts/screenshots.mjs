@@ -12,7 +12,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
-import { serverModeScreenshots } from './screenshots-server-mode.mjs';
+import { proposeFamilyRename, serverModeScreenshots } from './screenshots-server-mode.mjs';
 import { appearanceScreenshots } from './screenshots-appearance.mjs';
 
 const outDir = join(process.cwd(), process.env.WB_SHOTS_DIR ?? 'screenshots');
@@ -2091,7 +2091,59 @@ async function previousScreenshots() {
   }
   await acceptanceTrashHeading.hover();
   await shot(page, 'm6.1-kethra-trash');
+  await shot(page, 'm9.4-trash');
   await back.click();
+  await titleIs('Kethra IV');
+  await openByName('Kael Varos');
+  await titleIs('Kael Varos');
+  const button = (name, root = page) => root.getByRole('button', { name, exact: true });
+  const renameKael = () => proposeFamilyRename(page, 'Kael Loran');
+  const varos = await renameKael();
+  check(await varos.getByRole('checkbox').count() === 3, 'only three active Varos relatives are offered');
+  const relatives = ['Elda', 'Nilo', 'Rina'];
+  for (const name of relatives) {
+    check(await varos.getByRole('checkbox', { name: `${name} Varos` }).isChecked(), `${name} Varos starts selected`);
+  }
+  await shot(page, 'm9.4-varos');
+  const firstCheckbox = varos.getByRole('checkbox').first();
+  await firstCheckbox.focus();
+  await page.keyboard.press('Shift+Tab');
+  check(await button('Only Kael Varos', varos).evaluate((element) => element === document.activeElement),
+    'Shift+Tab from the first checkbox wraps to the primary button');
+  await page.keyboard.press('Tab');
+  check(await firstCheckbox.evaluate((element) => element === document.activeElement),
+    'Tab from the primary button wraps to the first checkbox');
+
+  const varosEntries = worldEntries.filter(({ name }) => ['Kael', ...relatives].some((person) => name === `${person} Varos`));
+  check(varosEntries.length === 4, 'the ZIP contains all four active Varos entries');
+  const undoKael = async (renamed) => {
+    await page.getByRole('heading', { name: 'Kael Loran', exact: true }).waitFor();
+    const current = new Map((await fixtureApi('GET', `${fixtureBase}/entries`)).map(({ id, name }) => [id, name]));
+    for (const { id, name } of varosEntries) {
+      const expected = renamed.includes(name) ? name.replace(' Varos', ' Loran') : name;
+      check(current.get(id) === expected, `the current name is ${expected}`);
+    }
+    await button('Undo').click();
+    await page.getByRole('heading', { name: 'Kael Varos', exact: true }).waitFor();
+    const restored = new Map((await fixtureApi('GET', `${fixtureBase}/entries`)).map(({ id, name }) => [id, name]));
+    check(varosEntries.every(({ id, name }) => restored.get(id) === name), 'one Undo restores all Varos names');
+  };
+  await button('Rename selected (3)', varos).click();
+  await undoKael(varosEntries.map(({ name }) => name));
+  await renameKael();
+  await varos.getByRole('checkbox', { name: 'Nilo Varos' }).uncheck();
+  await button('Rename selected (2)', varos).click();
+  await undoKael(['Kael Varos', 'Elda Varos', 'Rina Varos']);
+  await renameKael();
+  await page.keyboard.press('Enter');
+  await undoKael(['Kael Varos']);
+
+  await page.locator('.wb-world').click();
+  await page.getByRole('menuitem', { name: 'Trash (3)', exact: true }).click();
+  await page.getByRole('heading', { name: 'Trash', exact: true }).waitFor();
+  await button('Siv Varos').waitFor();
+
+  await openByName('Kethra IV');
   await titleIs('Kethra IV');
   // Later scenarios start with their own clean image and trash fixtures.
   await fixtureApi('DELETE', `${fixtureBase}/trash`);
