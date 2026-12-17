@@ -51,15 +51,16 @@ export function queryWorld(db: WorldDb, world: WorldInfo, author: string, args: 
     : b?.kind;
   const period = (s: TimeSpan | null) => s && ({ start: boundary(s.start), end: boundary(s.end) });
   const textOf = (entry: ReturnType<EntryStore['get']>, formatImage?: (caption: string) => string) => {
-    const mentions = new Map(entry.mentioned.filter(m => !m.trashed).map(m => [m.id, m.name]));
-    return entry.text ? plainText(entry.text, id => mentions.get(id) ?? '', formatImage) : '';
+    const mentions = new Map(entry.mentioned.map(m => [m.id, m.trashed ? '' : m.name]));
+    // Missing targets can have a plain-text name saved in the document after Delete forever.
+    return entry.text ? plainText(entry.text, id => mentions.get(id) ?? null, formatImage) : '';
   };
 
   if (args.tool === 'search_entries') {
     // The normal search index includes Mentions of trashed Entries. Match against the visible text.
     const affected = new Set((db.prepare(`
-      SELECT DISTINCT m.entry_id FROM mention m LEFT JOIN entry target ON target.id = m.target_id
-      WHERE target.id IS NULL OR target.trashed_at IS NOT NULL
+      SELECT DISTINCT m.entry_id FROM mention m JOIN entry target ON target.id = m.target_id
+      WHERE target.trashed_at IS NOT NULL
     `).all() as Array<{ entry_id: string }>).map(row => row.entry_id));
     const { hits } = searchWorld(db, author, args.query ?? '', (id, plain) =>
       affected.has(id) ? textOf(entries.get(id)) : plain);

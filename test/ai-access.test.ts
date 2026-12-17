@@ -139,6 +139,13 @@ it('projects mentions and captions without exposing Trash, images, authors or wr
   expect(await query('tool=search_entries&query=Harbour%20Lost')).toEqual([]);
   expect(await query('tool=search_entries&query=Harbour')).toContainEqual(expect.objectContaining({ name: 'Pilot' }));
   expect(logSize()).toEqual(before);
+
+  expect((await s.call('DELETE', `${s.base}/trash/${lost.id}`)).status).toBe(200);
+  const { body: detail } = await s.call('GET', `${s.base}/ai-access?tool=get_entry&id=${pilot.id}`);
+  expect(JSON.parse(detail.text).text).toContain(lost.name);
+  expect(detail.text).not.toContain(lost.id);
+  const { body: search } = await s.call('GET', `${s.base}/ai-access?tool=search_entries&query=Lost`);
+  expect(JSON.parse(search.text)).toMatchObject([{ id: pilot.id, excerpt: expect.stringContaining(lost.name) }]);
 });
 
 it('restarts enabled access with a fresh key when protected storage is unavailable', async () => {
