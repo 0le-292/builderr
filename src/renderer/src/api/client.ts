@@ -3,6 +3,8 @@
 import { IMAGE_MAX_BYTES } from '../../../shared/api';
 import type { AppearancePreferences } from '../../../shared/accent-colors';
 import type {
+  AiAccessSettings,
+  AiAccessState,
   ApiErrorBody,
   ApiErrorDetails,
   AppState,
@@ -122,6 +124,9 @@ export const api = {
     call<WorldMembers>(add ? 'PUT' : 'DELETE', `/api/worlds/${world}/members/${account}`),
   uploadAuthors: (path: string) => call<{ id: string; name: string }[]>('POST', '/api/local-transfer/authors', { path }),
   cancelMove: (path: string) => call<{ published: boolean }>('POST', '/api/local-transfer/cancel', { path }),
+  aiAccess: () => call<AiAccessState>('GET', '/api/app/ai-access'),
+  setAiAccess: (settings: AiAccessSettings, rotate: boolean) =>
+    call<AiAccessState>('PUT', '/api/app/ai-access', { ...settings, rotate }),
   appState: () => call<AppState>('GET', '/api/app'),
   setAppearance: (patch: Partial<AppearancePreferences>) => call<AppearancePreferences>('PATCH', '/api/app/appearance', patch),
   appUpdates: () => call<AppUpdateState>('GET', '/api/app/updates'),

@@ -4,7 +4,8 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { z } from 'zod';
 import { problem, type AiResult } from './ai-queries';
-import type { AiAccessSettings, AppSettingsStore } from './app-settings';
+import type { AiAccessSettings } from '../shared/api';
+import type { AppSettingsStore } from './app-settings';
 import type { SessionProtection } from './connected-servers';
 
 type Query = (id: string, params: URLSearchParams) => Promise<AiResult>;

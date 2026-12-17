@@ -18,6 +18,7 @@ import { checkLabel } from '../../../shared/validation';
 import { api, codeOf } from '../api/client';
 import { errorText, fieldLabel, optionLabel, t, typeLabel, type TextKey } from '../i18n/i18n';
 import { Button, ConfirmDialog, Input, MenuItem, TypeIcon, useMenu } from '../ui/components';
+import { AiAccessSettings } from './AiAccessSettings';
 import { AppUpdateSettings } from './AppUpdates';
 import { AppearanceSettings } from './AppearanceSettings';
 import { FieldForm } from './FieldForm';
@@ -25,10 +26,10 @@ import { InlineText } from './FieldsPanel';
 import { RelationSettings } from './RelationSettings';
 import { checkWorldForm, fieldOf, hasErrors, WorldFormFields, type WorldFormErrors, type WorldFormValues } from './WorldForm';
 
-type SettingsTab = 'general' | 'world' | 'types' | 'relations' | BuiltinList;
+type SettingsTab = 'ai' | 'general' | 'world' | 'types' | 'relations' | BuiltinList;
 
 const TAB_GROUPS: Array<{ label: TextKey; tabs: Array<[SettingsTab, TextKey]> }> = [
-  { label: 'settings.appGroup', tabs: [['general', 'settings.tabGeneral']] },
+  { label: 'settings.appGroup', tabs: [['general', 'settings.tabGeneral'], ['ai', 'ai.title']] },
   { label: 'settings.worldGroup', tabs: [
     ['world', 'settings.tabWorld'],
     ['types', 'settings.tabTypes'],
@@ -74,11 +75,12 @@ export function SettingsPage({ world, catalog, entries, appearance, onAppearance
             </div>
           ))}
         </div>
-        <div className={tab === 'general' ? 'settings-general' : undefined} id="settings-panel" role="tabpanel" aria-labelledby={`settings-tab-${tab}`}>
+        <div className={tab === 'general' || tab === 'ai' ? 'settings-general' : undefined} id="settings-panel" role="tabpanel" aria-labelledby={`settings-tab-${tab}`}>
           {tab === 'general' && <>
             <AppUpdateSettings />
             <AppearanceSettings appearance={appearance} onSave={onAppearance} />
           </>}
+          {tab === 'ai' && <AiAccessSettings />}
           {tab === 'world' && <WorldSettings world={world} onSaved={onWorld} />}
           {tab === 'types' && <TypeSettings worldId={world.id} catalog={catalog} entries={entries} onTypes={onTypes} onOpenList={setTab} />}
           {tab === 'relations' && <RelationSettings worldId={world.id} />}
@@ -97,6 +99,8 @@ export function SettingsPage({ world, catalog, entries, appearance, onAppearance
 // --- World ---------------------------------------------------------------------------------
 
 function WorldSettings({ world, onSaved }: { world: WorldInfo; onSaved: (w: WorldInfo) => void }) {
+  const [allowAiAccess, setAllowAiAccess] = useState<boolean | undefined>();
+  const canManage = !world.remote || world.remote.canManageMembers;
   const [values, setValues] = useState<WorldFormValues>({ name: world.name, eraSuffix: world.eraSuffix, present: formatWorldDate(world.present) });
   const [errors, setErrors] = useState<WorldFormErrors>({});
   const [formError, setFormError] = useState<string | null>(null);
@@ -110,7 +114,8 @@ function WorldSettings({ world, onSaved }: { world: WorldInfo; onSaved: (w: Worl
     if (hasErrors(found)) return;
     setBusy(true);
     try {
-      onSaved(await api.updateWorld(world.id, values));
+      onSaved(await api.updateWorld(world.id, { ...values, allowAiAccess: canManage ? allowAiAccess : undefined }));
+      setAllowAiAccess(undefined);
       setSaved(true);
     } catch (err) {
       const code = codeOf(err);
@@ -154,6 +159,20 @@ function WorldSettings({ world, onSaved }: { world: WorldInfo; onSaved: (w: Worl
           )}
         </div>
         {world.path && <div className="wb-field-hint text-caption">{t('worldSettings.folderHint')}</div>}
+      </div>
+      <div className="wb-field">
+        <label className="check text-ui">
+          <input type="checkbox" role="switch" className="update-switch" disabled={!canManage || busy}
+            checked={allowAiAccess ?? world.allowAiAccess} aria-describedby="ai-world-hint"
+            onChange={(event) => {
+              setAllowAiAccess(event.target.checked);
+              setSaved(false);
+            }} />
+          {t('ai.allow')}
+        </label>
+        <div id="ai-world-hint" className="wb-field-hint text-caption">
+          {t('ai.agreement')} {!canManage && t('ai.manager')}
+        </div>
       </div>
       {formError && <p className="form-error text-caption">{formError}</p>}
       <div className="settings-actions">

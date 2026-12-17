@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { createServer, type AddressInfo } from 'node:net';
 import { networkInterfaces } from 'node:os';
 import { join } from 'node:path';
+import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { expect, it } from 'vitest';
@@ -17,6 +18,30 @@ async function freePort() {
   await new Promise<void>(resolve => probe.close(() => resolve()));
   return port;
 }
+
+it('forwards stdio queries with the configured key and loses access on rotation', async () => {
+  const { ai, world } = await worldServer();
+  const client = new Client({ name: 'desktop-test', version: '1' });
+  const config = { enabled: true, port: await freePort(), otherDevices: false };
+  try {
+    await ai.configure(config);
+    ai.selectWorld(world.id);
+    await client.connect(new StdioClientTransport({
+      command: process.execPath,
+      args: [join(process.cwd(), 'src/main/ai-bridge.cjs')],
+      env: { BUILDERR_PORT: String(config.port), BUILDERR_KEY: ai.state().key! },
+    }));
+    const overview = () => client.callTool({ name: 'world_overview', arguments: {} });
+    const result = await overview();
+    const [{ text }] = result.content as [{ text: string }];
+    expect(JSON.parse(text).name).toBe(world.name);
+    await ai.configure(config, true);
+    await expect(overview()).rejects.toThrow('Cannot reach Builderr');
+  } finally {
+    await client.close();
+    await ai.stop();
+  }
+});
 
 it('serves only authenticated, read-only MCP queries for the World selected by the window', async () => {
   const appDataDir = tempDir();

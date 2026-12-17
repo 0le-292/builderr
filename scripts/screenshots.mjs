@@ -7,6 +7,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createServer } from 'node:net';
+import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { DatabaseSync } from 'node:sqlite';
@@ -227,7 +228,52 @@ async function previousScreenshots() {
   updates.status = { kind: 'downloading', version: nextVersion, percent: 43 };
   await page.getByText('Downloading 0.5.17 · 43%').waitFor();
   await shot(page, 'm5.1-app-general');
-  await worldGroup.getByRole('tab', { name: 'World', exact: true }).click();
+
+  await appGroup.getByRole('tab', { name: 'AI Access' }).click();
+  const access = page.getByRole('switch', { name: 'AI Access', exact: true });
+  check(!await access.isChecked(), 'AI Access starts disabled');
+  await access.click();
+  const copyClaude = page.getByRole('button', { name: 'Copy for Claude Desktop' });
+  await copyClaude.waitFor();
+  await shot(page, 'm9-ai-access');
+  const readClipboard = () => app.evaluate(({ clipboard }) => clipboard.readText());
+  await copyClaude.click();
+  await page.getByText('Copied to clipboard.').waitFor();
+  const config = JSON.parse(await readClipboard()).mcpServers.builderr;
+  const desktop = new Client({ name: 'desktop-test', version: '1' });
+  try {
+    await desktop.connect(new StdioClientTransport(config));
+    const overview = await desktop.callTool({ name: 'world_overview', arguments: {} });
+    check(!overview.isError && JSON.parse(overview.content[0].text).name === 'Andara Reach',
+      'unchanged Claude Desktop configuration reads the active world via stdio');
+  } finally {
+    await desktop.close();
+  }
+  await page.getByRole('button', { name: 'Copy address' }).click();
+  await page.getByText('Address copied.', { exact: true }).waitFor();
+  check(await readClipboard() === 'http://127.0.0.1:47821/mcp', 'local AI address copied');
+  await page.getByRole('button', { name: 'Regenerate key' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Regenerate key' }).click();
+  await page.getByText(/Update your connected apps/).waitFor();
+  await page.getByRole('button', { name: 'Copy key' }).click();
+  await page.getByText('Key copied.', { exact: true }).waitFor();
+  const rotated = await readClipboard();
+  check(rotated.length === 43 && rotated !== config.env.BUILDERR_KEY, 'regenerating replaces the key');
+  await app.evaluate(({ clipboard }) => clipboard.clear());
+  await access.click();
+  await copyClaude.waitFor({ state: 'hidden' });
+
+  await worldGroup.getByRole('tab', { name: 'General' }).click();
+  const allowAi = page.getByRole('switch', { name: 'Allow AI Access' });
+  check(await allowAi.isChecked(), 'world allows AI Access by default');
+  await shot(page, 'm9-world-ai-access');
+  await allowAi.click();
+  await page.getByRole('button', { name: 'Save changes' }).click();
+  await page.locator('.settings-saved').waitFor();
+  await appGroup.getByRole('tab', { name: 'General' }).click();
+  await worldGroup.getByRole('tab', { name: 'General' }).click();
+  check(!await allowAi.isChecked(), 'world setting stays disabled');
+  await allowAi.click();
   check(await page.getByLabel('Present').inputValue() === '3.50214', 'settings show the saved Present with its month');
   await page.getByLabel('Present').fill('12.3.50220');
   await shot(page, '07-world-settings');
@@ -273,7 +319,7 @@ async function previousScreenshots() {
   ({ app, page } = await launch());
   await page.getByRole('heading', { name: 'Dashboard', exact: true }).waitFor();
   await openSettings(page);
-  await page.getByRole('tab', { name: 'World', exact: true }).click();
+  await page.getByRole('group', { name: 'World', exact: true }).getByRole('tab', { name: 'General' }).click();
   check(await page.getByLabel('Present').inputValue() === '12.3.50220', 'world reopened after restart with the saved Present');
   await page.getByRole('button', { name: 'Close settings' }).click();
 
@@ -1737,7 +1783,7 @@ async function previousScreenshots() {
 
   const setPresent = async (date) => {
     await openSettings(page);
-    await page.getByRole('tab', { name: 'World', exact: true }).click();
+    await page.getByRole('group', { name: 'World', exact: true }).getByRole('tab', { name: 'General' }).click();
     await page.getByLabel('Present').fill(date);
     await page.getByRole('button', { name: 'Save changes' }).click();
     await page.locator('.settings-saved').waitFor();

@@ -8,6 +8,17 @@ import type { TextDoc } from './text';
 import type { TimeSpan } from './time-span';
 import type { MovedWorldLocation, RemoteWorldLocation } from './server-api';
 
+export interface AiAccessSettings {
+  enabled: boolean;
+  port: number;
+  otherDevices: boolean;
+}
+
+export interface AiAccessState extends AiAccessSettings {
+  key: string | null;
+  listening: boolean;
+}
+
 /** A World as the interface sees it. */
 export interface WorldInfo {
   /** Stable id stored inside the world file. Survives moving the folder. */
