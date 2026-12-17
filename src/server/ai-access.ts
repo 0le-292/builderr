@@ -71,7 +71,14 @@ export class AiAccess {
         await this.closeListener(previous);
       }
       try {
-        if (key) next = await this.listen(config, key);
+        if (key) {
+          try {
+            next = await this.listen(config, key);
+          } catch (error) {
+            // The local disabled-status listener is best effort when switching off.
+            if (config.enabled || config.port !== oldConfig.port) throw error;
+          }
+        }
         this.settings.setAiAccess(config, encrypted);
       } catch (error) {
         await this.closeListener(next);

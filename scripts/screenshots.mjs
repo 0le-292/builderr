@@ -238,7 +238,7 @@ async function previousScreenshots() {
   await shot(page, 'm9-ai-access');
   const readClipboard = () => app.evaluate(({ clipboard }) => clipboard.readText());
   await copyClaude.click();
-  await page.getByText('Copied to clipboard.').waitFor();
+  await page.getByText('Copied to clipboard', { exact: true }).waitFor();
   const config = JSON.parse(await readClipboard()).mcpServers.builderr;
   const desktop = new Client({ name: 'desktop-test', version: '1' });
   try {
@@ -249,16 +249,19 @@ async function previousScreenshots() {
   } finally {
     await desktop.close();
   }
+  const portInput = page.getByRole('textbox', { name: 'Port' });
+  await portInput.fill('47822');
   await page.getByRole('button', { name: 'Copy address' }).click();
-  await page.getByText('Address copied.', { exact: true }).waitFor();
+  await page.getByText('Address copied', { exact: true }).waitFor();
   check(await readClipboard() === 'http://127.0.0.1:47821/mcp', 'local AI address copied');
   await page.getByRole('button', { name: 'Regenerate key' }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Regenerate key' }).click();
   await page.getByText(/Update your connected apps/).waitFor();
   await page.getByRole('button', { name: 'Copy key' }).click();
-  await page.getByText('Key copied.', { exact: true }).waitFor();
+  await page.getByText('Key copied', { exact: true }).waitFor();
   const rotated = await readClipboard();
   check(rotated.length === 43 && rotated !== config.env.BUILDERR_KEY, 'regenerating replaces the key');
+  check(await portInput.inputValue() === '47822', 'rotating the key preserves the unapplied port');
   await app.evaluate(({ clipboard }) => clipboard.clear());
   await access.click();
   await copyClaude.waitFor({ state: 'hidden' });

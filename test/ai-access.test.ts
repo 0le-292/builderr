@@ -8,6 +8,8 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 import { expect, it } from 'vitest';
 import { seedKethraReach } from '../scripts/kethra-reach';
 import { startServer } from '../src/server';
+import { AiAccess } from '../src/server/ai-access';
+import { AppSettingsStore } from '../src/server/app-settings';
 import { calendarStart } from '../src/shared/calendar';
 import { tempDir, TOKEN, worldServer } from './helpers';
 
@@ -136,6 +138,32 @@ it('serves only authenticated, read-only MCP queries for the World selected by t
   } finally {
     await client.close();
     await server.stop();
+  }
+});
+
+it('can switch off AI Access after a restart with its port occupied', async () => {
+  const occupied = createServer();
+  await new Promise<void>(resolve => occupied.listen(0, '127.0.0.1', resolve));
+  const { port } = occupied.address() as AddressInfo;
+  const config = { enabled: true, port, otherDevices: false };
+  const appDataDir = tempDir();
+  const settings = new AppSettingsStore(appDataDir);
+  const protection = {
+    encrypt: (key: string) => Buffer.from(key).toString('base64'),
+    decrypt: (value: string) => Buffer.from(value, 'base64').toString(),
+  };
+  const key = 'saved-test-key';
+  settings.setAiAccess(config, protection.encrypt(key));
+  const ai = new AiAccess(settings, async () => { throw new Error('No world is open'); }, protection);
+  try {
+    await expect(ai.start()).rejects.toMatchObject({ code: 'EADDRINUSE' });
+    const disabled = { ...config, enabled: false };
+    await ai.configure(disabled);
+    expect(ai.state()).toEqual({ ...disabled, key, listening: false });
+    expect(new AppSettingsStore(appDataDir).get().aiAccess).toEqual(disabled);
+  } finally {
+    await ai.stop();
+    await new Promise<void>(resolve => occupied.close(() => resolve()));
   }
 });
 

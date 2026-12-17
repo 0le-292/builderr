@@ -282,6 +282,8 @@ body:has(.undo-toast) .update-toast { bottom: calc(var(--space-6) + var(--size-c
 .check { display: inline-flex; align-items: center; gap: var(--space-2); color: var(--ink-secondary); cursor: pointer; }
 .check input { width: var(--size-icon); height: var(--size-icon); margin: 0; accent-color: var(--accent); cursor: pointer; }
 .check:hover { color: var(--ink); }
+.check:has(input:disabled), .settings-row-value .check:has(input:disabled) { color: var(--ink-faint); cursor: default; }
+.check input:disabled { cursor: default; }
 .check-hint { padding-left: calc(var(--size-icon) + var(--space-2)); margin-top: var(--space-1); }
 
 /* ---------- Settings page (M1.3) ---------- */
@@ -302,7 +304,7 @@ body:has(.undo-toast) .update-toast { bottom: calc(var(--space-6) + var(--size-c
 .settings-error { margin-top: var(--space-2); }
 
 .settings-general { display: grid; align-content: start; gap: var(--space-6); container: settings-general / inline-size; }
-.ai-note { width: 100%; overflow-wrap: anywhere; }
+.ai-note { flex-basis: 100%; max-width: var(--width-prose); overflow-wrap: anywhere; }
 .settings-section + .settings-section {
   padding-block-start: var(--space-6);
   border-block-start: var(--divider-width) solid var(--line);

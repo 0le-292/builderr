@@ -18,7 +18,7 @@ import { checkLabel } from '../../../shared/validation';
 import { api, codeOf } from '../api/client';
 import { errorText, fieldLabel, optionLabel, t, typeLabel, type TextKey } from '../i18n/i18n';
 import { Button, ConfirmDialog, Input, MenuItem, TypeIcon, useMenu } from '../ui/components';
-import { AiAccessSettings } from './AiAccessSettings';
+import { AiAccessSettingsPanel } from './AiAccessSettings';
 import { AppUpdateSettings } from './AppUpdates';
 import { AppearanceSettings } from './AppearanceSettings';
 import { FieldForm } from './FieldForm';
@@ -80,7 +80,7 @@ export function SettingsPage({ world, catalog, entries, appearance, onAppearance
             <AppUpdateSettings />
             <AppearanceSettings appearance={appearance} onSave={onAppearance} />
           </>}
-          {tab === 'ai' && <AiAccessSettings />}
+          {tab === 'ai' && <AiAccessSettingsPanel />}
           {tab === 'world' && <WorldSettings world={world} onSaved={onWorld} />}
           {tab === 'types' && <TypeSettings worldId={world.id} catalog={catalog} entries={entries} onTypes={onTypes} onOpenList={setTab} />}
           {tab === 'relations' && <RelationSettings worldId={world.id} />}
