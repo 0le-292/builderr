@@ -1,5 +1,6 @@
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { createServer, type Server } from 'node:http';
+import { isIP } from 'node:net';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { z } from 'zod';
@@ -27,6 +28,30 @@ const tools = {
 } as const;
 
 const off = 'AI Access is turned off in Builderr.';
+
+function ipv4Number(address: string): number | null {
+  const parts = address.split('.').map(Number);
+  return parts.length === 4 && parts.every(p => Number.isInteger(p) && p >= 0 && p <= 255)
+    ? ((parts[0]! << 24) | (parts[1]! << 16) | (parts[2]! << 8) | parts[3]!) >>> 0 : null;
+}
+
+/**
+ * Where a connection may arrive: this PC (loopback) or a Tailscale address of this PC
+ * (100.64.0.0/10, fd7a:115c:a1e0::/48). LAN, Wi-Fi and public addresses stay closed,
+ * because plain HTTP would carry the key unencrypted there.
+ */
+export function aiAccessAddressAllowed(localAddress: string | undefined, otherDevices: boolean): boolean {
+  if (!localAddress) return false;
+  const address = localAddress.toLowerCase().replace(/^::ffff:(?=\d+\.\d+\.\d+\.\d+$)/, '');
+  if (isIP(address) === 6) {
+    if (address === '::1') return true;
+    return otherDevices && /^fd7a:115c:a1e0:/.test(address);
+  }
+  const value = ipv4Number(address);
+  if (value === null) return false;
+  if (value >>> 24 === 127) return true;
+  return otherDevices && (value & 0xffc00000) >>> 0 === ipv4Number('100.64.0.0');
+}
 const noWorld = 'No world is open in Builderr.';
 
 export class AiAccess {
@@ -51,8 +76,10 @@ export class AiAccess {
 
   async start() {
     const { aiAccess } = this.settings.get();
+    // Switched off means no open port at all.
+    if (!aiAccess.enabled) return;
     if (this.key) this.listener = await this.listen(aiAccess, this.key);
-    else if (aiAccess.enabled) await this.configure(aiAccess);
+    else await this.configure(aiAccess);
   }
 
   configure(config: AiAccessSettings, rotate = false) {
@@ -63,43 +90,43 @@ export class AiAccess {
       const encrypted = key && this.protection?.encrypt(key) || null;
       const previous = this.listener;
       const oldConfig = this.settings.get().aiAccess;
-      const samePort = previous !== undefined && config.port === oldConfig.port;
-      let next: Server | undefined;
-      // The old listener can stay live during a port change until the new bind succeeds.
-      if (samePort) {
+      // Switching off or binding the same port again frees the port first. On a port change
+      // the old listener stays live until the new bind succeeds.
+      if (previous && (!config.enabled || config.port === oldConfig.port)) {
         this.listener = undefined;
         await this.closeListener(previous);
       }
+      let next: Server | undefined;
       try {
-        if (key) {
-          try {
-            next = await this.listen(config, key);
-          } catch (error) {
-            // The local disabled-status listener is best effort when switching off.
-            if (config.enabled || config.port !== oldConfig.port) throw error;
-          }
-        }
+        if (config.enabled && key) next = await this.listen(config, key);
         this.settings.setAiAccess(config, encrypted);
       } catch (error) {
         await this.closeListener(next);
-        if (samePort && this.key) this.listener = await this.listen(oldConfig, this.key).catch(() => undefined);
+        if (previous && !this.listener && this.key) {
+          this.listener = await this.listen(oldConfig, this.key).catch(() => undefined);
+        }
         throw error;
       }
+      const stillOpen = this.listener;
       this.listener = next;
       this.key = key;
-      if (!samePort) await this.closeListener(previous);
+      await this.closeListener(stillOpen);
     });
     this.pending = change.catch(() => {});
     return change;
   }
 
-  // After first use a configured local client can still learn why access is off.
-  // Never bind to the network or run a World query while disabled.
+  // Only called while AI Access is on. With "Allow from other devices" the port listens on
+  // all interfaces (Tailscale can come up after Builderr), but drops every connection that
+  // does not arrive on this PC or its Tailscale address.
   private async listen(config: AiAccessSettings, key: string) {
     const listener = this.createListener(config, key);
+    listener.on('connection', (socket) => {
+      if (!aiAccessAddressAllowed(socket.localAddress, config.otherDevices)) socket.destroy();
+    });
     await new Promise<void>((resolve, reject) => {
       listener.once('error', reject);
-      listener.listen(config.port, config.enabled && config.otherDevices ? undefined : '127.0.0.1', () => resolve());
+      listener.listen(config.port, config.otherDevices ? undefined : '127.0.0.1', () => resolve());
     });
     return listener;
   }
@@ -121,7 +148,7 @@ export class AiAccess {
       res.once('close', () => void server.close());
       for (const [tool, [description, inputSchema]] of Object.entries(tools)) {
         server.registerTool(tool, { description, inputSchema, annotations: { readOnlyHint: true } }, async (args: Record<string, unknown>) => {
-          if (!config.enabled || this.listener !== listener) {
+          if (this.listener !== listener) {
             return { content: [{ type: 'text' as const, text: off }], isError: true };
           }
           const params = new URLSearchParams();

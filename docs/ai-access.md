@@ -57,7 +57,7 @@ Speichere die Datei und aktiviere Builderr in den Werkzeugen des Chats. Stelle d
 
 ## Anderes Gerät und Fehlerbehebung
 
-- **Anderes Gerät im Tailnet** – Aktiviere **Allow from other devices**. Ersetze in der HTTP-Adresse `127.0.0.1` durch die Tailnet-Adresse des Builderr-PCs. Der Schalter öffnet den Port auf allen Netzwerkschnittstellen. Beschränke ihn mit der Firewall auf das Tailnet. HTTP selbst verschlüsselt weder Schlüssel noch Inhalte.
+- **Anderes Gerät im Tailnet** – Aktiviere **Allow from other devices**. Ersetze in der HTTP-Adresse `127.0.0.1` durch die Tailscale-Adresse des Builderr-PCs (beginnt mit `100.`). Builderr nimmt dann nur Verbindungen an, die über Tailscale (oder von diesem PC) kommen. Über die normale Heimnetz- oder WLAN-Adresse bleibt der Zugang zu, denn dort ginge der Schlüssel unverschlüsselt durchs Netz. Tailscale verschlüsselt die Verbindung selbst.
 - **Port belegt** – Wähle einen freien Port und klicke **Apply port**. Aktualisiere die Adresse in allen Clients oder kopiere die Konfiguration erneut. Starte die Clients neu.
 - **Schlüssel verloren oder weitergegeben** – Wähle **Regenerate key** und bestätige. Der bisherige Schlüssel wird sofort ungültig. Ersetze ihn in allen Clients. Auch nach einem Wechsel des Installationsorts musst du die Konfiguration für Claude Desktop neu kopieren.
-- **Keine Daten** – Prüfe, ob Builderr läuft, eine Welt geöffnet ist und beide Schalter für App und Welt eingeschaltet sind. Für den Zugriff auf demselben PC bleibt **Allow from other devices** aus.
+- **Keine Daten oder „Cannot reach Builderr“** – Prüfe, ob Builderr läuft, eine Welt geöffnet ist und beide Schalter für App und Welt eingeschaltet sind. Ist **AI Access** in den App-Einstellungen aus, ist der Port geschlossen: Die KI bekommt dann nur einen Verbindungsfehler, Claude Desktop meldet „Cannot reach Builderr“. Für den Zugriff auf demselben PC bleibt **Allow from other devices** aus.

@@ -26,7 +26,7 @@ async function forward(message) {
   } catch {
     if (message.id === undefined) return;
     reply = { jsonrpc: '2.0', id: message.id, error: {
-      code: -32000, message: 'Cannot reach Builderr. Check that it is running and copy the AI Access configuration again.',
+      code: -32000, message: 'Cannot reach Builderr. Check that Builderr is running with AI Access turned on. If it is, copy the AI Access configuration again.',
     } };
   }
   process.stdout.write(JSON.stringify(reply) + '\n');
