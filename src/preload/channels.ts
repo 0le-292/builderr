@@ -1,4 +1,5 @@
 export const IPC = {
+  aiBridge: 'wb:ai-bridge',
   reportOpenWorld: 'wb:report-open-world',
   worldZipStarted: 'wb:world-zip-started',
   saveWorldZip: 'wb:save-world-zip',

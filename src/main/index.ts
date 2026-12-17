@@ -84,6 +84,10 @@ async function start(): Promise<void> {
     done({ requestHeaders: { ...details.requestHeaders, Authorization: `Bearer ${token}` } });
   });
 
+  ipcMain.handle(IPC.aiBridge, () => ({
+    command: process.execPath,
+    args: [app.isPackaged ? join(process.resourcesPath, 'ai-bridge.cjs') : join(app.getAppPath(), 'src/main/ai-bridge.cjs')],
+  }));
   ipcMain.handle(IPC.pickFolder, async (_e, title: string, defaultPath?: string) => {
     if (defaultPath) mkdirSync(defaultPath, { recursive: true });
     const result = await dialog.showOpenDialog(win!, {

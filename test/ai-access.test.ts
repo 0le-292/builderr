@@ -2,11 +2,14 @@ import { readFileSync } from 'node:fs';
 import { createServer, type AddressInfo } from 'node:net';
 import { networkInterfaces } from 'node:os';
 import { join } from 'node:path';
+import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { expect, it } from 'vitest';
 import { seedKethraReach } from '../scripts/kethra-reach';
 import { startServer } from '../src/server';
+import { AiAccess } from '../src/server/ai-access';
+import { AppSettingsStore } from '../src/server/app-settings';
 import { calendarStart } from '../src/shared/calendar';
 import { tempDir, TOKEN, worldServer } from './helpers';
 
@@ -17,6 +20,30 @@ async function freePort() {
   await new Promise<void>(resolve => probe.close(() => resolve()));
   return port;
 }
+
+it('forwards stdio queries with the configured key and loses access on rotation', async () => {
+  const { ai, world } = await worldServer();
+  const client = new Client({ name: 'desktop-test', version: '1' });
+  const config = { enabled: true, port: await freePort(), otherDevices: false };
+  try {
+    await ai.configure(config);
+    ai.selectWorld(world.id);
+    await client.connect(new StdioClientTransport({
+      command: process.execPath,
+      args: [join(process.cwd(), 'src/main/ai-bridge.cjs')],
+      env: { BUILDERR_PORT: String(config.port), BUILDERR_KEY: ai.state().key! },
+    }));
+    const overview = () => client.callTool({ name: 'world_overview', arguments: {} });
+    const result = await overview();
+    const [{ text }] = result.content as [{ text: string }];
+    expect(JSON.parse(text).name).toBe(world.name);
+    await ai.configure(config, true);
+    await expect(overview()).rejects.toThrow('Cannot reach Builderr');
+  } finally {
+    await client.close();
+    await ai.stop();
+  }
+});
 
 it('serves only authenticated, read-only MCP queries for the World selected by the window', async () => {
   const appDataDir = tempDir();
@@ -111,6 +138,32 @@ it('serves only authenticated, read-only MCP queries for the World selected by t
   } finally {
     await client.close();
     await server.stop();
+  }
+});
+
+it('can switch off AI Access after a restart with its port occupied', async () => {
+  const occupied = createServer();
+  await new Promise<void>(resolve => occupied.listen(0, '127.0.0.1', resolve));
+  const { port } = occupied.address() as AddressInfo;
+  const config = { enabled: true, port, otherDevices: false };
+  const appDataDir = tempDir();
+  const settings = new AppSettingsStore(appDataDir);
+  const protection = {
+    encrypt: (key: string) => Buffer.from(key).toString('base64'),
+    decrypt: (value: string) => Buffer.from(value, 'base64').toString(),
+  };
+  const key = 'saved-test-key';
+  settings.setAiAccess(config, protection.encrypt(key));
+  const ai = new AiAccess(settings, async () => { throw new Error('No world is open'); }, protection);
+  try {
+    await expect(ai.start()).rejects.toMatchObject({ code: 'EADDRINUSE' });
+    const disabled = { ...config, enabled: false };
+    await ai.configure(disabled);
+    expect(ai.state()).toEqual({ ...disabled, key, listening: false });
+    expect(new AppSettingsStore(appDataDir).get().aiAccess).toEqual(disabled);
+  } finally {
+    await ai.stop();
+    await new Promise<void>(resolve => occupied.close(() => resolve()));
   }
 });
 

@@ -4,7 +4,8 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { z } from 'zod';
 import { problem, type AiResult } from './ai-queries';
-import type { AiAccessSettings, AppSettingsStore } from './app-settings';
+import type { AiAccessSettings } from '../shared/api';
+import type { AppSettingsStore } from './app-settings';
 import type { SessionProtection } from './connected-servers';
 
 type Query = (id: string, params: URLSearchParams) => Promise<AiResult>;
@@ -70,7 +71,14 @@ export class AiAccess {
         await this.closeListener(previous);
       }
       try {
-        if (key) next = await this.listen(config, key);
+        if (key) {
+          try {
+            next = await this.listen(config, key);
+          } catch (error) {
+            // The local disabled-status listener is best effort when switching off.
+            if (config.enabled || config.port !== oldConfig.port) throw error;
+          }
+        }
         this.settings.setAiAccess(config, encrypted);
       } catch (error) {
         await this.closeListener(next);

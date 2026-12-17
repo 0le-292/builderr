@@ -6,7 +6,7 @@ import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import type { ConnectedServer, ServerWorld } from '../shared/server-api';
-import type { LayoutPrefs } from '../shared/api';
+import type { AiAccessSettings, LayoutPrefs } from '../shared/api';
 import {
   CALENDAR_MONTHS, DASHBOARD_DEFAULTS, DASHBOARD_SECTIONS,
   type CalendarMonths, type DashboardPreferences, type DashboardSection,
@@ -27,12 +27,6 @@ export interface StoredRecentWorld {
 export interface StoredServer extends ConnectedServer {
   protectedToken: string | null;
   cachedWorlds?: ServerWorld[];
-}
-
-export interface AiAccessSettings {
-  enabled: boolean;
-  port: number;
-  otherDevices: boolean;
 }
 
 export function validAiAccess(value: Partial<AiAccessSettings> | undefined): value is AiAccessSettings {
