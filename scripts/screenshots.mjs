@@ -2080,9 +2080,9 @@ async function previousScreenshots() {
   await page.locator('.wb-entry-meta').filter({ hasText: `Last edited by ${planetAuthor},` }).waitFor();
   await shot(page, 'm6.1-kethra-entry');
   const acceptanceTrash = await fixtureApi('GET', `${fixtureBase}/trash`);
-  check(acceptanceTrash.length === 2, 'acceptance ZIP contains two trashed Entries');
+  check(acceptanceTrash.length === 3, 'acceptance ZIP contains three trashed Entries');
   await worldTitleBar.locator('.wb-world').click();
-  await page.getByRole('menuitem', { name: 'Trash (2)', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Trash (3)', exact: true }).click();
   const acceptanceTrashHeading = page.getByRole('heading', { name: 'Trash', exact: true });
   await acceptanceTrashHeading.waitFor();
   for (const { name, author } of fixtureTrash) {

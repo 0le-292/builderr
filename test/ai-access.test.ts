@@ -112,6 +112,9 @@ it('serves only authenticated, read-only MCP queries for the World selected by t
     expect(await read('get_entry', { name: ilya.name })).toMatchObject({ ...ilya, timeSpan: { start: { date: '50161 GZ', precision: 'circa' } } });
     expect(await read('search_entries', { query: 'Ilya' })).toContainEqual(expect.objectContaining(ilya));
     expect(await read('list_entries', { type: 'Character' })).toContainEqual(expect.objectContaining(ilya));
+    const family = await read('search_entries', { query: 'Varos' });
+    expect(family).toContainEqual(expect.objectContaining({ name: 'Nilo Varos' }));
+    expect(family).not.toContainEqual(expect.objectContaining({ name: 'Siv Varos' }));
     const at = await read('at_date', { date: '12.3.50214' });
     expect(at).toContainEqual(expect.objectContaining({ ...ilya, age: { years: 53, approximate: true, deceased: false } }));
     expect(at).not.toContainEqual(expect.objectContaining({ name: 'Aren Corrin' }));

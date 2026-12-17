@@ -196,6 +196,16 @@ export async function serverModeScreenshots({ launch, quit, shot, check, worldsD
     const localTimeline = await api(`${localBase}/timeline`);
     const familyLabels = () => page.locator('.family-card, .family-line-label, .family-pair-years').allTextContents();
     const timelineLabels = () => page.locator('.timeline-row-names, .timeline-row-date').allTextContents();
+    await openEntry('Kael Varos');
+    const varos = await proposeFamilyRename(page, 'Kael Loran');
+    check(await varos.getByRole('checkbox').count() === 3, 'only three active Varos relatives are offered');
+    for (const name of ['Elda Varos', 'Nilo Varos', 'Rina Varos']) {
+      check(await varos.getByRole('checkbox', { name }).isChecked(), `${name} starts selected`);
+    }
+    await shot(page, 'm9.4-varos');
+    await page.keyboard.press('Escape');
+    await varos.waitFor({ state: 'hidden' });
+
     await openEntry('Ilya Corrin');
     const familyDialog = await proposeFamilyRename(page);
     const relatives = familyDialog.getByRole('checkbox');
@@ -479,7 +489,7 @@ export async function serverModeScreenshots({ launch, quit, shot, check, worldsD
       'the moved local World has no new Entry or Favorite action');
     await page.locator('.wb-world').click();
     check(await menuItem('Settings').count() === 0, 'the moved local World does not offer writable World Settings');
-    await menuItem('Trash (2)').click();
+    await menuItem('Trash (3)').click();
     await page.getByRole('heading', { name: 'Trash', exact: true }).waitFor();
     check(await button('Restore').count() === 0 && await button('Empty trash').count() === 0,
       'the moved local World shows Trash without write actions');
@@ -648,9 +658,9 @@ async function inlineImageClipboard({ page, app, button, dialog, check, shot, sw
   await shot(page, 'm6.6-inline-image-local-copy');
 }
 
-async function proposeFamilyRename(page) {
+async function proposeFamilyRename(page, newName = 'Ilya Corran') {
   await page.locator('.entry-title-button').click();
-  await page.locator('.entry-title-input').fill('Ilya Corran');
+  await page.locator('.entry-title-input').fill(newName);
   await page.keyboard.press('Enter');
   const dialog = page.getByRole('dialog', { name: 'Also rename family members?' });
   await dialog.waitFor();
