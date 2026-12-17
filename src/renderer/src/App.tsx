@@ -63,9 +63,9 @@ function CloseQuestionDialog() {
 function AppContent() {
   const [phase, setPhase] = useState<Phase>({ kind: 'loading' });
   const [world, setWorld] = useState<WorldInfo | null>(null);
-  const openWorldId = world?.id ?? null;
-  useEffect(() => {
-    void api.reportOpenWorld(openWorldId).catch(() => console.warn('Could not report the open World.'));
+  const openWorldId = phase.kind === 'ready' && phase.state.authorName ? world?.id ?? null : null;
+  useLayoutEffect(() => {
+    window.wb?.reportOpenWorld(openWorldId);
   }, [openWorldId]);
   const [startError, setStartError] = useState<string | null>(null);
   const [dashboardError, setDashboardError] = useState<string | null>(null);

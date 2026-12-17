@@ -122,7 +122,6 @@ export const api = {
     call<WorldMembers>(add ? 'PUT' : 'DELETE', `/api/worlds/${world}/members/${account}`),
   uploadAuthors: (path: string) => call<{ id: string; name: string }[]>('POST', '/api/local-transfer/authors', { path }),
   cancelMove: (path: string) => call<{ published: boolean }>('POST', '/api/local-transfer/cancel', { path }),
-  reportOpenWorld: (id: string | null) => call<void>('PUT', '/api/app/open-world', { id }),
   appState: () => call<AppState>('GET', '/api/app'),
   setAppearance: (patch: Partial<AppearancePreferences>) => call<AppearancePreferences>('PATCH', '/api/app/appearance', patch),
   appUpdates: () => call<AppUpdateState>('GET', '/api/app/updates'),

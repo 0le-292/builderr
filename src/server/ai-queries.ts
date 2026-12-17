@@ -7,17 +7,35 @@ import { compareAtCommonGranularity, formatWorldDate, parseWorldDate, type World
 import { fold } from '../shared/find-entries';
 import { datedBoundaryValue, relationAppliesAtPresent } from '../shared/relations';
 import { plainText } from '../shared/text';
-import { ageOf, type TimeBoundary, type TimeSpan } from '../shared/time-span';
+import { ageOf, dateRange, type TimeBoundary, type TimeSpan } from '../shared/time-span';
 import type { WorldDb } from './db/world-db';
 import { EntryStore } from './entry-store';
 import { RelationStore } from './relation-store';
-import { excerptOf, searchWords, searchWorld } from './search';
+import { searchWorld } from './search';
 import { TemplateStore } from './template-store';
 import { timeline } from './timeline';
 
 export type AiResult = { text: string; isError?: boolean };
 export const problem = (text: string): AiResult => ({ text, isError: true });
 const answer = (value: unknown): AiResult => ({ text: JSON.stringify(value) });
+
+function possibleDate(boundary: TimeBoundary, side: 'start' | 'end'): WorldDate | null {
+  if (boundary.kind !== 'date') return null;
+  if (boundary.precision === 'between' && side === 'end') return boundary.date2;
+  const value = dateRange(boundary)[side];
+  return value === null ? null : { ...boundary.date, value };
+}
+
+function touchesRange(span: TimeSpan, from: WorldDate, to: WorldDate, present: WorldDate): boolean {
+  const start = possibleDate(span.start, 'start');
+  if (start && compareAtCommonGranularity(start, to) > 0) return false;
+  let end = possibleDate(span.end ?? span.start, 'end');
+  if (span.end?.kind === 'open') {
+    // The Timeline ends an ongoing span at the Present, or at its start if it begins later.
+    end = start && compareAtCommonGranularity(start, present) > 0 ? possibleDate(span.start, 'end') : present;
+  }
+  return !end || compareAtCommonGranularity(end, from) >= 0;
+}
 
 export function queryWorld(db: WorldDb, world: WorldInfo, author: string, args: Record<string, string>): AiResult {
   if (!world.allowAiAccess) return problem('AI Access is turned off for this world by its owner.');
@@ -32,24 +50,22 @@ export function queryWorld(db: WorldDb, world: WorldInfo, author: string, args: 
     ? { precision: b.precision, date: date(b.date), date2: b.precision === 'between' ? date(b.date2) : undefined }
     : b?.kind;
   const period = (s: TimeSpan | null) => s && ({ start: boundary(s.start), end: boundary(s.end) });
-  const textOf = (entry: ReturnType<EntryStore['get']>) => {
+  const textOf = (entry: ReturnType<EntryStore['get']>, formatImage?: (caption: string) => string) => {
     const mentions = new Map(entry.mentioned.filter(m => !m.trashed).map(m => [m.id, m.name]));
-    return entry.text ? plainText(entry.text, id => mentions.get(id) ?? '', caption => `[image: ${caption}]`) : '';
+    return entry.text ? plainText(entry.text, id => mentions.get(id) ?? '', formatImage) : '';
   };
 
   if (args.tool === 'search_entries') {
-    const query = args.query ?? '';
-    const words = searchWords(query);
-    const results = [];
-    for (const { entry, alias, field, excerpt } of searchWorld(db, author, query).hits) {
-      // The search index can still contain the names of trashed Mention targets.
-      const text = textOf(entries.get(entry.id));
-      const safe = excerpt ? excerptOf(text, words) : null;
-      if (excerpt && !safe) continue;
-      results.push({ ...summary(entry), alias, field, excerpt: safe ?? text.slice(0, 160) });
-      if (results.length === 50) break;
-    }
-    return answer(results);
+    // The normal search index includes Mentions of trashed Entries. Match against the visible text.
+    const affected = new Set((db.prepare(`
+      SELECT DISTINCT m.entry_id FROM mention m LEFT JOIN entry target ON target.id = m.target_id
+      WHERE target.id IS NULL OR target.trashed_at IS NOT NULL
+    `).all() as Array<{ entry_id: string }>).map(row => row.entry_id));
+    const { hits } = searchWorld(db, author, args.query ?? '', (id, plain) =>
+      affected.has(id) ? textOf(entries.get(id)) : plain);
+    return answer(hits.slice(0, 50).map(({ entry, alias, field, excerpt }) => ({
+      ...summary(entry), alias, field, excerpt: excerpt ?? textOf(entries.get(entry.id)).slice(0, 160),
+    })));
   }
 
   const active = entries.list();
@@ -95,7 +111,7 @@ export function queryWorld(db: WorldDb, world: WorldInfo, author: string, args: 
     const options = new Map(lists.flatMap(l => l.options.map(o => [o.id, o.name ?? builtinName('option', o.key)] as const)));
     const definitions = [...fields.filter(f => f.typeId === e.typeId), ...e.extraFields];
     return answer({
-      ...summary(e), aliases: e.aliases, timeSpan: period(e.timeSpan), text: textOf(e),
+      ...summary(e), aliases: e.aliases, timeSpan: period(e.timeSpan), text: textOf(e, caption => `[image: ${caption}]`),
       fields: definitions.map(f => {
         const value = e.values[f.id];
         return {
@@ -121,16 +137,17 @@ export function queryWorld(db: WorldDb, world: WorldInfo, author: string, args: 
       if (point) rows.push({ sort: -Infinity, data });
       return;
     }
-    // A one-date Event ends on that date, unlike an open-ended span.
     const end = span.end ?? span.start;
     if (point ? !relationAppliesAtPresent({ start: span.start, end }, from.value)
-      : (span.start.kind === 'date' && compareAtCommonGranularity(span.start.date, to.value) > 0)
-        || (end.kind === 'date' && compareAtCommonGranularity(end.date, from.value) < 0)) return;
+      : !touchesRange(span, from.value, to.value, world.present)) return;
     rows.push({ sort: datedBoundaryValue(span.start) ?? datedBoundaryValue(end) ?? Infinity, data });
   };
   for (const group of timeline(db, world.present, null).groups) {
     for (const row of group.rows) {
       if (row.kind !== 'entry') continue;
+      const lifespanEnd = row.timeSpan.end;
+      if (point && group.id === 'lifespans' && lifespanEnd?.kind === 'date'
+        && compareAtCommonGranularity(lifespanEnd.date, from.value) <= 0) continue;
       include(row.timeSpan, {
         ...summary(row.entry), group: group.id, timeSpan: period(row.timeSpan),
         age: point && group.id === 'lifespans' ? ageOf(row.timeSpan, from.value) : undefined,

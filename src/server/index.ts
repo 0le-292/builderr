@@ -7,7 +7,7 @@ import type { AppUpdates } from './app-updates';
 
 export interface RunningServer {
   url: string;
-  clearOpenWorld: () => void;
+  reportOpenWorld: (id: string | null) => void;
   updates?: AppUpdates;
   stop: () => Promise<void>;
 }
@@ -15,14 +15,14 @@ export interface RunningServer {
 export async function startServer(options: ServerOptions): Promise<RunningServer> {
   const { app, worlds, updates, ai } = createApp(options);
   // A busy AI port must not prevent the desktop app from opening.
-  await ai.start()?.catch(() => console.warn('AI Access could not start.'));
+  await ai.start().catch(() => console.warn('AI Access could not start.'));
   return new Promise((resolveStart) => {
     // Port 0: the system picks a free port. Only 127.0.0.1, never the network.
     const server: ServerType = serve({ fetch: app.fetch, hostname: '127.0.0.1', port: 0 }, (info: AddressInfo) => {
       resolveStart({
         url: `http://127.0.0.1:${info.port}`,
         updates,
-        clearOpenWorld: () => ai.selectWorld(null),
+        reportOpenWorld: (id) => ai.selectWorld(id),
         stop: async () => {
           await ai.stop();
           return new Promise<void>((resolveStop) => {

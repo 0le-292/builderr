@@ -7,6 +7,7 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 import { expect, it } from 'vitest';
 import { seedKethraReach } from '../scripts/kethra-reach';
 import { startServer } from '../src/server';
+import { calendarStart } from '../src/shared/calendar';
 import { tempDir, TOKEN, worldServer } from './helpers';
 
 async function freePort() {
@@ -44,6 +45,15 @@ it('serves only authenticated, read-only MCP queries for the World selected by t
     const config = { enabled: true, port, otherDevices: false };
     const { key } = await call('PUT', settings, config);
     expect(readFileSync(join(appDataDir, 'settings.json'), 'utf8')).not.toContain(key);
+    const busy = createServer();
+    await new Promise<void>(resolve => busy.listen(0, '127.0.0.1', resolve));
+    try {
+      const { port: occupiedPort } = busy.address() as AddressInfo;
+      await expect(call('PUT', settings, { ...config, port: occupiedPort, rotate: true })).rejects.toThrow();
+      expect(await call('GET', settings)).toEqual({ ...config, key, listening: true });
+    } finally {
+      await new Promise<void>(resolve => busy.close(() => resolve()));
+    }
     await server.stop();
     server = await startServer(options);
     const url = new URL(`http://127.0.0.1:${port}/mcp`);
@@ -69,7 +79,7 @@ it('serves only authenticated, read-only MCP queries for the World selected by t
     await call('PUT', '/api/app/author', { name: 'Mara' });
     const { world, ids } = await seedKethraReach(call, defaultWorldsDir);
     const base = `/api/worlds/${world.id}`;
-    await call('PUT', '/api/app/open-world', { id: world.id });
+    server.reportOpenWorld(world.id);
     expect(await read('world_overview')).toMatchObject({ name: 'Kethra Reach', present: '50260 GZ' });
     const ilya = { name: 'Ilya Corrin', type: 'Character' };
     expect(await read('get_entry', { name: ilya.name })).toMatchObject({ ...ilya, timeSpan: { start: { date: '50161 GZ', precision: 'circa' } } });
@@ -81,6 +91,9 @@ it('serves only authenticated, read-only MCP queries for the World selected by t
     const range = await read('timeline_between', { from: '50178', to: '50180' });
     expect(range).toContainEqual(expect.objectContaining({ name: 'Aren Corrin' }));
     expect(range).not.toContainEqual(expect.objectContaining({ name: 'Joint Border Authority' }));
+    server.reportOpenWorld(null);
+    expect(await read('world_overview', {}, true)).toBe('No world is open in Builderr.');
+    server.reportOpenWorld(world.id);
     await call('POST', `${base}/entries/${ids.get(ilya.name)}/trash`);
     expect(await read('get_entry', { id: ids.get(ilya.name) }, true)).toBe('Entry not found.');
     expect(JSON.stringify(await read('at_date', { date: '50214' }))).not.toContain(ilya.name);
@@ -123,8 +136,39 @@ it('projects mentions and captions without exposing Trash, images, authors or wr
   expect(await query(`tool=get_entry&id=${pilot.id}`)).toMatchObject({ text: 'Harbour\n[image: An old map]' });
   expect(await query(`tool=get_entry&id=${port.id}`)).toMatchObject({ mentionedIn: [{ name: 'Pilot' }] });
   expect(await query('tool=search_entries&query=Lost')).toEqual([]);
+  expect(await query('tool=search_entries&query=Harbour%20Lost')).toEqual([]);
   expect(await query('tool=search_entries&query=Harbour')).toContainEqual(expect.objectContaining({ name: 'Pilot' }));
   expect(logSize()).toEqual(before);
+});
+
+it('restarts enabled access with a fresh key when protected storage is unavailable', async () => {
+  const appDataDir = tempDir();
+  const options = { appDataDir, defaultWorldsDir: tempDir(), token: TOKEN };
+  const settings = '/api/app/ai-access';
+  const authorization = `Bearer ${TOKEN}`;
+  const port = await freePort();
+  let server = await startServer(options);
+  try {
+    const enabled = await fetch(server.url + settings, {
+      method: 'PUT',
+      headers: { authorization, 'content-type': 'application/json' },
+      body: JSON.stringify({ enabled: true, port, otherDevices: false }),
+    });
+    expect(enabled.ok).toBe(true);
+    const { key } = await enabled.json() as { key: string };
+    expect(typeof key).toBe('string');
+    expect(readFileSync(join(appDataDir, 'settings.json'), 'utf8')).not.toContain(key);
+
+    await server.stop();
+    server = await startServer(options);
+    const restarted = await fetch(server.url + settings, { headers: { authorization } });
+    expect(await restarted.json()).toMatchObject({
+      enabled: true, listening: true, port, key: expect.any(String),
+    });
+    expect((await fetch(`http://127.0.0.1:${port}/mcp`, { headers: { authorization: `Bearer ${key}` } })).status).toBe(401);
+  } finally {
+    await server.stop();
+  }
 });
 
 it('pages by type, caps search hits and treats a single-date Event as a point', async () => {
@@ -141,4 +185,28 @@ it('pages by type, caps search hits and treats a single-date Event as a point', 
   expect(await query('tool=at_date&date=3.50214')).toMatchObject([{ name: 'Departure' }]);
   expect(await query('tool=at_date&date=50215')).toEqual([]);
   expect(await query('tool=timeline_between&from=50215&to=50216')).toEqual([]);
+});
+
+it('matches uncertain Timeline dates and uses the Present and death dates consistently', async () => {
+  const s = await worldServer();
+  const query = async (args: string) => JSON.parse((await s.call('GET', `${s.base}/ai-access?${args}`)).body.text);
+  const year = (year: number) => ({ value: calendarStart(year), granularity: 'year' });
+  const exact = (value: number) => ({ kind: 'date', precision: 'exact', date: year(value) });
+  const setTime = async (id: string, span: unknown) =>
+    expect((await s.call('PUT', `${s.base}/entries/${id}/time-span`, span)).status).toBe(200);
+  const event = await s.create('Lost expedition', 'event');
+  await setTime(event.id, {
+    start: { kind: 'date', precision: 'between', date: year(50190), date2: year(50200) },
+  });
+  const pilot = await s.create('Retired pilot');
+  await setTime(pilot.id, { start: exact(50170), end: exact(50207) });
+  const organization = await s.create('Trade league', 'organization');
+  await setTime(organization.id, { start: exact(50200), end: { kind: 'open' } });
+
+  expect(await query('tool=timeline_between&from=50199&to=50199')).toContainEqual(
+    expect.objectContaining({ name: event.name, timeSpan: { start: { precision: 'between', date: '50190 GZ', date2: '50200 GZ' } } }),
+  );
+  expect(await query('tool=timeline_between&from=50215&to=50216')).toEqual([]);
+  expect(await query('tool=at_date&date=50206')).toContainEqual(expect.objectContaining({ name: pilot.name }));
+  expect(await query('tool=at_date&date=50207')).not.toContainEqual(expect.objectContaining({ name: pilot.name }));
 });

@@ -106,14 +106,6 @@ export function createApp(options: ServerOptions) {
     return { text: result.text, isError: result.isError };
   }, options.sessionProtection);
 
-  app.put('/api/app/open-world', async (c) => {
-    const id = (await readJson(c))?.id;
-    if (id !== null && (typeof id !== 'string' || (!UUID_PATTERN.test(id) && !remoteWorldKey(id)))) {
-      return fail(c, 'invalid_input');
-    }
-    ai.selectWorld(id);
-    return c.body(null, 204);
-  });
   app.get('/api/app/ai-access', (c) => c.json(ai.state()));
   app.put('/api/app/ai-access', async (c) => {
     const body = await readJson(c);

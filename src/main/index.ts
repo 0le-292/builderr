@@ -11,6 +11,7 @@ import { pipeline } from 'node:stream/promises';
 import { join } from 'node:path';
 import en from '../renderer/src/i18n/en.json';
 import { THEME_SURFACE, DEFAULT_THEME } from '../shared/design.generated';
+import { UUID_PATTERN } from '../shared/server-api';
 import { worldFolderName } from '../shared/validation';
 import { remoteWorldKey } from '../server/connected-servers';
 import { isWebAddress } from '../shared/web-address';
@@ -202,10 +203,18 @@ async function start(): Promise<void> {
   };
   ipcMain.on(IPC.closeAnswering, answering);
   ipcMain.on(IPC.readyToClose, finishClose);
-  win.webContents.on('render-process-gone', () => server?.clearOpenWorld());
-  win.webContents.on('did-start-loading', () => server?.clearOpenWorld());
+  const reportOpenWorld = (event: IpcMainEvent, id: unknown) => {
+    if (!win || event.sender !== win.webContents || event.senderFrame !== win.webContents.mainFrame) return;
+    if (id === null || (typeof id === 'string' && (UUID_PATTERN.test(id) || remoteWorldKey(id)))) {
+      server?.reportOpenWorld(id);
+    }
+  };
+  ipcMain.on(IPC.reportOpenWorld, reportOpenWorld);
+  win.webContents.on('render-process-gone', () => server?.reportOpenWorld(null));
+  win.webContents.on('did-start-loading', () => server?.reportOpenWorld(null));
   win.once('closed', () => {
-    server?.clearOpenWorld();
+    server?.reportOpenWorld(null);
+    ipcMain.removeListener(IPC.reportOpenWorld, reportOpenWorld);
     clearTimeout(answerTimer);
     ipcMain.removeListener(IPC.closeAnswering, answering);
     ipcMain.removeListener(IPC.readyToClose, finishClose);

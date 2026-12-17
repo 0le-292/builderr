@@ -1,4 +1,5 @@
 export const IPC = {
+  reportOpenWorld: 'wb:report-open-world',
   worldZipStarted: 'wb:world-zip-started',
   saveWorldZip: 'wb:save-world-zip',
   pickFolder: 'wb:pick-folder',

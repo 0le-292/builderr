@@ -31,7 +31,7 @@ const noWorld = 'No world is open in Builderr.';
 export class AiAccess {
   private listener?: Server;
   private key: string | null;
-  private world: string | null = null;
+  private world: { id: string } | null = null;
   private pending = Promise.resolve();
   private stopped = false;
 
@@ -41,28 +41,45 @@ export class AiAccess {
   }
 
   selectWorld(id: string | null) {
-    this.world = id;
+    if (id !== this.world?.id) this.world = id === null ? null : { id };
   }
 
   state() {
     return { ...this.settings.get().aiAccess, key: this.key, listening: !!this.listener?.listening };
   }
 
-  start() {
+  async start() {
     const { aiAccess } = this.settings.get();
-    if (this.key) return this.listen(aiAccess, this.key);
+    if (this.key) this.listener = await this.listen(aiAccess, this.key);
+    else if (aiAccess.enabled) await this.configure(aiAccess);
   }
 
   configure(config: AiAccessSettings, rotate = false) {
-    // Serialize port changes and key rotation, including requests arriving during startup.
+    // Serialize port changes and key rotation.
     const change = this.pending.then(async () => {
       if (this.stopped) return;
       const key = rotate || (config.enabled && !this.key) ? randomBytes(32).toString('base64url') : this.key;
       const encrypted = key && this.protection?.encrypt(key) || null;
-      this.closeListener();
-      this.settings.setAiAccess(config, encrypted);
+      const previous = this.listener;
+      const oldConfig = this.settings.get().aiAccess;
+      const samePort = previous !== undefined && config.port === oldConfig.port;
+      let next: Server | undefined;
+      // The old listener can stay live during a port change until the new bind succeeds.
+      if (samePort) {
+        this.listener = undefined;
+        await this.closeListener(previous);
+      }
+      try {
+        if (key) next = await this.listen(config, key);
+        this.settings.setAiAccess(config, encrypted);
+      } catch (error) {
+        await this.closeListener(next);
+        if (samePort && this.key) this.listener = await this.listen(oldConfig, this.key).catch(() => undefined);
+        throw error;
+      }
+      this.listener = next;
       this.key = key;
-      if (key) await this.listen(config, key);
+      if (!samePort) await this.closeListener(previous);
     });
     this.pending = change.catch(() => {});
     return change;
@@ -72,11 +89,11 @@ export class AiAccess {
   // Never bind to the network or run a World query while disabled.
   private async listen(config: AiAccessSettings, key: string) {
     const listener = this.createListener(config, key);
-    this.listener = listener;
     await new Promise<void>((resolve, reject) => {
       listener.once('error', reject);
       listener.listen(config.port, config.enabled && config.otherDevices ? undefined : '127.0.0.1', () => resolve());
     });
+    return listener;
   }
 
   private createListener(config: AiAccessSettings, key: string) {
@@ -102,9 +119,9 @@ export class AiAccess {
           const params = new URLSearchParams();
           for (const [name, value] of Object.entries(args)) params.set(name, String(value));
           params.set('tool', tool);
-          const id = this.world;
-          const result = id ? await this.query(id, params).catch(() => problem('Cannot read the open world.')) : problem(noWorld);
-          const safe = this.listener !== listener ? problem(off) : id !== this.world ? problem(noWorld) : result;
+          const world = this.world;
+          const result = world ? await this.query(world.id, params).catch(() => problem('Cannot read the open world.')) : problem(noWorld);
+          const safe = this.listener !== listener ? problem(off) : world !== this.world ? problem(noWorld) : result;
           return { content: [{ type: 'text' as const, text: safe.text }], isError: safe.isError };
         });
       }
@@ -116,15 +133,19 @@ export class AiAccess {
     return listener;
   }
 
-  private closeListener() {
-    this.listener?.close();
-    this.listener?.closeAllConnections();
-    this.listener = undefined;
+  private async closeListener(listener?: Server) {
+    if (!listener) return;
+    await new Promise<void>((resolve) => {
+      listener.close(() => resolve());
+      listener.closeAllConnections();
+    });
   }
 
   async stop() {
     this.stopped = true;
     await this.pending;
-    this.closeListener();
+    const listener = this.listener;
+    this.listener = undefined;
+    await this.closeListener(listener);
   }
 }
