@@ -5,7 +5,7 @@
  * Raised only when an app and a server of different versions can no longer work
  * together. The app compares it when connecting ("Server needs update" / "Please update Builderr").
  */
-export const INTERFACE_VERSION = 5;
+export const INTERFACE_VERSION = 6;
 
 /** Answered without signing in. */
 export interface ServerInfo {

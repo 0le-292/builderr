@@ -197,6 +197,15 @@ export async function serverModeScreenshots({ launch, quit, shot, check, worldsD
     const familyLabels = () => page.locator('.family-card, .family-line-label, .family-pair-years').allTextContents();
     const timelineLabels = () => page.locator('.timeline-row-names, .timeline-row-date').allTextContents();
     await openEntry('Ilya Corrin');
+    const familyDialog = await proposeFamilyRename(page);
+    const relatives = familyDialog.getByRole('checkbox');
+    check(await relatives.count() === 5 && await familyDialog.locator('input:checked').count() === 5,
+      'all five Corrin relatives start selected in a Local World');
+    await familyDialog.getByText('child of Aren Corrin', { exact: true }).waitFor();
+    await shot(page, 'm9.3-family-name');
+    await page.keyboard.press('Escape');
+    await familyDialog.waitFor({ state: 'hidden' });
+    check((await api(`${localBase}/entries/${ilya.id}`)).name === 'Ilya Corrin', 'Escape cancels the entire rename');
     await button('Family tree').click();
     await page.locator('.family-card').first().waitFor();
     const localFamilyLabels = await familyLabels();
@@ -638,6 +647,15 @@ async function inlineImageClipboard({ page, app, button, dialog, check, shot, sw
   await shot(page, 'm6.6-inline-image-local-copy');
 }
 
+async function proposeFamilyRename(page) {
+  await page.locator('.entry-title-button').click();
+  await page.locator('.entry-title-input').fill('Ilya Corran');
+  await page.keyboard.press('Enter');
+  const dialog = page.getByRole('dialog', { name: 'Also rename family members?' });
+  await dialog.waitFor();
+  return dialog;
+}
+
 /**
  * Working at the same time (M6.5). Mara works in the app; Tarin Sol is a second program
  * that talks to the server directly.
@@ -676,6 +694,32 @@ async function liveScreenshots({ page, app, shot, check, button, dialog, openEnt
       db.close();
     }
   };
+
+  await openEntry('Ilya Corrin');
+  await proposeFamilyRename(page);
+  await page.keyboard.press('Enter');
+  await page.getByRole('heading', { name: 'Ilya Corran', exact: true }).waitFor();
+  const names = async () => (await asTarin('GET', '/entries')).body.map((e) => e.name);
+  check((await names()).filter((name) => name.endsWith(' Corran')).length === 1, 'Enter renames only Ilya');
+  await button('Undo').click();
+  await page.getByRole('heading', { name: 'Ilya Corrin', exact: true }).waitFor();
+
+  const familyDialog = await proposeFamilyRename(page);
+  await familyDialog.getByRole('checkbox', { name: 'Mira Corrin' }).uncheck();
+  const kael = (await asTarin('GET', '/entries')).body.find((entry) => entry.name === 'Kael Corrin');
+  await asTarin('PUT', `/entries/${kael.id}/lock`);
+  await button('Rename selected (4)', familyDialog).click();
+  await page.getByText('Not renamed: Kael Corrin (Tarin Sol is editing)', { exact: true }).waitFor();
+  const changedNames = await names();
+  check(changedNames.includes('Mira Corrin') && changedNames.includes('Kael Corrin') &&
+    changedNames.filter((name) => name.endsWith(' Corran')).length === 4, 'only selected, unlocked relatives are renamed');
+  await page.locator('.entry-editor [data-placeholder*="Ilya Corran"]').waitFor();
+  await shot(page, 'm9.3-family-skipped');
+  await button('Undo').click();
+  await page.getByRole('heading', { name: 'Ilya Corrin', exact: true }).waitFor();
+  await page.locator('.entry-editor [data-placeholder*="Ilya Corrin"]').waitFor();
+  check((await names()).filter((name) => name.endsWith(' Corrin')).length === 6, 'one Undo restores every changed name');
+  await asTarin('DELETE', `/entries/${kael.id}/lock`);
 
   await openEntry('Kethra IV');
   await page.locator('.sync-line.is-saved').waitFor();

@@ -27,7 +27,7 @@ interface Options {
   /** Always the current World; read when the suggestion list opens or changes. */
   world: RefObject<EditorWorld>;
   /** Name of the Entry, for the empty-text hint. */
-  entryName: string;
+  entryName: () => string;
   worldId: string;
   clipboardSourceId: string;
   chooseImage?: () => void;
@@ -57,7 +57,7 @@ export function editorExtensions({ world, entryName, worldId, clipboardSourceId,
       HTMLAttributes: { class: 'web-link', target: null, rel: 'noopener noreferrer' },
     }),
     TableKit.configure({ table: { resizable: false } }),
-    Placeholder.configure({ placeholder: t('editor.placeholder', { name: entryName }) }),
+    Placeholder.configure({ placeholder: () => t('editor.placeholder', { name: entryName() }) }),
     Mention.extend({
       name: MENTION_NODE,
       addNodeView: () => ReactNodeViewRenderer(MentionView, { as: 'span' }),

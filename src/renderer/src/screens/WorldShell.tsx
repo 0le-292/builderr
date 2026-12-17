@@ -23,6 +23,8 @@ import { Button, useScrollingClass } from '../ui/components';
 import { isTextTarget, requestContextMenu, type MenuEntry } from '../ui/ContextMenu';
 import { DashboardPage, type DashboardSettings } from './DashboardPage';
 import { EntryPage } from './EntryPage';
+import type { FamilyRename, FamilyRenameResult } from '../../../shared/family-name';
+import { FamilyRenameDialog, familyRenameNotice, type FamilyProposal } from './FamilyRenameDialog';
 import { FamilyTreePage } from './FamilyTreePage';
 import { NetworkPage, newNetworkMemory, prepareStructureNetwork, type NetworkMemory } from './NetworkPage';
 import { NewEntryDialog } from './NewEntryDialog';
@@ -51,6 +53,7 @@ interface Props {
 }
 
 type UndoNotice =
+  | { kind: 'family'; id: string; input: FamilyRename; message: string }
   | { kind: 'entry'; entry: EntryDetail }
   | { kind: 'relation'; relation: RelationInfo; name: string }
   | { kind: 'image'; entryId: string; imageId: string };
@@ -101,6 +104,9 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
   /** Set while the "New entry" dialog was opened from the editor's suggestion list. */
   const [newEntryName, setNewEntryName] = useState<string | null>(null);
   const fromEditor = useRef<((created: EntrySummary | null) => void) | null>(null);
+  const [familyProposal, setFamilyProposal] = useState<FamilyProposal | null>(null);
+  const closeFamilyDialog = useCallback(() => setFamilyProposal(null), []);
+  const [nameEdit, setNameEdit] = useState<FamilyRenameResult['changed'][number]>();
   const [undoNotice, setUndoNotice] = useState<UndoNotice | null>(null);
   const [undoError, setUndoError] = useState<string | null>(null);
   const [undoBusy, setUndoBusy] = useState(false);
@@ -523,12 +529,25 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
     setUndoNotice({ kind: 'relation', relation, name });
   };
 
+  const applyFamilyRename = ({ changed }: FamilyRenameResult) => {
+    const edits = new Map(changed.map((edit) => [edit.id, edit]));
+    setEntries((list) => list?.map((e) => {
+      const edit = edits.get(e.id);
+      return edit ? { ...e, name: edit.name, updatedAt: edit.updatedAt } : e;
+    }) ?? null);
+    setNameEdit(edits.get(selectedRef.current ?? ''));
+    setConnectionsRevision((n) => n + 1);
+    setEditRevision((n) => n + 1);
+  };
+
   const undo = async () => {
     if (!undoNotice || undoBusy || trashBusy || (undoNotice.kind === 'image' && imageWork.current)) return;
     setUndoBusy(true);
     setUndoError(null);
     try {
-      if (undoNotice.kind === 'entry') {
+      if (undoNotice.kind === 'family') {
+        applyFamilyRename(await api.renameFamily(world.id, undoNotice.id, undoNotice.input, true));
+      } else if (undoNotice.kind === 'entry') {
         const restored = await restoreFromTrash(undoNotice.entry.id);
         openEntry(restored.id, restored.typeId);
       } else if (undoNotice.kind === 'image') {
@@ -992,6 +1011,8 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
               onTimeline={() => openTimeline(selected.id)}
               onCreateEntry={createFromEditor}
               onChanged={upsert}
+              onFamilyRename={setFamilyProposal}
+              nameEdit={nameEdit?.id === selected.id ? nameEdit : undefined}
               onTypes={setCatalog}
               onTrash={(e) => void moveToTrash(e.id)}
               onMissing={() => setSelectedId(null)}
@@ -1005,10 +1026,29 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
         </div>
       </main>
 
+      {familyProposal && (
+        <FamilyRenameDialog worldId={world.id} proposal={familyProposal} onClose={closeFamilyDialog}
+          onSaved={(input, result) => {
+            applyFamilyRename(result);
+            const renamed = new Set(result.changed.map((edit) => edit.id));
+            setUndoError(null);
+            setUndoNotice({
+              kind: 'family', id: familyProposal.id, message: familyRenameNotice(result),
+              input: { ...input, relatives: input.relatives.filter((r) => renamed.has(r.id)) },
+            });
+            // Clicking away from the title may already have opened another Entry.
+            if (remote && selectedRef.current !== familyProposal.id) {
+              void api.releaseEntry(world.id, familyProposal.id).catch(() => undefined);
+            }
+            closeFamilyDialog();
+          }}
+        />
+      )}
+
       {undoNotice && (
         <div className="toast undo-toast text-ui" role="status">
           <span>
-            {undoError ?? (undoNotice.kind === 'entry'
+            {undoError ?? (undoNotice.kind === 'family' ? undoNotice.message : undoNotice.kind === 'entry'
               ? t('entry.trashed', { name: undoNotice.entry.name })
               : undoNotice.kind === 'relation' ? t('connections.removed', { name: undoNotice.name }) : t('images.removed'))}
           </span>

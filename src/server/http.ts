@@ -27,6 +27,7 @@ const STATUS: Partial<Record<ErrorCode, ContentfulStatusCode>> = {
   relation_group_not_found: 404,
   email_taken: 409,
   // Conflicts the interface answers with a question ("Replace?", "Delete 40 connections?") or a list.
+  family_changed: 409,
   entry_image_changed: 409,
   world_folder_exists: 409,
   relation_single_target: 409,
