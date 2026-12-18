@@ -61,9 +61,19 @@
   background: var(--marker-bg);
   border: var(--line-width) solid var(--line);
 }
+.atlas-badge {
+  position: absolute;
+  top: calc(-1 * var(--space-2));
+  right: calc(-1 * var(--space-3));
+  padding: calc(var(--space-1) / 2);
+  border: var(--line-width) solid var(--marker-line);
+  border-radius: var(--radius-sm);
+  background: var(--marker-bg);
+  color: var(--ink-secondary);
+  line-height: 0;
+}
 .is-fit .atlas-marker:not([aria-pressed="true"], :hover, :focus-visible) .atlas-name { display: none; }
 .atlas-marker:is(:hover, :focus-visible) { z-index: 1; }
-.atlas-name .wb-icon { color: var(--ink-secondary); }
 .atlas-marker[aria-pressed="true"] {
   --marker-bg: var(--surface-active);
   --marker-line: var(--accent-text);
@@ -76,6 +86,8 @@
   pointer-events: none;
   outline: var(--focus-ring-width) solid var(--marker-line);
   outline-offset: var(--space-1);
+  /* A band in the theme's surface behind the ring keeps it visible on light and dark images. */
+  box-shadow: 0 0 0 calc(var(--space-1) + 2 * var(--focus-ring-width)) var(--surface);
 }
 .atlas-marker:focus-visible {
   outline: var(--focus-ring-width) solid var(--focus-ring);

@@ -21,6 +21,8 @@ const markers = [
 ];
 const missing = [['Ashfall Region', 'Region'], ['Blackglass Reach', 'Region'], ['Halcyon Gate', 'Station']];
 const path = ['Kethra Sector', 'Kethra System', 'Kethra IV'];
+// Views that put the light example image under a theme it was not drawn for.
+const lightImage = ['light-map', 'chalk'];
 
 function AtlasSidebar({ entry }) {
   const favorites = [
@@ -88,15 +90,18 @@ function PlanetMap({ view, onZoom }) {
 
   return h('div', { className: 'network-canvas atlas-viewport' },
     h('div', { ref: sheet, style: { '--map-ratio': mapWidth / mapHeight }, className: 'atlas-sheet' + (overview ? ' is-fit' : '') },
-      h('canvas', { width: mapWidth, height: mapHeight, ref: drawRelief, 'aria-label': 'Kethra IV' }),
+      // A light image stays light in every theme: the author's picture never follows the theme.
+      h('canvas', { width: mapWidth, height: mapHeight, ref: drawRelief, 'aria-label': 'Kethra IV',
+        'data-theme': lightImage.includes(view) ? 'paper' : undefined }),
       markers.map(({ name, type, x, y, map, ended }) => {
-        const selected = name === 'Port Vale' && ['atlas', 'paper', 'overview', 'marker'].includes(view);
+        const selected = name === 'Port Vale' && ['atlas', 'paper', 'overview', 'marker', ...lightImage].includes(view);
         return h('button', {
           key: name, className: 'atlas-marker' + (ended ? ' is-ended' : ''),
           style: { left: x + '%', top: y + '%' }, 'aria-pressed': selected, 'aria-label': name + ', ' + type + (map ? ', has a map' : '')
         }, h(W.TypeTag, { type, label: type[0].toUpperCase() + type.slice(1), variant: 'icon' }),
-        h('span', { className: 'atlas-name text-ui-strong' },
-          name, map && h(DraftIcon, { name: 'map' })));
+        // The map badge sits on the circle, so it stays visible when the names are hidden.
+        map && h('span', { className: 'atlas-badge', 'aria-hidden': true }, h(DraftIcon, { name: 'map' })),
+        h('span', { className: 'atlas-name text-ui-strong' }, name));
       })));
 }
 
@@ -170,7 +175,7 @@ function EmptyAtlas({ place }) {
       : 'Open a place and choose “Add map” to create your first map'),
     place && h(Fragment, null,
       h('p', { className: 'text-caption m5-muted' }, 'PNG, JPG, WebP or GIF up to 100 MB'),
-      h(W.Button, { icon: 'plus' }, 'Add map')));
+      h(W.Button, null, 'Choose file…')));
 }
 
 function PlacePage({ hasMap }) {
@@ -185,10 +190,11 @@ function PlacePage({ hasMap }) {
     h(W.EntryHeader, { type: 'place', typeLabel: 'Place', name: 'Port Vale',
       aliasesLabel: 'Also known as', aliases: ['The Vale'], meta: 'Last edited by Mara, 3 days ago',
       actions: h(Fragment, null,
+        // Own views of this place first, then "where is it elsewhere".
         h(Tool, { icon: 'network' }, 'Network'),
+        hasMap ? h(Tool, { icon: 'map' }, 'Map') : h(Tool, { icon: 'plus' }, 'Add map'),
         h(Tool, { icon: 'timeline' }, 'Show on timeline'),
         h(Tool, { icon: 'place' }, 'Show on map'),
-        hasMap ? h(Tool, { icon: 'map' }, 'Map') : h(Tool, { icon: 'plus' }, 'Add map'),
         h(IconButton, { icon: 'star', label: 'Add to favorites' }),
         h(IconButton, { icon: 'more', label: 'More actions' })) }),
     h('div', { className: 'entry-body' },
