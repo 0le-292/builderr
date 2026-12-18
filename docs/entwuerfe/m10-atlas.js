@@ -1,7 +1,7 @@
 /* Static drafts, using the M5 window and the app's diagram and entry layouts. */
 glyphs.dashboard = '<rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/>';
 glyphs.map = '<path d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3z M9 3v15 M15 6v15"/>';
-glyphs.minus = '<path d="M5 12h14"/>';
+glyphs.minus = glyphs.divider;
 glyphs.grip = '<path d="M9 5h.01 M15 5h.01 M9 12h.01 M15 12h.01 M9 19h.01 M15 19h.01"/>';
 
 const markers = [
@@ -16,7 +16,7 @@ const markers = [
   { name: 'Cinderbank', type: 'place', x: 20, y: 59 },
   { name: 'Ember Quay', type: 'place', x: 36.3, y: 77.5 },
   { name: 'Blackglass', type: 'place', x: 76, y: 15 },
-  { name: 'Neri Asko', type: 'character', x: 79, y: 18 },
+  { name: 'Neri Asko', type: 'character', x: 86, y: 18 },
   { name: 'White Cairn', type: 'place', x: 87, y: 89 }
 ];
 const missing = [['Ashfall Region', 'Region'], ['Blackglass Reach', 'Region'], ['Halcyon Gate', 'Station']];
@@ -43,7 +43,7 @@ function Tool({ icon, children, ...props }) {
     icon && h(DraftIcon, { name: icon }), children);
 }
 
-function MapHeader({ view }) {
+function MapHeader({ view, zoom }) {
   const drop = view === 'drop';
   const fit = view === 'overview';
   const trail = drop ? [...path, 'Port Vale'] : path;
@@ -61,10 +61,10 @@ function MapHeader({ view }) {
               .map(([name, typeLabel]) => ({ name, typeLabel, type: 'place' })) })))),
     !drop && h('div', { className: 'network-tools' },
       h(Tool, { icon: 'plus' }, 'Add marker…'),
-      h(Tool, { 'aria-pressed': view === 'places' }, 'Not on map yet', h('span', { className: 'text-caption m5-muted' }, missing.length)),
+      h(Tool, { 'aria-pressed': view === 'places' }, 'Not on map yet', h('span', { className: 'text-caption m5-muted wb-number' }, missing.length)),
       h('div', { className: 'network-levels atlas-zoom', role: 'group', 'aria-label': 'Zoom' },
         h(Tool, { disabled: fit, 'aria-label': 'Zoom out' }, h(DraftIcon, { name: 'minus' })),
-        h('span', { className: 'network-level text-ui wb-number' }, fit ? '49%' : '100%'),
+        h('span', { className: 'network-level text-ui wb-number' }, zoom + '%'),
         h(IconButton, { icon: 'plus', label: 'Zoom in' }),
         h(Tool, null, 'Fit to view')),
       h('div', { className: 'menu-anchor' },
@@ -74,16 +74,26 @@ function MapHeader({ view }) {
           h(MenuItem, { icon: 'trash', label: 'Remove map' })))));
 }
 
-function PlanetMap({ view }) {
+function PlanetMap({ view, onZoom }) {
   const overview = view === 'overview';
-  return h('div', { className: 'network-canvas' },
-    h('div', { className: 'atlas-sheet' + (overview ? ' is-fit' : '') },
+  const sheet = React.useRef(null);
+  React.useLayoutEffect(() => {
+    if (!overview) return;
+    const observer = new ResizeObserver(([entry]) => {
+      onZoom(Math.round(100 * entry.contentRect.width / mapWidth));
+    });
+    observer.observe(sheet.current);
+    return () => observer.disconnect();
+  }, [overview, onZoom]);
+
+  return h('div', { className: 'network-canvas atlas-viewport' },
+    h('div', { ref: sheet, style: { '--map-ratio': mapWidth / mapHeight }, className: 'atlas-sheet' + (overview ? ' is-fit' : '') },
       h('canvas', { width: mapWidth, height: mapHeight, ref: drawRelief, 'aria-label': 'Kethra IV' }),
       markers.map(({ name, type, x, y, map, ended }) => {
         const selected = name === 'Port Vale' && ['atlas', 'paper', 'overview', 'marker'].includes(view);
         return h('button', {
           key: name, className: 'atlas-marker' + (ended ? ' is-ended' : ''),
-          style: { left: x + '%', top: y + '%' }, 'aria-pressed': selected, 'aria-label': name + ', ' + type
+          style: { left: x + '%', top: y + '%' }, 'aria-pressed': selected, 'aria-label': name + ', ' + type + (map ? ', has a map' : '')
         }, h(W.TypeTag, { type, label: type[0].toUpperCase() + type.slice(1), variant: 'icon' }),
         h('span', { className: 'atlas-name text-ui-strong' },
           name, map && h(DraftIcon, { name: 'map' })));
@@ -105,12 +115,13 @@ function AtlasDraft({ view }) {
 }
 
 function Atlas({ view }) {
+  const [zoom, setZoom] = React.useState(100);
   if (view === 'empty') return h(EmptyAtlas);
   return h('section', { className: 'network-page' },
-    h(MapHeader, { view }),
+    h(MapHeader, { view, zoom }),
     view === 'drop' ? h(EmptyAtlas, { place: true }) :
       h('div', { className: 'structure-content' },
-        h(PlanetMap, { view }),
+        h(PlanetMap, { view, onZoom: setZoom }),
         view === 'marker' && h(MarkerDetails),
         view === 'places' && h(MissingPlaces)));
 }
@@ -140,14 +151,14 @@ function MissingPlaces() {
     h('div', { className: 'atlas-row' },
       h('h2', { className: 'text-title' }, 'Not on map yet'),
       h(IconButton, { icon: 'x', label: 'Close list' })),
-    h('p', { className: 'text-ui form-text' }, 'Drag a place onto the map of Kethra IV.'),
+    h('p', { className: 'text-ui form-text' }, 'Drag a place onto the map of Kethra IV'),
     h('ul', { className: 'atlas-list text-ui' }, missing.map(([name, kind]) =>
       h('li', { key: name, className: 'atlas-item', draggable: true },
         h(DraftIcon, { name: 'grip' }), h(W.EntryLink, { type: 'place', name }),
         h('span', { className: 'text-caption m5-muted' }, kind)))),
     h('div', { className: 'atlas-more' },
       h(W.Button, { size: 'sm', icon: 'plus' }, 'Add marker…'),
-      h('p', { className: 'text-caption m5-muted' }, 'Search all entries in Kethra Reach.')));
+      h('p', { className: 'text-caption m5-muted' }, 'Search all entries in Kethra Reach')));
 }
 
 function EmptyAtlas({ place }) {
@@ -155,8 +166,8 @@ function EmptyAtlas({ place }) {
     h(DraftIcon, { name: place ? 'image' : 'map' }),
     h('h2', { className: 'text-title' }, place ? 'Add a map of Port Vale' : 'No maps yet'),
     h('p', { className: 'text-ui form-text' }, place
-      ? 'Drop an image here or choose a file.'
-      : 'Open a place and choose “Add map” to create your first map.'),
+      ? 'Drop an image here or choose a file'
+      : 'Open a place and choose “Add map” to create your first map'),
     place && h(Fragment, null,
       h('p', { className: 'text-caption m5-muted' }, 'PNG, JPG, WebP or GIF up to 100 MB'),
       h(W.Button, { icon: 'plus' }, 'Add map')));
