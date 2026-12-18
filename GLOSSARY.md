@@ -243,6 +243,10 @@ _Avoid_: Planetenseite, Ortsseite
 Ein Bild, das zu genau einem **Place** gehört, z. B. die Sternenkarte eines Sektors oder der Stadtplan einer City. Jeder **Place** hat höchstens eine **Map**. Das Bild ist eine **Image File** und lässt sich austauschen.
 _Avoid_: Karten-Eintrag, Layer, Plan
 
+**Map Version** (Kartenfassung):
+Verkleinerte Fassung der **Image File** einer **Map**, höchstens 8192 Pixel an der längsten Seite, im Welt-Ordner unter `images/map/`. Der **Atlas** zeigt sie ab etwa Bildschirmgröße, darunter die kleinere Vorschau. Das Original bleibt unverändert. Fehlt sie (z. B. in einer älteren Kopie), erzeugt der Server sie beim ersten Abruf neu.
+_Avoid_: Kachel, Zoomstufe
+
 **Marker** (Markierung):
 Ein Punkt auf einer **Map**, der auf einen **Entry** zeigt. Ein **Marker** sagt nur, wo der **Entry** im Bild liegt. Er ist keine **Relation** und legt nie eine an. Seine Lage gilt relativ zum Bild und bleibt beim Austausch des Bildes erhalten. Zeigt er auf einen **Place** mit eigener **Map**, führt er zu dieser **Map**.
 _Avoid_: Pin, Pinnadel, Wegpunkt

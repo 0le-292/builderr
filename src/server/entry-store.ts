@@ -202,7 +202,8 @@ export class EntryStore {
 
   /**
    * Delete Forever: removes an Entry in the Trash with its Field values, Extra Fields,
-   * Aliases, time, Favorites, Revisions and all its Relations. Cannot be undone.
+   * Aliases, time, Favorites, Revisions, all its Relations, its Map with the Markers on it and
+   * its Markers on other Maps. The Places of those Maps get no 'map' row: 'delete_forever' says it. Cannot be undone.
    */
   deleteForever(id: string): void {
     transaction(this.db, () => {
