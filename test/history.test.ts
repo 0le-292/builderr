@@ -36,6 +36,17 @@ describe('back and forward', () => {
     expect(h.back()).toEqual(entry('Kira'));
   });
 
+  it('replaces an empty Atlas with its first Map and visits each subsequent Map', () => {
+    const h = new NavHistory();
+    h.visit(dashboard);
+    h.visit({ kind: 'atlas', id: null });
+    h.visit({ kind: 'atlas', id: 'planet' });
+    h.visit({ kind: 'atlas', id: 'city' });
+    expect(h.back()).toEqual({ kind: 'atlas', id: 'planet' });
+    expect(h.back()).toEqual(dashboard);
+    expect(h.forward()).toEqual({ kind: 'atlas', id: 'planet' });
+  });
+
   it('opening the same page again adds no step', () => {
     const h = new NavHistory();
     h.visit(dashboard);

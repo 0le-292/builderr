@@ -21,6 +21,8 @@ import { NavHistory, type Place } from '../navigation/history';
 import type { DiagramViewport } from '../ui/diagram-zoom';
 import { Button, useScrollingClass } from '../ui/components';
 import { isTextTarget, requestContextMenu, type MenuEntry } from '../ui/ContextMenu';
+import { AtlasPage, type MarkerUndo } from './AtlasPage';
+import { firstMap } from '../atlas/layout';
 import { DashboardPage, type DashboardSettings } from './DashboardPage';
 import { EntryPage } from './EntryPage';
 import type { FamilyRename, FamilyRenameResult } from '../../../shared/family-name';
@@ -53,12 +55,13 @@ interface Props {
 }
 
 type UndoNotice =
+  | MarkerUndo
   | { kind: 'family'; id: string; input: FamilyRename; message: string }
   | { kind: 'entry'; entry: EntryDetail }
   | { kind: 'relation'; relation: RelationInfo; name: string }
   | { kind: 'image'; entryId: string; imageId: string };
 
-type SpecialView = Extract<Place, { kind: 'family-tree' | 'structure' }>;
+type SpecialView = Extract<Place, { kind: 'family-tree' | 'structure' | 'atlas' }>;
 type TrashView = Extract<Place, { kind: 'trash' | 'trashed-entry' }>;
 
 const TOAST_MS = 8000;
@@ -121,13 +124,14 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
   const [imageEdit, setImageEdit] = useState<Pick<EntryDetail, 'id' | 'updatedAt' | 'updatedBy'>>();
   const [connectionsRevision, setConnectionsRevision] = useState(0);
   const [editRevision, setEditRevision] = useState(0);
-  const [switcherOpen, setSwitcherOpen] = useState<'search' | SpecialView['kind'] | null>(null);
+  const [switcherOpen, setSwitcherOpen] = useState<'search' | 'family-tree' | 'structure' | null>(null);
   /** The search page is open while this is set. */
   const [searchOpen, setSearchOpen] = useState(false);
   /** The words of the search page, kept when an Entry is opened from it. */
   const [searchQuery, setSearchQuery] = useState('');
   /** The Network of this Entry is shown while this is set. */
   const [networkId, setNetworkId] = useState<string | null>(null);
+  const lastMap = useRef<string | null>(null);
   const [specialView, setSpecialView] = useState<SpecialView | null>(null);
   /** Unfolded nodes, filters and arrangement per Network, so Back returns to it as it was. Not stored. */
   const networkMemory = useRef(new Map<string, NetworkMemory>());
@@ -247,13 +251,13 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
       if (e.defaultPrevented || !(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || e.key.toLowerCase() !== 'k') return;
       e.preventDefault();
       // Not on top of another dialog (new entry, "are you sure?"); a second Ctrl+K closes the switcher.
-      if (document.querySelector('[aria-modal="true"]:not(.switcher)')) return;
+      if (!switcherOpen && document.querySelector('[aria-modal="true"]')) return;
       setMenuOpen(false);
       setSwitcherOpen((open) => open ? null : 'search');
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, []);
+  }, [switcherOpen]);
 
   // The Undo notice goes away by itself.
   useEffect(() => {
@@ -487,6 +491,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
   }, []);
 
   const openSpecialView = useCallback((view: SpecialView) => {
+    if (view.kind === 'atlas') lastMap.current = view.id;
     setSpecialView(view);
     setNetworkId(null);
     setTimeline(null);
@@ -545,7 +550,12 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
     setUndoBusy(true);
     setUndoError(null);
     try {
-      if (undoNotice.kind === 'family') {
+      if (undoNotice.kind === 'marker') {
+        const { placeId, marker, removed } = undoNotice;
+        if (removed) await api.restoreMarker(world.id, placeId, marker);
+        else await api.moveMarker(world.id, placeId, marker.id, { x: marker.x, y: marker.y });
+        connectionsChanged();
+      } else if (undoNotice.kind === 'family') {
         applyFamilyRename(await api.renameFamily(world.id, undoNotice.id, undoNotice.input, true));
       } else if (undoNotice.kind === 'entry') {
         const restored = await restoreFromTrash(undoNotice.entry.id);
@@ -575,7 +585,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
       ? { kind: 'search', query: searchQuery }
       : networkEntry
         ? { kind: 'network', id: networkEntry.id }
-        : specialView && specialViewEntry
+        : specialView && (specialViewEntry || specialView.kind === 'atlas')
         ? specialView
         : timeline
         ? { kind: 'timeline', highlight: timeline.highlight }
@@ -594,7 +604,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
   const gone = useCallback(
     (p: Place) => p.kind === 'trashed-entry'
       ? !!trash && !trash.some((e) => e.id === p.id)
-      : (p.kind === 'entry' || p.kind === 'network' || p.kind === 'family-tree' || p.kind === 'structure') && !!entries && !entries.some((e) => e.id === p.id),
+      : (p.kind === 'entry' || (p.kind === 'atlas' && !!p.id) || p.kind === 'network' || p.kind === 'family-tree' || p.kind === 'structure') && !!entries && !entries.some((e) => e.id === p.id),
     [entries, trash],
   );
 
@@ -607,7 +617,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
   const show = useCallback(
     (p: Place) => {
       setMenuOpen(false);
-      if (p.kind === 'family-tree' || p.kind === 'structure') {
+      if (p.kind === 'atlas' || p.kind === 'family-tree' || p.kind === 'structure') {
         openSpecialView(p);
         return;
       }
@@ -708,7 +718,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
   };
 
   const panelOpen = layout.panelOpen && !writing;
-  const entryShown = selected && !trashView && !settingsOpen && !searchOpen && !networkEntry && !specialViewEntry && !timeline;
+  const entryShown = place.kind === 'entry';
   const inspectedTrashEntry = trashView?.kind === 'trashed-entry' ? trash?.find((entry) => entry.id === trashView.id) : undefined;
   const trashActions = {
     readOnly,
@@ -873,6 +883,15 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
           onOpenEntry={(id) => openEntry(id)}
           dashboardOpen={dashboardOpen}
           onDashboard={() => show({ kind: 'dashboard' })}
+          atlasOpen={place.kind === 'atlas'}
+          onAtlas={() => {
+            const origin = history.current.current;
+            void api.maps(world.id).then((maps) => {
+              if (history.current.current !== origin) return;
+              const id = maps.find((map) => map.placeId === lastMap.current)?.placeId ?? firstMap(maps, placeTree);
+              openSpecialView({ kind: 'atlas', id });
+            }).catch((err) => setLiveToast(errorText(codeOf(err))));
+          }}
           timelineOpen={!!timeline && !settingsOpen && !searchOpen}
           onTimeline={() => openTimeline(null)}
           sync={live ? syncStatus(connection) : undefined}
@@ -946,6 +965,15 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
               revision={connectionsRevision}
               onOpenEntry={(id) => openEntry(id)}
             />
+          ) : specialView?.kind === 'atlas' && entries ? (
+            <AtlasPage key={specialView.id} world={world} placeId={specialView.id} tree={placeTree}
+              entries={entries} types={typeById} revision={connectionsRevision} offline={offline || readOnly}
+              onOpen={openEntry} onMap={(id) => openSpecialView({ kind: 'atlas', id })}
+              onChange={(notice) => {
+                setUndoError(null);
+                setUndoNotice(notice);
+                connectionsChanged();
+              }} />
           ) : specialViewEntry && specialView?.kind === 'family-tree' ? (
             <FamilyTreePage
               key={specialViewEntry.id}
@@ -1048,7 +1076,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
       {undoNotice && (
         <div className="toast undo-toast text-ui" role="status">
           <ToastMessage>
-            {undoError ?? (undoNotice.kind === 'family' ? undoNotice.message : undoNotice.kind === 'entry'
+            {undoError ?? (undoNotice.kind === 'marker' || undoNotice.kind === 'family' ? undoNotice.message : undoNotice.kind === 'entry'
               ? t('entry.trashed', { name: undoNotice.entry.name })
               : undoNotice.kind === 'relation' ? t('connections.removed', { name: undoNotice.name }) : t('images.removed'))}
           </ToastMessage>

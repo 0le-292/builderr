@@ -162,11 +162,11 @@ export function Dialog({ title, children, actions, onClose, onSubmit }: DialogPr
 }
 
 /** Adds .is-scrolling for a moment so the thin scrollbar shows while scrolling (Design System). */
-export function useScrollingClass<T extends HTMLElement>() {
+export function useScrollingClass<T extends HTMLElement>(enabled = true) {
   const ref = useRef<T>(null);
   useEffect(() => {
     const el = ref.current;
-    if (!el) return;
+    if (!enabled || !el) return;
     let timer: number | undefined;
     const onScroll = () => {
       el.classList.add('is-scrolling');
@@ -178,7 +178,7 @@ export function useScrollingClass<T extends HTMLElement>() {
       el.removeEventListener('scroll', onScroll);
       window.clearTimeout(timer);
     };
-  }, []);
+  }, [enabled]);
   return ref;
 }
 

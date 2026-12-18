@@ -60,6 +60,16 @@ export function placeTree(db: WorldDb, present: WorldDate): PlaceTreeEntry[] {
   return places;
 }
 
+export function atlasPlaceTree(db: WorldDb, present: WorldDate) {
+  const places = placeTree(db, present);
+  const { values, kinds } = placeKinds(db);
+  for (const place of places) {
+    const id = values.get(place.id);
+    if (id) place.kind = kinds.get(id);
+  }
+  return places;
+}
+
 export function placeOverview(db: WorldDb, present: WorldDate, entryId: string): PlaceOverviewData {
   const places = placeTree(db, present);
   const byId = new Map(places.map((place) => [place.id, place]));
@@ -130,8 +140,7 @@ export function placeOverview(db: WorldDb, present: WorldDate, entryId: string):
   return { inside, lifeForms, controlledBy };
 }
 
-function insideGroups(db: WorldDb, places: PlaceTreeEntry[], byId: ReadonlyMap<string, PlaceTreeEntry>): PlaceOverviewData['inside'] {
-  if (places.length === 0) return [];
+function placeKinds(db: WorldDb) {
   const list = new TemplateStore(db).lists().find((list) => list.builtin === 'place-kind');
   const kinds = new Map((list?.options ?? []).map((kind) => [kind.id, kind]));
   const values = new Map<string, string>();
@@ -150,6 +159,12 @@ function insideGroups(db: WorldDb, places: PlaceTreeEntry[], byId: ReadonlyMap<s
     }
   }
 
+  return { kinds, values };
+}
+
+function insideGroups(db: WorldDb, places: PlaceTreeEntry[], byId: ReadonlyMap<string, PlaceTreeEntry>): PlaceOverviewData['inside'] {
+  if (places.length === 0) return [];
+  const { kinds, values } = placeKinds(db);
   const groups = new Map<string | null, PlaceOverviewData['inside'][number]['places']>();
   for (const { id, name, parentId } of places) {
     const parent = byId.get(parentId!)!;

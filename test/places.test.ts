@@ -1,3 +1,4 @@
+import { notOnMapYet } from '../src/renderer/src/atlas/layout';
 import { describe, expect, it, vi } from 'vitest';
 import type { EntryConnections, NewRelationInput, PlaceOverviewData, PlaceTreeEntry, WorldTypes } from '../src/shared/api';
 import { parseWorldDate } from '../src/shared/calendar';
@@ -63,6 +64,10 @@ describe('Place Tree and Place Overview', () => {
     expect(await station()).toMatchObject({ parentId: ids.get('Kethra IV') });
     expect((await tree()).filter(({ parentId }) => parentId === null).map(({ name }) => name)).toEqual(['Andara Galaxy', 'Varn Station']);
 
+    const missing = async () => notOnMapYet(await tree(), id('Kethra IV'), [{ entryId: id('Ashfall Region') }]);
+    // Ashfall Region is marked here. Its cities are one level too deep.
+    expect((await missing()).map(p => p.name)).toEqual(['Halcyon Gate']);
+    expect(notOnMapYet(await tree(), id('Kethra IV'), []).map(p => p.name)).toEqual(['Ashfall Region', 'Halcyon Gate']);
     const planet = await overview('Kethra IV');
     expect(planet.inside.map(({ kind }) => kind?.key)).toEqual(['station', 'region', 'city', 'district', 'building']);
     const cities = planet.inside.find(({ kind }) => kind?.key === 'city')?.places;
@@ -87,6 +92,7 @@ describe('Place Tree and Place Overview', () => {
 
     expect((await s.call('PATCH', base, { present: '50231' })).status).toBe(200);
     expect(await station()).toMatchObject({ parentId: ids.get('Kethra System') });
+    expect(await missing()).toEqual([]);
     expect((await s.call('PATCH', base, { present: '50232' })).status).toBe(200);
     expect(await station()).toMatchObject({ parentId: ids.get('Kethra IV') });
   });
@@ -169,6 +175,7 @@ describe('Place Tree and Place Overview', () => {
       ['Current outpost', root.id], ['Former outpost', null], ['Future outpost', null],
       ['No kind', root.id], ['Orphan outpost', null], ['Planet', null],
     ]);
+    expect(tree.find(place => place.id === current.id)?.kind?.name).toBe('Orbital platforms');
     const resultOverview = (await s.call('GET', `${s.base}/entries/${root.id}/place-overview`)).body as PlaceOverviewData;
     expect(resultOverview.inside.map(({ kind, places }) => [kind?.name, places.map(({ entry }) => entry.name)]))
       .toEqual([['Orbital platforms', ['Current outpost']], [undefined, ['No kind']]]);

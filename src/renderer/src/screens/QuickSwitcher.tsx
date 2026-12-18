@@ -2,11 +2,11 @@
 // hands the words to the search page, which also looks through all texts (M1.5).
 // Names are matched here in the window: the Entry list is already loaded, so this is instant.
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { EntrySummary, EntryTypeInfo } from '../../../shared/api';
 import { findEntries } from '../../../shared/find-entries';
 import { t, typeLabel } from '../i18n/i18n';
-import { Icon, Keys, Marked, TypeIcon } from '../ui/components';
+import { Icon, Keys, Marked, TypeIcon, useScrollingClass } from '../ui/components';
 
 const SHOWN = 8;
 
@@ -15,28 +15,33 @@ interface Props {
   types: Map<string, EntryTypeInfo>;
   onOpen: (id: string) => void;
   label?: string;
+  enterHint?: string;
+  matchLimit?: number;
   onSearchTexts?: (query: string) => void;
   onClose: () => void;
 }
 
 type Row = { kind: 'entry'; entry: EntrySummary; alias: string | null } | { kind: 'texts' };
 
-export function QuickSwitcher({ entries, types, label = t('search.switcherLabel'), onOpen, onSearchTexts, onClose }: Props) {
+export function QuickSwitcher({
+  entries, types, label = t('search.switcherLabel'), onOpen, onSearchTexts, onClose, enterHint, matchLimit = SHOWN,
+}: Props) {
   const [query, setQuery] = useState('');
   const [active, setActive] = useState(0);
-  const listRef = useRef<HTMLUListElement>(null);
   const q = query.trim();
 
   const rows = useMemo<Row[]>(() => {
     const matches = q
-      ? findEntries(entries, q, SHOWN)
+      ? findEntries(entries, q, matchLimit)
       : [...entries]
           .sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : -1))
           .slice(0, SHOWN)
           .map((entry) => ({ entry, alias: null }));
     const found: Row[] = matches.map((m) => ({ kind: 'entry', entry: m.entry, alias: m.alias }));
     return q && onSearchTexts ? [...found, { kind: 'texts' }] : found;
-  }, [entries, onSearchTexts, q]);
+  }, [entries, matchLimit, onSearchTexts, q]);
+
+  const listRef = useScrollingClass<HTMLUListElement>(rows.some(row => row.kind === 'entry'));
 
   // Back to where the author was (e.g. the text) when the switcher closes. Read while
   // rendering: by the time effects run, the search field has already taken the focus.
@@ -100,7 +105,7 @@ export function QuickSwitcher({ entries, types, label = t('search.switcherLabel'
           {!q && entryRows.length > 0 && <div className="switcher-head text-label">{t('search.recent')}</div>}
           {q && entryRows.length === 0 && <div className="menu-note text-ui">{t('search.noNames')}</div>}
           {entryRows.length > 0 && (
-            <ul className="wb-suggest-items switcher-list" id="switcher-list" role="listbox" ref={listRef}>
+            <ul className="wb-suggest-items switcher-list wb-scroll" id="switcher-list" role="listbox" ref={listRef}>
               {entryRows.map(({ r, i }) => {
                 if (r.kind !== 'entry') return null;
                 const type = types.get(r.entry.typeId);
@@ -155,7 +160,7 @@ export function QuickSwitcher({ entries, types, label = t('search.switcherLabel'
 
           <div className="wb-suggest-hints text-caption">
             <Keys keys={[t('editor.keyUp'), t('editor.keyDown')]} label={t('editor.hintSelect')} />
-            <Keys keys={[t('editor.keyEnter')]} label={t(onSearchTexts ? 'search.hintOpen' : 'familyTree.centerHint')} />
+            <Keys keys={[t('editor.keyEnter')]} label={enterHint ?? t(onSearchTexts ? 'search.hintOpen' : 'familyTree.centerHint')} />
             <Keys keys={[t('editor.keyEsc')]} label={t('editor.hintClose')} />
           </div>
         </div>

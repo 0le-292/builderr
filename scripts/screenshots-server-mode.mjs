@@ -598,7 +598,10 @@ async function inlineImageClipboard({ page, app, button, dialog, check, shot, sw
     await viewer.waitFor();
     await page.keyboard.press('Escape');
     await viewer.waitFor({ state: 'detached' });
-    await prose.focus();
+    // The viewer restores TipTap focus on the next animation frame. Focusing
+    // the DOM directly in between can replace the selected image with a caret.
+    await page.locator('.entry-editor:focus .ProseMirror-selectednode img')
+      .and(image()).waitFor();
     await page.keyboard.press('Control+c');
     const sourceId = await app.evaluate(async ({ clipboard }, id) => {
       // The system clipboard can still return the previous copy just after Ctrl+C.
@@ -818,4 +821,28 @@ async function liveScreenshots({ page, app, shot, check, button, dialog, openEnt
   await top();
   await liveShot('sync-revision');
   await button('Dismiss', page.locator('.live-notice')).click();
+
+  // A second client edits the Atlas while the first stays on the same page.
+  const port = (await asTarin('GET', '/entries')).body.find(entry => entry.name === 'Port Vale');
+  const { entryImageId } = (await asTarin('GET', `/entries/${kethraId}`)).body;
+  await button('Atlas').click();
+  await page.getByText('No maps yet', { exact: true }).waitFor();
+  await asTarin('PUT', `/entries/${port.id}/lock`);
+  check((await asTarin('PUT', `/entries/${port.id}/map`, { imageId: entryImageId })).status === 200,
+    'the second author creates a Map');
+  await page.locator('.atlas-path h1').getByText('Port Vale').waitFor();
+  await page.locator('.atlas-sheet img').evaluate(img => img.decode());
+  const path = `/maps/${port.id}/markers`;
+  const added = await asTarin('POST', path, { entryId: kael.id, x: .3, y: .4 });
+  const marker = page.locator('.atlas-marker[aria-label^="Kael Corrin,"]');
+  await marker.waitFor();
+  const left = await marker.evaluate(node => node.style.left);
+  await asTarin('PATCH', path + '/' + added.body.id, { x: .6, y: .4 });
+  await page.waitForFunction(left => document.querySelector('.atlas-marker')?.style.left !== left, left);
+  await asTarin('DELETE', path + '/' + added.body.id);
+  await marker.waitFor({ state: 'hidden' });
+  await asTarin('DELETE', `/entries/${port.id}/map`);
+  await page.getByText('No maps yet', { exact: true }).waitFor();
+  await asTarin('DELETE', `/entries/${port.id}/lock`);
+  check(true, 'Atlas receives its first Map, marker creation, move, removal and Map removal live');
 }
