@@ -6,23 +6,27 @@ glyphs.grip = '<path d="M9 5h.01 M15 5h.01 M9 12h.01 M15 12h.01 M9 19h.01 M15 19
 
 const markers = [
   // Coordinates in percent of the whole illustration, including the cropped areas.
-  { name: 'Port Vale', type: 'place', x: 51.7, y: 44.7, map: true },
+  { name: 'Port Vale', type: 'place', x: 51.7, y: 44.7, map: true, group: 'vale' },
   { name: 'Ilya Corrin', type: 'character', x: 38, y: 55 },
   { name: 'Ashgate', type: 'place', x: 35.6, y: 35 },
   { name: 'The Lane Wars', type: 'event', x: 62, y: 34, ended: true },
   { name: 'Redbank', type: 'place', x: 64.3, y: 58 },
   { name: 'Saltwatch', type: 'place', x: 54, y: 69 },
   { name: 'West Lantern', type: 'place', x: 14, y: 19 },
-  { name: 'Cinderbank', type: 'place', x: 20, y: 59 },
+  // Kael Corrin and the Free Vale Front stand next to Port Vale. At "Fit to view" their circles
+  // overlap, so the three markers form a group. At 100 % they separate, but their names are hidden.
+  { name: 'Kael Corrin', type: 'character', x: 49.2, y: 44.7, group: 'vale', crowded: true },
+  { name: 'Free Vale Front', type: 'organization', x: 54.2, y: 44.7, group: 'vale', crowded: true },
   { name: 'Ember Quay', type: 'place', x: 36.3, y: 77.5 },
   { name: 'Blackglass', type: 'place', x: 76, y: 15 },
-  { name: 'Neri Asko', type: 'character', x: 86, y: 18 },
   { name: 'White Cairn', type: 'place', x: 87, y: 89 }
 ];
 const missing = [['Ashfall Region', 'Region'], ['Blackglass Reach', 'Region'], ['Halcyon Gate', 'Station']];
 const path = ['Kethra Sector', 'Kethra System', 'Kethra IV'];
 // Views that put the light example image under a theme it was not drawn for.
 const lightImage = ['light-map', 'chalk'];
+// Views at "Fit to view", where markers that overlap form a group.
+const fitViews = ['overview', 'stack'];
 
 function AtlasSidebar({ entry }) {
   const favorites = [
@@ -47,7 +51,7 @@ function Tool({ icon, children, ...props }) {
 
 function MapHeader({ view, zoom }) {
   const drop = view === 'drop';
-  const fit = view === 'overview';
+  const fit = fitViews.includes(view);
   const trail = drop ? [...path, 'Port Vale'] : path;
   return h('header', { className: 'network-head' },
     h('div', { className: 'atlas-row' },
@@ -77,7 +81,7 @@ function MapHeader({ view, zoom }) {
 }
 
 function PlanetMap({ view, onZoom }) {
-  const overview = view === 'overview';
+  const overview = fitViews.includes(view);
   const sheet = React.useRef(null);
   React.useLayoutEffect(() => {
     if (!overview) return;
@@ -93,14 +97,22 @@ function PlanetMap({ view, onZoom }) {
       // A light image stays light in every theme: the author's picture never follows the theme.
       h('canvas', { width: mapWidth, height: mapHeight, ref: drawRelief, 'aria-label': 'Kethra IV',
         'data-theme': lightImage.includes(view) ? 'paper' : undefined }),
-      markers.map(({ name, type, x, y, map, ended }) => {
-        const selected = name === 'Port Vale' && ['atlas', 'paper', 'overview', 'marker', ...lightImage].includes(view);
+      markers.map(({ name, type, x, y, map, ended, group, crowded }) => {
+        // In a group only the first marker is drawn: the selection, then places with a map,
+        // then other places, then everything else (ties: most recently edited marker).
+        const grouped = fitViews.includes(view) && group;
+        const members = grouped ? markers.filter(m => m.group === group) : [];
+        if (grouped && members[0].name !== name) return null;
+        const selected = name === 'Port Vale' && ['atlas', 'paper', 'overview', 'marker', 'stack', ...lightImage].includes(view);
+        const more = members.length - 1;
         return h('button', {
-          key: name, className: 'atlas-marker' + (ended ? ' is-ended' : ''),
-          style: { left: x + '%', top: y + '%' }, 'aria-pressed': selected, 'aria-label': name + ', ' + type + (map ? ', has a map' : '')
+          key: name, className: 'atlas-marker' + (ended ? ' is-ended' : '') + (crowded && !grouped ? ' is-crowded' : ''),
+          style: { left: x + '%', top: y + '%' }, 'aria-pressed': selected,
+          'aria-label': name + ', ' + type + (map ? ', has a map' : '') + (more > 0 ? `, and ${more} more here` : '')
         }, h(W.TypeTag, { type, label: type[0].toUpperCase() + type.slice(1), variant: 'icon' }),
         // The map badge sits on the circle, so it stays visible when the names are hidden.
         map && h('span', { className: 'atlas-badge', 'aria-hidden': true }, h(DraftIcon, { name: 'map' })),
+        more > 0 && h('span', { className: 'atlas-count text-caption wb-number', 'aria-hidden': true }, '+' + more),
         h('span', { className: 'atlas-name text-ui-strong' }, name));
       })));
 }
@@ -128,7 +140,8 @@ function Atlas({ view }) {
       h('div', { className: 'structure-content' },
         h(PlanetMap, { view, onZoom: setZoom }),
         view === 'marker' && h(MarkerDetails),
-        view === 'places' && h(MissingPlaces)));
+        view === 'places' && h(MissingPlaces),
+        view === 'stack' && h(StackedMarkers)));
 }
 
 function PortIntro({ preview }) {
@@ -149,6 +162,22 @@ function MarkerDetails() {
       h('div', { className: 'atlas-buttons' },
         h(W.Button, { size: 'sm' }, 'Open'),
         h(Tool, { icon: 'map' }, 'Map'))));
+}
+
+function StackedMarkers() {
+  const here = markers.filter(m => m.group === 'vale');
+  return h('aside', { className: 'structure-panel wb-scroll' },
+    h('div', { className: 'atlas-row' },
+      h('h2', { className: 'text-title' }, `${here.length} markers here`),
+      h(IconButton, { icon: 'x', label: 'Close list' })),
+    h('p', { className: 'text-ui form-text' }, 'Zoom in to see them apart'),
+    h('ul', { className: 'atlas-list text-ui' }, here.map(({ name, type, map }) =>
+      h('li', { key: name, className: 'atlas-item atlas-stack-item' },
+        h(W.EntryLink, { type, name }),
+        map && h(DraftIcon, { name: 'map' }),
+        h('span', { className: 'text-caption m5-muted' }, type[0].toUpperCase() + type.slice(1))))),
+    h('div', { className: 'atlas-more' },
+      h(W.Button, { size: 'sm', icon: 'plus' }, 'Zoom in')));
 }
 
 function MissingPlaces() {
