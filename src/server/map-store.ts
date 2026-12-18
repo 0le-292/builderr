@@ -227,16 +227,17 @@ export class MapStore {
   /** Visible Markers on a Map, by Entry name. */
   private markersOn(placeId: string, markerId?: string): MapMarker[] {
     const rows = this.db.prepare(`
-      SELECT k.*, e.name AS entry_name, e.type_id AS entry_type_id, t.base_type, ${SPAN_COLUMNS}
+      SELECT k.*, e.name AS entry_name, e.type_id AS entry_type_id, t.base_type, ${SPAN_COLUMNS},
+             EXISTS (SELECT 1 FROM map own WHERE own.place_id = e.id) AS has_map
       FROM marker k JOIN entry e ON e.id = k.entry_id JOIN entry_type t ON t.id = e.type_id
       LEFT JOIN entry_time_span s ON s.entry_id = e.id
       WHERE k.map_place_id = ? AND e.trashed_at IS NULL AND (? IS NULL OR k.id = ?)
       ORDER BY e.name COLLATE NOCASE, k.id`).all(placeId, markerId ?? null, markerId ?? null) as unknown as Array<MarkerRow & TimeSpanRow & {
-        entry_name: string; entry_type_id: string; base_type: BaseType;
+        entry_name: string; entry_type_id: string; base_type: BaseType; has_map: number;
       }>;
     return rows.map((r) => ({
       ...storedMarker(r), entryName: r.entry_name, entryTypeId: r.entry_type_id, baseType: r.base_type,
-      timeSpan: optionalTimeSpanFromRow(r),
+      timeSpan: optionalTimeSpanFromRow(r), hasMap: r.has_map === 1,
     }));
   }
 

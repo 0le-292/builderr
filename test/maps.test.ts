@@ -132,7 +132,7 @@ describe('Markers', () => {
 
     const added = await s.call('POST', markers, { entryId: pilot.id, x: 0.34, y: 0.61 });
     expect(added.status).toBe(201);
-    expect(added.body).toMatchObject({ entryId: pilot.id, entryName: 'Ilya Voss', entryTypeId: 'character', baseType: 'character', x: 0.34, y: 0.61, timeSpan: null });
+    expect(added.body).toMatchObject({ entryId: pilot.id, entryName: 'Ilya Voss', entryTypeId: 'character', baseType: 'character', x: 0.34, y: 0.61, timeSpan: null, hasMap: false });
     expect(lastLog(s)).toEqual({ kind: 'map', entry_id: system.id });
     await s.call('POST', markers, { entryId: planet.id, x: 0, y: 1 });
 
@@ -154,6 +154,19 @@ describe('Markers', () => {
     expect((await s.call('GET', `${s.base}/entries/${system.id}`)).body.updatedAt).toBe(logged);
     const recent = (await s.call('GET', `${s.base}/dashboard/recently-edited`)).body.rows[0];
     expect(recent).toMatchObject({ entryId: system.id, kinds: expect.arrayContaining(['map']) });
+  });
+
+  it('tells which Markers lead to a Map of their own (map symbol, kept visible in a group)', async () => {
+    const { s, system, planet, pilot, image } = await kethra();
+    await s.call('POST', `${s.base}/maps/${system.id}/markers`, { entryId: planet.id, x: 0.3, y: 0.4 });
+    await s.call('POST', `${s.base}/maps/${system.id}/markers`, { entryId: pilot.id, x: 0.1, y: 0.2 });
+    const hasMap = async () => Object.fromEntries(((await s.call('GET', `${s.base}/maps/${system.id}`)).body as MapDetail)
+      .markers.map((m) => [m.entryName, m.hasMap]));
+    expect(await hasMap()).toEqual({ 'Ilya Voss': false, 'Kethra IV': false });
+    await s.call('PUT', `${s.base}/entries/${planet.id}/map`, { imageId: image.id });
+    expect(await hasMap()).toEqual({ 'Ilya Voss': false, 'Kethra IV': true });
+    await s.call('DELETE', `${s.base}/entries/${planet.id}/map`);
+    expect(await hasMap()).toEqual({ 'Ilya Voss': false, 'Kethra IV': false });
   });
 
   it('allows one Marker per Entry and Map, and one on each other Map', async () => {

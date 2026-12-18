@@ -43,6 +43,8 @@ export interface MapMarker extends StoredMarker {
   baseType: BaseType;
   /** Lifespan, Existence or Event date of the Entry, for paler Markers. Null when Undated. */
   timeSpan: TimeSpan | null;
+  /** The Entry is a Place with a Map of its own: map symbol on the Marker, double-click opens it. */
+  hasMap: boolean;
 }
 
 /** One Map in the World's Map selection. Maps of Places in the Trash are left out. */
