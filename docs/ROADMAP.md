@@ -110,15 +110,24 @@ Spec: [docs/specs/m9-family-name-ai-access.md](specs/m9-family-name-ai-access.md
 - **AI Access:** Die eigene KI des Autors liest die geöffnete World über das Programm (nur lesen, Standard aus, Zugangsschlüssel, optional von anderen Geräten im Tailnet). Der Owner kann es pro World verbieten. Hilfsprogramm für Claude Desktop. ChatGPT- und Claude-Webseiten gehören nicht dazu.
 - **Fertig, wenn:** Familien-Umbenennen in Kethra Reach samt Undo und übersprungener Edit Lock funktioniert, und Claude Desktop beantwortet über AI Access Fragen zu Kethra Reach (Einzelheiten in der Spec).
 
+### M10 Atlas
+Spec: [docs/specs/m10-atlas.md](specs/m10-atlas.md) (Befragung vom 18.12.2026, Grundlage Issue #1), Spec-Issue #111, Grundsatz: [ADR 0009](adr/0009-maps-gehoeren-zu-places-marker-sind-keine-verbindungen.md). **Branch `m10` zweigt erst nach dem M9-Merge und dem VPS-Redeploy von `main` ab**, nur die Entwürfe dürfen vorher laufen: M10.0 Entwürfe (Codex) → Freigabe und Widerspruchs-Check → M10.1 Maps und Markers speichern (Claude, Datenbank: ja, zuerst) → M10.2 Atlas-Ansicht (Codex) → M10.3 Anbindung an Ortsseite, Seitenleiste, Show on map, Dashboard (Codex) → M10.4 Testwelt, Klick-Liste, Roadmap (Codex) → Codex-Review → Claude-Abschluss-Review → Abnahme.
+- **Map:** Jeder Place kann ein austauschbares Kartenbild haben (eine Map pro Place, bis 100 MB, automatische Kartenfassung bis 8192 px). Beim Bildwechsel bleiben die Markers an ihrer relativen Stelle.
+- **Markers** zeigen auf beliebige Einträge, sind nur Positionen und legen nie Verbindungen an. Ein Marker pro Eintrag und Map. Doppelklick auf einen Ort mit eigener Map öffnet sie (Sektor → System → Planet → Stadt). „Not on map yet“ schlägt die Orte direkt darin vor.
+- **Atlas** in der Seitenleiste und über „Map“ auf jeder Ortsseite, mit Pfad, Map-Auswahl, Zoom, Seitenteil beim Klick, „Show on map“ von jedem Eintrag aus. Marker von beendeten Characters, Organizations, States und Events blasser.
+- Server-Modus: Map-Bild sperrt den Ort, Markers sperren nicht und erscheinen live. Trash, Delete Forever, Change Log und Dashboard wie bei allem anderen.
+- **Fertig, wenn:** In Kethra Reach führt der Weg über vier Maps bis zur Stadt, ein Bildwechsel behält die Markers, und auf dem Test-Server sieht der zweite Autor einen neuen Marker live (Einzelheiten in der Spec).
+
 ### Später (ungeordnet)
 - **Styles** pro Autor und abschaltbar: Hintergrundbild mit durchscheinenden Flächen (wie T3 Code), animierter Hintergrund (Befragung vom 16.12.2026: pro Autor, nicht pro Welt)
 - Nach M6, Ausbau des Server-Modus: Admin-Bereich (Konten, „darf Welten anlegen“, Backups, alle Welten herunterladen), Rolle „nur lesen“, Einladungslinks und Mails, öffentlicher Betrieb mit HTTPS und 2FA, Browser-Zugang
 - Weitere Themes (z. B. Sci-Fi), deutsche Oberfläche
-- Aus Issue #1: Atlas, Canvas, Weltkalender und die Ideenliste
+- Aus Issue #1: Canvas, Weltkalender und die Ideenliste
 - Galerie für Bilder (inklusive Aufräumen), Bilder zuschneiden und per Ziehen vergrößern, Bilder in Stammbaum, Netz und Ortsbaum
 - Ansicht früherer Fassungen
 - Eigene Kalender
-- Interaktive Karten
+- Ausbau des Atlas (nach M10): Kartenchronik mit mehreren Maps pro Ort und Markers mit Zeitraum, Flächen und Grenzen, Maps an Vehicles (Decksplan), Kacheln für riesige Bilder, Entfernungen und Routen, Maps über AI Access
+- Existence für Places („wann gab es diese Stadt?“, würde ADR 0007 ändern)
 - Live gemeinsam tippen
 - Zusammenführen beim Import
 - Zeitregler im Netz („Netz im Jahr 50150“)
