@@ -247,6 +247,13 @@ _Avoid_: Karten-Eintrag, Layer, Plan
 Ein Punkt auf einer **Map**, der auf einen **Entry** zeigt. Ein **Marker** sagt nur, wo der **Entry** im Bild liegt. Er ist keine **Relation** und legt nie eine an. Seine Lage gilt relativ zum Bild und bleibt beim Austausch des Bildes erhalten. Zeigt er auf einen **Place** mit eigener **Map**, führt er zu dieser **Map**.
 _Avoid_: Pin, Pinnadel, Wegpunkt
 
+**Atlas** (Atlas):
+Ansicht, die eine **Map** über die ganze Fläche zeigt, mit Zoom, dem Pfad der übergeordneten **Places** mit eigener **Map** und einer Auswahl aller **Maps** der **World**. Erreichbar über die Seitenleiste und über „Map“ auf der Seite eines **Place**.
+_Avoid_: Kartenansicht, Map Viewer, Weltkarte
+
+**Not on map yet** (noch nicht auf der Karte):
+Liste im **Atlas** mit den **Places**, die bei der **Present** direkt „located in“ dem **Place** der geöffneten **Map** liegen, aber dort noch keinen **Marker** haben. Tiefer liegende **Places** gehören auf die tieferen **Maps**.
+
 **Inside** (Orte darin):
 Teil der **Place Overview**. Gruppiert alle enthaltenen Orte nach **Place Kind**. Orte ohne Ortsart stehen unter „Other“. Bei einem tiefer liegenden Ort nennt „in …“ seinen direkten übergeordneten Ort.
 
@@ -427,7 +434,7 @@ Die dauerhafte Verbindung zwischen Programm und Server, solange eine **World** a
 _Avoid_: Socket, Sync
 
 **Change Log** (Änderungsprotokoll):
-Diese Liste hält für jede Änderung einer **World** fest, wer sie wann und gegebenenfalls an welchem **Entry** vorgenommen hat. Sie erfasst Anlegen, Umbenennen, Text, **Fields**, **Aliases**, Bilder, **Relations**, Verschieben in den **Trash**, Wiederherstellen, **Delete Forever** und Welt-Einstellungen. Sie ist die Grundlage für „zuletzt bearbeitet“ und den Aktivitätskalender.
+Diese Liste hält für jede Änderung einer **World** fest, wer sie wann und gegebenenfalls an welchem **Entry** vorgenommen hat. Sie erfasst Anlegen, Umbenennen, Text, **Fields**, **Aliases**, Bilder, **Maps** und **Markers** (beim **Place**, dem die **Map** gehört), **Relations**, Verschieben in den **Trash**, Wiederherstellen, **Delete Forever** und Welt-Einstellungen. Sie ist die Grundlage für „zuletzt bearbeitet“ und den Aktivitätskalender.
 _Avoid_: History (das ist der Verlauf der geöffneten Seiten), Audit-Log
 
 **Revision** (Fassung):
