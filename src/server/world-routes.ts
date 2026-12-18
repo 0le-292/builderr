@@ -48,7 +48,7 @@ import { ensureMapVersion, readImageFile, saveImageFile, type ImageVariant } fro
 import { MapStore } from './map-store';
 import { neighborhood } from './network';
 import { asNetworkView, NetworkViewStore } from './network-views';
-import { placeOverview, placeTree } from './places';
+import { placeOverview, atlasPlaceTree } from './places';
 import { RelationStore } from './relation-store';
 import { searchWorld } from './search';
 import { asStructureView, requireStructureEntry, structure, structureDetails } from './structure';
@@ -113,7 +113,7 @@ export function worldContentRoutes({ worlds, authorId, views, familySession }: W
   app.get('/api/worlds/:id/entries', (c) => c.json(entries(c).list()));
   app.get('/api/worlds/:id/place-tree', (c) => {
     const id = c.req.param('id');
-    return c.json(placeTree(worlds.db(id), worlds.info(id).present));
+    return c.json(atlasPlaceTree(worlds.db(id), worlds.info(id).present));
   });
   app.get('/api/worlds/:id/entries/:entryId/place-overview', (c) => {
     const { id, entryId } = c.req.param();

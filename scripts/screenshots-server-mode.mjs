@@ -818,4 +818,27 @@ async function liveScreenshots({ page, app, shot, check, button, dialog, openEnt
   await top();
   await liveShot('sync-revision');
   await button('Dismiss', page.locator('.live-notice')).click();
+
+  // A second client edits the Atlas while the first stays on the same page.
+  const port = (await asTarin('GET', '/entries')).body.find(entry => entry.name === 'Port Vale');
+  const { entryImageId } = (await asTarin('GET', `/entries/${kethraId}`)).body;
+  await asTarin('PUT', `/entries/${port.id}/lock`);
+  check((await asTarin('PUT', `/entries/${port.id}/map`, { imageId: entryImageId })).status === 200,
+    'the second author creates a Map');
+  await button('Atlas').click();
+  await page.locator('.atlas-path h1').getByText('Port Vale').waitFor();
+  await page.locator('.atlas-sheet img').evaluate(img => img.decode());
+  const path = `/maps/${port.id}/markers`;
+  const added = await asTarin('POST', path, { entryId: kael.id, x: .3, y: .4 });
+  const marker = page.locator('.atlas-marker[aria-label="Kael Corrin"]');
+  await marker.waitFor();
+  const left = await marker.evaluate(node => node.style.left);
+  await asTarin('PATCH', path + '/' + added.body.id, { x: .6, y: .4 });
+  await page.waitForFunction(left => document.querySelector('.atlas-marker')?.style.left !== left, left);
+  await asTarin('DELETE', path + '/' + added.body.id);
+  await marker.waitFor({ state: 'hidden' });
+  await asTarin('DELETE', `/entries/${port.id}/map`);
+  await page.getByText('No maps yet', { exact: true }).waitFor();
+  await asTarin('DELETE', `/entries/${port.id}/lock`);
+  check(true, 'Atlas receives marker creation, move, removal and Map removal live');
 }

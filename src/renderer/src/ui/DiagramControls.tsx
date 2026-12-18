@@ -135,7 +135,7 @@ export function useDiagramViewport({
   return useDiagramPan(threshold);
 }
 
-function useDiagramPan(threshold: number) {
+export function useDiagramPan(threshold: number) {
   const [dragging, setDragging] = useState(false);
   const drag = useRef<{ id: number; x: number; y: number; left: number; top: number; moved: boolean } | null>(null);
   const preventClick = useRef(false);

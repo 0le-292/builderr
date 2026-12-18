@@ -446,6 +446,7 @@ export interface ConnectionEntry {
 
 /** The Place Tree is sent as a flat list of parent links, alphabetically by name. */
 export interface PlaceTreeEntry extends ConnectionEntry {
+  kind?: ChoiceOption;
   parentId: string | null;
 }
 

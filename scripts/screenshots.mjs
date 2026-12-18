@@ -1,3 +1,4 @@
+import { atlasScreenshots } from './screenshots-atlas.mjs';
 // Starts the built app (npm run build first), clicks through the M1 to M4 flows and
 // saves screenshots to screenshots/. Runs in the cloud with a virtual display
 // (Xvfb), never on the author's PC. Usage: bash scripts/xvfb.sh npm run screenshots
@@ -97,11 +98,12 @@ const openSettings = async (page) => {
 };
 
 try {
-  if (!process.env.WB_SERVER_MODE_SHOTS_ONLY) {
+  if (!process.env.WB_SERVER_MODE_SHOTS_ONLY && !process.env.WB_APPEARANCE_SHOTS_ONLY) await atlasScreenshots({ launch, quit, shot, check, worldsDir });
+  if (!process.env.WB_SERVER_MODE_SHOTS_ONLY && !process.env.WB_ATLAS_SHOTS_ONLY) {
     await appearanceScreenshots({ launch, quit, shot, check, openSettings, worldsDir });
     if (!process.env.WB_APPEARANCE_SHOTS_ONLY) await previousScreenshots();
   }
-  if (!process.env.WB_APPEARANCE_SHOTS_ONLY) await serverModeScreenshots({ launch, quit, shot, check, worldsDir });
+  if (!process.env.WB_APPEARANCE_SHOTS_ONLY && !process.env.WB_ATLAS_SHOTS_ONLY) await serverModeScreenshots({ launch, quit, shot, check, worldsDir });
   console.log('all checks passed');
 } finally {
   rmSync(userData, { recursive: true, force: true });

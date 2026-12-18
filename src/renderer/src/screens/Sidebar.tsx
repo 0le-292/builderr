@@ -22,6 +22,8 @@ interface Props {
   dashboardOpen: boolean;
   onDashboard: () => void;
   /** The Timeline page is shown. */
+  atlasOpen: boolean;
+  onAtlas: () => void;
   timelineOpen: boolean;
   onTimeline: () => void;
   /** Server World (M6.5): "Saved", "Saving…" or "No connection". */
@@ -67,6 +69,11 @@ export function Sidebar(p: Props) {
             <Icon name="timeline" />
           </span>
           <span className="wb-side-label">{t('sidebar.timeline')}</span>
+        </button>
+        <button type="button" className={`wb-side-row${p.atlasOpen ? ' is-selected' : ''}`}
+          aria-current={p.atlasOpen ? 'page' : undefined} onClick={p.onAtlas}>
+          <span className="wb-side-icon"><Icon name="map" /></span>
+          <span className="wb-side-label">{t('atlas.title')}</span>
         </button>
       </div>
 
