@@ -1,6 +1,6 @@
 # Spec M10 Atlas
 
-Spec für Meilenstein **M10 Atlas**. Ergebnis der Befragung vom 18.12.2026 (Claude-Sitzung „grill-with-docs“, vier Runden, Grundlage: Issue #1 „Worldbuilder nach dem MVP“, Abschnitt Atlas). Spec-Issue SPEC_ISSUE. Gebaut wird in den Teil-Issues M10.0–M10.4 auf dem Branch `m10`. **Der Branch zweigt erst von `main` ab, wenn M9 gemergt und der VPS-Stack neu bereitgestellt ist**, weil M9 die Welt-Datei ändert (Migration 13) und M10 auch. Nur M10.0 (Entwürfe, keine Datenbank) darf vorher laufen. Begriffe siehe `GLOSSARY.md` (Map, Marker, Atlas, Not on map yet, Place, Place Kind, Image File, Edit Lock, Change Log, Trash, Delete Forever, Present), Grundsatzentscheidungen siehe `docs/adr/` (vor allem ADR 0001, 0007, 0008 und neu **ADR 0009**).
+Spec für Meilenstein **M10 Atlas**. Ergebnis der Befragung vom 18.12.2026 (Claude-Sitzung „grill-with-docs“, vier Runden, Grundlage: Issue #1 „Worldbuilder nach dem MVP“, Abschnitt Atlas). Spec-Issue #111. Gebaut wird in den Teil-Issues M10.0–M10.4 (#112–#116) auf dem Branch `m10`. **Der Branch zweigt erst von `main` ab, wenn M9 gemergt und der VPS-Stack neu bereitgestellt ist**, weil M9 die Welt-Datei ändert (Migration 13) und M10 auch. Nur M10.0 (Entwürfe, keine Datenbank) darf vorher laufen. Begriffe siehe `GLOSSARY.md` (Map, Marker, Atlas, Not on map yet, Place, Place Kind, Image File, Edit Lock, Change Log, Trash, Delete Forever, Present), Grundsatzentscheidungen siehe `docs/adr/` (vor allem ADR 0001, 0007, 0008 und neu **ADR 0009**).
 
 ## Problem Statement
 
@@ -24,11 +24,11 @@ Wie bei M7–M9: **Codex** macht Entwürfe, Bau-Issues, Testwelt und Klick-Liste
 
 | Teil | Inhalt | Wer | Datenbank | Blockiert von |
 |---|---|---|---|---|
-| M10.0 | Entwürfe: Atlas mit Markern, Seitenteil, Pfad, Map-Auswahl, „Not on map yet“, leere Ortsseite mit „+ Add map“ | Codex | nein | – (darf vor dem M9-Merge laufen) |
-| M10.1 | Maps und Markers speichern: Welt-Datei, Kartenfassung, Server-Routen, Trash, Delete Forever, Change Log, Edit Lock, Live Connection, Undo | Claude | **ja** (zuerst) | M9-Merge |
-| M10.2 | Atlas-Ansicht: Map zeigen, Zoom, Pfad, Map-Auswahl, Markers setzen/verschieben/löschen, Klick/Doppelklick, „Not on map yet“, „Add marker…“ | Codex | nein | M10.0 (Freigabe), M10.1 |
-| M10.3 | Anbindung: Seitenleiste, „Map“/„+ Add map“ auf der Ortsseite, „Show on map“, „Remove map“ mit Undo, blassere Marker, Dashboard | Codex | nein | M10.2 |
-| M10.4 | Testwelt mit vier Maps, Klick-Liste, Screenshots, Roadmap | Codex | nein | M10.3 |
+| M10.0 (#112) | Entwürfe: Atlas mit Markern, Seitenteil, Pfad, Map-Auswahl, „Not on map yet“, leere Ortsseite mit „+ Add map“ | Codex | nein | – (darf vor dem M9-Merge laufen) |
+| M10.1 (#113) | Maps und Markers speichern: Welt-Datei, Kartenfassung, Server-Routen, Trash, Delete Forever, Change Log, Edit Lock, Live Connection, Undo | Claude | **ja** (zuerst) | M9-Merge |
+| M10.2 (#114) | Atlas-Ansicht: Map zeigen, Zoom, Pfad, Map-Auswahl, Markers setzen/verschieben/löschen, Klick/Doppelklick, „Not on map yet“, „Add marker…“ | Codex | nein | M10.0 (Freigabe), M10.1 |
+| M10.3 (#115) | Anbindung: Seitenleiste, „Map“/„+ Add map“ auf der Ortsseite, „Show on map“, „Remove map“ mit Undo, blassere Marker, Dashboard | Codex | nein | M10.2 |
+| M10.4 (#116) | Testwelt mit vier Maps, Klick-Liste, Screenshots, Roadmap | Codex | nein | M10.3 |
 
 Danach: Codex-Review über `m10`, Abschluss-Review durch Claude, Abnahme durch den Nutzer (lokal und auf dem Test-Server zu zweit).
 
