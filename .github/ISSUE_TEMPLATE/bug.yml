@@ -1,0 +1,18 @@
+name: Bug
+description: Etwas funktioniert nicht oder sieht falsch aus
+labels: ["bug"]
+body:
+  - type: textarea
+    id: was
+    attributes:
+      label: Was ist falsch?
+      description: Was passiert, und was hättest du erwartet? Screenshot gern direkt hier einfügen.
+    validations:
+      required: true
+  - type: textarea
+    id: wo
+    attributes:
+      label: Wo und wie?
+      description: Welche Ansicht, welche Welt, lokal oder auf dem Server? Welche Klicks führen dahin?
+    validations:
+      required: false

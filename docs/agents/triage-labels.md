@@ -11,3 +11,5 @@ Die Skills sprechen von fünf festen Rollen. Diese Tabelle ordnet ihnen die Labe
 | `wontfix`                  | `wontfix`            | Wird nicht umgesetzt                                    |
 
 Wenn ein Skill eine Rolle nennt (z. B. „setze das Label für fertig beschrieben“), das Label aus der mittleren Spalte verwenden.
+
+Zusätzlich gibt es zwei Labels für die **Art** eines Issues: `bug` (Fehler oder kleine Korrektur) und `idea` (Idee, noch keinem Meilenstein zugeordnet). Wann sie gelten, steht in [issue-tracker.md](issue-tracker.md) unter „Bugs und Ideen“.
