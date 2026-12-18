@@ -7,7 +7,7 @@ import { WorldError } from './world-store';
 
 export function validTransferFile(name: string): boolean {
   if (name === WORLD_FILE_NAME) return true;
-  const match = /^images\/(?:preview\/)?([^/]+)$/.exec(name);
+  const match = /^images\/(?:(?:preview|map)\/)?([^/]+)$/.exec(name);
   return !!match && UUID_PATTERN.test(match[1]!);
 }
 
@@ -21,6 +21,11 @@ export function transferFiles(db: WorldDb, folder: string, database = join(folde
     for (const dir of ['images', 'images/preview']) {
       const name = `${dir}/${id}`;
       files.push({ name, path: join(folder, name), expectedSize: dir === 'images' ? size : undefined });
+    }
+    // Only for images used as a Map (M10). A missing one is made again on first use.
+    const mapVersion = `images/map/${id}`;
+    if (lstatSync(join(folder, mapVersion), { throwIfNoEntry: false })?.isFile()) {
+      files.push({ name: mapVersion, path: join(folder, mapVersion) });
     }
   }
   return files.map((file) => {

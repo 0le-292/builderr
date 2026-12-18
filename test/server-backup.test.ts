@@ -33,7 +33,7 @@ describe('Server backups', () => {
       worldFile.exec(`
         PRAGMA journal_mode = WAL;
         CREATE TABLE image_file (filename TEXT);
-        INSERT INTO image_file VALUES ('portrait');
+        INSERT INTO image_file VALUES ('portrait'), ('sector');
         CREATE TABLE changes (value INTEGER);
         INSERT INTO changes VALUES (1), (1);
       `);
@@ -42,6 +42,11 @@ describe('Server backups', () => {
       mkdirSync(join(images, 'preview'), { recursive: true });
       writeFileSync(join(images, 'portrait'), 'original');
       writeFileSync(join(images, 'preview', 'portrait'), 'preview');
+      // A Map Version (M10) only exists for images used as a Map.
+      mkdirSync(join(images, 'map'));
+      writeFileSync(join(images, 'sector'), 'sector');
+      writeFileSync(join(images, 'preview', 'sector'), 'sector preview');
+      writeFileSync(join(images, 'map', 'sector'), 'sector map');
 
       worldFile.exec('BEGIN; UPDATE changes SET value = 2 WHERE rowid = 1');
       // Keep the write transaction open until the backup finishes. SQLite must
@@ -59,6 +64,8 @@ describe('Server backups', () => {
         expect(restoredServer.prepare('SELECT id FROM accounts').get()).toEqual({ id: 1 });
         expect(readFileSync(join(copiedWorld, 'images', 'portrait'), 'utf8')).toBe('original');
         expect(readFileSync(join(copiedWorld, 'images', 'preview', 'portrait'), 'utf8')).toBe('preview');
+        expect(readFileSync(join(copiedWorld, 'images', 'map', 'sector'), 'utf8')).toBe('sector map');
+        expect(readdirSync(join(copiedWorld, 'images', 'map'))).toEqual(['sector']);
       } finally {
         restored.close();
         restoredServer.close();

@@ -1,6 +1,7 @@
 // Working at the same time: two programs on one isolated server.
 import { serve } from '@hono/node-server';
 import { randomUUID } from 'node:crypto';
+import sharp from 'sharp';
 import { describe, expect, it } from 'vitest';
 import { LiveHub } from '../src/server/standalone/live';
 import { CLIENT_HEADER, LOCK_TIMEOUT_MS, type LiveEvent } from '../src/shared/server-api';
@@ -259,7 +260,7 @@ describe('Edit Lock', () => {
     expect((await p.mara.call('POST', `/entries/${p.entry.id}/trash`)).status).toBe(200);
     await settle();
     expect(locksOf(p.tarin.events).at(-1)).toMatchObject({ entryId: p.entry.id, holder: null, reason: 'trashed', by: 'Mara' });
-    expect(p.tarin.events.at(-1)).toEqual({ type: 'changed', scopes: ['trash', 'entry', 'relations'], entryId: p.entry.id });
+    expect(p.tarin.events.at(-1)).toEqual({ type: 'changed', scopes: ['trash', 'entry', 'relations', 'maps'], entryId: p.entry.id });
     // Text still on its way is kept as a Revision; restoring the Entry keeps it.
     const late = await p.tarin.call('PUT', `/entries/${p.entry.id}/text`, { text: text('Last words.') });
     expect(late).toEqual({ status: 409, body: { error: { code: 'entry_trashed', savedAsRevision: true } } });
@@ -430,5 +431,66 @@ describe('Family Name on a Server World', () => {
     expect(lock(root.id)).toBeUndefined();
     expect(lock(busy.id)).toBe(mara.clientId);
     for (const { id, name } of [root, ...relatives]) expect((await mara.call('GET', `/entries/${id}`)).body.name).toBe(name);
+  });
+});
+
+describe('Maps and Markers on a Server World (M10.1)', () => {
+  async function withMap() {
+    const p = await twoPrograms();
+    const bytes = await sharp({ create: { width: 64, height: 32, channels: 3, background: '#279' } }).png().toBuffer();
+    const uploaded = await p.s.app.request(`/api/worlds/${p.world.id}/images?name=sector.png`, {
+      method: 'POST', body: bytes,
+      headers: { host: '100.64.0.1:4100', authorization: `Bearer ${p.tarinAccount.token}`, 'content-type': 'image/png' },
+    });
+    const image = await uploaded.json() as { id: string };
+    const pilot = (await p.tarin.call('POST', '/entries', { typeId: 'character', name: 'Ilya Voss' })).body;
+    return { ...p, image, pilot };
+  }
+
+  it('locks the Place for Add map, Replace image and Remove map, but not for Markers', async () => {
+    const p = await withMap();
+    expect((await p.tarin.call('PUT', `/entries/${p.entry.id}/map`, { imageId: p.image.id })).status).toBe(200);
+    // Like the Entry Image, changing the Map takes the Edit Lock.
+    expect(p.live.holder(p.world.id, p.entry.id)).toMatchObject({ clientId: p.tarin.clientId });
+    expect((await p.mara.call('PUT', `/entries/${p.entry.id}/map`, { imageId: p.image.id })).body.error)
+      .toEqual({ code: 'entry_locked', writerName: 'Tarin' });
+    const removed = await p.mara.call('DELETE', `/entries/${p.entry.id}/map`);
+    expect(removed).toMatchObject({ status: 409, body: { error: { code: 'entry_locked' } } });
+
+    // Markers never wait for the Edit Lock and never take it.
+    const marker = await p.mara.call('POST', `/maps/${p.entry.id}/markers`, { entryId: p.pilot.id, x: 0.5, y: 0.5 });
+    expect(marker.status).toBe(201);
+    expect((await p.mara.call('PATCH', `/maps/${p.entry.id}/markers/${marker.body.id}`, { x: 0.6, y: 0.4 })).status).toBe(200);
+    expect(p.live.holder(p.world.id, p.entry.id)).toMatchObject({ clientId: p.tarin.clientId });
+
+    // Tarin writes on: Mara's Markers did not edit the text, so it is no conflict.
+    const page = (await p.tarin.call('GET', `/entries/${p.entry.id}`)).body;
+    const saved = await p.tarin.call('PUT', `/entries/${p.entry.id}/text`, { text: text('A cold desert world.'), base: page.updatedAt });
+    expect(saved.status).toBe(200);
+    expect((await p.tarin.call('DELETE', `/maps/${p.entry.id}/markers/${marker.body.id}`)).status).toBe(200);
+  });
+
+  it('tells the other program about every change to Maps and Markers', async () => {
+    const p = await withMap();
+    const heard = async (change: () => Promise<unknown>) => {
+      const before = p.mara.events.length;
+      await change();
+      await settle();
+      return p.mara.events.slice(before).filter((e) => e.type === 'changed');
+    };
+    expect(await heard(() => p.tarin.call('PUT', `/entries/${p.entry.id}/map`, { imageId: p.image.id })))
+      .toEqual([{ type: 'changed', scopes: ['maps', 'entry'], entryId: p.entry.id }]);
+    let markerId = '';
+    expect(await heard(async () => {
+      markerId = (await p.tarin.call('POST', `/maps/${p.entry.id}/markers`, { entryId: p.pilot.id, x: 0.1, y: 0.1 })).body.id;
+    })).toEqual([{ type: 'changed', scopes: ['maps'], entryId: p.entry.id }]);
+    expect(await heard(() => p.tarin.call('PATCH', `/maps/${p.entry.id}/markers/${markerId}`, { x: 0.2, y: 0.2 })))
+      .toEqual([{ type: 'changed', scopes: ['maps'], entryId: p.entry.id }]);
+    expect(await heard(() => p.tarin.call('POST', `/entries/${p.pilot.id}/trash`)))
+      .toEqual([{ type: 'changed', scopes: ['trash', 'entry', 'relations', 'maps'], entryId: p.pilot.id }]);
+    expect(await heard(() => p.tarin.call('DELETE', `/entries/${p.entry.id}/map`)))
+      .toEqual([{ type: 'changed', scopes: ['maps', 'entry'], entryId: p.entry.id }]);
+    // Reading the Maps or the Map Version tells nobody anything.
+    expect(await heard(() => p.tarin.call('GET', '/maps'))).toEqual([]);
   });
 });

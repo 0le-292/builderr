@@ -146,6 +146,7 @@
       "alias": "aliases",
       "image": "images",
       "relation": "relations",
+      "map": "map",
       "restore": "restored"
     },
     "reasons": {
@@ -542,6 +543,12 @@
     "image_not_found": "This image could not be found. Choose the image again.",
     "family_changed": "A name or family relation has changed. Check the entries and try again.",
     "entry_image_changed": "The entry image has changed. Reload the entry and try again.",
+    "map_not_found": "This map does not exist anymore. It may have been removed",
+    "map_exists": "This place already has a map",
+    "map_changed": "The map has changed. Reload it and try again",
+    "map_not_place": "Only places can have a map",
+    "marker_not_found": "This marker does not exist anymore",
+    "marker_exists": "This entry already has a marker on this map",
     "invalid_input": "Something in the form is not filled in correctly",
     "name_required": "Enter a name",
     "name_too_long": "Use a shorter name",

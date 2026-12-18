@@ -101,7 +101,7 @@ export interface LockHolder {
 }
 
 /** What changed, so a program reloads only that. */
-export type LiveScope = 'entry' | 'types' | 'relations' | 'trash' | 'world';
+export type LiveScope = 'entry' | 'types' | 'relations' | 'trash' | 'world' | 'maps';
 
 export type LockReason = 'claimed' | 'released' | 'taken_over' | 'expired' | 'trashed';
 

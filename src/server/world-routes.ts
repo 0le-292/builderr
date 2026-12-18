@@ -32,6 +32,7 @@ import {
   type StructureView,
 } from '../shared/api';
 import { CALENDAR_MONTHS, DASHBOARD_DEFAULTS } from '../shared/dashboard';
+import { isMarkerPosition, type RemovedMap, type StoredMarker } from '../shared/maps';
 import { checkTextDoc } from '../shared/text';
 import { readTimeSpan, type TimeSpan } from '../shared/time-span';
 import { queryWorld } from './ai-queries';
@@ -43,7 +44,8 @@ import { EntryViewStore } from './entry-views';
 import { familyMembers, renameFamily, type FamilySession } from './family-name';
 import { asFamilyTreeView, familyTree } from './family-tree';
 import { fail, readJson } from './http';
-import { readImageFile, saveImageFile } from './image-files';
+import { ensureMapVersion, readImageFile, saveImageFile, type ImageVariant } from './image-files';
+import { MapStore } from './map-store';
 import { neighborhood } from './network';
 import { asNetworkView, NetworkViewStore } from './network-views';
 import { placeOverview, placeTree } from './places';
@@ -170,9 +172,11 @@ export function worldContentRoutes({ worlds, authorId, views, familySession }: W
     if (bytes.length > IMAGE_MAX_BYTES) return fail(c, 'image_too_large', 413);
     return c.json(await saveImageFile(worlds, id, authorId(c), originalName, bytes), 201);
   });
-  app.get('/api/worlds/:id/images/:imageId', (c) =>
-    readImageFile(worlds, c.req.param('id'), c.req.param('imageId'), c.req.query('preview') === '1'),
-  );
+  /** `?preview=1`: up to 1600 px. `?map=1`: the Map Version, up to 8192 px, made on first use if missing. */
+  app.get('/api/worlds/:id/images/:imageId', (c) => {
+    const variant: ImageVariant = c.req.query('map') === '1' ? 'map' : c.req.query('preview') === '1' ? 'preview' : 'original';
+    return readImageFile(worlds, c.req.param('id'), c.req.param('imageId'), variant);
+  });
   app.put('/api/worlds/:id/entries/:entryId/image', async (c) => {
     const body = await readJson(c);
     const imageId = body?.imageId;
@@ -319,6 +323,49 @@ export function worldContentRoutes({ worlds, authorId, views, familySession }: W
     return typesAfter(c, (t) => t.reorderOptions(c.req.param('listId'), ids));
   });
 
+  // --- Maps and Markers (M10.1, ADR 0009) ------------------------------------------------
+  const maps = (c: Context) => new MapStore(worlds.db(c.req.param('id')!), authorId(c));
+
+  app.get('/api/worlds/:id/maps', (c) => c.json(maps(c).list()));
+  app.get('/api/worlds/:id/maps/:placeId', (c) => c.json(maps(c).get(c.req.param('placeId'))));
+  /** "+ Add map" and "Replace image". The Map Version is ready before the Map points to the image. */
+  app.put('/api/worlds/:id/entries/:entryId/map', async (c) => {
+    const body = await readJson(c);
+    const imageId = body?.imageId;
+    const expected = body?.expected;
+    if (typeof imageId !== 'string' || (expected !== undefined && expected !== null && typeof expected !== 'string')) {
+      return fail(c, 'invalid_input');
+    }
+    const { id, entryId } = c.req.param();
+    maps(c).requirePlace(entryId);
+    await ensureMapVersion(worlds, id, imageId);
+    return c.json(maps(c).set(entryId, imageId, expected));
+  });
+  app.delete('/api/worlds/:id/entries/:entryId/map', (c) => c.json(maps(c).remove(c.req.param('entryId'))));
+  app.post('/api/worlds/:id/entries/:entryId/map/restore', async (c) => {
+    const removed = asRemovedMap((await readJson(c))?.map);
+    if (!removed || removed.placeId !== c.req.param('entryId')) return fail(c, 'invalid_input');
+    return c.json(maps(c).restore(removed), 201);
+  });
+  app.get('/api/worlds/:id/entries/:entryId/markers', (c) => c.json(maps(c).forEntry(c.req.param('entryId'))));
+  const markersPath = '/api/worlds/:id/maps/:placeId/markers';
+  app.post(markersPath, async (c) => {
+    const body = await readJson(c);
+    if (!isMarkerPosition(body) || typeof body.entryId !== 'string') return fail(c, 'invalid_input');
+    return c.json(maps(c).addMarker(c.req.param('placeId'), { entryId: body.entryId, x: body.x, y: body.y }), 201);
+  });
+  app.post(`${markersPath}/restore`, async (c) => {
+    const marker = asStoredMarker((await readJson(c))?.marker);
+    if (!marker) return fail(c, 'invalid_input');
+    return c.json(maps(c).restoreMarker(c.req.param('placeId'), marker), 201);
+  });
+  app.patch(`${markersPath}/:markerId`, async (c) => {
+    const body = await readJson(c);
+    if (!isMarkerPosition(body)) return fail(c, 'invalid_input');
+    return c.json(maps(c).moveMarker(c.req.param('placeId'), c.req.param('markerId'), { x: body.x, y: body.y }));
+  });
+  app.delete(`${markersPath}/:markerId`, (c) => c.json(maps(c).removeMarker(c.req.param('placeId'), c.req.param('markerId'))));
+
   // --- Relations (M2.1) -----------------------------------------------------------------
   const relations = (c: Context) => new RelationStore(worlds.db(c.req.param('id')!), authorId(c));
 
@@ -459,6 +506,31 @@ export function worldContentRoutes({ worlds, authorId, views, familySession }: W
   app.delete('/api/worlds/:id/relations/:relationId', (c) => c.json(relations(c).delete(c.req.param('relationId'))));
 
   return app;
+}
+
+const isText = (v: unknown): v is string => typeof v === 'string';
+
+/** A Marker as the server handed it out before, sent back for Undo. */
+function asStoredMarker(b: unknown): StoredMarker | null {
+  if (!b || typeof b !== 'object' || !isMarkerPosition(b)) return null;
+  const m = b as unknown as Record<string, unknown>;
+  const texts = ['id', 'entryId', 'createdById', 'createdAt', 'updatedById', 'updatedAt'] as const;
+  if (!texts.every((k) => isText(m[k]))) return null;
+  return {
+    id: m.id as string, entryId: m.entryId as string, x: m.x as number, y: m.y as number,
+    createdById: m.createdById as string, createdAt: m.createdAt as string,
+    updatedById: m.updatedById as string, updatedAt: m.updatedAt as string,
+  };
+}
+
+/** What "Remove map" answered, sent back for Undo. */
+function asRemovedMap(b: unknown): RemovedMap | null {
+  if (!b || typeof b !== 'object' || Array.isArray(b)) return null;
+  const r = b as Record<string, unknown>;
+  if (!isText(r.placeId) || !isText(r.imageId) || !isText(r.createdById) || !isText(r.createdAt) || !Array.isArray(r.markers)) return null;
+  const markers = r.markers.map(asStoredMarker);
+  if (markers.some((m) => m === null)) return null;
+  return { placeId: r.placeId, imageId: r.imageId, createdById: r.createdById, createdAt: r.createdAt, markers: markers as StoredMarker[] };
 }
 
 function asEntryPatch(b: Record<string, unknown> | null): UpdateEntryInput | null {

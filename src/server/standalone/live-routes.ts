@@ -21,8 +21,11 @@ export function holderOf(c: Context<Env>): LockHolder {
 /** The part of the path after `/api/worlds/<id>`. */
 const suffixOf = (c: Context) => c.req.path.slice(`/api/worlds/${c.req.param('id')}`.length);
 
-/** Changes that take the Edit Lock: name, Aliases, time, Entry Image and Fields. Text has its own route. */
-const LOCKING = /^\/entries\/([^/]+)(?:\/(?:image|time-span|fields(?:\/[^/]+(?:\/promote)?)?))?$/;
+/**
+ * Changes that take the Edit Lock: name, Aliases, time, Entry Image, Fields and the Map of a Place
+ * (its image, not its Markers: spec M10). Text has its own route.
+ */
+const LOCKING = /^\/entries\/([^/]+)(?:\/(?:image|time-span|map(?:\/restore)?|fields(?:\/[^/]+(?:\/promote)?)?))?$/;
 
 /** Changes nobody else needs to hear about: own views, Favorites, image files, members, the lock routes. */
 const QUIET = /^\/(?:entries\/[^/]+\/(?:network-view|family-tree|structure|structure-network|favorite|lock|take-over)|images|members(?:\/.*)?|live(?:\/.*)?|download)$/;
@@ -32,8 +35,13 @@ function scopesOf(method: string, suffix: string): { scopes: LiveScope[]; entryI
   if (suffix === '') return { scopes: ['world'], entryId: null };
   const entry = /^\/entries\/([^/]+)/.exec(suffix)?.[1] ?? null;
   if (/^\/entries\/[^/]+\/(?:trash|restore)$/.test(suffix) || suffix.startsWith('/trash')) {
-    return { scopes: ['trash', 'entry', 'relations'], entryId: entry };
+    // Maps of Places and Markers of Entries in the Trash disappear and come back with them.
+    return { scopes: ['trash', 'entry', 'relations', 'maps'], entryId: entry };
   }
+  // The Map's image also changes the Place's page ("Map", "+ Add map"). Markers only the Atlas.
+  if (/^\/entries\/[^/]+\/map(?:\/restore)?$/.test(suffix)) return { scopes: ['maps', 'entry'], entryId: entry };
+  const mapPlace = /^\/maps\/([^/]+)\/markers/.exec(suffix)?.[1];
+  if (mapPlace) return { scopes: ['maps'], entryId: mapPlace };
   if (/^\/(?:relations|relation-types|relation-groups)/.test(suffix) || /\/references$/.test(suffix)) {
     return { scopes: ['relations'], entryId: entry };
   }
