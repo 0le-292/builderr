@@ -841,8 +841,9 @@ async function liveScreenshots({ page, app, shot, check, button, dialog, openEnt
   await page.waitForFunction(left => document.querySelector('.atlas-marker')?.style.left !== left, left);
   await asTarin('DELETE', path + '/' + added.body.id);
   await marker.waitFor({ state: 'hidden' });
-  await asTarin('DELETE', `/entries/${port.id}/map`);
-  await page.getByText('No maps yet', { exact: true }).waitFor();
+  check((await asTarin('DELETE', `/entries/${port.id}/map`)).status === 200, 'the second author removes the Map');
+  await page.getByRole('heading', { name: 'Add a map of Port Vale', exact: true }).waitFor();
+  await page.locator('.atlas-sheet').waitFor({ state: 'hidden' });
   await asTarin('DELETE', `/entries/${port.id}/lock`);
   check(true, 'Atlas receives its first Map, marker creation, move, removal and Map removal live');
 }
