@@ -598,7 +598,10 @@ async function inlineImageClipboard({ page, app, button, dialog, check, shot, sw
     await viewer.waitFor();
     await page.keyboard.press('Escape');
     await viewer.waitFor({ state: 'detached' });
-    await prose.focus();
+    // The viewer restores TipTap focus on the next animation frame. Focusing
+    // the DOM directly in between can replace the selected image with a caret.
+    await page.locator('.entry-editor:focus .ProseMirror-selectednode img')
+      .and(image()).waitFor();
     await page.keyboard.press('Control+c');
     const sourceId = await app.evaluate(async ({ clipboard }, id) => {
       // The system clipboard can still return the previous copy just after Ctrl+C.
