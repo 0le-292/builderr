@@ -3,7 +3,7 @@
 import { IMAGE_MAX_BYTES } from '../../../shared/api';
 import type { AppearancePreferences } from '../../../shared/accent-colors';
 import type {
-  EntryMarker, MapDetail, MapMarker, MapSummary, MarkerPosition, NewMarkerInput, RemovedMap, SetMapInput, StoredMarker,
+  EntryMarker, MapDetail, MapMarker, MapRemovalExpectation, MapSummary, MarkerPosition, NewMarkerInput, RemovedMap, SetMapInput, StoredMarker,
 } from '../../../shared/maps';
 import type {
   AiAccessSettings,
@@ -288,7 +288,10 @@ export const api = {
   /** "+ Add map" (expected null) and "Replace image" (expected: the image shown). */
   setMap: (world: string, place: string, imageId: string, expected?: string | null) =>
     call<MapDetail>('PUT', `/api/worlds/${world}/entries/${place}/map`, { imageId, expected } satisfies SetMapInput),
-  removeMap: (world: string, place: string) => call<RemovedMap>('DELETE', `/api/worlds/${world}/entries/${place}/map`),
+  removeMap: (world: string, place: string, expected: MapRemovalExpectation) => {
+    const query = new URLSearchParams({ imageId: expected.imageId, markerCount: String(expected.markerCount) });
+    return call<RemovedMap>('DELETE', `/api/worlds/${world}/entries/${place}/map?${query}`);
+  },
   restoreMap: (world: string, map: RemovedMap) => call<MapDetail>('POST', `/api/worlds/${world}/entries/${map.placeId}/map/restore`, { map }),
   entryMarkers: (world: string, entry: string) => call<EntryMarker[]>('GET', `/api/worlds/${world}/entries/${entry}/markers`),
   addMarker: (world: string, place: string, input: NewMarkerInput) =>

@@ -1,5 +1,8 @@
 import type { PlaceTreeEntry } from '../../../shared/api';
-import type { MapMarker, MapSummary } from '../../../shared/maps';
+import type { WorldDate } from '../../../shared/calendar';
+import type { EntryMarker, MapMarker, MapSummary } from '../../../shared/maps';
+import { relationHasEnded } from '../../../shared/relations';
+import { entryTimeRules } from '../../../shared/time-span';
 
 // The server resolves located-in at the Present, including handovers and Trash.
 export function notOnMapYet(tree: PlaceTreeEntry[], placeId: string, markers: Pick<MapMarker, 'entryId'>[]) {
@@ -31,6 +34,24 @@ export function firstMap(maps: MapSummary[], tree: PlaceTreeEntry[]) {
     }
   }
   return first;
+}
+
+export function markerToShow(markers: EntryMarker[], tree: PlaceTreeEntry[]): EntryMarker | undefined {
+  const parents = new Map(tree.map(place => [place.id, place.parentId]));
+  let best: EntryMarker | undefined;
+  let deepest = 0;
+  for (const marker of markers) {
+    const depth = pathToRoot(parents, marker.mapPlaceId).length;
+    if (!best || depth > deepest || (depth === deepest && marker.updatedAt > best.updatedAt)) {
+      best = marker;
+      deepest = depth;
+    }
+  }
+  return best;
+}
+
+export function markerHasEnded(marker: Pick<MapMarker, 'baseType' | 'timeSpan'>, present: WorldDate): boolean {
+  return !!entryTimeRules(marker.baseType) && relationHasEnded(marker.timeSpan, present);
 }
 
 export function markerGroups(markers: MapMarker[], selected: string | undefined, width: number, height: number, diameter: number) {

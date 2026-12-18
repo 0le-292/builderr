@@ -255,6 +255,9 @@ _Avoid_: Pin, Pinnadel, Wegpunkt
 Ansicht, die eine **Map** über die ganze Fläche zeigt, mit Zoom, dem Pfad der übergeordneten **Places** mit eigener **Map** und einer Auswahl aller **Maps** der **World**. Erreichbar über die Seitenleiste und über „Map“ auf der Seite eines **Place**.
 _Avoid_: Kartenansicht, Map Viewer, Weltkarte
 
+**Show on map** (auf Karte zeigen):
+Aktion auf der Eintragsseite und im **Context Menu** eines **Entry**. Öffnet die **Map** mit dem **Marker** und hebt ihn hervor. Bei mehreren Treffern gewinnt die tiefste **Map** im **Place Tree**, bei gleicher Tiefe der zuletzt geänderte **Marker**.
+
 **Not on map yet** (noch nicht auf der Karte):
 Liste im **Atlas** mit den **Places**, die bei der **Present** direkt „located in“ dem **Place** der geöffneten **Map** liegen, aber dort noch keinen **Marker** haben. Tiefer liegende **Places** gehören auf die tieferen **Maps**.
 

@@ -6,7 +6,7 @@
 import { randomUUID } from 'node:crypto';
 import type { BaseType, ImageFile, ImageMediaType } from '../shared/api';
 import type {
-  EntryMarker, MapDetail, MapMarker, MapSummary, MarkerPosition, NewMarkerInput, RemovedMap, StoredMarker,
+  EntryMarker, MapDetail, MapMarker, MapRemovalExpectation, MapSummary, MarkerPosition, NewMarkerInput, RemovedMap, StoredMarker,
 } from '../shared/maps';
 import { editEntry, now } from './change-log';
 import { optionalTimeSpanFromRow, TIME_SPAN_COLUMNS, type TimeSpanRow } from './db/time-span-columns';
@@ -60,14 +60,15 @@ export class MapStore {
   get(placeId: string): MapDetail {
     const row = this.db.prepare(`
       SELECT e.name AS place_name, e.type_id AS place_type_id, m.created_at, c.name AS created_by, m.updated_at, u.name AS updated_by,
-             i.id, i.original_name, i.media_type, i.size, i.width, i.height, i.created_at AS image_created_at, ia.name AS image_created_by
+             i.id, i.original_name, i.media_type, i.size, i.width, i.height, i.created_at AS image_created_at, ia.name AS image_created_by,
+             (SELECT count(*) FROM marker k WHERE k.map_place_id = m.place_id) AS total_marker_count
       FROM map m JOIN entry e ON e.id = m.place_id JOIN image_file i ON i.id = m.image_id
       JOIN author_list c ON c.id = m.created_by JOIN author_list u ON u.id = m.updated_by
       JOIN author_list ia ON ia.id = i.created_by
       WHERE m.place_id = ? AND e.trashed_at IS NULL`).get(placeId) as {
         place_name: string; place_type_id: string; created_at: string; created_by: string; updated_at: string; updated_by: string;
         id: string; original_name: string; media_type: ImageMediaType; size: number; width: number; height: number;
-        image_created_at: string; image_created_by: string;
+        image_created_at: string; image_created_by: string; total_marker_count: number;
       } | undefined;
     if (!row) throw new WorldError('map_not_found');
     const image: ImageFile = {
@@ -78,6 +79,7 @@ export class MapStore {
       placeId, placeName: row.place_name, placeTypeId: row.place_type_id, image,
       createdBy: row.created_by, createdAt: row.created_at, updatedBy: row.updated_by, updatedAt: row.updated_at,
       markers: this.markersOn(placeId),
+      totalMarkerCount: row.total_marker_count,
     };
   }
 
@@ -112,7 +114,7 @@ export class MapStore {
   }
 
   /** "Remove map": the Map and every Marker on it. The answer undoes it through `restore`. */
-  remove(placeId: string): RemovedMap {
+  remove(placeId: string, expected?: MapRemovalExpectation): RemovedMap {
     return transaction(this.db, () => {
       this.requirePlace(placeId);
       const map = this.db.prepare('SELECT image_id, created_by, created_at FROM map WHERE place_id = ?')
@@ -120,6 +122,9 @@ export class MapStore {
       if (!map) throw new WorldError('map_not_found');
       const markers = (this.db.prepare('SELECT * FROM marker WHERE map_place_id = ? ORDER BY created_at, id')
         .all(placeId) as unknown as MarkerRow[]).map(storedMarker);
+      if (expected && (expected.imageId !== map.image_id || expected.markerCount !== markers.length)) {
+        throw new WorldError('map_changed');
+      }
       this.db.prepare('DELETE FROM map WHERE place_id = ?').run(placeId);
       editEntry(this.db, this.authorId, placeId, ['map']);
       return { placeId, imageId: map.image_id, createdById: map.created_by, createdAt: map.created_at, markers };

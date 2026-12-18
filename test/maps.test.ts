@@ -123,6 +123,19 @@ const lastLog = (s: TestWorld) =>
   s.worlds.db(s.world.id).prepare('SELECT kind, entry_id FROM change_log ORDER BY id DESC LIMIT 1').get();
 
 describe('Markers', () => {
+  it('counts a Marker change for its Map Place in both Dashboard sections', async () => {
+    const { s, system, pilot } = await kethra();
+    s.worlds.db(s.world.id).exec('DELETE FROM change_log');
+    await s.call('POST', `${s.base}/maps/${system.id}/markers`, { entryId: pilot.id, x: 0.3, y: 0.4 });
+
+    expect((await s.call('GET', `${s.base}/dashboard/recently-edited`)).body.rows).toMatchObject([
+      { entryId: system.id, kinds: ['map'] },
+    ]);
+    expect((await s.call('GET', `${s.base}/dashboard/activity-calendar?timeZone=UTC`)).body.days).toMatchObject([
+      { entryCount: 1, authors: [{ authorName: 'Mara', entryCount: 1 }] },
+    ]);
+  });
+
   it('places, moves and removes Markers as shares of the image, logged at the Map\'s Place', async () => {
     const { s, system, planet, pilot } = await kethra();
     const markers = `${s.base}/maps/${system.id}/markers`;
@@ -211,6 +224,7 @@ describe('Maps and Markers in the Trash', () => {
     await s.call('POST', `${s.base}/entries/${pilot.id}/trash`);
     const map = (await s.call('GET', `${s.base}/maps/${system.id}`)).body as MapDetail;
     expect(map.markers.map((m) => m.entryName)).toEqual(['Kethra IV']);
+    expect(map.totalMarkerCount).toBe(2);
     expect((await s.call('GET', `${s.base}/maps`)).body[0].markerCount).toBe(1);
     await s.call('POST', `${s.base}/entries/${pilot.id}/restore`);
     expect((await s.call('GET', `${s.base}/maps/${system.id}`)).body.markers).toHaveLength(2);
@@ -265,7 +279,11 @@ describe('Undo', () => {
     await s.call('POST', `${s.base}/entries/${pilot.id}/trash`);
 
     const relations = relationsIn(s);
-    const removed = await s.call('DELETE', `${s.base}/entries/${system.id}/map`);
+    const remove = (imageId: string, markerCount: number) => s.call('DELETE',
+      `${s.base}/entries/${system.id}/map?imageId=${imageId}&markerCount=${markerCount}`);
+    expect((await remove(image.id, 1)).body.error.code).toBe('map_changed');
+    expect((await remove('old-image', 2)).body.error.code).toBe('map_changed');
+    const removed = await remove(image.id, 2);
     expect(relationsIn(s)).toEqual(relations);
     expect(removed.body).toMatchObject({ placeId: system.id, imageId: image.id, markers: [expect.any(Object), expect.any(Object)] });
     expect((await s.call('GET', `${s.base}/maps`)).body).toEqual([]);
