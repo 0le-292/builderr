@@ -295,7 +295,18 @@ export async function serverModeScreenshots({ launch, quit, shot, check, worldsD
     await members.getByText('Tarin Sol').waitFor();
     await shotState('members-search');
     await button('Add member', members).click();
-    await button('Remove', members).waitFor();
+    const removeButton = button('Remove', members);
+    await removeButton.waitFor();
+    const textRight = (locator) => locator.evaluate((element) => {
+      const range = document.createRange();
+      range.selectNodeContents(element);
+      return range.getBoundingClientRect().right;
+    });
+    const ownerRight = await textRight(members.getByText('Owner', { exact: true }));
+    check(Math.abs(ownerRight - await textRight(removeButton)) < 1, 'Owner and Remove text align on the right');
+    check(await removeButton.evaluate((element) => getComputedStyle(element).borderRightColor !== 'rgba(0, 0, 0, 0)'),
+      'Remove has a visible button border');
+    await shot(page, 'issue-110-members', { clip: await members.boundingBox() });
     await button('Close', members).click();
 
     await signOut();

@@ -965,6 +965,7 @@ body:has(.undo-toast) .update-toast { bottom: calc(var(--space-6) + var(--size-c
 .start-world-menu .menu { right: 0; left: auto; width: max-content; }
 .server-dialog-left { margin-inline-end: auto; }
 .server-person, .server-moved { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
+.server-owner { display: flex; align-items: center; min-height: var(--size-control-sm); padding-inline-end: calc(var(--space-2) + var(--line-width)); }
 .server-mapping { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; gap: var(--space-2); }
 .server-mapping-row { display: contents; }
 .server-progress { display: grid; grid-template-columns: 1fr auto; gap: var(--space-2); }
