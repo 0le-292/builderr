@@ -209,7 +209,9 @@ button.start-world-open:focus-visible { outline: 2px solid var(--focus-ring); ou
 
 /* ---------- Notice at the bottom (e.g. "moved to trash", with Undo) ---------- */
 .toast { position: fixed; left: 50%; bottom: var(--space-6); z-index: 20; transform: translateX(-50%); display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4); border-radius: var(--radius-lg); background: var(--surface-raised); box-shadow: var(--shadow-popover); color: var(--ink); }
-body:has(.undo-toast) .update-toast { bottom: calc(var(--space-6) + var(--size-control-sm) + var(--space-6)); }
+.toast-stack { position: fixed; left: 50%; bottom: var(--space-6); z-index: 20; transform: translateX(-50%); display: grid; justify-items: center; gap: var(--space-2); width: max-content; max-width: calc(100% - 2 * var(--space-6)); pointer-events: none; }
+.toast-stack > .toast { position: static; transform: none; box-sizing: border-box; max-width: 100%; pointer-events: auto; }
+body:has(.update-toast) .toast-stack { bottom: calc(2 * var(--space-6) + var(--size-control-sm)); }
 .update-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); color: var(--ink-muted); }
 .update-actions > span:empty { display: none; }
 .update-status { font-variant-numeric: tabular-nums; }
@@ -293,7 +295,7 @@ body:has(.undo-toast) .update-toast { bottom: calc(var(--space-6) + var(--size-c
 .wb-dialog:has(.family-rename-list) .wb-dialog-actions { flex-wrap: wrap; }
 .wb-dialog:has(.family-rename-list) .wb-btn-primary { max-width: 100%; }
 .wb-dialog:has(.family-rename-list) .wb-btn-primary span { overflow: hidden; text-overflow: ellipsis; }
-.undo-toast > span { overflow-wrap: anywhere; max-height: var(--height-toast-message); overflow-y: auto; }
+.toast-stack .toast > span { overflow-wrap: anywhere; max-height: var(--height-toast-message); overflow-y: auto; }
 
 /* ---------- Settings page (M1.3) ---------- */
 .settings { display: flex; flex-direction: column; min-height: 100%; max-width: calc(var(--width-prose) + var(--space-12) + var(--width-panel)); margin: 0 auto; padding: var(--space-10) var(--space-12) var(--space-16); box-sizing: border-box; }

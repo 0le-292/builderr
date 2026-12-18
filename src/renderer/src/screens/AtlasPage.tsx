@@ -41,9 +41,10 @@ interface Props {
 
 export function AtlasPage(props: Props) {
   const { world, placeId, revision } = props;
-  const [data, setData] = useState<{ maps: MapSummary[]; map?: MapDetail }>();
+  const [data, setData] = useState<{ maps: MapSummary[]; map?: MapDetail; refresh: number }>();
   const [error, setError] = useState('');
   const [refresh, reload] = useState(0);
+  const emptyRef = useScrollingClass<HTMLDivElement>(!!data && !data.map);
   useEffect(() => {
     let active = true;
     void api.maps(world.id).then(async maps => {
@@ -57,7 +58,7 @@ export function AtlasPage(props: Props) {
         }) : undefined;
       if (active) {
         setError('');
-        setData({ maps, map });
+        setData({ maps, map, refresh });
       }
     }).catch(err => { if (active) setError(errorText(codeOf(err))); });
     return () => { active = false; };
@@ -79,18 +80,25 @@ export function AtlasPage(props: Props) {
   const confirmTrigger = useRef<HTMLButtonElement | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const expectedImage = useRef<string | null>(null);
-  const disabled = props.offline || props.mapDisabled || savingImage || removing;
+  const disabled = props.offline || props.mapDisabled || savingImage || removing || data?.refresh !== refresh;
+  const dismissConfirmation = useCallback(() => {
+    setConfirmation(undefined);
+    requestAnimationFrame(() => confirmTrigger.current?.focus());
+  }, []);
   const closeConfirmation = useCallback(() => {
     if (removing) return;
-    setConfirmation(undefined);
+    dismissConfirmation();
     setEditError('');
-    requestAnimationFrame(() => confirmTrigger.current?.focus());
-  }, [removing]);
+  }, [dismissConfirmation, removing]);
 
-  const reportEditError = (err: unknown) => {
+  const reportEditError = (err: unknown, fromRemoval = false) => {
     const code = codeOf(err);
-    setEditError(errorText(code));
-    if (code === 'map_changed' || code === 'map_not_found') reload(value => value + 1);
+    const stale = code === 'map_changed' || code === 'map_not_found';
+    if (stale) {
+      reload(value => value + 1);
+      if (fromRemoval) dismissConfirmation();
+    }
+    setEditError(fromRemoval && code === 'map_changed' ? t('atlas.removeMapChanged') : errorText(code));
   };
   const saveImage = async (file: File, expected: string | null) => {
     if (!placeId || disabled) return;
@@ -111,14 +119,14 @@ export function AtlasPage(props: Props) {
     try {
       await props.onRemoveMap(confirmation);
       setConfirmation(undefined);
-    } catch (err) { reportEditError(err); }
+    } catch (err) { reportEditError(err, true); }
     finally { setRemoving(false); }
   };
 
   if (error) return <p role="alert" className="text-ui atlas-error">{error}</p>;
   if (!data || initial) return null;
   if (!placeId) return <section className="network-page atlas-page">
-    <div className="atlas-empty text-ui">
+    <div ref={emptyRef} className="atlas-empty text-ui wb-scroll">
       <Icon name="map" />
       <h1 className="text-title">{t('atlas.empty')}</h1>
       <p className="form-text">{t('atlas.create')}</p>
@@ -160,13 +168,15 @@ export function AtlasPage(props: Props) {
             const file = event.dataTransfer.files[0];
             if (name && file) void saveImage(file, null);
           }}>
-          <div className="atlas-empty text-ui">
+          <div ref={emptyRef} className="atlas-empty text-ui wb-scroll">
             <Icon name="image" />
-            <h1 className="text-title">{name && !world.moved ? t('atlas.addMapTitle', { name }) : t('errors.map_not_found')}</h1>
+            {name
+              ? <h2 className="text-title">{t(world.moved ? 'errors.map_not_found' : 'atlas.addMapTitle', { name })}</h2>
+              : <h1 className="text-title">{t('errors.map_not_found')}</h1>}
             {name && !world.moved && <>
               <p className="form-text">{t('atlas.dropMap')}</p>
               <p className="text-caption atlas-muted">{t('atlas.mapFormats')}</p>
-              <Button size="sm" disabled={disabled} onClick={() => chooseImage(null)}>{t('atlas.chooseFile')}</Button>
+              <Button disabled={disabled} onClick={() => chooseImage(null)}>{t('atlas.chooseFile')}</Button>
             </>}
             {status}
           </div>

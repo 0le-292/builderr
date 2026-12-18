@@ -16,6 +16,7 @@
     "removeMapTitle": "Remove map and its {count} markers?",
     "removeMapTitleOne": "Remove map and its 1 marker?",
     "removeMapBody": "This removes the map from {place}. The entries stay in {world}. You can undo this.",
+    "removeMapChanged": "The map has changed. Open Remove map again to review what will be removed",
     "mapRemoved": "Removed map of {name}",
     "open": "Open",
     "add": "Add marker…",

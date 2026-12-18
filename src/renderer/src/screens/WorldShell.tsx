@@ -137,7 +137,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
   const [networkId, setNetworkId] = useState<string | null>(null);
   const lastMap = useRef<string | null>(null);
   const mapNavigation = useRef(0);
-  const [mapFocus, setMapFocus] = useState(0);
+  const [atlasHighlightRevision, setAtlasHighlightRevision] = useState(0);
   const [specialView, setSpecialView] = useState<SpecialView | null>(null);
   /** Unfolded nodes, filters and arrangement per Network, so Back returns to it as it was. Not stored. */
   const networkMemory = useRef(new Map<string, NetworkMemory>());
@@ -521,7 +521,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
       if (target) {
         setLiveToast(null);
         if (origin?.kind === 'atlas' && origin.id === target.mapPlaceId && origin.highlight === target.markerId) {
-          setMapFocus(focus => focus + 1);
+          setAtlasHighlightRevision(revision => revision + 1);
         }
         openSpecialView({ kind: 'atlas', id: target.mapPlaceId, highlight: target.markerId });
       } else setLiveToast(t('atlas.notOnAnyMap'));
@@ -1059,7 +1059,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
               onOpenEntry={(id) => openEntry(id)}
             />
           ) : specialView?.kind === 'atlas' && entries ? (
-            <AtlasPage key={JSON.stringify([specialView.id, specialView.highlight, mapFocus])} world={world}
+            <AtlasPage key={JSON.stringify([specialView.id, specialView.highlight, atlasHighlightRevision])} world={world}
               placeId={specialView.id} highlight={specialView.highlight} tree={placeTree}
               entries={entries} types={typeById} revision={connectionsRevision} offline={offline || readOnly}
               mapDisabled={mapBusy || undoBusy} onOpen={openEntry} onMap={openMap} onMapSeen={mapSeen}
@@ -1166,28 +1166,31 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
         />
       )}
 
-      {undoNotice && (
-        <div className="toast undo-toast text-ui" role="status">
-          <ToastMessage>
-            {undoError ?? (undoNotice.kind === 'marker' || undoNotice.kind === 'map' || undoNotice.kind === 'family' ? undoNotice.message : undoNotice.kind === 'entry'
-              ? t('entry.trashed', { name: undoNotice.entry.name })
-              : undoNotice.kind === 'relation' ? t('connections.removed', { name: undoNotice.name }) : t('images.removed'))}
-          </ToastMessage>
-          <Button variant="ghost" size="sm" disabled={undoBusy || trashBusy || mapBusy || (undoNotice.kind === 'image' && !!imageOperation)} onClick={() => void undo()}>
-            {t('entry.undo')}
-          </Button>
-          <Button variant="ghost" size="sm" iconOnly icon="x" onClick={() => setUndoNotice(null)}>
-            {t('entry.dismiss')}
-          </Button>
-        </div>
-      )}
-
-      {liveToast && (
-        <div className="toast undo-toast text-ui" role="status">
-          <ToastMessage>{liveToast}</ToastMessage>
-          <Button variant="ghost" size="sm" iconOnly icon="x" onClick={() => setLiveToast(null)}>
-            {t('entry.dismiss')}
-          </Button>
+      {(undoNotice || liveToast) && (
+        <div className="toast-stack">
+          {liveToast && (
+            <div className="toast text-ui" role="status">
+              <ToastMessage>{liveToast}</ToastMessage>
+              <Button variant="ghost" size="sm" iconOnly icon="x" onClick={() => setLiveToast(null)}>
+                {t('entry.dismiss')}
+              </Button>
+            </div>
+          )}
+          {undoNotice && (
+            <div className="toast undo-toast text-ui" role="status">
+              <ToastMessage>
+                {undoError ?? (undoNotice.kind === 'marker' || undoNotice.kind === 'map' || undoNotice.kind === 'family' ? undoNotice.message : undoNotice.kind === 'entry'
+                  ? t('entry.trashed', { name: undoNotice.entry.name })
+                  : undoNotice.kind === 'relation' ? t('connections.removed', { name: undoNotice.name }) : t('images.removed'))}
+              </ToastMessage>
+              <Button variant="ghost" size="sm" disabled={undoBusy || trashBusy || mapBusy || (undoNotice.kind === 'image' && !!imageOperation)} onClick={() => void undo()}>
+                {t('entry.undo')}
+              </Button>
+              <Button variant="ghost" size="sm" iconOnly icon="x" onClick={() => setUndoNotice(null)}>
+                {t('entry.dismiss')}
+              </Button>
+            </div>
+          )}
         </div>
       )}
 

@@ -84,6 +84,7 @@
 .atlas-marker:hover { --marker-bg: var(--surface-hover); color: var(--ink); }
 .atlas-marker.is-ended, .atlas-stack-item.is-ended .wb-entry-link-name { color: var(--ink-muted); }
 .atlas-marker.is-ended, .atlas-stack-item.is-ended { --type-icon-override: var(--ink-muted); }
+.atlas-marker.is-ended:not([aria-pressed="true"]) { --marker-line: var(--ink-muted); }
 /* The opaque selection band covers the button outline. Paint keyboard focus
    on that same layer, inside the accent ring. */
 .atlas-marker[aria-pressed="true"]:focus-visible::before {
@@ -107,6 +108,7 @@
 .atlas-empty > .wb-icon { color: var(--ink-muted); margin-bottom: var(--space-2); }
 .atlas-empty p { margin: 0; }
 .atlas-drop { flex: 1; min-height: 0; display: flex; padding: var(--space-6); }
+.atlas-drop .atlas-empty { max-height: 100%; }
 .atlas-drop.is-dragging {
   background: var(--surface-active);
   outline: var(--focus-ring-width) dashed var(--focus-ring);

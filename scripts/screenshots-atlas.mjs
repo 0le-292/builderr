@@ -42,7 +42,7 @@ export async function atlasScreenshots({ launch, quit, shot, check, worldsDir })
         window.relief = new Promise(resolve => canvas.toBlob(resolve));
         sheet.remove();
       })()`);
-      await page.evaluate(async ({ path, port }) => {
+      const fixture = await page.evaluate(async ({ path, port }) => {
         const call = async (method, route, body) => {
           const image = body instanceof Blob;
           const response = await fetch(window.wb.serverUrl + route, {
@@ -81,6 +81,7 @@ export async function atlasScreenshots({ launch, quit, shot, check, worldsDir })
           await call('POST', base + '/maps/' + entry('Kethra IV') + '/markers', { entryId: entry(name), x, y });
         }
         await call('POST', base + '/maps/' + entry('Andara Galaxy') + '/markers', { entryId: entry('Ilya Corrin'), x: .5, y: .5 });
+        return { base, planet: entry('Kethra IV'), navy: entry('Kethran Navy') };
       }, { path: world.path, port: new Uint8Array(readFileSync('docs/entwuerfe/m5-bilder/port-vale.webp')) });
       await page.reload();
       await heading('Dashboard').waitFor();
@@ -125,9 +126,11 @@ export async function atlasScreenshots({ launch, quit, shot, check, worldsDir })
       await capture(theme);
       if (theme === 'graphite') {
         const ended = marker('The Lane Wars');
-        check(await ended.evaluate(node => node.classList.contains('is-ended') &&
-          getComputedStyle(node.querySelector('.wb-type-icon')).color === getComputedStyle(node).color),
-        'past Events have a muted Marker and icon');
+        check(await ended.evaluate(node => {
+          const style = getComputedStyle(node);
+          return node.classList.contains('is-ended') && style.borderTopColor === style.color &&
+            getComputedStyle(node.querySelector('.wb-type-icon')).color === style.color;
+        }), 'past Events have a muted Marker label, icon and border');
         check(!await port.evaluate(node => node.classList.contains('is-ended')), 'Places keep their Marker color');
         await ended.hover();
         await shot(page, 'm10-ended-marker');
@@ -237,22 +240,43 @@ export async function atlasScreenshots({ launch, quit, shot, check, worldsDir })
       check(true, 'repeating Show on map brings the highlight back after selecting another Marker');
       await page.locator('.wb-side-section[data-entry-type="character"] .wb-side-head[aria-expanded="true"]').click();
 
-      await button('Map actions').click();
-      await page.getByRole('menuitem', { name: 'Remove map' }).click();
-      const confirm = page.getByRole('dialog', { name: 'Remove map and its 14 markers?' });
-      await confirm.getByRole('button', { name: 'Remove map' }).click();
-      await heading('Add a map of Kethra IV').waitFor();
-      await undo.click();
-      await port.waitFor();
-      await ilya.waitFor();
-      check(true, 'removing a Map and undoing it restores the image and its Markers');
-
       const openEntry = async name => {
         await page.keyboard.press('Control+k');
         await page.locator('.switcher input').fill(name);
         await page.keyboard.press('Enter');
         await heading(name).waitFor();
       };
+      await button('Map actions').click();
+      await page.getByRole('menuitem', { name: 'Remove map' }).click();
+      const staleConfirm = page.getByRole('dialog', { name: 'Remove map and its 14 markers?' });
+      await staleConfirm.waitFor();
+      check(await page.evaluate(async ({ base, planet, navy }) => {
+        const response = await fetch(window.wb.serverUrl + base + '/maps/' + planet + '/markers', {
+          method: 'POST', headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ entryId: navy, x: .9, y: .05 }),
+        });
+        return response.ok;
+      }, fixture), 'another edit adds a Marker while Remove map is open');
+      await staleConfirm.getByRole('button', { name: 'Remove map' }).click();
+      await staleConfirm.waitFor({ state: 'hidden' });
+      await page.getByRole('alert').getByText(/The map has changed/).waitFor();
+      await button('Map actions').click();
+      await page.getByRole('menuitem', { name: 'Remove map' }).click();
+      const freshConfirm = page.getByRole('dialog', { name: 'Remove map and its 15 markers?' });
+      await freshConfirm.getByRole('button', { name: 'Remove map' }).click();
+      await heading('Add a map of Kethra IV').waitFor();
+
+      await openEntry('Port Vale');
+      await button('Show on map').click();
+      const noMarker = page.getByRole('status').filter({ hasText: 'Not on any map yet' });
+      await noMarker.waitFor();
+      await undo.click();
+      await noMarker.getByRole('button', { name: 'Dismiss' }).click();
+      await page.locator('.title-back').click();
+      await port.waitFor();
+      await ilya.waitFor();
+      check(true, 'Remove map refreshes a stale confirmation and Undo stays reachable alongside a notice');
+
       await openEntry('Port Vale');
       await button('Map').waitFor();
       await shot(page, 'm10-place-map');
@@ -294,9 +318,9 @@ export async function atlasScreenshots({ launch, quit, shot, check, worldsDir })
 
       await openEntry('Harbor District');
       await button('Show on map').click();
-      await page.getByRole('status').getByText('Not on any map yet').waitFor();
+      await noMarker.waitFor();
       await shot(page, 'm10-no-marker');
-      await page.locator('.undo-toast').getByRole('button', { name: 'Dismiss' }).click();
+      await noMarker.getByRole('button', { name: 'Dismiss' }).click();
       await button('Atlas').click();
       await heading('Port Vale').waitFor();
       await button('Dashboard').click();
