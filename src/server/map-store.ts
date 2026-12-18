@@ -137,8 +137,10 @@ export class MapStore {
       this.db.prepare(`INSERT INTO map (place_id, image_id, created_by, created_at, updated_by, updated_at)
                        VALUES (?, ?, ?, ?, ?, ?)`)
         .run(placeId, removed.imageId, this.knownAuthor(removed.createdById), removed.createdAt, this.authorId, at);
+      // Skip Markers whose Entry was deleted forever, that exist again elsewhere, or that repeat an Entry.
+      const taken = this.db.prepare('SELECT 1 FROM marker WHERE id = ? OR (map_place_id = ? AND entry_id = ?)');
       for (const marker of removed.markers) {
-        if (!this.entryExists(marker.entryId)) continue;
+        if (!this.entryExists(marker.entryId) || taken.get(marker.id, placeId, marker.entryId)) continue;
         this.insertMarker(placeId, marker);
       }
       editEntry(this.db, this.authorId, placeId, ['map'], at);
@@ -263,9 +265,10 @@ export class MapStore {
     return this.db.prepare('SELECT 1 FROM entry WHERE id = ?').get(entryId) !== undefined;
   }
 
-  /** An Author from an Undo payload, or the one undoing if that Author is not in the World (anymore). */
+  /** An Author from an Undo payload must be in the World's Author List, as for Relations. */
   private knownAuthor(authorId: string): string {
-    return this.db.prepare('SELECT 1 FROM author_list WHERE id = ?').get(authorId) ? authorId : this.authorId;
+    if (!this.db.prepare('SELECT 1 FROM author_list WHERE id = ?').get(authorId)) throw new WorldError('invalid_input');
+    return authorId;
   }
 
   private insertMarker(placeId: string, m: StoredMarker): void {

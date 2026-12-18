@@ -3,7 +3,7 @@ import { mkdir, open, readFile, rename, rm, stat, writeFile } from 'node:fs/prom
 import { dirname, join } from 'node:path';
 import { Readable } from 'node:stream';
 import { DatabaseSync } from 'node:sqlite';
-import sharp from 'sharp';
+import sharp, { type Sharp } from 'sharp';
 import type { ImageFile, ImageMediaType } from '../shared/api';
 import { MAP_VERSION_MAX_PX } from '../shared/maps';
 import { UUID_PATTERN } from '../shared/server-api';
@@ -17,6 +17,13 @@ const mediaTypes = new Map<string, ImageMediaType>([
   ['webp', 'image/webp'],
   ['gif', 'image/gif'],
 ]);
+
+/** Longest side of the preview the pages show. */
+const PREVIEW_MAX_PX = 1600;
+
+/** A single upright WebP frame, at most `maxPx` on the longest side and never enlarged. */
+const webpVersion = (image: Sharp, maxPx: number) =>
+  image.autoOrient().resize(maxPx, maxPx, { fit: 'inside', withoutEnlargement: true }).webp().toBuffer();
 
 export function requireImageFile(db: WorldDb, id: string): ImageMediaType {
   const file = UUID_PATTERN.test(id)
@@ -44,10 +51,7 @@ export async function saveImageFile(
     mediaType = type;
     ({ width, height } = meta.autoOrient);
     // Keep a single lightweight frame for the page. The viewer serves the untouched original.
-    preview = await image.autoOrient()
-      .resize(1600, 1600, { fit: 'inside', withoutEnlargement: true })
-      .webp()
-      .toBuffer();
+    preview = await webpVersion(image, PREVIEW_MAX_PX);
   } catch {
     throw new WorldError('image_invalid');
   }
@@ -79,8 +83,13 @@ export async function saveImageFile(
 export type ImageVariant = 'original' | 'preview' | 'map';
 
 export async function readImageFile(worlds: WorldStore, worldId: string, id: string, variant: ImageVariant) {
-  const mediaType = requireImageFile(worlds.db(worldId), id);
-  if (variant === 'map') await ensureMapVersion(worlds, worldId, id);
+  const db = worlds.db(worldId);
+  const mediaType = requireImageFile(db, id);
+  if (variant === 'map') {
+    // Only images used as a Map have one. Reading never renders 8192 px versions of other images.
+    if (!db.prepare('SELECT 1 FROM map WHERE image_id = ?').get(id)) throw new WorldError('image_not_found');
+    await ensureMapVersion(worlds, worldId, id);
+  }
   return streamImageFile(worlds.info(worldId).path, id, mediaType, variant);
 }
 
@@ -111,10 +120,7 @@ async function createMapVersion(original: string, target: string): Promise<void>
   });
   let version: Buffer;
   try {
-    version = await sharp(bytes, { failOn: 'warning' }).autoOrient()
-      .resize(MAP_VERSION_MAX_PX, MAP_VERSION_MAX_PX, { fit: 'inside', withoutEnlargement: true })
-      .webp()
-      .toBuffer();
+    version = await webpVersion(sharp(bytes, { failOn: 'warning' }), MAP_VERSION_MAX_PX);
   } catch {
     throw new WorldError('image_invalid');
   }

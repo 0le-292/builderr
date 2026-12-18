@@ -457,6 +457,8 @@ describe('Maps and Markers on a Server World (M10.1)', () => {
     const removed = await p.mara.call('DELETE', `/entries/${p.entry.id}/map`);
     expect(removed).toMatchObject({ status: 409, body: { error: { code: 'entry_locked' } } });
 
+    // Tarin's program last saw the Place before Mara's Markers.
+    const seen = (await p.tarin.call('GET', `/entries/${p.entry.id}`)).body.updatedAt;
     // Markers never wait for the Edit Lock and never take it.
     const marker = await p.mara.call('POST', `/maps/${p.entry.id}/markers`, { entryId: p.pilot.id, x: 0.5, y: 0.5 });
     expect(marker.status).toBe(201);
@@ -464,8 +466,8 @@ describe('Maps and Markers on a Server World (M10.1)', () => {
     expect(p.live.holder(p.world.id, p.entry.id)).toMatchObject({ clientId: p.tarin.clientId });
 
     // Tarin writes on: Mara's Markers did not edit the text, so it is no conflict.
-    const page = (await p.tarin.call('GET', `/entries/${p.entry.id}`)).body;
-    const saved = await p.tarin.call('PUT', `/entries/${p.entry.id}/text`, { text: text('A cold desert world.'), base: page.updatedAt });
+    expect((await p.tarin.call('GET', `/entries/${p.entry.id}`)).body.updatedAt).not.toBe(seen);
+    const saved = await p.tarin.call('PUT', `/entries/${p.entry.id}/text`, { text: text('A cold desert world.'), base: seen });
     expect(saved.status).toBe(200);
     expect((await p.tarin.call('DELETE', `/maps/${p.entry.id}/markers/${marker.body.id}`)).status).toBe(200);
   });

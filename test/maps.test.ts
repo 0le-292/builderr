@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import sharp from 'sharp';
 import { describe, expect, it } from 'vitest';
 import type { ImageFile } from '../src/shared/api';
-import { mapVersionSize, type MapDetail } from '../src/shared/maps';
+import { mapVersionSize, type MapDetail, type RemovedMap } from '../src/shared/maps';
 import { startStandaloneServer } from '../src/server/standalone/serve';
 import { TOKEN, tempDir, testServer, worldServer, writeLegacyWorld } from './helpers';
 
@@ -73,6 +73,10 @@ async function kethra() {
   const system = await s.create('Kethra System', 'place');
   const planet = await s.create('Kethra IV', 'place');
   const pilot = await s.create('Ilya Voss');
+  const catalog = (await s.call('GET', `${s.base}/relation-types`)).body as { types: Array<{ id: string; key: string }> };
+  const locatedIn = catalog.types.find((t) => t.key === 'located-in')!.id;
+  // The truth about where Kethra IV lies stays this Relation (ADR 0009), whatever happens on Maps.
+  await s.call('POST', `${s.base}/relations`, { typeId: locatedIn, sourceId: planet.id, targetId: system.id });
   const image = await uploadImage(s);
   const map = await s.call('PUT', `${s.base}/entries/${system.id}/map`, { imageId: image.id, expected: null });
   expect(map.status).toBe(200);
@@ -114,8 +118,7 @@ describe('Maps', () => {
   });
 });
 
-const relationCount = (s: TestWorld) =>
-  (s.worlds.db(s.world.id).prepare('SELECT count(*) AS n FROM relation').get() as { n: number }).n;
+const relationsIn = (s: TestWorld) => s.worlds.db(s.world.id).prepare('SELECT * FROM relation ORDER BY id').all();
 const lastLog = (s: TestWorld) =>
   s.worlds.db(s.world.id).prepare('SELECT kind, entry_id FROM change_log ORDER BY id DESC LIMIT 1').get();
 
@@ -123,7 +126,8 @@ describe('Markers', () => {
   it('places, moves and removes Markers as shares of the image, logged at the Map\'s Place', async () => {
     const { s, system, planet, pilot } = await kethra();
     const markers = `${s.base}/maps/${system.id}/markers`;
-    const relations = relationCount(s);
+    const relations = relationsIn(s);
+    expect(relations).toHaveLength(1);
     const pilotBefore = (await s.call('GET', `${s.base}/entries/${pilot.id}`)).body.updatedAt;
 
     const added = await s.call('POST', markers, { entryId: pilot.id, x: 0.34, y: 0.61 });
@@ -144,7 +148,7 @@ describe('Markers', () => {
     expect((await s.call('DELETE', `${markers}/${added.body.id}`)).status).toBe(404);
 
     // Never a Relation, and the Entry behind a Marker is not edited; the Map's Place is.
-    expect(relationCount(s)).toBe(relations);
+    expect(relationsIn(s)).toEqual(relations);
     expect((await s.call('GET', `${s.base}/entries/${pilot.id}`)).body.updatedAt).toBe(pilotBefore);
     const logged = s.worlds.db(s.world.id).prepare("SELECT max(changed_at) AS at FROM change_log WHERE kind = 'map'").get()!.at;
     expect((await s.call('GET', `${s.base}/entries/${system.id}`)).body.updatedAt).toBe(logged);
@@ -212,7 +216,6 @@ describe('Maps and Markers in the Trash', () => {
     await s.call('PUT', `${s.base}/entries/${planet.id}/map`, { imageId: image.id });
     await s.call('POST', `${s.base}/maps/${system.id}/markers`, { entryId: pilot.id, x: 0.1, y: 0.2 });
     await s.call('POST', `${s.base}/maps/${planet.id}/markers`, { entryId: pilot.id, x: 0.5, y: 0.5 });
-    const relations = relationCount(s);
     await s.call('POST', `${s.base}/entries/${system.id}/trash`);
     expect((await s.call('DELETE', `${s.base}/trash/${system.id}`)).status).toBe(200);
 
@@ -221,7 +224,8 @@ describe('Maps and Markers in the Trash', () => {
     expect(db.prepare('SELECT map_place_id FROM marker').all()).toEqual([{ map_place_id: planet.id }]);
     expect(db.prepare('SELECT id FROM image_file').all()).toEqual([{ id: image.id }]);
     expect(existsSync(join(s.world.path, 'images', image.id))).toBe(true);
-    expect(relationCount(s)).toBe(relations);
+    // Only the Relation of the deleted Place itself goes, as with every Delete Forever.
+    expect(relationsIn(s)).toEqual([]);
   });
 
   it('Delete Forever of an Entry removes its Markers from every Map', async () => {
@@ -247,7 +251,9 @@ describe('Undo', () => {
     const before = (await s.call('GET', `${s.base}/maps/${system.id}`)).body as MapDetail;
     await s.call('POST', `${s.base}/entries/${pilot.id}/trash`);
 
+    const relations = relationsIn(s);
     const removed = await s.call('DELETE', `${s.base}/entries/${system.id}/map`);
+    expect(relationsIn(s)).toEqual(relations);
     expect(removed.body).toMatchObject({ placeId: system.id, imageId: image.id, markers: [expect.any(Object), expect.any(Object)] });
     expect((await s.call('GET', `${s.base}/maps`)).body).toEqual([]);
     expect(lastLog(s)).toEqual({ kind: 'map', entry_id: system.id });
@@ -258,6 +264,7 @@ describe('Undo', () => {
     await s.call('POST', `${s.base}/entries/${pilot.id}/restore`);
     expect((await s.call('GET', `${s.base}/maps/${system.id}`)).body.markers).toEqual(before.markers);
 
+    expect(relationsIn(s)).toEqual(relations);
     expect((await s.call('POST', `${s.base}/entries/${system.id}/map/restore`, { map: removed.body })).body.error.code).toBe('map_exists');
     expect((await s.call('POST', `${s.base}/entries/${planet.id}/map/restore`, { map: removed.body })).body.error.code).toBe('invalid_input');
   });
@@ -273,6 +280,19 @@ describe('Undo', () => {
     const restored = await s.call('POST', `${markers}/restore`, { marker: removed });
     expect(restored).toMatchObject({ status: 201, body: { id: added.id, entryId: pilot.id, x: 0.1, y: 0.2, createdAt: added.createdAt } });
     expect((await s.call('POST', `${markers}/restore`, { marker: removed })).body.error.code).toBe('marker_exists');
+  });
+
+  it('skips Markers that exist again or twice when Remove map is undone, instead of failing', async () => {
+    const { s, system, planet, pilot, image } = await kethra();
+    await s.call('POST', `${s.base}/maps/${system.id}/markers`, { entryId: pilot.id, x: 0.1, y: 0.2 });
+    const removed = (await s.call('DELETE', `${s.base}/entries/${system.id}/map`)).body as RemovedMap;
+    // Meanwhile the same Marker was brought back onto another Map, e.g. by an older Undo.
+    await s.call('PUT', `${s.base}/entries/${planet.id}/map`, { imageId: image.id });
+    expect((await s.call('POST', `${s.base}/maps/${planet.id}/markers/restore`, { marker: removed.markers[0] })).status).toBe(201);
+    const twice = { ...removed, markers: [...removed.markers, { ...removed.markers[0]!, id: '00000000-0000-4000-8000-000000000001' }] };
+    const restored = await s.call('POST', `${s.base}/entries/${system.id}/map/restore`, { map: twice });
+    expect(restored.status).toBe(201);
+    expect(restored.body.markers).toMatchObject([{ id: '00000000-0000-4000-8000-000000000001', entryId: pilot.id }]);
   });
 });
 
@@ -304,6 +324,10 @@ describe('Map Version', () => {
     expect(await sharp(Buffer.from(await served.arrayBuffer())).metadata()).toMatchObject({ format: 'webp', width: 400, height: 200 });
     expect(existsSync(file)).toBe(true);
     expect((await s.call('GET', `${s.base}/images/00000000-0000-0000-0000-000000000000?map=1`)).status).toBe(404);
+    // Only images used as a Map get one; reading never makes 8192 px versions of other images.
+    const portrait = await uploadImage(s, 30, 30);
+    expect((await s.call('GET', `${s.base}/images/${portrait.id}?map=1`)).status).toBe(404);
+    expect(existsSync(join(s.world.path, 'images', 'map', portrait.id))).toBe(false);
   });
 });
 
@@ -314,8 +338,9 @@ describe('Maps travel with the World', () => {
       const { s, system, planet, pilot, image } = await kethra();
       await s.call('POST', `${s.base}/maps/${system.id}/markers`, { entryId: pilot.id, x: 0.25, y: 0.75 });
       // Copies made before M10, or without the Map Version, still move; the server makes it again.
-      await s.call('PUT', `${s.base}/entries/${planet.id}/map`, { imageId: (await uploadImage(s, 50, 50)).id });
-      rmSync(join(s.world.path, 'images', 'map', (await s.call('GET', `${s.base}/maps/${planet.id}`)).body.image.id));
+      const planetImage = await uploadImage(s, 50, 50);
+      await s.call('PUT', `${s.base}/entries/${planet.id}/map`, { imageId: planetImage.id });
+      rmSync(join(s.world.path, 'images', 'map', planetImage.id));
 
       const password = 'correct horse';
       const { body: server } = await s.call('POST', '/api/servers', { address: remote.url, writerName: 'MaraVale', email: 'mara@world.example', password });
@@ -330,6 +355,10 @@ describe('Maps travel with the World', () => {
       const map = (await s.call('GET', `${base}/maps/${system.id}`)).body as MapDetail;
       expect(map).toMatchObject({ createdBy: 'MaraVale', updatedBy: 'MaraVale', image: { id: image.id } });
       expect(map.markers).toMatchObject([{ entryId: pilot.id, x: 0.25, y: 0.75, createdById: server.account.id }]);
+
+      const rebuilt = await s.app.request(`${base}/images/${planetImage.id}?map=1`, { headers });
+      expect(rebuilt.status).toBe(200);
+      expect(await sharp(Buffer.from(await rebuilt.arrayBuffer())).metadata()).toMatchObject({ format: 'webp', width: 50 });
 
       const download = await s.app.request(`${base}/download`, { headers });
       const files = zipNames(Buffer.from(await download.arrayBuffer()));

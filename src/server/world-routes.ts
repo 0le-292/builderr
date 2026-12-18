@@ -508,29 +508,25 @@ export function worldContentRoutes({ worlds, authorId, views, familySession }: W
   return app;
 }
 
-const isText = (v: unknown): v is string => typeof v === 'string';
-
 /** A Marker as the server handed it out before, sent back for Undo. */
 function asStoredMarker(b: unknown): StoredMarker | null {
-  if (!b || typeof b !== 'object' || !isMarkerPosition(b)) return null;
+  if (!isMarkerPosition(b)) return null;
   const m = b as unknown as Record<string, unknown>;
-  const texts = ['id', 'entryId', 'createdById', 'createdAt', 'updatedById', 'updatedAt'] as const;
-  if (!texts.every((k) => isText(m[k]))) return null;
-  return {
-    id: m.id as string, entryId: m.entryId as string, x: m.x as number, y: m.y as number,
-    createdById: m.createdById as string, createdAt: m.createdAt as string,
-    updatedById: m.updatedById as string, updatedAt: m.updatedAt as string,
-  };
+  const texts = ['id', 'entryId', 'createdById', 'createdAt', 'updatedById', 'updatedAt'];
+  if (!texts.every((k) => typeof m[k] === 'string')) return null;
+  const { id, entryId, x, y, createdById, createdAt, updatedById, updatedAt } = m as unknown as StoredMarker;
+  return { id, entryId, x, y, createdById, createdAt, updatedById, updatedAt };
 }
 
 /** What "Remove map" answered, sent back for Undo. */
 function asRemovedMap(b: unknown): RemovedMap | null {
   if (!b || typeof b !== 'object' || Array.isArray(b)) return null;
   const r = b as Record<string, unknown>;
-  if (!isText(r.placeId) || !isText(r.imageId) || !isText(r.createdById) || !isText(r.createdAt) || !Array.isArray(r.markers)) return null;
+  if (!['placeId', 'imageId', 'createdById', 'createdAt'].every((k) => typeof r[k] === 'string') || !Array.isArray(r.markers)) return null;
   const markers = r.markers.map(asStoredMarker);
   if (markers.some((m) => m === null)) return null;
-  return { placeId: r.placeId, imageId: r.imageId, createdById: r.createdById, createdAt: r.createdAt, markers: markers as StoredMarker[] };
+  const { placeId, imageId, createdById, createdAt } = r as unknown as RemovedMap;
+  return { placeId, imageId, createdById, createdAt, markers: markers as StoredMarker[] };
 }
 
 function asEntryPatch(b: Record<string, unknown> | null): UpdateEntryInput | null {

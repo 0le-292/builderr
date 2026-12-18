@@ -14,6 +14,7 @@ Kurzer Überblick für Coding-Agenten und Neugierige. Begriffe siehe [GLOSSARY.m
 | `src/server/entry-store.ts` | Einträge: anlegen, umbenennen, Zweitnamen, Feldwerte, Zusatzfelder, Papierkorb, Favoriten. |
 | `src/server/template-store.ts` | Eigene Typen, Vorlagen und Auswahllisten (ADR 0005). |
 | `src/server/relation-store.ts` | Beziehungsgruppen, Beziehungsarten und Verbindungen mit allen Regeln (M2.1, ADR 0005/0006). |
+| `src/server/map-store.ts` | Maps und Markers (M10.1, ADR 0009): Map anlegen, Bild ersetzen, entfernen, Markers setzen, verschieben, entfernen, die Undo-Wege und das Lesen ohne Papierkorb. |
 | `src/server/network.ts` | Netz (M2.4): ein Eintrag, seine Nachbarn und alle Verbindungen zwischen ihnen, auf Wunsch mit Erwähnungen. Ohne Papierkorb. |
 | `src/server/search.ts` | Suche über Namen, Zweitnamen, Texte (M1.5) und Feldwerte (M1.6), mit Rangfolge und Ausschnitt. |
 | `src/renderer/src/editor/` | Der Text-Editor (TipTap, ADR 0004): Bausteine, Vorschlagsliste, /-Menü, Erwähnungen, automatisches Speichern (`saver.ts`, ohne React, mit schnellen Tests). |
@@ -35,6 +36,7 @@ Kurzer Überblick für Coding-Agenten und Neugierige. Begriffe siehe [GLOSSARY.m
 | `src/renderer/` | Die Oberfläche (React). Holt alle Daten über den Server. |
 | `src/shared/` | Was beide Seiten brauchen: Datentypen, Prüfregeln, Fehlercodes. `text.ts` (Text prüfen, Erwähnungen, Textfassung), `find-entries.ts` (Einträge nach Name/Zweitname finden, Fundstellen markieren), `builtin-names.ts` (englische Namen mitgelieferter Felder/Auswahlwerte für den Suchindex). |
 | `src/shared/calendar.ts` | Wandelt Weltdaten zwischen Schreibweise und Sekunden seit dem 1.1. des Jahres 0 um (ADR 0003). |
+| `src/shared/maps.ts` | Typen für Maps und Markers, die Prüfung einer Marker-Lage (Anteil 0 bis 1) und die Größe der Map Version. |
 | `src/shared/time-span.ts` | Zeiträume, Bezugswerte und Bereiche. Prüft Anfang und Ende und berechnet das Alter. Enthält die Regeln für Zeitangaben je Grundtyp. |
 | `design/tokens.json` | Export aus dem Design System. `npm run tokens` macht daraus `styles/tokens.css`. |
 | `test/` | Schnelle Logik-Tests (unter 1 Sekunde). |
@@ -98,6 +100,8 @@ Kurzer Überblick für Coding-Agenten und Neugierige. Begriffe siehe [GLOSSARY.m
 - **Present (#56, Struktur-Version 9):** `world.present_value` und `world.present_granularity` speichern das Weltdatum nach ADR 0003. Bisherige Jahresangaben werden mit Jahresfeinheit übernommen.
 - **Timeline (M3.2):** Positionen rechnen in Jahren ab dem linken Rand, nicht als riesige Scrollbreite, damit auch Millionen Jahre bei Monats-Zoom gehen; nach links/rechts bewegt die Seite selbst (Ziehen, Umschalt + Mausrad), nach oben/unten scrollt der Browser. Die Present-Linie steht am gespeicherten Datum. Bei Jahresfeinheit ist das der 1.1., bei Monatsfeinheit der erste Tag des Monats. Before, after und unbekannte Grenzen haben eine feste Breite in Pixeln (`timeline-fade`), weil es keine echte Länge gibt. Hervorhebung, eingeklappte Gruppen und Zoom bleiben nur, solange die Welt offen ist.
 - **„Show on timeline“ (#62):** gibt es bei jedem Eintrag. Ziel beim Springen: eigene Zeile, sonst die erste angezeigte Verbindung mit Zeitraum, sonst die Karte unter Undated; nichts davon: Hinweis „Nothing dated yet“. Der Server liefert dafür den Namen in `highlight.name` mit. Ein offener Zeitraum, der erst nach der Present beginnt, bekommt einen kurzen Balken mit dem Pfeil direkt dahinter (`timeline/marks.ts`). Achse und Present-Linie stehen auch ohne datierte Zeilen.
+- **Maps und Markers (M10.1, Struktur-Version 14):** Eine Map gehört über `map.place_id` zu genau einem Place; Markers speichern ihre Lage als Anteil an Breite und Höhe (`x`, `y` von 0 bis 1), deshalb bleibt sie beim Bildwechsel gleich. Jede Änderung schreibt `map` ins Change Log beim Place der Map und setzt dort „zuletzt geändert“, nie beim Entry hinter einem Marker. Text-Konflikte im Server Mode zählen `map` bewusst nicht, damit Markers neben dem Schreiben gehen. Papierkorb blendet nur beim Lesen aus; Delete Forever löscht über `ON DELETE CASCADE`, ohne eigene `map`-Zeile bei den Places anderer Maps (dafür steht `delete_forever`). Undo-Daten mit unbekanntem Autor werden wie bei Relations abgelehnt.
+- **Map Version (M10.1):** `images/map/<id>`, WebP bis 8192 px, entsteht beim Anlegen oder Ersetzen einer Map, bevor die Map auf das Bild zeigt. Fehlt sie, macht der Server sie beim ersten Abruf mit `?map=1` neu, aber nur für Bilder, auf die eine Map zeigt. Hochladen, ZIP und Sicherung nehmen sie mit, wenn sie da ist; Pflicht ist sie dort nicht.
 - **Jahreszahlen** sind auf ±250 Millionen begrenzt. Grund: ADR 0003 speichert Sekunden seit Jahr 0 als eine Zahl, und JavaScript rechnet ganze Zahlen nur bis etwa 285 Millionen Jahre exakt.
 
 ## Eigenständiger Server (M6.2)
