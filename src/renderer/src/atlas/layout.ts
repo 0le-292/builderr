@@ -7,36 +7,52 @@ export function notOnMapYet(tree: PlaceTreeEntry[], placeId: string, markers: Pi
   return tree.filter(place => place.parentId === placeId && !marked.has(place.id));
 }
 
+function pathToRoot(parents: Map<string, string | null>, id: string) {
+  const path: string[] = [];
+  for (let current: string | null = id; current; current = parents.get(current) ?? null) path.push(current);
+  return path;
+}
+
 export function mapPath(tree: PlaceTreeEntry[], maps: MapSummary[], id: string) {
   const parents = new Map(tree.map(place => [place.id, place.parentId]));
   const byId = new Map(maps.map(map => [map.placeId, map]));
-  const path: MapSummary[] = [];
-  for (let current: string | null = id; current; current = parents.get(current) ?? null) {
-    const map = byId.get(current);
-    if (map) path.unshift(map);
-  }
-  return path;
+  return pathToRoot(parents, id).reverse().flatMap(current => byId.get(current) ?? []);
 }
 
 export function firstMap(maps: MapSummary[], tree: PlaceTreeEntry[]) {
   const parents = new Map(tree.map(place => [place.id, place.parentId]));
-  const depth = (id: string) => {
-    let count = 0;
-    for (let p = parents.get(id); p; p = parents.get(p)) count++;
-    return count;
-  };
-  return [...maps].sort((a, b) => depth(a.placeId) - depth(b.placeId))[0]?.placeId ?? '';
+  let first: string | null = null;
+  let shortest = Infinity;
+  for (const map of maps) {
+    const length = pathToRoot(parents, map.placeId).length;
+    if (length < shortest) {
+      first = map.placeId;
+      shortest = length;
+    }
+  }
+  return first;
 }
 
 export function markerGroups(markers: MapMarker[], selected: string | undefined, width: number, height: number, diameter: number) {
   const rank = (m: MapMarker) => m.id === selected ? 0 : m.hasMap ? 1 : m.baseType === 'place' ? 2 : 3;
-  const ordered = [...markers].sort((a, b) => rank(a) - rank(b) || b.updatedAt.localeCompare(a.updatedAt));
+  const priority = (a: MapMarker, b: MapMarker) => rank(a) - rank(b) || b.updatedAt.localeCompare(a.updatedAt);
+  // Overlaps form connected groups. Selecting a different lead must not split a chain.
+  const remaining = new Set(markers);
   const groups: [MapMarker, ...MapMarker[]][] = [];
-  for (const marker of ordered) {
-    const group = groups.find(([lead]) =>
-      Math.hypot((lead.x - marker.x) * width, (lead.y - marker.y) * height) < diameter);
-    if (group) group.push(marker);
-    else groups.push([marker]);
+  for (const lead of remaining) {
+    remaining.delete(lead);
+    const group: [MapMarker, ...MapMarker[]] = [lead];
+    for (const member of group) {
+      for (const other of remaining) {
+        const dx = (member.x - other.x) * width;
+        const dy = (member.y - other.y) * height;
+        if (dx * dx + dy * dy < diameter * diameter) {
+          remaining.delete(other);
+          group.push(other);
+        }
+      }
+    }
+    groups.push(group.sort(priority));
   }
-  return groups;
+  return groups.sort(([a], [b]) => priority(a, b));
 }

@@ -175,6 +175,7 @@ describe('Place Tree and Place Overview', () => {
       ['Current outpost', root.id], ['Former outpost', null], ['Future outpost', null],
       ['No kind', root.id], ['Orphan outpost', null], ['Planet', null],
     ]);
+    expect(tree.find(place => place.id === current.id)?.kind?.name).toBe('Orbital platforms');
     const resultOverview = (await s.call('GET', `${s.base}/entries/${root.id}/place-overview`)).body as PlaceOverviewData;
     expect(resultOverview.inside.map(({ kind, places }) => [kind?.name, places.map(({ entry }) => entry.name)]))
       .toEqual([['Orbital platforms', ['Current outpost']], [undefined, ['No kind']]]);

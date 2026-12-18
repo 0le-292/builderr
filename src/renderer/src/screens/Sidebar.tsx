@@ -21,9 +21,9 @@ interface Props {
   onOpenEntry: (id: string) => void;
   dashboardOpen: boolean;
   onDashboard: () => void;
-  /** The Timeline page is shown. */
   atlasOpen: boolean;
   onAtlas: () => void;
+  /** The Timeline page is shown. */
   timelineOpen: boolean;
   onTimeline: () => void;
   /** Server World (M6.5): "Saved", "Saving…" or "No connection". */

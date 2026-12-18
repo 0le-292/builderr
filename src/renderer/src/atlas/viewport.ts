@@ -1,10 +1,11 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { useDiagramPan } from '../ui/DiagramControls';
-import { zoomDiagramAt } from '../ui/diagram-zoom';
+import { useScrollingClass } from '../ui/components';
+import { zoomDiagramAt, type DiagramPoint } from '../ui/diagram-zoom';
 import type { MarkerPosition } from '../../../shared/maps';
 
 export function useAtlasViewport(width: number, height: number) {
-  const canvas = useRef<HTMLDivElement>(null);
+  const canvas = useScrollingClass<HTMLDivElement>();
   const sheet = useRef<HTMLDivElement>(null);
   const [minimum, setMinimum] = useState(0);
   const [zoom, setZoom] = useState<number | null>(null);
@@ -18,12 +19,30 @@ export function useAtlasViewport(width: number, height: number) {
 
   useLayoutEffect(() => {
     const node = canvas.current!;
+    let previousWidth = node.offsetWidth;
     const observer = new ResizeObserver(() => {
-      setMinimum(Math.min(2, node.clientWidth / width, node.clientHeight / height));
+      // Fit against the available space, including the scrollbars that disappear at fit.
+      setMinimum(Math.min(2, node.offsetWidth / width, node.offsetHeight / height));
+      // Keep the same centre as the side panel opens or closes. Never hide a newly
+      // selected marker behind the panel when it was near the right edge.
+      const change = previousWidth - node.offsetWidth;
+      previousWidth = node.offsetWidth;
+      if (!change || node.scrollWidth <= node.clientWidth) return;
+      let shift = change / 2;
+      const selected = node.querySelector('.atlas-marker[aria-pressed="true"]');
+      if (change > 0 && selected) {
+        const marker = selected.getBoundingClientRect();
+        const x = marker.left - node.getBoundingClientRect().left + marker.width / 2;
+        if (x >= 0 && x <= node.clientWidth + change) {
+          const margin = Math.min(marker.width, node.clientWidth / 2);
+          shift = Math.min(x - margin, Math.max(shift, x + margin - node.clientWidth));
+        }
+      }
+      node.scrollLeft += shift;
     });
     observer.observe(node);
     return () => observer.disconnect();
-  }, [width, height]);
+  }, [canvas, width, height]);
 
   useLayoutEffect(() => {
     if (pending.current) {
@@ -32,11 +51,12 @@ export function useAtlasViewport(width: number, height: number) {
     }
   }, [scale]);
 
-  const change = (delta: number, focus?: MarkerPosition, pointer?: MarkerPosition) => {
+  const change = (delta: number, focus?: MarkerPosition, pointer?: DiagramPoint) => {
+    if (!scale) return;
     const node = canvas.current!;
     const bounds = node.getBoundingClientRect();
     const image = sheet.current!.getBoundingClientRect();
-    const at = pointer ?? { x: bounds.width / 2, y: bounds.height / 2 };
+    const at = pointer ?? { x: node.clientWidth / 2, y: node.clientHeight / 2 };
     const view = { x: image.left - bounds.left, y: image.top - bounds.top, scale };
     if (focus) {
       view.x = at.x - focus.x * image.width;

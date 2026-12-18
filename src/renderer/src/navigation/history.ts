@@ -8,8 +8,9 @@ export type Place =
   | { kind: 'entry'; id: string }
   | { kind: 'trash' }
   | { kind: 'trashed-entry'; id: string }
+  /** The Map of a Place, or an empty Atlas before the first Map exists. */
+  | { kind: 'atlas'; id: string | null }
   /** The Network around an Entry (M2.4). */
-  | { kind: 'atlas'; id: string }
   | { kind: 'network'; id: string }
   | { kind: 'family-tree'; id: string }
   | { kind: 'structure'; id: string }
@@ -36,7 +37,8 @@ export class NavHistory {
   visit(place: Place): void {
     const cur = this.current;
     if (cur && samePlace(cur, place)) return;
-    if (cur?.kind === 'search' && place.kind === 'search') {
+    if ((cur?.kind === 'search' && place.kind === 'search') ||
+        (cur?.kind === 'atlas' && cur.id === null && place.kind === 'atlas')) {
       this.places[this.index] = place;
       return;
     }

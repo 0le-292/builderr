@@ -31,6 +31,15 @@ describe('Atlas', () => {
     expect(markerGroups(markers, undefined, 4000, 3000, 32)).toHaveLength(4);
   });
 
+  it('keeps a chain of overlapping markers together when an outer member is selected', () => {
+    const markers: MapMarker[] = ['Kael', 'Port', 'Front'].map((id, i) => ({
+      id, entryId: id, entryName: id, entryTypeId: 'place', baseType: 'place', hasMap: id === 'Port',
+      x: .492 + i * .025, y: .447, timeSpan: null, createdAt: '', createdById: '', updatedAt: '', updatedById: '',
+    }));
+    expect(markerGroups(markers, 'Kael', 1000, 700, 32)).toEqual([markers]);
+    expect(markerGroups(markers, 'Kael', 2400, 1735, 32)).toHaveLength(3);
+  });
+
   it('fits a large Map even below the usual diagram minimum', () => {
     const fit = 640 / 8192;
     expect(zoomDiagramAt({ x: 0, y: 0, scale: 1 }, { x: 0, y: 0 }, 10000, fit).scale).toBe(fit);

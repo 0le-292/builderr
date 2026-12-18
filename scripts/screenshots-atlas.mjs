@@ -68,7 +68,7 @@ export async function atlasScreenshots({ launch, quit, shot, check, worldsDir })
       }, { path: world.path, port: new Uint8Array(readFileSync('docs/entwuerfe/m5-bilder/port-vale.webp')) });
       const button = name => page.getByRole('button', { name, exact: true });
       const heading = name => page.getByRole('heading', { name, exact: true });
-      const marker = name => page.locator(`.atlas-marker[aria-label="${name}"]`);
+      const marker = name => page.locator(`.atlas-marker[aria-label^="${name},"]`);
       const capture = async name => {
         await page.mouse.move(0, 0);
         await page.locator('.atlas-sheet > img').evaluate(img => img.decode());
@@ -85,6 +85,10 @@ export async function atlasScreenshots({ launch, quit, shot, check, worldsDir })
         await port.click();
         await heading('3 markers here').waitFor();
         await capture('stack');
+        await page.locator('.atlas-stack-item').filter({ hasText: 'Kael Corrin' }).click();
+        await heading('Kael Corrin').waitFor();
+        check(await marker('Kael Corrin').locator('.atlas-count').textContent() === '+2',
+          'selecting an outer marker keeps the overlapping group together');
         await page.locator('.structure-panel').getByRole('button', { name: 'Close' }).click();
       }
       const sheet = page.locator('.atlas-sheet');
@@ -103,7 +107,23 @@ export async function atlasScreenshots({ launch, quit, shot, check, worldsDir })
       if (theme === 'graphite') await capture('marker');
       await page.locator('.structure-panel').getByRole('button', { name: 'Close' }).click();
       await capture(theme);
-      if (theme === 'paper') continue;
+      if (theme === 'paper') {
+        await port.focus();
+        await page.keyboard.press('Tab');
+        await page.keyboard.press('Shift+Tab');
+        check(await port.evaluate(el => {
+          const label = el.querySelector('.atlas-name').getBoundingClientRect();
+          const canvas = el.closest('.atlas-viewport').getBoundingClientRect();
+          return el.matches(':focus-visible') && label.left >= canvas.left && label.right <= canvas.right;
+        }), 'keyboard focus brings the marker and its label into view');
+        await capture('focus');
+        await button('Fit to view').click();
+        await port.locator('.atlas-count').waitFor();
+        await port.dblclick({ delay: 350 });
+        await page.locator('.atlas-path h1').getByText('Port Vale').waitFor();
+        check(true, 'the panel stays closed during a slow double-click on a fitted Map');
+        continue;
+      }
       const viewport = page.locator('.atlas-viewport');
       const start = await viewport.evaluate(el => el.scrollLeft);
       const bounds = await viewport.boundingBox();
@@ -125,7 +145,18 @@ export async function atlasScreenshots({ launch, quit, shot, check, worldsDir })
       await marker('Ashfall Region').waitFor();
       await region.waitFor({ state: 'hidden' });
       await page.locator('.structure-panel').getByRole('button', { name: 'Close' }).click();
+      await marker('Redbank').click();
+      await heading('Redbank').waitFor();
+      check(await marker('Redbank').evaluate(el => {
+        const rect = el.getBoundingClientRect();
+        return rect.right <= el.closest('.atlas-viewport').getBoundingClientRect().right;
+      }), 'the preview keeps a marker near the right edge visible');
+      await page.locator('.structure-panel').getByRole('button', { name: 'Close' }).click();
       await button('Add marker…').click();
+      await page.locator('.switcher input').fill('a');
+      await page.locator('.switcher-list [role="option"]').nth(8).waitFor();
+      await page.keyboard.press('Control+k');
+      check(await page.locator('.switcher').count() === 1, 'marker search reaches beyond eight matches without a second switcher');
       await page.locator('.switcher input').fill('Neri Asko');
       await page.keyboard.press('Enter');
       await canvas.click({ position: { x: 200, y: 220 } });
@@ -135,9 +166,9 @@ export async function atlasScreenshots({ launch, quit, shot, check, worldsDir })
       await neri.dragTo(canvas, { targetPosition: { x: 470, y: 240 } });
       const undo = page.locator('.undo-toast').getByRole('button', { name: 'Undo' });
       await undo.waitFor();
-      await page.waitForFunction(left => document.querySelector('[aria-label="Neri Asko"].atlas-marker')?.style.left !== left, original);
+      await page.waitForFunction(left => document.querySelector('[aria-label^="Neri Asko,"].atlas-marker')?.style.left !== left, original);
       await undo.click();
-      await page.waitForFunction(left => document.querySelector('[aria-label="Neri Asko"].atlas-marker')?.style.left === left, original);
+      await page.waitForFunction(left => document.querySelector('[aria-label^="Neri Asko,"].atlas-marker')?.style.left === left, original);
       await neri.click({ button: 'right' });
       await page.getByText('Remove marker', { exact: true }).click();
       await neri.waitFor({ state: 'hidden' });

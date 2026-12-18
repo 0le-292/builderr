@@ -8,6 +8,10 @@
     "add": "Add marker…",
     "missing": "Not on map yet",
     "place": "Click the map to place {name}",
+    "cancel": "Cancel",
+    "choose": "Choose entry",
+    "hasMap": "Has a map",
+    "others": "{count} more here",
     "drag": "Drag a place onto the map of {name}",
     "search": "Search all entries in {name}",
     "remove": "Remove marker",
@@ -23,7 +27,7 @@
     "separate": "Zoom in to see them apart",
     "empty": "No maps yet",
     "create": "Open a place and choose “Add map” to create your first map",
-    "imageError": "Could not load the map image"
+    "imageError": "Could not load the map image. Reopen the atlas to try again."
   },
   "serverCli": {
     "listening": "Builderr server listening on {url}, data in {dataDir}",

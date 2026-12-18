@@ -124,7 +124,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
   const [imageEdit, setImageEdit] = useState<Pick<EntryDetail, 'id' | 'updatedAt' | 'updatedBy'>>();
   const [connectionsRevision, setConnectionsRevision] = useState(0);
   const [editRevision, setEditRevision] = useState(0);
-  const [switcherOpen, setSwitcherOpen] = useState<'search' | SpecialView['kind'] | null>(null);
+  const [switcherOpen, setSwitcherOpen] = useState<'search' | 'family-tree' | 'structure' | null>(null);
   /** The search page is open while this is set. */
   const [searchOpen, setSearchOpen] = useState(false);
   /** The words of the search page, kept when an Entry is opened from it. */
@@ -251,13 +251,13 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
       if (e.defaultPrevented || !(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || e.key.toLowerCase() !== 'k') return;
       e.preventDefault();
       // Not on top of another dialog (new entry, "are you sure?"); a second Ctrl+K closes the switcher.
-      if (document.querySelector('[aria-modal="true"]:not(.switcher)')) return;
+      if (!switcherOpen && document.querySelector('[aria-modal="true"]')) return;
       setMenuOpen(false);
       setSwitcherOpen((open) => open ? null : 'search');
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, []);
+  }, [switcherOpen]);
 
   // The Undo notice goes away by itself.
   useEffect(() => {
@@ -718,7 +718,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
   };
 
   const panelOpen = layout.panelOpen && !writing;
-  const entryShown = selected && !trashView && !settingsOpen && !searchOpen && !networkEntry && !specialView && !timeline;
+  const entryShown = place.kind === 'entry';
   const inspectedTrashEntry = trashView?.kind === 'trashed-entry' ? trash?.find((entry) => entry.id === trashView.id) : undefined;
   const trashActions = {
     readOnly,
@@ -884,10 +884,14 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
           dashboardOpen={dashboardOpen}
           onDashboard={() => show({ kind: 'dashboard' })}
           atlasOpen={place.kind === 'atlas'}
-          onAtlas={() => void api.maps(world.id).then((maps) => {
-            const id = maps.find((map) => map.placeId === lastMap.current)?.placeId ?? firstMap(maps, placeTree);
-            openSpecialView({ kind: 'atlas', id });
-          }).catch((err) => setLiveToast(errorText(codeOf(err))))}
+          onAtlas={() => {
+            const origin = history.current.current;
+            void api.maps(world.id).then((maps) => {
+              if (history.current.current !== origin) return;
+              const id = maps.find((map) => map.placeId === lastMap.current)?.placeId ?? firstMap(maps, placeTree);
+              openSpecialView({ kind: 'atlas', id });
+            }).catch((err) => setLiveToast(errorText(codeOf(err))));
+          }}
           timelineOpen={!!timeline && !settingsOpen && !searchOpen}
           onTimeline={() => openTimeline(null)}
           sync={live ? syncStatus(connection) : undefined}
