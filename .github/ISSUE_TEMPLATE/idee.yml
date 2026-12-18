@@ -1,0 +1,18 @@
+name: Idee
+description: Ein Wunsch oder eine Idee für später
+labels: ["idea"]
+body:
+  - type: textarea
+    id: idee
+    attributes:
+      label: Was soll es geben?
+      description: Kurz beschreiben, Bilder oder Links gern dazu.
+    validations:
+      required: true
+  - type: textarea
+    id: nutzen
+    attributes:
+      label: Wobei hilft es beim Schreiben der Welt?
+      description: Welche Frage beantwortet es, oder was wird leichter?
+    validations:
+      required: false

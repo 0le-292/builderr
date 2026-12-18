@@ -29,6 +29,7 @@ Stand: 2026-12-17 (M1 bis M8 abgenommen, M9 Family Name & AI Access bereit für 
 - **Der Nutzer testet nur am Ende eines Meilensteins**, anhand einer kurzen Klick-Liste mit Screenshots. Das Windows-Installationsprogramm wird auf GitHub gebaut und dort heruntergeladen.
 - **Jede Sitzung endet mit einer Empfehlung**, was als Nächstes ansteht und was der Nutzer tun soll.
 - Aufgaben stehen als **GitHub-Issues** im jeweiligen Meilenstein.
+- **Bugs und Ideen haben keinen Meilenstein.** Bugs bekommen das Label `bug`, Ideen das Label `idea`. Kleine Bugs werden direkt auf `main` behoben. Fällt ein Bug bei einer Abnahme auf, kommt er in den laufenden Meilenstein. Ideen wandern erst bei einer Meilenstein-Planung in einen Meilenstein. Fertige Meilensteine werden nach dem Merge geschlossen.
 
 ## MVP
 
@@ -119,18 +120,7 @@ Spec: [docs/specs/m10-atlas.md](specs/m10-atlas.md) (Befragung vom 18.12.2026, G
 - Server-Modus: Map-Bild sperrt den Ort, Markers sperren nicht und erscheinen live. Trash, Delete Forever, Change Log und Dashboard wie bei allem anderen.
 - **Fertig, wenn:** In Kethra Reach führt der Weg über vier Maps bis zur Stadt, ein Bildwechsel behält die Markers, und auf dem Test-Server sieht der zweite Autor einen neuen Marker live (Einzelheiten in der Spec).
 
-### Später (ungeordnet)
-- **Styles** pro Autor und abschaltbar: Hintergrundbild mit durchscheinenden Flächen (wie T3 Code), animierter Hintergrund (Befragung vom 16.12.2026: pro Autor, nicht pro Welt)
-- Nach M6, Ausbau des Server-Modus: Admin-Bereich (Konten, „darf Welten anlegen“, Backups, alle Welten herunterladen), Rolle „nur lesen“, Einladungslinks und Mails, öffentlicher Betrieb mit HTTPS und 2FA, Browser-Zugang
-- Weitere Themes (z. B. Sci-Fi), deutsche Oberfläche
-- Aus Issue #1: Canvas, Weltkalender und die Ideenliste
-- Galerie für Bilder (inklusive Aufräumen), Bilder zuschneiden und per Ziehen vergrößern, Bilder in Stammbaum, Netz und Ortsbaum
-- Ansicht früherer Fassungen
-- Eigene Kalender
-- Ausbau des Atlas (nach M10): Kartenchronik mit mehreren Maps pro Ort und Markers mit Zeitraum, Flächen und Grenzen, Maps an Vehicles (Decksplan), Kacheln für riesige Bilder, Entfernungen und Routen, Maps über AI Access
-- Existence für Places („wann gab es diese Stadt?“, würde ADR 0007 ändern)
-- Live gemeinsam tippen
-- Zusammenführen beim Import
-- Zeitregler im Netz („Netz im Jahr 50150“)
-- Feldart „Date“ für einfache Daten ohne Timeline (ADR 0007)
-- Uhrzeit auf der Timeline, Zoom feiner als Monate
+### Später
+Ideen stehen als einzelne Issues mit dem Label `idea`: [offene Ideen](https://github.com/0le-292/builderr/issues?q=is%3Aissue%20is%3Aopen%20label%3Aidea). Bekannte Bugs: [offene Bugs](https://github.com/0le-292/builderr/issues?q=is%3Aissue%20is%3Aopen%20label%3Abug).
+
+Die Fragen, die der Worldbuilder beantworten soll („Ursprüngliche Wünsche als Testfälle“), stehen im archivierten Issue #1.
