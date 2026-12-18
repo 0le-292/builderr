@@ -28,6 +28,49 @@ Zu jedem Entwurf gibt es ein 1440 px breites Bild. Die älteren Entwürfe sind i
 
 Die `*.dc.html` stammen aus der Design-Fläche. Die Seiten ab M4.1 lassen sich direkt im Browser öffnen und verwenden die Bausteine aus `design/system/` und die Stile des Programms. Die Bilder zeigen die Beispielzustände für die Freigabe.
 
+## M10.0 Atlas
+
+[Issue #112](https://github.com/0le-292/builderr/issues/112) · [Spec, User Stories 1–22](../specs/m10-atlas.md) · [ADR 0009](../adr/0009-maps-gehoeren-zu-places-marker-sind-keine-verbindungen.md)
+
+Die fünfzehn Entwürfe zeigen Kethra Reach. Die HTML-Seiten teilen sich [Aufbau und Beispieldaten](m10-atlas.js), [Stile](m10-atlas.css) und eine [Reliefzeichnung](m10-relief.js). Die beiden Beispielbilder haben dieselbe Küste. Die hellere Karte ist ein eigenes Beispiel für Paper. Ein Theme-Wechsel im Programm lässt das Bild des Autors unverändert. Deshalb zeigen zwei Entwürfe das helle Bild auch unter Graphite und Chalk.
+
+| Ansicht | Bild | Quelltext |
+|---|---|---|
+| Kethra IV in Graphite mit markiertem Port Vale | [PNG](m10-atlas.png) | [HTML](m10-atlas.html) |
+| Alle zwölf Marker bei „Fit to view“ | [PNG](m10-overview.png) | [HTML](m10-overview.html) |
+| Derselbe Ausschnitt in Paper auf hellem Kartenbild | [PNG](m10-paper.png) | [HTML](m10-paper.html) |
+| Graphite auf hellem Kartenbild | [PNG](m10-light-map.png) | [HTML](m10-light-map.html) |
+| Chalk auf hellem Kartenbild | [PNG](m10-chalk.png) | [HTML](m10-chalk.html) |
+| Drei Marker an einer Stelle bei „Fit to view“, Liste im Seitenteil | [PNG](m10-stack.png) | [HTML](m10-stack.html) |
+| „All maps“ mit allen vier Karten der World | [PNG](m10-maps.png) | [HTML](m10-maps.html) |
+| Port Vale nach dem Klick auf den Marker | [PNG](m10-marker.png) | [HTML](m10-marker.html) |
+| „Not on map yet“ mit drei Orten und „Add marker…“ | [PNG](m10-places.png) | [HTML](m10-places.html) |
+| Atlas einer World ohne Karten | [PNG](m10-empty.png) | [HTML](m10-empty.html) |
+| Port Vale mit eigener Karte | [PNG](m10-place.png) | [HTML](m10-place.html) |
+| Port Vale vor dem Anlegen der Stadtkarte | [PNG](m10-add.png) | [HTML](m10-add.html) |
+| Bild für Port Vale ablegen oder auswählen | [PNG](m10-drop.png) | [HTML](m10-drop.html) |
+| „Replace image“ und „Remove map“ | [PNG](m10-actions.png) | [HTML](m10-actions.html) |
+| Rückfrage für Kethra IV mit zwölf Markern | [PNG](m10-remove.png) | [HTML](m10-remove.html) |
+
+### Neue Muster
+
+- **Pfad und Auswahl.** Im Pfad stehen nur übergeordnete Orte mit Karte. Deshalb folgt Port Vale direkt auf Kethra IV, obwohl die Stadt in der Ashfall Region liegt. „All maps“ zeigt sämtliche Karten der World in alphabetischer Reihenfolge, auch ohne Marker auf einer anderen Karte.
+- **Marker.** Die Mitte des Kreises gibt die Position an. Das Typ-Symbol und der Name liegen auf deckenden Flächen. Der Akzentring kennzeichnet die Auswahl. Hinter dem Ring liegt ein schmales Band in der Flächenfarbe des Themes, damit er auf hellen und dunklen Bildern sichtbar bleibt. Ein kleines Kartensymbol oben rechts am Kreis zeigt eine eigene Karte. Es sitzt am Kreis und nicht am Namen, damit es auch bei „Fit to view“ ohne Namen zu sehen ist. „The Lane Wars“ endete 50189 GZ und erscheint deshalb blasser. Orte behalten ihre Farbe.
+- **Zoom.** „Fit to view“ passt das ganze Bild in die verfügbare Breite und Höhe ein. Die Prozentanzeige folgt der tatsächlichen Bildgröße. Symbol und Schrift bleiben gleich groß. Ab 100 % stehen die Namen bei den Markern, soweit sie sich nicht überdecken. Darunter bleibt nur der Name der Auswahl stehen. Beim Überfahren oder Tastaturfokus erscheint der jeweilige Name zusätzlich. Der Tastaturfokus erhält einen eigenen Ring, auch auf der Auswahl. Das lässt sich in der HTML-Übersicht ausprobieren.
+- **Gruppen.** Überdecken sich die Kreise mehrerer Marker bei der aktuellen Zoomstufe, steht nur einer davon auf der Karte, links daneben die Zahl der übrigen („+2“). Sichtbar bleibt zuerst die Auswahl, dann Orte mit eigener Karte, dann andere Orte, dann alle übrigen Einträge, bei Gleichstand der zuletzt geänderte Marker. Ein Klick auf die Gruppe öffnet rechts „3 markers here“ mit allen Einträgen und „Zoom in“. Ein Klick auf einen Eintrag der Liste wählt seinen Marker aus. Beispiel: Kael Corrin und die Free Vale Front stehen neben Port Vale. Bei „Fit to view“ bilden sie eine Gruppe, bei 100 % stehen sie getrennt. Ihre Namen bleiben dann ausgeblendet, weil sie den Namen von Port Vale überdecken würden, und erscheinen beim Überfahren.
+- **Klick und Doppelklick.** „Show on map“ hebt Port Vale auf Kethra IV hervor. Ein Klick auf den Marker öffnet rechts die Vorschau. „Open“ führt zum Eintrag, „Map“ zur Stadtkarte. Ein Doppelklick öffnet die eigene Karte oder, wenn sie fehlt, den Eintrag. Auf der Ortsseite steht „Map“ (bzw. „+ Add map“) direkt neben „Network“, weil beide eine eigene Ansicht dieses Orts öffnen. „Show on timeline“ und „Show on map“ folgen danach, weil sie den Ort in einer anderen Ansicht suchen.
+- **„Show on map“.** Die Aktion steht auf der Eintragsseite und im Kontextmenü des Eintrags. Bei mehreren Treffern gewinnt die tiefste Karte im Ortsbaum, bei Gleichstand der zuletzt geänderte Marker. Ohne Treffer erscheint „Not on any map yet“. Auch vor dem Anlegen der Stadtkarte hat Port Vale schon einen Marker auf Kethra IV.
+- **Marker setzen.** Ashfall Region, Blackglass Reach und Halcyon Gate liegen bei der Present direkt in Kethra IV und haben dort noch keinen Marker. Die Griffe zeigen, dass sich die Orte auf die Karte ziehen lassen. „Add marker…“ durchsucht alle Einträge. Nach der Auswahl legt ein Klick auf die Karte die Position fest. Zum Verschieben zieht man den Marker, zum Entfernen öffnet man per Rechtsklick sein Menü. Beide Schritte lassen sich rückgängig machen. Ein Marker ändert keine Verbindungen.
+- **Kartenbild.** „+ Add map“ auf der Ortsseite führt zur leeren Fläche des Orts. Dort lässt sich eine Datei ablegen oder über „Choose file…“ auswählen. Das Menü neben „Fit to view“ enthält die Aktionen für das Bild. „Remove map“ zählt alle Marker auf dieser Karte, auch außerhalb des Ausschnitts.
+
+### Abweichungen und Freigabe
+
+Keine Abweichungen von der Spec. Kael Corrin und die Free Vale Front ersetzen Cinderbank und Neri Asko, damit Kethra IV weiter zwölf Marker hat. Die festen Maße von 2400 × 1735 gelten nur für die Beispielzeichnung. Kethra Sector ergänzt für den geforderten Pfad die bisherige Beispielwelt. „The Lane Wars“ stammt aus dem Timeline-Entwurf für M8.2.
+
+Zur Freigabe bitte insbesondere die Beschriftung beim Herauszoomen und die Unterscheidung zwischen „Map“ und „Show on map“ prüfen.
+
+**Überdeckte Marker (entschieden von Ole, 18.12.2026):** Überdecken sich Marker bei der aktuellen Zoomstufe, bilden sie eine Gruppe mit Zahl. Der Widerspruchs-Check durch Claude und die Freigabe durch den Nutzer stehen aus.
+
 ## M8.2 Themes und Theme-Auswahl
 
 Die Entwürfe für [Issue #88](https://github.com/0le-292/builderr/issues/88) verwenden in allen sechs Themes denselben Ausschnitt von Port Vale. Die Eintragsseite zeigt ein Inline Image, Typ-Icons, ein Gerücht und einen für den Entwurf ergänzten Streitfall. Die Timeline in Paper zeigt Schraffur, die gestrichelte Kante eines unbekannten Endes und den Pfeil bis zur Present.
