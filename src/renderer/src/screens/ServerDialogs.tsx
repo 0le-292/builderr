@@ -212,10 +212,13 @@ export function MembersDialog({ world, onClose }: { world: MembersTarget; onClos
       </div>)}
       {members && <div>
         <h3 className="text-label">{t('server.people')}</h3>
-        <div className="server-person"><span>{members.owner.writerName}</span><span className="form-text">{t('server.owner')}</span></div>
+        <div className="server-person">
+          <span>{members.owner.writerName}</span>
+          <span className="server-owner form-text">{t('server.owner')}</span>
+        </div>
         {members.members.map((item) => <div className="server-person" key={item.id}>
           <span>{item.writerName}</span>
-          <Button size="sm" variant="ghost" disabled={busy} onClick={() => { setError(null); setRemove(item); }}>
+          <Button size="sm" disabled={busy} onClick={() => { setError(null); setRemove(item); }}>
             {t('server.remove')}
           </Button>
         </div>)}
