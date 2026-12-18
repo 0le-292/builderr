@@ -33,6 +33,7 @@ interface WorldRow {
   id: string;
   name: string;
   era_suffix: string;
+  allow_ai_access: number;
   present_value: number;
   present_granularity: WorldDate['granularity'];
 }
@@ -139,12 +140,13 @@ export class WorldStore {
   info(id: string): WorldInfo {
     const w = this.get(id);
     const row = w.db
-      .prepare('SELECT id, name, era_suffix, present_value, present_granularity FROM world WHERE singleton = 1')
+      .prepare('SELECT id, name, era_suffix, allow_ai_access, present_value, present_granularity FROM world WHERE singleton = 1')
       .get() as unknown as WorldRow;
     return {
       id: row.id,
       name: row.name,
       eraSuffix: row.era_suffix,
+      allowAiAccess: row.allow_ai_access === 1,
       present: { value: row.present_value, granularity: row.present_granularity },
       path: w.path,
       moved: movedLocation(w.db),
@@ -164,12 +166,13 @@ export class WorldStore {
     const present = date.value;
     // Renaming a World does not rename its folder: the other Author may have it
     // saved under that path, and the folder name does not matter to the app.
-    if (name === current.name && eraSuffix === current.eraSuffix
+    const allowAiAccess = patch.allowAiAccess ?? current.allowAiAccess;
+    if (allowAiAccess === current.allowAiAccess && name === current.name && eraSuffix === current.eraSuffix
       && present.value === current.present.value && present.granularity === current.present.granularity) return current;
     transaction(w.db, () => {
       const t = now();
-      w.db.prepare('UPDATE world SET name = ?, era_suffix = ?, present_value = ?, present_granularity = ?, updated_at = ? WHERE singleton = 1')
-        .run(name, eraSuffix, present.value, present.granularity, t);
+      w.db.prepare('UPDATE world SET name = ?, allow_ai_access = ?, era_suffix = ?, present_value = ?, present_granularity = ?, updated_at = ? WHERE singleton = 1')
+        .run(name, Number(allowAiAccess), eraSuffix, present.value, present.granularity, t);
       recordChange(w.db, authorId, 'settings', null, t);
     });
     return this.info(id);

@@ -119,6 +119,7 @@ describe('desktop Server Mode', () => {
     try {
       const local = await worldServer('Mara');
       const entry = await local.create('Ilya');
+      await local.call('PATCH', local.base, { allowAiAccess: false });
       await local.call('PUT', `${local.base}/entries/${entry.id}/favorite`);
       await local.call('PUT', `${local.base}/entries/${entry.id}/text`, {
         text: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Pilot' }] }] },
@@ -148,6 +149,7 @@ describe('desktop Server Mode', () => {
       expect(events).toContain('event: finished');
       const moved = JSON.parse(events.split('event: finished\ndata: ')[1]!.split('\n')[0]!);
       const base = `/api/worlds/${moved.id}`;
+      expect((await local.call('GET', `${base}/ai-access?tool=world_overview`)).body.isError).toBe(true);
       const remoteEntry = (await local.call('GET', `${base}/entries/${entry.id}`)).body;
       expect(remoteEntry).toMatchObject({ favorite: true, updatedBy: 'MaraVale', entryImageId: imageId });
       expect((await local.call('PATCH', `${local.base}/entries/${entry.id}`, { name: 'Changed' })).body.error.code).toBe('world_moved');
@@ -177,6 +179,7 @@ describe('desktop Server Mode', () => {
       }
       const restoredWorld = await other.call('POST', '/api/worlds/open', { path: restored });
       expect(restoredWorld.body.moved).toBeUndefined();
+      expect(restoredWorld.body.allowAiAccess).toBe(false);
       expect((await other.call('PATCH', `${local.base.replace(local.world.id, restoredWorld.body.id)}/entries/${entry.id}`,
         { name: 'Editable copy' })).status).toBe(200);
     } finally {

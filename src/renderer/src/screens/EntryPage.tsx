@@ -5,6 +5,8 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { EntryConnections, EntryDetail, EntrySummary, EntryTypeInfo, RelationInfo, WorldTime, WorldTypes } from '../../../shared/api';
 import { isStructureType } from '../../../shared/api';
+import { changesFamilyName, type FamilyRenameResult } from '../../../shared/family-name';
+import type { FamilyProposal } from './FamilyRenameDialog';
 import { entryBaseTypes } from '../../../shared/find-entries';
 import { entryTimeRules } from '../../../shared/time-span';
 import { api, codeOf } from '../api/client';
@@ -47,6 +49,8 @@ interface Props {
   /** "Create entry" in the suggestion list: asks for the type, resolves to the new Entry or null. */
   onCreateEntry: (name: string) => Promise<EntrySummary | null>;
   onChanged: (entry: EntryDetail) => void;
+  onFamilyRename: (proposal: FamilyProposal) => void;
+  nameEdit?: FamilyRenameResult['changed'][number];
   /** A change on the page also changed a Template (e.g. "show on all"). */
   onTypes: (types: WorldTypes) => void;
   onTrash: (entry: EntryDetail) => void;
@@ -140,6 +144,12 @@ export function EntryPage(props: Props) {
   useEffect(() => {
     if (listedFavorite !== undefined) setEntry((e) => (e && e.favorite !== listedFavorite ? { ...e, favorite: listedFavorite } : e));
   }, [listedFavorite]);
+
+  // The family dialog and Undo can change the open Entry without replacing its editor.
+  const nameEdit = props.nameEdit;
+  useEffect(() => {
+    if (nameEdit) setEntry((e) => e && e.updatedAt <= nameEdit.updatedAt ? { ...e, ...nameEdit } : e);
+  }, [nameEdit]);
 
   const [connections, setConnections] = useState<EntryConnections | null>(null);
   const [connectionsError, setConnectionsError] = useState<string | null>(null);
@@ -272,7 +282,8 @@ export function EntryPage(props: Props) {
           <h1 className="wb-entry-title text-entry-title">{entry.name}</h1>
           {entry.aliases.length > 0 && <p className="wb-entry-aliases text-ui">{t('entry.aliasesLabel')} {entry.aliases.join(', ')}</p>}
         </> : <>
-          <EntryTitle worldId={worldId} entry={entry} editing={renaming} onEditing={setRenaming} onSaved={apply} />
+          <EntryTitle worldId={worldId} entry={entry} editing={renaming} onEditing={setRenaming} onSaved={apply}
+            type={type} onFamilyRename={props.onFamilyRename} />
           <AliasLine worldId={worldId} entry={entry} onSaved={apply} />
         </>}
         <p className="wb-entry-meta text-caption">
@@ -358,7 +369,7 @@ export function EntryPage(props: Props) {
 
 // --- Name -------------------------------------------------------------------------
 
-interface TitleProps {
+interface TitleProps extends Pick<Props, 'type' | 'onFamilyRename'> {
   worldId: string;
   entry: EntryDetail;
   editing: boolean;
@@ -367,11 +378,12 @@ interface TitleProps {
 }
 
 /** The name as a big title. A click turns it into a text box; Enter or clicking away saves, Escape cancels. */
-function EntryTitle({ worldId, entry, editing, onEditing, onSaved }: TitleProps) {
+function EntryTitle({ worldId, entry, type, editing, onEditing, onSaved, onFamilyRename }: TitleProps) {
   const [draft, setDraft] = useState(entry.name);
   const [error, setError] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const cancelled = useRef(false);
+  const saving = useRef(false);
 
   useEffect(() => {
     if (!editing) return;
@@ -382,14 +394,27 @@ function EntryTitle({ worldId, entry, editing, onEditing, onSaved }: TitleProps)
   }, [editing, entry.name]);
 
   const save = async () => {
-    if (cancelled.current) return;
-    if (draft.trim() === entry.name) return onEditing(false);
+    if (cancelled.current || saving.current) return;
+    const to = draft.trim();
+    if (to === entry.name) return onEditing(false);
+    saving.current = true;
     try {
-      onSaved(await api.updateEntry(worldId, entry.id, { name: draft }));
+      if (changesFamilyName(type?.baseType, entry.name, to)) {
+        const relatives = await api.familyMembers(worldId, entry.id);
+        if (cancelled.current) return;
+        if (relatives.length) {
+          onEditing(false);
+          onFamilyRename({ id: entry.id, from: entry.name, to, relatives });
+          return;
+        }
+      }
+      onSaved(await api.updateEntry(worldId, entry.id, { name: to }));
       onEditing(false);
     } catch (err) {
       setError(errorText(codeOf(err)));
       inputRef.current?.focus();
+    } finally {
+      saving.current = false;
     }
   };
 

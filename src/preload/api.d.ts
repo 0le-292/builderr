@@ -15,6 +15,8 @@ export type WindowAction = 'minimize' | 'toggle-maximized' | 'close';
 export interface DesktopBridge {
   /** Address of the internal server. Null when the interface runs in a plain browser. */
   serverUrl: string | null;
+  aiBridge(): Promise<{ command: string; args: string[] }>;
+  reportOpenWorld(id: string | null): void;
   /** Native folder picker. Resolves to the chosen folder or null if cancelled. */
   pickFolder(title: string, defaultPath?: string): Promise<string | null>;
   /** Opens a folder in Explorer / Finder. */

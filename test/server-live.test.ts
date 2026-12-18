@@ -350,3 +350,85 @@ describe('the app between window and server', () => {
     }
   });
 });
+
+describe('Family Name on a Server World', () => {
+  async function family() {
+    const { live, world, tarin, mara } = await twoPrograms();
+    const create = async (name: string) => {
+      const { id } = (await tarin.call('POST', '/entries', { typeId: 'character', name })).body;
+      return { id, name };
+    };
+    const root = await create('Kael Varos');
+    const child = await create('Lio Varos');
+    const connect = async (targetId: string) => {
+      const result = await tarin.call('POST', '/relations', { typeId: 'parent-of', sourceId: root.id, targetId });
+      expect(result.status).toBe(201);
+    };
+    await connect(child.id);
+    const path = `/entries/${root.id}/family-name`;
+    const lock = (id: string) => live.holder(world.id, id)?.clientId;
+    return { tarin, mara, root, child, path, lock, create, connect };
+  }
+
+  it('skips a locked relative whose first name changed after the preview', async () => {
+    const { tarin, mara, root, child, path } = await family();
+    const input = { from: root.name, to: 'Kael Varosh', relatives: [child] };
+    await mara.call('PATCH', `/entries/${child.id}`, { name: 'Leo Varos' });
+    const result = await tarin.call('POST', path, input);
+    expect(result.body.skipped).toEqual([{ name: 'Leo Varos', writerName: 'Mara' }]);
+    expect(result.body.changed).toMatchObject([{ name: input.to }]);
+  });
+
+  it('releases only newly claimed locks when a family rename fails', async () => {
+    const { tarin, root, child, path, lock } = await family();
+    const stale = { from: root.name, to: 'Kael Varosh', relatives: [{ ...child, name: 'Leo Varos' }] };
+    expect((await tarin.call('POST', path, stale)).status).toBe(409);
+    expect(lock(root.id)).toBeUndefined();
+    expect(lock(child.id)).toBeUndefined();
+    await tarin.call('PUT', `/entries/${root.id}/lock`);
+    expect((await tarin.call('POST', path, stale)).status).toBe(409);
+    expect(lock(root.id)).toBe(tarin.clientId);
+  });
+
+  it('skips foreign Edit Locks, keeps existing locks and announces only actual changes', async () => {
+    const { tarin, mara, root, child, path, lock, create, connect } = await family();
+    const mine = await create('Ilya Varos');
+    const busy = await create('Mira Varos');
+    const relatives = [child, mine, busy];
+    await connect(mine.id);
+    await connect(busy.id);
+    const input = { from: root.name, to: 'Kael Varosh', relatives };
+    await mara.call('PUT', `/entries/${root.id}/lock`);
+    expect((await tarin.call('POST', path, input)).body.error).toEqual({ code: 'entry_locked', writerName: 'Mara' });
+    await mara.call('DELETE', `/entries/${root.id}/lock`);
+    await mara.call('PUT', `/entries/${busy.id}/lock`);
+    await tarin.call('PUT', `/entries/${mine.id}/lock`);
+    const result = await tarin.call('POST', path, input);
+    expect(result.status).toBe(200);
+    expect(result.body.skipped).toEqual([{ name: 'Mira Varos', writerName: 'Mara' }]);
+    expect(result.body.changed).toMatchObject([{ name: input.to }, { name: 'Lio Varosh' }, { name: 'Ilya Varosh' }]);
+    expect(lock(root.id)).toBe(tarin.clientId);
+    expect(lock(mine.id)).toBe(tarin.clientId);
+    expect(lock(busy.id)).toBe(mara.clientId);
+    expect(lock(child.id)).toBeUndefined();
+    await settle();
+    expect(locksOf(mara.events).filter((e) => e.entryId === child.id).map((e) => e.reason)).toEqual(['claimed', 'released']);
+    const changes = mara.events.filter((e) => e.type === 'changed' && e.scopes.includes('entry') && e.entryId);
+    expect(changes).toHaveLength(3);
+    for (const { id } of [root, child, mine]) expect(changes).toContainEqual({ type: 'changed', scopes: ['entry'], entryId: id });
+
+    // A conflicting Undo must restore none of the names and release its temporary locks.
+    await tarin.call('DELETE', `/entries/${root.id}/lock`);
+    await mara.call('POST', `/entries/${mine.id}/take-over`);
+    const undo = { ...input, relatives: [child, mine], undo: true };
+    expect((await tarin.call('POST', path, undo)).status).toBe(409);
+    expect(lock(child.id)).toBeUndefined();
+    expect(lock(root.id)).toBeUndefined();
+    expect((await mara.call('GET', `/entries/${child.id}`)).body.name).toBe('Lio Varosh');
+    await mara.call('DELETE', `/entries/${mine.id}/lock`);
+    expect((await tarin.call('POST', path, undo)).status).toBe(200);
+    expect(lock(root.id)).toBeUndefined();
+    expect(lock(busy.id)).toBe(mara.clientId);
+    for (const { id, name } of [root, ...relatives]) expect((await mara.call('GET', `/entries/${id}`)).body.name).toBe(name);
+  });
+});

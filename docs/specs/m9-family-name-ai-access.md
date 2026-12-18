@@ -51,7 +51,7 @@ Danach: Codex-Review über `m9`, Abschluss-Review durch Claude, Abnahme durch de
 12. Als Owner einer World möchte ich AI Access für alle Members dieser World in den Welt-Einstellungen verbieten („Allow AI Access“, Standard: erlaubt).
 13. Als Autor möchte ich, dass meine KI genau das lesen kann, was ich mit meinem Konto in der geöffneten World sehe, und nichts ändern kann.
 14. Als Autor möchte ich, dass die KI keine Einträge im Trash, keine Bilder, kein Change Log und kein Who's Here sieht.
-15. Als Autor möchte ich, dass die KI eine klare Meldung bekommt, wenn keine World offen ist, AI Access aus ist oder der Owner ihn verboten hat.
+15. Als Autor möchte ich, dass die KI eine klare Meldung bekommt, wenn keine World offen ist, AI Access aus ist oder der Owner ihn verboten hat. (Ist AI Access aus, ist der Port zu; die Meldung kommt dann vom Hilfsprogramm für Claude Desktop: „Cannot reach Builderr … AI Access turned on …“.)
 
 ## Implementation Decisions
 
@@ -68,7 +68,7 @@ Danach: Codex-Review über `m9`, Abschluss-Review durch Claude, Abnahme durch de
 **AI Access (M9.1, M9.2)**
 
 - **Protokoll:** MCP (Model Context Protocol) über HTTP („Streamable HTTP“) auf einem eigenen Port des Programms, nur solange Builderr läuft. Nur Abfragen, keine Werkzeuge, die etwas ändern. Der Begriff MCP erscheint nur in der Anleitung, in der Oberfläche heißt es **AI Access**.
-- **Adresse:** standardmäßig nur `127.0.0.1` (dieser PC). Mit „Allow from other devices“ zusätzlich alle Netzwerkadressen des PCs (gedacht fürs Tailnet). Fester Port (Vorschlag 47821, in den Einstellungen änderbar), damit Konfigurationen der KI-Programme gültig bleiben.
+- **Adresse:** standardmäßig nur `127.0.0.1` (dieser PC). Mit „Allow from other devices“ zusätzlich die Tailscale-Adressen des PCs (`100.64.0.0/10`, `fd7a:115c:a1e0::/48`); Verbindungen über Heimnetz-, WLAN- oder öffentliche Adressen werden verworfen (Abschluss-Review, PR #108). Ist AI Access aus, ist der Port geschlossen. Fester Port (Vorschlag 47821, in den Einstellungen änderbar), damit Konfigurationen der KI-Programme gültig bleiben.
 - **Zugangsschlüssel immer**, auch auf diesem PC. Grund: Webseiten im Browser können Anfragen an Adressen auf dem eigenen PC schicken, ohne Schlüssel könnten sie die Welt mitlesen. Der Schlüssel wird beim ersten Einschalten erzeugt, in den Programm-Einstellungen geschützt gespeichert (wie die Server-Anmeldung) und lässt sich neu erzeugen. Zusätzlich lehnt der Zugang Anfragen mit fremder `Origin` ab.
 - **Welche World:** die gerade im Programmfenster geöffnete World. Der interne Server erfährt vom Fenster, welche World offen ist. Ist keine offen, antwortet jede Abfrage mit „No world is open in Builderr.“
 - **Rechte:** Die Abfragen laufen über denselben internen Server wie die Oberfläche (ADR 0001). Bei einer Server World also mit dem Konto des Autors über den VPS, die KI sieht genau, was er sieht. Abfragen nehmen keine Edit Locks und erscheinen nicht in Who's Here und im Change Log.
@@ -108,5 +108,6 @@ Danach: Codex-Review über `m9`, Abschluss-Review durch Claude, Abnahme durch de
 
 - Entscheidungen des Nutzers in der Befragung: #81 meint nur den Familiennamen; Liste vorab angehakt, Standard „Only <Name>“, nur das letzte Wort zählt; gesperrte Verwandte überspringen, ein Undo, Locks sofort freigeben. #83: KI nur als Sparringspartner mit Lesezugriff, über das Programm auf dem PC, jeder mit seinem eigenen Anbieter; Standard aus, für alle in den Welt-Einstellungen abschaltbar; Abnahme nur mit Claude Desktop, Webseiten nicht nötig; Abfragen wie oben.
 - Gegenüber der Befragung verschärft: Der Zugangsschlüssel gilt auch auf diesem PC, nicht nur für andere Geräte (Grund siehe oben).
+- Im Abschluss-Review (PR #108) verschärft: „Allow from other devices“ gilt nur über Tailscale (HTTP würde den Schlüssel im Heimnetz unverschlüsselt übertragen), und ausgeschaltetes AI Access hält keinen Port mehr offen.
 - Glossar: **Family Name** und **AI Access** neu.
 - Kein ADR: Die Entscheidungen sind umkehrbar (neue Spalte mit Standardwert, Zugang abschaltbar).

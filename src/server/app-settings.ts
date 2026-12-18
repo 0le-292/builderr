@@ -6,7 +6,7 @@ import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import type { ConnectedServer, ServerWorld } from '../shared/server-api';
-import type { LayoutPrefs } from '../shared/api';
+import type { AiAccessSettings, LayoutPrefs } from '../shared/api';
 import {
   CALENDAR_MONTHS, DASHBOARD_DEFAULTS, DASHBOARD_SECTIONS,
   type CalendarMonths, type DashboardPreferences, type DashboardSection,
@@ -29,6 +29,11 @@ export interface StoredServer extends ConnectedServer {
   cachedWorlds?: ServerWorld[];
 }
 
+export function validAiAccess(value: Partial<AiAccessSettings> | undefined): value is AiAccessSettings {
+  return typeof value?.enabled === 'boolean' && typeof value.otherDevices === 'boolean'
+    && typeof value.port === 'number' && Number.isInteger(value.port) && value.port > 0 && value.port <= 65535;
+}
+
 export interface AppSettings extends AppearancePreferences {
   appearanceVersion: number;
   authorName: string | null;
@@ -40,6 +45,8 @@ export interface AppSettings extends AppearancePreferences {
   dashboard: DashboardPreferences;
   updates: UpdatePreferences;
   servers: StoredServer[];
+  aiAccess: AiAccessSettings;
+  protectedAiKey: string | null;
 }
 
 const DEFAULT_LAYOUT: LayoutPrefs = { sidebarOpen: true, panelOpen: true, expandedPlaceTree: [] };
@@ -57,6 +64,8 @@ const DEFAULTS: AppSettings = {
   layout: DEFAULT_LAYOUT,
   dashboard: DASHBOARD_DEFAULTS,
   servers: [],
+  aiAccess: { enabled: false, port: 47821, otherDevices: false },
+  protectedAiKey: null,
   updates: { autoUpdate: true, lastCheck: null, pendingInstall: null },
 };
 
@@ -72,6 +81,10 @@ export class AppSettingsStore {
 
   get(): AppSettings {
     return structuredClone(this.settings);
+  }
+
+  setAiAccess(aiAccess: AiAccessSettings, protectedAiKey: string | null): void {
+    this.update({ aiAccess, protectedAiKey });
   }
 
   saveServer(server: StoredServer): void {
@@ -195,6 +208,8 @@ export class AppSettingsStore {
           expandedPlaceTree: placeTreeExpansion(raw.layout?.expandedPlaceTree) ?? [],
         },
         dashboard: dashboardPreferences(raw.dashboard),
+        aiAccess: validAiAccess(raw.aiAccess) ? raw.aiAccess : DEFAULTS.aiAccess,
+        protectedAiKey: typeof raw.protectedAiKey === 'string' ? raw.protectedAiKey : null,
         updates: storedUpdatePreferences(raw.updates),
         servers: Array.isArray(raw.servers) ? raw.servers.filter((server) =>
           server && typeof server.id === 'string' && typeof server.address === 'string'

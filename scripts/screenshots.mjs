@@ -6,9 +6,13 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { createServer } from 'node:net';
+import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
-import { serverModeScreenshots } from './screenshots-server-mode.mjs';
+import { proposeFamilyRename, serverModeScreenshots } from './screenshots-server-mode.mjs';
 import { appearanceScreenshots } from './screenshots-appearance.mjs';
 
 const outDir = join(process.cwd(), process.env.WB_SHOTS_DIR ?? 'screenshots');
@@ -224,7 +228,60 @@ async function previousScreenshots() {
   updates.status = { kind: 'downloading', version: nextVersion, percent: 43 };
   await page.getByText('Downloading 0.5.17 · 43%').waitFor();
   await shot(page, 'm5.1-app-general');
-  await worldGroup.getByRole('tab', { name: 'World', exact: true }).click();
+
+  await appGroup.getByRole('tab', { name: 'AI Access' }).click();
+  const access = page.getByRole('switch', { name: 'AI Access', exact: true });
+  check(!await access.isChecked(), 'AI Access starts disabled');
+  await access.click();
+  const copyClaude = page.getByRole('button', { name: 'Copy for Claude Desktop' });
+  await copyClaude.waitFor();
+  await shot(page, 'm9-ai-access');
+  const readClipboard = () => app.evaluate(({ clipboard }) => clipboard.readText());
+  await copyClaude.click();
+  await page.getByText('Copied to clipboard', { exact: true }).waitFor();
+  const config = JSON.parse(await readClipboard()).mcpServers.builderr;
+  const desktop = new Client({ name: 'desktop-test', version: '1' });
+  try {
+    await desktop.connect(new StdioClientTransport(config));
+    const overview = await desktop.callTool({ name: 'world_overview', arguments: {} });
+    check(!overview.isError && JSON.parse(overview.content[0].text).name === 'Andara Reach',
+      'unchanged Claude Desktop configuration reads the active world via stdio');
+  } finally {
+    await desktop.close();
+  }
+  const portInput = page.getByRole('textbox', { name: 'Port' });
+  await portInput.fill('47822');
+  await page.getByRole('button', { name: 'Copy address' }).click();
+  await page.getByText('Address copied', { exact: true }).waitFor();
+  check(await readClipboard() === 'http://127.0.0.1:47821/mcp', 'local AI address copied');
+  await page.getByRole('button', { name: 'Regenerate key' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Regenerate key' }).click();
+  await page.getByText(/Update your connected apps/).waitFor();
+  await page.getByRole('button', { name: 'Copy key' }).click();
+  await page.getByText('Key copied', { exact: true }).waitFor();
+  const rotated = await readClipboard();
+  check(rotated.length === 43 && rotated !== config.env.BUILDERR_KEY, 'regenerating replaces the key');
+  check(await portInput.inputValue() === '47822', 'rotating the key preserves the unapplied port');
+  await app.evaluate(({ clipboard }) => clipboard.clear());
+  await access.click();
+  await copyClaude.waitFor({ state: 'hidden' });
+  const closed = new Client({ name: 'desktop-test', version: '1' });
+  const refused = await closed.connect(new StdioClientTransport({ ...config, env: { ...config.env, BUILDERR_KEY: rotated } }))
+    .then(() => false, (error) => /Cannot reach Builderr/.test(String(error?.message)));
+  await closed.close().catch(() => undefined);
+  check(refused, 'switching AI Access off closes the port for Claude Desktop');
+
+  await worldGroup.getByRole('tab', { name: 'General' }).click();
+  const allowAi = page.getByRole('switch', { name: 'Allow AI Access' });
+  check(await allowAi.isChecked(), 'world allows AI Access by default');
+  await shot(page, 'm9-world-ai-access');
+  await allowAi.click();
+  await page.getByRole('button', { name: 'Save changes' }).click();
+  await page.locator('.settings-saved').waitFor();
+  await appGroup.getByRole('tab', { name: 'General' }).click();
+  await worldGroup.getByRole('tab', { name: 'General' }).click();
+  check(!await allowAi.isChecked(), 'world setting stays disabled');
+  await allowAi.click();
   check(await page.getByLabel('Present').inputValue() === '3.50214', 'settings show the saved Present with its month');
   await page.getByLabel('Present').fill('12.3.50220');
   await shot(page, '07-world-settings');
@@ -270,7 +327,7 @@ async function previousScreenshots() {
   ({ app, page } = await launch());
   await page.getByRole('heading', { name: 'Dashboard', exact: true }).waitFor();
   await openSettings(page);
-  await page.getByRole('tab', { name: 'World', exact: true }).click();
+  await page.getByRole('group', { name: 'World', exact: true }).getByRole('tab', { name: 'General' }).click();
   check(await page.getByLabel('Present').inputValue() === '12.3.50220', 'world reopened after restart with the saved Present');
   await page.getByRole('button', { name: 'Close settings' }).click();
 
@@ -898,6 +955,25 @@ async function previousScreenshots() {
     );
   const appState = await apiCall('GET', '/api/app');
   const worldId = (await apiCall('POST', '/api/worlds/open', { path: appState.lastWorldPath })).id;
+  // M9.1: only the window reports the active World. Exercise the packaged main process.
+  const probe = createServer();
+  await new Promise(resolve => probe.listen(0, '127.0.0.1', resolve));
+  const port = probe.address().port;
+  await new Promise(resolve => probe.close(resolve));
+  const aiSettings = { enabled: true, port, otherDevices: false };
+  const ai = await apiCall('PUT', '/api/app/ai-access', aiSettings);
+  const client = new Client({ name: 'smoke-test', version: '1' });
+  try {
+    await client.connect(new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${port}/mcp`), {
+      requestInit: { headers: { authorization: `Bearer ${ai.key}` } },
+    }));
+    const result = await client.callTool({ name: 'world_overview', arguments: {} });
+    const current = await apiCall('GET', `/api/worlds/${worldId}`);
+    check(!result.isError && JSON.parse(result.content[0].text).name === current.name, 'AI Access reads the World shown in the window');
+  } finally {
+    await client.close();
+    await apiCall('PUT', '/api/app/ai-access', { ...aiSettings, enabled: false });
+  }
   const relTypes = await apiCall('GET', `/api/worlds/${worldId}/relation-types`);
   check(relTypes.types.length === 34 && relTypes.groups.length === 8, 'world has the start list of relation types');
   const made = async (name, typeId) => apiCall('POST', `/api/worlds/${worldId}/entries`, { name, typeId });
@@ -1715,7 +1791,7 @@ async function previousScreenshots() {
 
   const setPresent = async (date) => {
     await openSettings(page);
-    await page.getByRole('tab', { name: 'World', exact: true }).click();
+    await page.getByRole('group', { name: 'World', exact: true }).getByRole('tab', { name: 'General' }).click();
     await page.getByLabel('Present').fill(date);
     await page.getByRole('button', { name: 'Save changes' }).click();
     await page.locator('.settings-saved').waitFor();
@@ -2009,9 +2085,9 @@ async function previousScreenshots() {
   await page.locator('.wb-entry-meta').filter({ hasText: `Last edited by ${planetAuthor},` }).waitFor();
   await shot(page, 'm6.1-kethra-entry');
   const acceptanceTrash = await fixtureApi('GET', `${fixtureBase}/trash`);
-  check(acceptanceTrash.length === 2, 'acceptance ZIP contains two trashed Entries');
+  check(acceptanceTrash.length === 3, 'acceptance ZIP contains three trashed Entries');
   await worldTitleBar.locator('.wb-world').click();
-  await page.getByRole('menuitem', { name: 'Trash (2)', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Trash (3)', exact: true }).click();
   const acceptanceTrashHeading = page.getByRole('heading', { name: 'Trash', exact: true });
   await acceptanceTrashHeading.waitFor();
   for (const { name, author } of fixtureTrash) {
@@ -2020,7 +2096,59 @@ async function previousScreenshots() {
   }
   await acceptanceTrashHeading.hover();
   await shot(page, 'm6.1-kethra-trash');
+  await shot(page, 'm9.4-trash');
   await back.click();
+  await titleIs('Kethra IV');
+  await openByName('Kael Varos');
+  await titleIs('Kael Varos');
+  const button = (name, root = page) => root.getByRole('button', { name, exact: true });
+  const renameKael = () => proposeFamilyRename(page, 'Kael Loran');
+  const varos = await renameKael();
+  check(await varos.getByRole('checkbox').count() === 3, 'only three active Varos relatives are offered');
+  const relatives = ['Elda', 'Nilo', 'Rina'];
+  for (const name of relatives) {
+    check(await varos.getByRole('checkbox', { name: `${name} Varos` }).isChecked(), `${name} Varos starts selected`);
+  }
+  await shot(page, 'm9.4-varos');
+  const firstCheckbox = varos.getByRole('checkbox').first();
+  await firstCheckbox.focus();
+  await page.keyboard.press('Shift+Tab');
+  check(await button('Only Kael Varos', varos).evaluate((element) => element === document.activeElement),
+    'Shift+Tab from the first checkbox wraps to the primary button');
+  await page.keyboard.press('Tab');
+  check(await firstCheckbox.evaluate((element) => element === document.activeElement),
+    'Tab from the primary button wraps to the first checkbox');
+
+  const varosEntries = worldEntries.filter(({ name }) => ['Kael', ...relatives].some((person) => name === `${person} Varos`));
+  check(varosEntries.length === 4, 'the ZIP contains all four active Varos entries');
+  const undoKael = async (renamed) => {
+    await page.getByRole('heading', { name: 'Kael Loran', exact: true }).waitFor();
+    const current = new Map((await fixtureApi('GET', `${fixtureBase}/entries`)).map(({ id, name }) => [id, name]));
+    for (const { id, name } of varosEntries) {
+      const expected = renamed.includes(name) ? name.replace(' Varos', ' Loran') : name;
+      check(current.get(id) === expected, `the current name is ${expected}`);
+    }
+    await button('Undo').click();
+    await page.getByRole('heading', { name: 'Kael Varos', exact: true }).waitFor();
+    const restored = new Map((await fixtureApi('GET', `${fixtureBase}/entries`)).map(({ id, name }) => [id, name]));
+    check(varosEntries.every(({ id, name }) => restored.get(id) === name), 'one Undo restores all Varos names');
+  };
+  await button('Rename selected (3)', varos).click();
+  await undoKael(varosEntries.map(({ name }) => name));
+  await renameKael();
+  await varos.getByRole('checkbox', { name: 'Nilo Varos' }).uncheck();
+  await button('Rename selected (2)', varos).click();
+  await undoKael(['Kael Varos', 'Elda Varos', 'Rina Varos']);
+  await renameKael();
+  await page.keyboard.press('Enter');
+  await undoKael(['Kael Varos']);
+
+  await page.locator('.wb-world').click();
+  await page.getByRole('menuitem', { name: 'Trash (3)', exact: true }).click();
+  await page.getByRole('heading', { name: 'Trash', exact: true }).waitFor();
+  await button('Siv Varos').waitFor();
+
+  await openByName('Kethra IV');
   await titleIs('Kethra IV');
   // Later scenarios start with their own clean image and trash fixtures.
   await fixtureApi('DELETE', `${fixtureBase}/trash`);

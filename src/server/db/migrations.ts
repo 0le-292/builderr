@@ -736,4 +736,8 @@ export const MIGRATIONS: ReadonlyArray<(db: WorldDb) => void> = [
       db.exec('PRAGMA legacy_alter_table = OFF');
     }
   },
+  // 13: the Owner's AI Access preference travels with the World file.
+  (db) => {
+    db.exec('ALTER TABLE world ADD COLUMN allow_ai_access INTEGER NOT NULL DEFAULT 1 CHECK (allow_ai_access IN (0, 1))');
+  },
 ];

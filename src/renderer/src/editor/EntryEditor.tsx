@@ -3,7 +3,7 @@
 // window closes (the desktop app asks before closing). A failed save is kept and tried again.
 
 import { EditorContent, useEditor } from '@tiptap/react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { IMAGE_MEDIA_TYPES, type EntryDetail } from '../../../shared/api';
 import type { TextDoc } from '../../../shared/text';
 import { api, ApiError } from '../api/client';
@@ -32,6 +32,8 @@ interface Props {
 }
 
 export function EntryEditor({ worldId, clipboardSourceId, entry, world, onSaved, onEntryChanged, onStale }: Props) {
+  const entryName = useRef(entry.name);
+  entryName.current = entry.name;
   const worldRef = useRef(world);
   worldRef.current = world;
   const onSavedRef = useRef(onSaved);
@@ -61,7 +63,7 @@ export function EntryEditor({ worldId, clipboardSourceId, entry, world, onSaved,
       world: worldRef,
       worldId,
       clipboardSourceId,
-      entryName: entry.name,
+      entryName: () => entryName.current,
       chooseImage: () => imageInput.current?.click(),
       onImageError: setImageError,
     }),
@@ -69,7 +71,6 @@ export function EntryEditor({ worldId, clipboardSourceId, entry, world, onSaved,
     editorProps: {
       attributes: {
         class: 'entry-editor wb-prose text-prose',
-        'aria-label': t('editor.label', { name: entry.name }),
         spellcheck: 'true',
       },
       // Ctrl+click (Cmd+click on a Mac) on a Web Link opens it right away.
@@ -96,8 +97,14 @@ export function EntryEditor({ worldId, clipboardSourceId, entry, world, onSaved,
       }
     }).finally(() => { claiming.current = false; });
   };
+  // Refresh the label and empty-text hint after a rename, preserving the editor and its history.
+  const editorProps = useMemo(() => ({
+    ...options.editorProps,
+    attributes: { ...options.editorProps.attributes, 'aria-label': t('editor.label', { name: entry.name }) },
+  }), [options, entry.name]);
   const editor = useEditor({
     ...options,
+    editorProps,
     onUpdate: ({ editor: ed }) => {
       saver.changed(ed.getJSON() as TextDoc);
       claimLock();

@@ -15,7 +15,7 @@ function span(start: number, end: number | 'open' | 'unknown' = 'open', precisio
   return { start: date(start, precision), end: typeof end === 'number' ? date(end) : { kind: end } };
 }
 
-/** Builds the M4 acceptance world through the internal API. */
+/** Builds the acceptance world through the internal API. */
 export async function seedKethraReach(request: Request, parentDir: string) {
   const world = await request('POST', '/api/worlds', { parentDir, name: 'Kethra Reach', eraSuffix: 'GZ', present: '50260' }) as WorldInfo;
   const base = `/api/worlds/${world.id}`;
@@ -34,6 +34,21 @@ export async function seedKethraReach(request: Request, parentDir: string) {
   };
   const field = (name: string, fieldId: string, value: FieldValue) =>
     request('PUT', `${entryPath(name)}/fields/${fieldId}`, { value });
+
+  // Nilo is reachable from Kael only through Mira, who kept her own name.
+  for (const [name, year] of [
+    ['Elda Varos', 50150], ['Kael Varos', 50178], ['Mira Tannen', 50179],
+    ['Jaro Pell', 50176], ['Nilo Varos', 50201], ['Rina Varos', 50212], ['Siv Varos', 50215],
+  ] as const) await entry(name, 'character', span(year));
+  await relate('married-to', 'Mira Tannen', 'Jaro Pell', { timeSpan: span(50199, 50205) });
+  await relate('married-to', 'Mira Tannen', 'Kael Varos', { timeSpan: span(50209) });
+  await relate('parent-of', 'Elda Varos', 'Kael Varos');
+  for (const parent of ['Mira Tannen', 'Jaro Pell']) await relate('parent-of', parent, 'Nilo Varos');
+  for (const parent of ['Mira Tannen', 'Kael Varos']) {
+    await relate('parent-of', parent, 'Rina Varos');
+    await relate('parent-of', parent, 'Siv Varos');
+  }
+  await request('POST', `${entryPath('Siv Varos')}/trash`);
 
   for (const [name, time] of [
     ['Harlan Corrin', span(50098)], ['Vesna Corrin', span(50102, 50175, 'circa')], ['Mira Corrin', span(50106)],

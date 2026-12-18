@@ -8,6 +8,17 @@ import type { TextDoc } from './text';
 import type { TimeSpan } from './time-span';
 import type { MovedWorldLocation, RemoteWorldLocation } from './server-api';
 
+export interface AiAccessSettings {
+  enabled: boolean;
+  port: number;
+  otherDevices: boolean;
+}
+
+export interface AiAccessState extends AiAccessSettings {
+  key: string | null;
+  listening: boolean;
+}
+
 /** A World as the interface sees it. */
 export interface WorldInfo {
   /** Stable id stored inside the world file. Survives moving the folder. */
@@ -15,6 +26,7 @@ export interface WorldInfo {
   name: string;
   /** Text after a World Date, e.g. "GZ" in "50214 GZ". May be empty. */
   eraSuffix: string;
+  allowAiAccess: boolean;
   /** Where the story currently stands, given as a year, month or day. */
   present: WorldDate;
   /** Absolute path of the world folder. */
@@ -67,6 +79,7 @@ export interface CreateWorldInput {
 export interface UpdateWorldInput {
   name?: string;
   eraSuffix?: string;
+  allowAiAccess?: boolean;
   present?: string;
 }
 
@@ -785,6 +798,7 @@ export const ERROR_CODES = [
   'image_not_found',
   'image_invalid',
   'image_too_large',
+  'family_changed',
   'entry_image_changed',
   'entry_not_in_trash',
   'entry_type_unknown',

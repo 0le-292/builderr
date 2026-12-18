@@ -3,6 +3,8 @@
 import { IMAGE_MAX_BYTES } from '../../../shared/api';
 import type { AppearancePreferences } from '../../../shared/accent-colors';
 import type {
+  AiAccessSettings,
+  AiAccessState,
   ApiErrorBody,
   ApiErrorDetails,
   AppState,
@@ -49,6 +51,7 @@ import type {
 import type {
   ActivityCalendar, CalendarMonths, DashboardCounts, DashboardPage, DashboardPreferences, NeedsWork, RecentlyEdited,
 } from '../../../shared/dashboard';
+import type { FamilyMember, FamilyRename, FamilyRenameResult } from '../../../shared/family-name';
 import type { TimeSpan } from '../../../shared/time-span';
 import type { Account, AccountRef, AuthorAssignment, ConnectedServer, ServerListing, WorldMembers } from '../../../shared/server-api';
 import type { AppUpdateState } from '../../../shared/app-updates';
@@ -122,6 +125,9 @@ export const api = {
     call<WorldMembers>(add ? 'PUT' : 'DELETE', `/api/worlds/${world}/members/${account}`),
   uploadAuthors: (path: string) => call<{ id: string; name: string }[]>('POST', '/api/local-transfer/authors', { path }),
   cancelMove: (path: string) => call<{ published: boolean }>('POST', '/api/local-transfer/cancel', { path }),
+  aiAccess: () => call<AiAccessState>('GET', '/api/app/ai-access'),
+  setAiAccess: (settings: AiAccessSettings, rotate: boolean) =>
+    call<AiAccessState>('PUT', '/api/app/ai-access', { ...settings, rotate }),
   appState: () => call<AppState>('GET', '/api/app'),
   setAppearance: (patch: Partial<AppearancePreferences>) => call<AppearancePreferences>('PATCH', '/api/app/appearance', patch),
   appUpdates: () => call<AppUpdateState>('GET', '/api/app/updates'),
@@ -180,6 +186,10 @@ export const api = {
   setEntryImage: (world: string, entry: string, imageId: string | null, expected?: string | null) =>
     call<EntryDetail>('PUT', `/api/worlds/${world}/entries/${entry}/image`, { imageId, expected }),
   createEntry: (world: string, input: CreateEntryInput) => call<EntryDetail>('POST', `/api/worlds/${world}/entries`, input),
+  familyMembers: (world: string, id: string) =>
+    call<FamilyMember[]>('GET', `/api/worlds/${world}/entries/${id}/family-name`),
+  renameFamily: (world: string, id: string, input: FamilyRename, undo = false) =>
+    call<FamilyRenameResult>('POST', `/api/worlds/${world}/entries/${id}/family-name`, { ...input, undo }),
   updateEntry: (world: string, id: string, patch: UpdateEntryInput) =>
     call<EntryDetail>('PATCH', `/api/worlds/${world}/entries/${id}`, patch),
   setTimeSpan: (world: string, id: string, span: TimeSpan) =>

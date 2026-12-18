@@ -28,3 +28,6 @@ publish:
   provider: github
   owner: 0le-292
   repo: builderr
+extraResources:
+  - from: src/main/ai-bridge.cjs
+    to: ai-bridge.cjs

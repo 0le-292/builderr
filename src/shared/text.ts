@@ -123,7 +123,7 @@ export function withDeletedName(doc: TextDoc, id: string, name: string): TextDoc
  * The plain text for the search: one line per block, Mentions as the current
  * name of their Entry, or the last name of an Entry deleted forever (nothing if neither).
  */
-export function plainText(doc: TextNode, nameOf: (id: string) => string | null): string {
+export function plainText(doc: TextNode, nameOf: (id: string) => string | null, imageText = (caption: string) => caption): string {
   const out: string[] = [];
   const visit = (n: TextNode) => {
     if (n.type === 'text') out.push(n.text ?? '');
@@ -131,7 +131,7 @@ export function plainText(doc: TextNode, nameOf: (id: string) => string | null):
       const id = n.attrs?.id;
       out.push((typeof id === 'string' ? nameOf(id) : null) ?? deletedNameOf(n) ?? '');
     } else if (n.type === INLINE_IMAGE_NODE) {
-      out.push('\n', typeof n.attrs?.caption === 'string' ? n.attrs.caption : '', '\n');
+      out.push('\n', imageText(typeof n.attrs?.caption === 'string' ? n.attrs.caption : ''), '\n');
     } else if (n.type === 'hardBreak') out.push('\n');
     if (CELLS.has(n.type) && out.length > 0 && !out[out.length - 1]!.endsWith('\n')) out.push(' ');
     n.content?.forEach(visit);

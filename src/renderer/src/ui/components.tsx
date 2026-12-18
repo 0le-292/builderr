@@ -117,7 +117,8 @@ export function Dialog({ title, children, actions, onClose, onSubmit }: DialogPr
   const ref = useRef<HTMLFormElement>(null);
   useEffect(() => {
     // Focus the first field so the author can type right away.
-    ref.current?.querySelector<HTMLElement>('input, button')?.focus();
+    const form = ref.current;
+    (form?.querySelector<HTMLElement>('input:enabled, button:enabled') ?? form)?.focus();
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -131,6 +132,21 @@ export function Dialog({ title, children, actions, onClose, onSubmit }: DialogPr
           role="dialog"
           aria-modal="true"
           aria-label={title}
+          tabIndex={-1}
+          onKeyDown={(e) => {
+            if (e.key !== 'Tab') return;
+            const stops = Array.from(e.currentTarget.querySelectorAll<HTMLElement>(
+              'a[href], button, input, select, textarea, [tabindex], [contenteditable="true"]',
+            )).filter((element) => element.tabIndex >= 0 && !element.matches(':disabled')
+              && element.checkVisibility({ visibilityProperty: true }) && !element.closest('[inert]'));
+            const first = stops[0];
+            const last = stops.at(-1);
+            const current = document.activeElement;
+            if (!first || !stops.some((stop) => stop === current) || current === (e.shiftKey ? first : last)) {
+              e.preventDefault();
+              (e.shiftKey ? last : first)?.focus();
+            }
+          }}
           onSubmit={(e) => {
             e.preventDefault();
             onSubmit?.();
@@ -227,7 +243,7 @@ export function MenuItem({ icon, children, onSelect, checked, single, disabled }
   );
 }
 
-export function Checkbox({ label, hint, checked, onChange }: { label: string; hint?: string; checked: boolean; onChange: (checked: boolean) => void }) {
+export function Checkbox({ label, hint, checked, onChange }: { label: string; hint?: ReactNode; checked: boolean; onChange: (checked: boolean) => void }) {
   const id = useId();
   return (
     <div className="check-field">
