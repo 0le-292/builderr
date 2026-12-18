@@ -320,6 +320,7 @@ body:has(.undo-toast) .update-toast { bottom: calc(var(--space-6) + var(--size-c
 }
 .settings-section > h2 { margin: 0 0 var(--space-3); }
 .settings-row { display: grid; grid-template-columns: minmax(0, var(--width-field-label)) minmax(0, 1fr); gap: var(--space-4); align-items: start; padding-block: var(--space-1); }
+.settings-row + .settings-row { margin-block-start: var(--space-4); }
 .settings-row-label { padding-block-start: var(--space-1); color: var(--ink-secondary); }
 .settings-row-value { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); min-height: var(--size-control); }
 .settings-row-value .check { color: var(--ink); }
