@@ -73,6 +73,13 @@ export interface MapDetail {
   updatedBy: string;
   updatedAt: string;
   markers: MapMarker[];
+  /** Includes Markers of trashed Entries that Remove map will also remove. */
+  totalMarkerCount: number;
+}
+
+export interface MapRemovalExpectation {
+  imageId: string;
+  markerCount: number;
 }
 
 /** Where an Entry has Markers, for "Show on map". */

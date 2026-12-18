@@ -1,12 +1,14 @@
-import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent } from 'react';
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
+import { IMAGE_MEDIA_TYPES } from '../../../shared/api';
 import type { EntryDetail, EntrySummary, EntryTypeInfo, PlaceTreeEntry, WorldInfo } from '../../../shared/api';
 import { mapVersionSize, type MapDetail, type MapMarker, type MapSummary, type StoredMarker } from '../../../shared/maps';
 import { plainText } from '../../../shared/text';
 import { api, codeOf } from '../api/client';
-import { firstMap, mapPath, markerGroups, notOnMapYet } from '../atlas/layout';
+import { firstMap, mapPath, markerGroups, markerHasEnded, notOnMapYet } from '../atlas/layout';
 import { useAtlasViewport } from '../atlas/viewport';
 import { errorText, optionLabel, t, typeLabel } from '../i18n/i18n';
-import { Button, Icon, TypeIcon, TypeTag, useMenu, useScrollingClass } from '../ui/components';
+import { Button, Dialog, Icon, MenuItem, TypeIcon, TypeTag, useMenu, useScrollingClass } from '../ui/components';
 import { requestContextMenu } from '../ui/ContextMenu';
 import { QuickSwitcher } from './QuickSwitcher';
 import '../styles/atlas.css';
@@ -22,75 +24,254 @@ export interface MarkerUndo {
 interface Props {
   world: WorldInfo;
   placeId: string | null;
+  highlight?: string;
   tree: PlaceTreeEntry[];
   entries: EntrySummary[];
   types: Map<string, EntryTypeInfo>;
   revision: number;
   offline: boolean;
+  mapDisabled: boolean;
   onOpen: (id: string) => void;
   onMap: (id: string) => void;
+  onMapSeen: (id: string) => void;
   onChange: (undo: MarkerUndo | null) => void;
+  onSaveImage: (placeId: string, file: File, expected: string | null) => Promise<void>;
+  onRemoveMap: (map: MapDetail) => Promise<void>;
 }
 
 export function AtlasPage(props: Props) {
   const { world, placeId, revision } = props;
-  const [data, setData] = useState<{ maps: MapSummary[]; map?: MapDetail }>();
+  const [data, setData] = useState<{ maps: MapSummary[]; map?: MapDetail; refresh: number }>();
   const [error, setError] = useState('');
+  const [refresh, reload] = useState(0);
+  const emptyRef = useScrollingClass<HTMLDivElement>(!!data && !data.map);
   useEffect(() => {
     let active = true;
     void api.maps(world.id).then(async maps => {
       if (!active) return;
       maps.sort((a, b) => a.placeName.localeCompare(b.placeName, t('app.locale')));
-      const map = placeId && maps.some(m => m.placeId === placeId) ? await api.map(world.id, placeId) : undefined;
+      const map = placeId && maps.some(m => m.placeId === placeId)
+        ? await api.map(world.id, placeId).catch(err => {
+          if (codeOf(err) !== 'map_not_found') throw err;
+          maps = maps.filter(map => map.placeId !== placeId);
+          return undefined;
+        }) : undefined;
       if (active) {
         setError('');
-        setData({ maps, map });
+        setData({ maps, map, refresh });
       }
     }).catch(err => { if (active) setError(errorText(codeOf(err))); });
     return () => { active = false; };
-  }, [world.id, placeId, revision]);
+  }, [world.id, placeId, revision, refresh]);
 
   // The other author can add the first Map while the empty Atlas is open.
-  const emptyRef = useScrollingClass<HTMLDivElement>(!!data && !data.map);
+  const mapId = data?.map?.placeId;
+  useEffect(() => { if (mapId) props.onMapSeen(mapId); }, [mapId, props.onMapSeen]);
   const initial = placeId === null && data && firstMap(data.maps, props.tree);
   useEffect(() => {
     if (initial) props.onMap(initial);
   }, [initial, props.onMap]);
 
+  const [dragging, setDragging] = useState(false);
+  const [savingImage, setSavingImage] = useState(false);
+  const [removing, setRemoving] = useState(false);
+  const [confirmation, setConfirmation] = useState<MapDetail>();
+  const [editError, setEditError] = useState('');
+  const confirmTrigger = useRef<HTMLButtonElement | null>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const expectedImage = useRef<string | null>(null);
+  const disabled = props.offline || props.mapDisabled || savingImage || removing || data?.refresh !== refresh;
+  const dismissConfirmation = useCallback(() => {
+    setConfirmation(undefined);
+    requestAnimationFrame(() => confirmTrigger.current?.focus());
+  }, []);
+  const closeConfirmation = useCallback(() => {
+    if (removing) return;
+    dismissConfirmation();
+    setEditError('');
+  }, [dismissConfirmation, removing]);
+
+  const reportEditError = (err: unknown, fromRemoval = false) => {
+    const code = codeOf(err);
+    const stale = code === 'map_changed' || code === 'map_not_found';
+    if (stale) {
+      reload(value => value + 1);
+      if (fromRemoval) dismissConfirmation();
+    }
+    setEditError(fromRemoval && code === 'map_changed' ? t('atlas.removeMapChanged') : errorText(code));
+  };
+  const saveImage = async (file: File, expected: string | null) => {
+    if (!placeId || disabled) return;
+    setSavingImage(true);
+    setEditError('');
+    try { await props.onSaveImage(placeId, file, expected); }
+    catch (err) { reportEditError(err); }
+    finally { setSavingImage(false); }
+  };
+  const chooseImage = (expected: string | null) => {
+    expectedImage.current = expected;
+    fileInput.current?.click();
+  };
+  const removeMap = async () => {
+    if (!confirmation || disabled) return;
+    setRemoving(true);
+    setEditError('');
+    try {
+      await props.onRemoveMap(confirmation);
+      setConfirmation(undefined);
+    } catch (err) { reportEditError(err, true); }
+    finally { setRemoving(false); }
+  };
+
   if (error) return <p role="alert" className="text-ui atlas-error">{error}</p>;
   if (!data || initial) return null;
-  if (!data.map) return <section className="network-page atlas-page">
+  if (!placeId) return <section className="network-page atlas-page">
     <div ref={emptyRef} className="atlas-empty text-ui wb-scroll">
       <Icon name="map" />
-      <h1 className="text-title">{t(data.maps.length ? 'errors.map_not_found' : 'atlas.empty')}</h1>
-      {!data.maps.length && <p className="form-text">{t('atlas.create')}</p>}
-      {data.maps.map(m => <Button key={m.placeId} onClick={() => props.onMap(m.placeId)}>{m.placeName}</Button>)}
+      <h1 className="text-title">{t('atlas.empty')}</h1>
+      <p className="form-text">{t('atlas.create')}</p>
     </div>
   </section>;
-  return <Atlas key={data.map.image.id} {...props} maps={data.maps} map={data.map} />;
+  const map = data.map;
+  const name = map?.placeName ?? props.entries.find(entry => entry.id === placeId)?.name;
+  const status = savingImage ? <div role="status" className="text-ui">{t('images.adding')}</div>
+    : editError && !confirmation ? <div className="atlas-error text-ui" role="alert">{editError}</div> : null;
+  return <>
+    <input type="file" hidden ref={fileInput} accept={IMAGE_MEDIA_TYPES.join(',')} onChange={event => {
+      const file = event.currentTarget.files?.[0];
+      event.currentTarget.value = '';
+      if (file) void saveImage(file, expectedImage.current);
+    }} />
+    {map ? <Atlas key={map.image.id} {...props} maps={data.maps} map={map}
+      mapActionsDisabled={disabled} confirming={!!confirmation} status={status}
+      onReplace={() => chooseImage(map.image.id)}
+      onAskRemove={(map, trigger) => {
+        confirmTrigger.current = trigger;
+        setEditError('');
+        setConfirmation(map);
+      }} />
+      : <section className="network-page atlas-page" inert={!!confirmation}>
+        {name && <AtlasHeader {...props} placeId={placeId} name={name} maps={data.maps} />}
+        <div className={`atlas-drop${dragging ? ' is-dragging' : ''}`}
+          onDragOver={event => {
+            if (!event.dataTransfer.types.includes('Files')) return;
+            event.preventDefault();
+            event.dataTransfer.dropEffect = disabled || !name ? 'none' : 'copy';
+            setDragging(!disabled && !!name);
+          }}
+          onDragLeave={event => {
+            if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) setDragging(false);
+          }}
+          onDrop={event => {
+            event.preventDefault();
+            setDragging(false);
+            const file = event.dataTransfer.files[0];
+            if (name && file) void saveImage(file, null);
+          }}>
+          <div ref={emptyRef} className="atlas-empty text-ui wb-scroll">
+            <Icon name="image" />
+            {name
+              ? <h2 className="text-title">{t(world.moved ? 'errors.map_not_found' : 'atlas.addMapTitle', { name })}</h2>
+              : <h1 className="text-title">{t('errors.map_not_found')}</h1>}
+            {name && !world.moved && <>
+              <p className="form-text">{t('atlas.dropMap')}</p>
+              <p className="text-caption atlas-muted">{t('atlas.mapFormats')}</p>
+              <Button disabled={disabled} onClick={() => chooseImage(null)}>{t('atlas.chooseFile')}</Button>
+            </>}
+            {status}
+          </div>
+        </div>
+      </section>}
+    {confirmation && createPortal(<Dialog
+      title={t(confirmation.totalMarkerCount === 1 ? 'atlas.removeMapTitleOne' : 'atlas.removeMapTitle', { count: confirmation.totalMarkerCount })}
+      onClose={closeConfirmation} onSubmit={() => void removeMap()}
+      actions={<>
+        <Button disabled={removing} onClick={closeConfirmation}>{t('atlas.cancel')}</Button>
+        <Button variant="danger" type="submit" disabled={disabled}>{t('atlas.removeMap')}</Button>
+      </>}>
+      <p>{t('atlas.removeMapBody', { place: confirmation.placeName, world: world.name })}</p>
+      {editError && <p className="atlas-error" role="alert">{editError}</p>}
+    </Dialog>, document.body)}
+  </>;
 }
 
 // Match StructurePage: opening the panel moves a fitted Map under the pointer.
 const SELECT_DELAY_MS = 500;
 const dragType = 'application/x-builderr-marker';
 
-function Atlas({ world, entries, types, tree, map, maps, revision, offline, onOpen, onMap, onChange }:
-  Props & { maps: MapSummary[]; map: MapDetail }) {
+interface AtlasHeaderProps extends Pick<Props, 'tree' | 'types' | 'onMap'> {
+  placeId: string;
+  name: string;
+  maps: MapSummary[];
+  children?: ReactNode;
+}
+
+function AtlasHeader({ placeId, name, maps, tree, types, onMap, children }: AtlasHeaderProps) {
+  const { open, setOpen, ref } = useMenu();
+  const pathRef = useScrollingClass<HTMLElement>();
+  const mapsRef = useScrollingClass<HTMLDivElement>(open);
+  const path = useMemo(() => mapPath(tree, maps, placeId).filter(map => map.placeId !== placeId), [tree, maps, placeId]);
+  const kinds = useMemo(() => new Map(tree.map(place => [place.id, place.kind])), [tree]);
+  useLayoutEffect(() => {
+    const nav = pathRef.current!;
+    nav.scrollLeft = nav.scrollWidth;
+  }, [pathRef, name, path.length]);
+  return <header className="network-head">
+    <div className="atlas-row">
+      <nav ref={pathRef} className="atlas-path wb-scroll" aria-label={t('atlas.path')}>
+        {path.map(map => <Fragment key={map.placeId}>
+          <Button variant="ghost" size="sm" onClick={() => onMap(map.placeId)}>{map.placeName}</Button>
+          <Icon name="chevron-right" />
+        </Fragment>)}
+        <h1 className="text-title">{name}</h1>
+      </nav>
+      {!!maps.length && <div className="menu-anchor" ref={ref}>
+        <Button variant="ghost" size="sm" icon="map" aria-expanded={open} onClick={() => setOpen(!open)}>
+          {t('atlas.maps')} <Icon name="chevron-down" />
+        </Button>
+        {open && <div ref={mapsRef} className="atlas-maps wb-suggest wb-scroll">
+          {maps.map(map => {
+            const kind = kinds.get(map.placeId);
+            return <button key={map.placeId} className="atlas-item wb-suggest-item text-ui"
+              aria-current={map.placeId === placeId ? 'page' : undefined}
+              onClick={() => { setOpen(false); onMap(map.placeId); }}>
+              <TypeIcon type="place" /><strong>{map.placeName}</strong>
+              <small className="text-caption">{kind ? optionLabel(kind) : typeLabel(types.get(map.placeTypeId) ?? { baseType: 'place', name: null })}</small>
+            </button>;
+          })}
+        </div>}
+      </div>}
+    </div>
+    {children}
+  </header>;
+}
+
+interface AtlasProps extends Pick<Props, 'world' | 'entries' | 'types' | 'tree' | 'revision' | 'offline' | 'highlight' | 'onOpen' | 'onMap' | 'onChange'> {
+  maps: MapSummary[];
+  map: MapDetail;
+  mapActionsDisabled: boolean;
+  confirming: boolean;
+  status: ReactNode;
+  onReplace: () => void;
+  onAskRemove: (map: MapDetail, trigger: HTMLButtonElement | null) => void;
+}
+
+function Atlas({ world, entries, types, tree, map, maps, revision, offline, highlight, onOpen, onMap, onChange,
+  mapActionsDisabled, confirming, status, onReplace, onAskRemove }: AtlasProps) {
   const { placeId } = map;
   const size = mapVersionSize(map.image.width, map.image.height);
   const view = useAtlasViewport(size.width, size.height);
   const width = size.width * view.scale;
   const height = size.height * view.scale;
   const [panel, setPanel] = useState<'missing' | 'group' | 'preview'>();
-  const [selected, select] = useState<string>();
-  const { open: choosing, setOpen: choose, ref: menu } = useMenu();
+  const [selected, select] = useState(highlight);
+  const { open: actionsOpen, setOpen: setActionsOpen, ref: actions } = useMenu();
+  const section = useRef<HTMLElement>(null);
   const [search, setSearch] = useState(false);
   const [placingId, place] = useState<string>();
   const placing = placingId && entries.find(entry => entry.id === placingId);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const pathRef = useScrollingClass<HTMLElement>();
-  const mapsRef = useScrollingClass<HTMLDivElement>(choosing);
   const disabled = busy || offline;
   const groups = useMemo(() => markerGroups(map.markers, selected, width, height, view.diameter),
     [map.markers, selected, width, height, view.diameter]);
@@ -98,7 +279,6 @@ function Atlas({ world, entries, types, tree, map, maps, revision, offline, onOp
   const current = group?.[0];
   const panelRef = useScrollingClass<HTMLElement>(panel === 'missing' || (!!panel && !!current));
   const missing = useMemo(() => notOnMapYet(tree, placeId, map.markers), [tree, placeId, map.markers]);
-  const path = useMemo(() => mapPath(tree, maps, placeId), [tree, maps, placeId]);
   const kinds = useMemo(() => new Map(tree.map(p => [p.id, p.kind])), [tree]);
   const entryTypes = useMemo(() => new Map(entries.map(e => [e.id, e.typeId])), [entries]);
   const kind = (id: string, typeId: string) => {
@@ -114,19 +294,15 @@ function Atlas({ world, entries, types, tree, map, maps, revision, offline, onOp
   useEffect(() => () => window.clearTimeout(click.current), []);
   useEffect(() => {
     const escape = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || e.defaultPrevented || search || choosing) return;
+      if (e.key !== 'Escape' || e.defaultPrevented || search || confirming ||
+          section.current?.querySelector('.menu-anchor [aria-expanded="true"]')) return;
       window.clearTimeout(click.current);
       if (placing) place(undefined);
       else setPanel(undefined);
     };
     document.addEventListener('keydown', escape);
     return () => document.removeEventListener('keydown', escape);
-  }, [choosing, placing, search]);
-
-  useLayoutEffect(() => {
-    const nav = pathRef.current!;
-    nav.scrollLeft = nav.scrollWidth;
-  }, [pathRef, map.placeName, path.length]);
+  }, [confirming, placing, search]);
 
   // Measure actual text in the current theme. Keep hidden labels measurable for the next zoom.
   useLayoutEffect(() => {
@@ -187,28 +363,9 @@ function Atlas({ world, entries, types, tree, map, maps, revision, offline, onOp
 
   // Cancel a queued preview as soon as the next press begins. Waiting for the
   // second click (release) would let the panel move the target during a double-click.
-  return <section className="network-page atlas-page" onPointerDownCapture={() => window.clearTimeout(click.current)}>
-    <header className="network-head">
-      <div className="atlas-row">
-        <nav ref={pathRef} className="atlas-path wb-scroll" aria-label={t('atlas.path')}>
-          {path.slice(0, -1).map(m => <Fragment key={m.placeId}>
-            <Button variant="ghost" size="sm" onClick={() => onMap(m.placeId)}>{m.placeName}</Button>
-            <Icon name="chevron-right" />
-          </Fragment>)}
-          <h1 className="text-title">{map.placeName}</h1>
-        </nav>
-        <div className="menu-anchor" ref={menu}>
-          <Button variant="ghost" size="sm" icon="map" aria-expanded={choosing} onClick={() => choose(!choosing)}>
-            {t('atlas.maps')} <Icon name="chevron-down" />
-          </Button>
-          {choosing && <div ref={mapsRef} className="atlas-maps wb-suggest wb-scroll">
-            {maps.map(m => <button key={m.placeId} className="atlas-item wb-suggest-item text-ui"
-              aria-current={m.placeId === placeId ? 'page' : undefined} onClick={() => { choose(false); onMap(m.placeId); }}>
-              <TypeIcon type="place" /><strong>{m.placeName}</strong><small className="text-caption">{kind(m.placeId, m.placeTypeId)}</small>
-            </button>)}
-          </div>}
-        </div>
-      </div>
+  return <section ref={section} className="network-page atlas-page" inert={confirming}
+    onPointerDownCapture={() => window.clearTimeout(click.current)}>
+    <AtlasHeader placeId={placeId} name={map.placeName} maps={maps} tree={tree} types={types} onMap={onMap}>
       <div className="network-tools">
         {placing ? <>
           <span className="atlas-prompt text-ui" role="status">{t('atlas.place', { name: placing.name })}</span>
@@ -224,9 +381,23 @@ function Atlas({ world, entries, types, tree, map, maps, revision, offline, onOp
           <Button size="sm" variant="ghost" iconOnly icon="plus" disabled={view.scale >= 2} onClick={() => view.change(-150)}>{t('atlas.zoomIn')}</Button>
           <Button size="sm" variant="ghost" onClick={view.fit}>{t('atlas.fit')}</Button>
         </div>
+        {!world.moved && <div className="menu-anchor" ref={actions}>
+          <Button size="sm" variant="ghost" iconOnly icon="more" aria-haspopup="menu" aria-expanded={actionsOpen}
+            disabled={mapActionsDisabled} onClick={() => setActionsOpen(!actionsOpen)}>{t('atlas.mapActions')}</Button>
+          {actionsOpen && <div className="menu menu-end atlas-actions" role="menu">
+            <MenuItem icon="image" disabled={mapActionsDisabled}
+              onSelect={() => { setActionsOpen(false); onReplace(); }}>{t('images.replaceImage')}</MenuItem>
+            <MenuItem icon="trash" disabled={mapActionsDisabled}
+              onSelect={() => {
+                setActionsOpen(false);
+                onAskRemove(map, actions.current?.querySelector('button') ?? null);
+              }}>{t('atlas.removeMap')}</MenuItem>
+          </div>}
+        </div>}
       </div>
       {error && <div className="atlas-error text-ui" role="alert">{error}</div>}
-    </header>
+      {status}
+    </AtlasHeader>
     <div className="structure-content">
       <div className="network-canvas atlas-viewport wb-scroll" ref={view.canvas} {...view.pan.handlers}>
         <div className={`atlas-sheet${placing ? ' is-placing' : ''}`} ref={view.sheet} style={{ width, height }}
@@ -234,7 +405,8 @@ function Atlas({ world, entries, types, tree, map, maps, revision, offline, onOp
           onDragOver={e => { if (e.dataTransfer.types.includes(dragType)) e.preventDefault(); }} onDrop={drop}>
           <img alt={map.placeName} draggable={false} onError={() => setError(t('atlas.imageError'))}
             src={view.scale < 1 ? api.imageUrl(world.id, map.image.id, true) : api.mapImageUrl(world.id, map.image.id)} />
-          {groups.map(([m, ...others]) => <button key={m.id} className="atlas-marker" aria-label={markerLabel(m, others.length)}
+          {groups.map(([m, ...others]) => <button key={m.id}
+            className={`atlas-marker${markerHasEnded(m, world.present) ? ' is-ended' : ''}`} aria-label={markerLabel(m, others.length)}
             style={{ left: m.x * width, top: m.y * height }} aria-pressed={selected === m.id}
             onFocus={e => {
               if (e.currentTarget.matches(':focus-visible')) {
@@ -284,7 +456,7 @@ function Atlas({ world, entries, types, tree, map, maps, revision, offline, onOp
         {panel === 'group' && group.length > 1 ? <>
           <div className="atlas-row"><h2 className="text-title">{t('atlas.group', { count: group.length })}</h2>{close}</div>
           <p className="text-ui form-text">{t('atlas.separate')}</p>
-          <div className="atlas-list">{group.map(m => <button className="atlas-item atlas-stack-item wb-entry-link text-ui" key={m.id}
+          <div className="atlas-list">{group.map(m => <button className={`atlas-item atlas-stack-item wb-entry-link text-ui${markerHasEnded(m, world.present) ? ' is-ended' : ''}`} key={m.id}
             onClick={() => { select(m.id); setPanel('preview'); }}>
             <TypeIcon type={m.baseType} /><span className="wb-entry-link-name">{m.entryName}</span>{m.hasMap && <Icon name="map" />}
             <small className="text-caption">{markerType(m)}</small>

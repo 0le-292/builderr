@@ -104,7 +104,7 @@ body { margin: 0; font-family: var(--font-sans); background: var(--surface); col
 /* Entry header */
 .wb-entry-head { display: flex; flex-direction: column; }
 .wb-entry-head-top { display: flex; align-items: center; justify-content: space-between; min-height: var(--size-control); }
-.wb-entry-head-actions { display: flex; gap: var(--space-1); }
+.wb-entry-head-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-1); }
 .wb-entry-title { margin: var(--space-2) 0 0; font-family: var(--font-prose); color: var(--ink); font-optical-sizing: auto; }
 .wb-entry-aliases { margin: var(--space-2) 0 0; color: var(--ink-secondary); }
 .wb-entry-aliases span { color: var(--ink-muted); }

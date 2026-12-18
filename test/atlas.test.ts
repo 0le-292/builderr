@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { firstMap, mapPath, markerGroups } from '../src/renderer/src/atlas/layout';
+import { firstMap, mapPath, markerGroups, markerHasEnded, markerToShow } from '../src/renderer/src/atlas/layout';
 import { zoomDiagramAt } from '../src/renderer/src/ui/diagram-zoom';
-import type { MapMarker, MapSummary } from '../src/shared/maps';
+import { parseWorldDate } from '../src/shared/calendar';
+import type { EntryMarker, MapMarker, MapSummary } from '../src/shared/maps';
+import type { TimeSpan } from '../src/shared/time-span';
 
 describe('Atlas', () => {
   it('skips Places without Maps in the path and starts at the shallowest Map', () => {
@@ -16,6 +18,46 @@ describe('Atlas', () => {
     }));
     expect(mapPath(tree, maps, 'city').map(m => m.placeId)).toEqual(['planet', 'city']);
     expect(firstMap(maps, tree)).toBe('planet');
+  });
+
+  it('shows the deepest Map and breaks ties by when the Marker last changed', () => {
+    const tree = [
+      { id: 'planet', name: 'Kethra IV', parentId: null },
+      { id: 'region', name: 'Ashfall', parentId: 'planet' },
+      { id: 'city', name: 'Port Vale', parentId: 'region' },
+      { id: 'town', name: 'Redbank', parentId: 'region' },
+    ];
+    const marker = (id: string, day: number): EntryMarker => ({
+      markerId: id, mapPlaceId: id, mapPlaceName: id, updatedAt: `2026-01-0${day}T08:00:00.000Z`, x: .5, y: .5,
+    });
+    const planet = marker('planet', 5);
+    const city = marker('city', 2);
+    const town = marker('town', 3);
+    expect(markerToShow([planet, town, city], tree)).toBe(town);
+    expect(markerToShow([city, planet], tree)).toBe(city);
+    expect(markerToShow([planet], tree)).toBe(planet);
+    expect(markerToShow([], tree)).toBeUndefined();
+  });
+
+  it('fades only temporal types whose span has ended by the relation rule', () => {
+    const at = (text: string) => {
+      const parsed = parseWorldDate(text);
+      if ('error' in parsed) throw new Error(parsed.error);
+      return { kind: 'date', date: parsed.value, precision: 'exact' } as const;
+    };
+    const present = at('50214').date;
+    const start = at('50182');
+    const past: TimeSpan = { start, end: at('50189') };
+    for (const baseType of ['character', 'organization', 'state', 'event'] as const) {
+      expect(markerHasEnded({ baseType, timeSpan: past }, present)).toBe(true);
+      expect(markerHasEnded({ baseType, timeSpan: { start, end: { kind: 'unknown' } } }, present)).toBe(true);
+      expect(markerHasEnded({ baseType, timeSpan: { start, end: { kind: 'open' } } }, present)).toBe(false);
+      expect(markerHasEnded({ baseType, timeSpan: { start, end: at('50214') } }, present)).toBe(false);
+      expect(markerHasEnded({ baseType, timeSpan: { start, end: at('50215') } }, present)).toBe(false);
+      expect(markerHasEnded({ baseType, timeSpan: null }, present)).toBe(false);
+    }
+    expect(markerHasEnded({ baseType: 'event', timeSpan: { start } }, present)).toBe(false);
+    expect(markerHasEnded({ baseType: 'place', timeSpan: past }, present)).toBe(false);
   });
 
   it('prioritizes selection, Maps, Places and recency, then separates at higher zoom', () => {

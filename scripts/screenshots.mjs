@@ -904,11 +904,13 @@ async function previousScreenshots() {
   const navy = page.locator('.wb-side-entry', { hasText: 'Kethran Navy' });
   await navy.click({ button: 'right' });
   await menu.waitFor();
-  check((await menu.locator('.menu-item-label').allTextContents()).join('|') === 'Open|Show in network|Show structure|Show on timeline|Add image|Add to favorites|Move to trash', 'entry menu');
+  const entryActions = ['Open', 'Show in network', 'Show structure', 'Show on timeline', 'Show on map', 'Add image'];
+  check((await menu.locator('.menu-item-label').allTextContents()).join('|') ===
+    [...entryActions, 'Add to favorites', 'Move to trash'].join('|'), 'entry menu');
   check(await item('Show structure').locator('svg rect').count() === 3, 'Structure menu has its hierarchy icon');
   await shot(page, '48-context-entry');
   await shot(page, 'issue-16-structure-menu');
-  for (const label of ['Open', 'Show in network', 'Show structure', 'Show on timeline', 'Add image', 'Add to favorites']) {
+  for (const label of [...entryActions, 'Add to favorites']) {
     await page.keyboard.press('ArrowDown');
     check((await menu.locator('.menu-item.is-active').textContent())?.trim() === label, `keyboard highlights ${label}`);
   }
@@ -917,7 +919,8 @@ async function previousScreenshots() {
   check(true, 'Add to favorites from the right-click menu');
   await ed().locator('.mention', { hasText: 'Kethran Navy' }).first().click({ button: 'right' });
   await menu.waitFor();
-  check((await menu.locator('.menu-item-label').allTextContents()).join('|') === 'Open|Show in network|Show structure|Show on timeline|Add image|Remove from favorites|Move to trash', 'a Mention gets the entry menu');
+  check((await menu.locator('.menu-item-label').allTextContents()).join('|') ===
+    [...entryActions, 'Remove from favorites', 'Move to trash'].join('|'), 'a Mention gets the entry menu');
   await item('Open').click();
   await titleIs('Kethran Navy');
 

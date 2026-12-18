@@ -341,7 +341,14 @@ export function worldContentRoutes({ worlds, authorId, views, familySession }: W
     await ensureMapVersion(worlds, id, imageId);
     return c.json(maps(c).set(entryId, imageId, expected));
   });
-  app.delete('/api/worlds/:id/entries/:entryId/map', (c) => c.json(maps(c).remove(c.req.param('entryId'))));
+  app.delete('/api/worlds/:id/entries/:entryId/map', (c) => {
+    const { imageId, markerCount } = c.req.query();
+    const placeId = c.req.param('entryId');
+    if (imageId === undefined && markerCount === undefined) return c.json(maps(c).remove(placeId));
+    const count = Number(markerCount);
+    if (!imageId || !markerCount || !Number.isSafeInteger(count) || count < 0) return fail(c, 'invalid_input');
+    return c.json(maps(c).remove(placeId, { imageId, markerCount: count }));
+  });
   app.post('/api/worlds/:id/entries/:entryId/map/restore', async (c) => {
     const removed = asRemovedMap((await readJson(c))?.map);
     if (!removed || removed.placeId !== c.req.param('entryId')) return fail(c, 'invalid_input');
