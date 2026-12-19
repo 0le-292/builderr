@@ -2,7 +2,7 @@ import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, use
 import { createPortal } from 'react-dom';
 import { IMAGE_MEDIA_TYPES } from '../../../shared/api';
 import type { EntryDetail, EntrySummary, EntryTypeInfo, PlaceTreeEntry, WorldInfo } from '../../../shared/api';
-import { mapVersionSize, type MapDetail, type MapMarker, type MapSummary, type StoredMarker } from '../../../shared/maps';
+import { atlasUsesPreview, mapVersionSize, type MapDetail, type MapMarker, type MapSummary, type StoredMarker } from '../../../shared/maps';
 import { plainText } from '../../../shared/text';
 import { api, codeOf } from '../api/client';
 import { firstMap, mapPath, markerGroups, markerHasEnded, notOnMapYet } from '../atlas/layout';
@@ -171,7 +171,7 @@ export function AtlasPage(props: Props) {
           <div ref={emptyRef} className="atlas-empty text-ui wb-scroll">
             <Icon name="image" />
             {name
-              ? <h2 className="text-title">{t(world.moved ? 'errors.map_not_found' : 'atlas.addMapTitle', { name })}</h2>
+              ? <h2 className="text-title">{t(world.moved ? 'atlas.noMap' : 'atlas.addMapTitle', { name })}</h2>
               : <h1 className="text-title">{t('errors.map_not_found')}</h1>}
             {name && !world.moved && <>
               <p className="form-text">{t('atlas.dropMap')}</p>
@@ -183,7 +183,7 @@ export function AtlasPage(props: Props) {
         </div>
       </section>}
     {confirmation && createPortal(<Dialog
-      title={t(confirmation.totalMarkerCount === 1 ? 'atlas.removeMapTitleOne' : 'atlas.removeMapTitle', { count: confirmation.totalMarkerCount })}
+      title={t(removeMapTitle(confirmation.markers.length), { count: confirmation.markers.length })}
       onClose={closeConfirmation} onSubmit={() => void removeMap()}
       actions={<>
         <Button disabled={removing} onClick={closeConfirmation}>{t('atlas.cancel')}</Button>
@@ -194,6 +194,10 @@ export function AtlasPage(props: Props) {
     </Dialog>, document.body)}
   </>;
 }
+
+/** Counts the Markers the Author sees. Markers of Entries in the Trash go too, Undo brings them back. */
+const removeMapTitle = (count: number) =>
+  count === 0 ? 'atlas.removeMapTitleNone' : count === 1 ? 'atlas.removeMapTitleOne' : 'atlas.removeMapTitle';
 
 // Match StructurePage: opening the panel moves a fitted Map under the pointer.
 const SELECT_DELAY_MS = 500;
@@ -371,7 +375,7 @@ function Atlas({ world, entries, types, tree, map, maps, revision, offline, high
           <span className="atlas-prompt text-ui" role="status">{t('atlas.place', { name: placing.name })}</span>
           <Button size="sm" icon="x" onClick={() => place(undefined)}>{t('atlas.cancel')}</Button>
         </> : addButton('ghost')}
-        <Button size="sm" variant="ghost" aria-pressed={panel === 'missing'}
+        <Button size="sm" variant="ghost" className="atlas-missing" aria-pressed={panel === 'missing'}
           onClick={() => setPanel(panel === 'missing' ? undefined : 'missing')}>
           {t('atlas.missing')} <span className="text-caption atlas-muted wb-number">{missing.length}</span>
         </Button>
@@ -404,7 +408,8 @@ function Atlas({ world, entries, types, tree, map, maps, revision, offline, high
           onClick={e => { if (placing) void add(placing.id, e.clientX, e.clientY); }}
           onDragOver={e => { if (e.dataTransfer.types.includes(dragType)) e.preventDefault(); }} onDrop={drop}>
           <img alt={map.placeName} draggable={false} onError={() => setError(t('atlas.imageError'))}
-            src={view.scale < 1 ? api.imageUrl(world.id, map.image.id, true) : api.mapImageUrl(world.id, map.image.id)} />
+            src={atlasUsesPreview(map.image.width, map.image.height, Math.max(width, height) * window.devicePixelRatio)
+              ? api.imageUrl(world.id, map.image.id, true) : api.mapImageUrl(world.id, map.image.id)} />
           {groups.map(([m, ...others]) => <button key={m.id}
             className={`atlas-marker${markerHasEnded(m, world.present) ? ' is-ended' : ''}`} aria-label={markerLabel(m, others.length)}
             style={{ left: m.x * width, top: m.y * height }} aria-pressed={selected === m.id}

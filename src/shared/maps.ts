@@ -7,6 +7,17 @@ import type { TimeSpan } from './time-span';
 /** Longest side of a Map Version (spec M10). Smaller originals are not enlarged. */
 export const MAP_VERSION_MAX_PX = 8192;
 
+/** Longest side of the preview every Image File has (M5). Smaller originals are not enlarged. */
+export const PREVIEW_MAX_PX = 1600;
+
+/**
+ * The Atlas draws the preview until the sheet on screen is larger than the preview itself,
+ * then the Map Version. Switching at a fixed zoom would stretch the preview up to five times.
+ */
+export function atlasUsesPreview(width: number, height: number, drawnLongestPx: number): boolean {
+  return drawnLongestPx <= Math.min(PREVIEW_MAX_PX, Math.max(width, height));
+}
+
 /** Size of the Map Version of an original of this size, as the server creates it. */
 export function mapVersionSize(width: number, height: number): { width: number; height: number } {
   const scale = Math.min(1, MAP_VERSION_MAX_PX / Math.max(width, height));

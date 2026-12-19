@@ -570,9 +570,12 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
     }).catch(() => undefined);
   };
 
+  /** A change without its own Undo (new Marker, Map image) keeps the Undo of an earlier change. */
   const atlasChanged = (notice: UndoNotice | null) => {
-    setUndoError(null);
-    setUndoNotice(notice);
+    if (notice) {
+      setUndoError(null);
+      setUndoNotice(notice);
+    }
     connectionsChanged();
   };
 

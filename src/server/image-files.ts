@@ -5,7 +5,7 @@ import { Readable } from 'node:stream';
 import { DatabaseSync } from 'node:sqlite';
 import sharp, { type Sharp } from 'sharp';
 import type { ImageFile, ImageMediaType } from '../shared/api';
-import { MAP_VERSION_MAX_PX } from '../shared/maps';
+import { MAP_VERSION_MAX_PX, PREVIEW_MAX_PX } from '../shared/maps';
 import { UUID_PATTERN } from '../shared/server-api';
 import { supportedSchemaVersion, WORLD_FILE_NAME, WorldNewerThanAppError, type WorldDb } from './db/world-db';
 import { now } from './change-log';
@@ -17,9 +17,6 @@ const mediaTypes = new Map<string, ImageMediaType>([
   ['webp', 'image/webp'],
   ['gif', 'image/gif'],
 ]);
-
-/** Longest side of the preview the pages show. */
-const PREVIEW_MAX_PX = 1600;
 
 /** A single upright WebP frame, at most `maxPx` on the longest side and never enlarged. */
 const webpVersion = (image: Sharp, maxPx: number) =>

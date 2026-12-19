@@ -4,7 +4,7 @@ import { join } from 'node:path';
 
 // A disposable copy of the acceptance World. Use the approved illustration as a real image upload.
 export async function atlasScreenshots({ launch, quit, shot, check, worldsDir }) {
-  for (const theme of ['graphite', 'paper']) {
+  for (const theme of ['graphite', 'paper', 'chalk']) {
     const dir = join(worldsDir, 'atlas-' + theme);
     execFileSync('unzip', ['-q', 'docs/abnahme/kethra-reach.zip', '-d', dir]);
     const world = { name: 'Kethra Reach', path: join(dir, 'Kethra Reach') };
@@ -38,6 +38,7 @@ export async function atlasScreenshots({ launch, quit, shot, check, worldsDir })
       if (theme === 'graphite') {
         await button('Atlas').click();
         await heading('No maps yet').waitFor();
+        await shot(page, 'm10-empty');
         await button('Dashboard').click();
       }
       const relief = readFileSync('docs/entwuerfe/m10-relief.js', 'utf8');
@@ -139,6 +140,7 @@ export async function atlasScreenshots({ launch, quit, shot, check, worldsDir })
       if (theme === 'graphite') await capture('marker');
       await page.locator('.structure-panel').getByRole('button', { name: 'Close' }).click();
       await capture(theme);
+      if (theme === 'chalk') continue;
       if (theme === 'graphite') {
         const ended = marker('The Lane Wars');
         check(await ended.evaluate(node => {
@@ -304,7 +306,7 @@ export async function atlasScreenshots({ launch, quit, shot, check, worldsDir })
       await heading('Port Vale').waitFor();
       await button('Map actions').click();
       await page.getByRole('menuitem', { name: 'Remove map' }).click();
-      await page.getByRole('dialog', { name: 'Remove map and its 0 markers?' }).getByRole('button', { name: 'Remove map' }).click();
+      await page.getByRole('dialog', { name: 'Remove map?' }).getByRole('button', { name: 'Remove map' }).click();
       await heading('Add a map of Port Vale').waitFor();
       await page.locator('.title-back').click();
       await button('Add map').waitFor();
