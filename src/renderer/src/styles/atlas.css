@@ -135,11 +135,11 @@
 .atlas-item small { max-width: 45%; flex: none; }
 .atlas-prompt { margin-inline-start: var(--space-2); overflow-wrap: anywhere; }
 .atlas-detail, .atlas-list { grid-template-columns: minmax(0, 1fr); }
-.atlas-maps { max-height: 60vh; overflow-y: auto; }
+.atlas-maps { max-height: var(--height-atlas-maps); overflow-y: auto; }
 .atlas-page .atlas-maps .atlas-item { padding-inline: var(--space-2); }
 .atlas-error { color: var(--danger); }
 .atlas-maps { position: absolute; right: 0; top: calc(100% + var(--space-1)); z-index: 5; }
-.atlas-page .menu-anchor .wb-btn > span { display: inline-flex; align-items: center; gap: var(--space-2); }
+.atlas-page .menu-anchor .wb-btn > span, .atlas-missing > span { display: inline-flex; align-items: center; gap: var(--space-2); }
 .atlas-page button.atlas-item:hover { background: var(--surface-hover); }
 .atlas-page button.atlas-item[aria-current="page"] { background: var(--surface-active); }
 .atlas-page button.atlas-item:focus-visible {

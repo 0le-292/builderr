@@ -51,7 +51,11 @@ export function markerToShow(markers: EntryMarker[], tree: PlaceTreeEntry[]): En
 }
 
 export function markerHasEnded(marker: Pick<MapMarker, 'baseType' | 'timeSpan'>, present: WorldDate): boolean {
-  return !!entryTimeRules(marker.baseType) && relationHasEnded(marker.timeSpan, present);
+  if (!entryTimeRules(marker.baseType)) return false;
+  const span = marker.timeSpan;
+  // A single-date Event is over once its date lies before the Present. An unknown date never fades.
+  if (span && !span.end) return span.start.kind === 'date' && relationHasEnded({ ...span, end: span.start }, present);
+  return relationHasEnded(span, present);
 }
 
 export function markerGroups(markers: MapMarker[], selected: string | undefined, width: number, height: number, diameter: number) {

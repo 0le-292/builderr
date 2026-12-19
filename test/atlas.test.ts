@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { firstMap, mapPath, markerGroups, markerHasEnded, markerToShow } from '../src/renderer/src/atlas/layout';
 import { zoomDiagramAt } from '../src/renderer/src/ui/diagram-zoom';
 import { parseWorldDate } from '../src/shared/calendar';
-import type { EntryMarker, MapMarker, MapSummary } from '../src/shared/maps';
+import { atlasUsesPreview, type EntryMarker, type MapMarker, type MapSummary } from '../src/shared/maps';
 import type { TimeSpan } from '../src/shared/time-span';
 
 describe('Atlas', () => {
@@ -56,7 +56,10 @@ describe('Atlas', () => {
       expect(markerHasEnded({ baseType, timeSpan: { start, end: at('50215') } }, present)).toBe(false);
       expect(markerHasEnded({ baseType, timeSpan: null }, present)).toBe(false);
     }
-    expect(markerHasEnded({ baseType: 'event', timeSpan: { start } }, present)).toBe(false);
+    expect(markerHasEnded({ baseType: 'event', timeSpan: { start } }, present)).toBe(true);
+    expect(markerHasEnded({ baseType: 'event', timeSpan: { start: at('50214') } }, present)).toBe(false);
+    expect(markerHasEnded({ baseType: 'event', timeSpan: { start: at('50300') } }, present)).toBe(false);
+    expect(markerHasEnded({ baseType: 'event', timeSpan: { start: { kind: 'unknown' } } }, present)).toBe(false);
     expect(markerHasEnded({ baseType: 'place', timeSpan: past }, present)).toBe(false);
   });
 
@@ -85,5 +88,16 @@ describe('Atlas', () => {
   it('fits a large Map even below the usual diagram minimum', () => {
     const fit = 640 / 8192;
     expect(zoomDiagramAt({ x: 0, y: 0, scale: 1 }, { x: 0, y: 0 }, 10000, fit).scale).toBe(fit);
+  });
+
+  it('draws the preview only while it is not stretched', () => {
+    // 9000 × 5400 original: 1600 px preview, 8192 px Map Version.
+    expect(atlasUsesPreview(9000, 5400, 1400)).toBe(true);
+    expect(atlasUsesPreview(9000, 5400, 1600)).toBe(true);
+    expect(atlasUsesPreview(9000, 5400, 1601)).toBe(false);
+    expect(atlasUsesPreview(9000, 5400, 4096)).toBe(false);
+    // A small original has a preview of its own size.
+    expect(atlasUsesPreview(1000, 800, 1000)).toBe(true);
+    expect(atlasUsesPreview(1000, 800, 1200)).toBe(false);
   });
 });
