@@ -2,6 +2,7 @@ import { mkdirSync, readdirSync, rmdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import sharp from 'sharp';
+import { MIGRATIONS } from '../src/server/db/migrations';
 import { describe, expect, it } from 'vitest';
 import { AppSettingsStore } from '../src/server/app-settings';
 import { REVISION_SESSION_MS } from '../src/server/entry-store';
@@ -166,7 +167,7 @@ describe('World migration backup', () => {
     } finally {
       backup.close();
     }
-    expect(s.worlds.db('old').prepare('PRAGMA user_version').get()).toEqual({ user_version: 13 });
+    expect(s.worlds.db('old').prepare('PRAGMA user_version').get()).toEqual({ user_version: MIGRATIONS.length });
     expect(s.worlds.info('old').allowAiAccess).toBe(true);
   });
 

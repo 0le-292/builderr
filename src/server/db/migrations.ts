@@ -740,4 +740,52 @@ export const MIGRATIONS: ReadonlyArray<(db: WorldDb) => void> = [
   (db) => {
     db.exec('ALTER TABLE world ADD COLUMN allow_ai_access INTEGER NOT NULL DEFAULT 1 CHECK (allow_ai_access IN (0, 1))');
   },
+  // 14: Maps of Places and their Markers (M10, ADR 0009). The Change Log learns the kind 'map'.
+  (db) => {
+    db.exec(`
+      -- One Map per Place: the Place is the key. The image itself stays in image_file (never deleted).
+      CREATE TABLE map (
+        place_id   TEXT PRIMARY KEY REFERENCES entry(id) ON DELETE CASCADE,
+        image_id   TEXT NOT NULL REFERENCES image_file(id),
+        created_by TEXT NOT NULL REFERENCES author_list(id) ON UPDATE CASCADE,
+        created_at TEXT NOT NULL,
+        updated_by TEXT NOT NULL REFERENCES author_list(id) ON UPDATE CASCADE,
+        updated_at TEXT NOT NULL
+      ) STRICT;
+
+      -- A position as a share of the image's width and height, so it survives Replace image.
+      CREATE TABLE marker (
+        id           TEXT PRIMARY KEY,
+        map_place_id TEXT NOT NULL REFERENCES map(place_id) ON DELETE CASCADE,
+        entry_id     TEXT NOT NULL REFERENCES entry(id) ON DELETE CASCADE,
+        x            REAL NOT NULL CHECK (x BETWEEN 0 AND 1),
+        y            REAL NOT NULL CHECK (y BETWEEN 0 AND 1),
+        created_by   TEXT NOT NULL REFERENCES author_list(id) ON UPDATE CASCADE,
+        created_at   TEXT NOT NULL,
+        updated_by   TEXT NOT NULL REFERENCES author_list(id) ON UPDATE CASCADE,
+        updated_at   TEXT NOT NULL,
+        UNIQUE (map_place_id, entry_id)
+      ) STRICT;
+      CREATE INDEX marker_by_entry ON marker(entry_id);
+
+      -- SQLite cannot change a CHECK: rebuild change_log with every row and its id.
+      CREATE TABLE change_log_with_map (
+        id INTEGER PRIMARY KEY,
+        changed_at TEXT NOT NULL,
+        author_id TEXT NOT NULL REFERENCES author_list(id) ON UPDATE CASCADE,
+        -- Keep the Entry's ID even after Delete Forever.
+        entry_id TEXT,
+        kind TEXT NOT NULL CHECK (kind IN (
+          'text', 'field', 'alias', 'image', 'relation', 'trash', 'restore',
+          'delete_forever', 'settings', 'create', 'rename', 'map'
+        )),
+        revision_id INTEGER REFERENCES entry_revision(id) ON DELETE SET NULL,
+        UNIQUE (revision_id, kind)
+      ) STRICT;
+      INSERT INTO change_log_with_map (id, changed_at, author_id, entry_id, kind, revision_id)
+        SELECT id, changed_at, author_id, entry_id, kind, revision_id FROM change_log;
+      DROP TABLE change_log;
+      ALTER TABLE change_log_with_map RENAME TO change_log;
+    `);
+  },
 ];

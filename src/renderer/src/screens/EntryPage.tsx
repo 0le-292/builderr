@@ -42,6 +42,8 @@ interface Props {
   onOpenEntry: (id: string) => void;
   /** The "Network" button: shows this Entry's Network. */
   onNetwork: () => void;
+  mapAction?: { hasMap: boolean; open: () => void };
+  onShowOnMap: () => void;
   onFamilyTree: () => void;
   onStructure: () => void;
   /** "Show on timeline", for every Entry (#62). */
@@ -246,6 +248,12 @@ export function EntryPage(props: Props) {
             <Button variant="ghost" size="sm" icon="network" onClick={onNetwork}>
               {t('entry.network')}
             </Button>
+            {props.mapAction && (props.mapAction.hasMap || !readOnly) && (
+              <Button variant="ghost" size="sm" icon={props.mapAction.hasMap ? 'map' : 'plus'}
+                onClick={props.mapAction.open}>
+                {t(props.mapAction.hasMap ? 'atlas.map' : 'atlas.addMap')}
+              </Button>
+            )}
             {type?.baseType === 'character' && (
               <Button variant="ghost" size="sm" icon="family-tree" onClick={onFamilyTree}>{t('entry.familyTree')}</Button>
             )}
@@ -254,6 +262,9 @@ export function EntryPage(props: Props) {
             )}
             <Button variant="ghost" size="sm" icon="timeline" onClick={onTimeline}>
               {t('entry.timeline')}
+            </Button>
+            <Button variant="ghost" size="sm" icon="place" onClick={props.onShowOnMap}>
+              {t('atlas.showOnMap')}
             </Button>
             {!readOnly && <><Button
               variant="ghost"

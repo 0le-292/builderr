@@ -69,7 +69,9 @@ Keine Abweichungen von der Spec. Kael Corrin und die Free Vale Front ersetzen Ci
 
 Zur Freigabe bitte insbesondere die Beschriftung beim Herauszoomen und die Unterscheidung zwischen „Map“ und „Show on map“ prüfen.
 
-**Überdeckte Marker (entschieden von Ole, 18.12.2026):** Überdecken sich Marker bei der aktuellen Zoomstufe, bilden sie eine Gruppe mit Zahl. Der Widerspruchs-Check durch Claude und die Freigabe durch den Nutzer stehen aus.
+**Überdeckte Marker (entschieden von Ole, 18.12.2026):** Überdecken sich Marker bei der aktuellen Zoomstufe, bilden sie eine Gruppe mit Zahl.
+
+**Freigegeben von Ole am 18.12.2026.** Claude hat die Muster oben mit der Spec und den Routen aus M10.1 abgeglichen und keinen Widerspruch gefunden. Was die Ansicht vom Server braucht, liefert M10.1: das Kartensymbol über `MapMarker.hasMap`, das Verblassen über `timeSpan` und die Present, die Reihenfolge in Gruppen über `baseType`, `hasMap` und `updatedAt`, Pfad und „Not on map yet“ aus dem Place Tree zusammen mit `/maps`.
 
 ## M8.2 Themes und Theme-Auswahl
 

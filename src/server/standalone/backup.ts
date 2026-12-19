@@ -71,6 +71,12 @@ async function backupWorld(source: string, destination: string): Promise<void> {
     }
     await copyFile(join(sourceImages, filename), join(targetImages, filename));
     await copyFile(join(sourceImages, 'preview', filename), join(targetImages, 'preview', filename));
+    // Map Versions (M10) are optional: the server makes a missing one again on first use.
+    const mapVersion = join(sourceImages, 'map', filename);
+    if (await isRegularFile(mapVersion)) {
+      await mkdir(join(targetImages, 'map'), { recursive: true });
+      await copyFile(mapVersion, join(targetImages, 'map', filename));
+    }
   }
 }
 

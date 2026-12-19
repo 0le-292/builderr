@@ -5,7 +5,7 @@
  * Raised only when an app and a server of different versions can no longer work
  * together. The app compares it when connecting ("Server needs update" / "Please update Builderr").
  */
-export const INTERFACE_VERSION = 6;
+export const INTERFACE_VERSION = 7;
 
 /** Answered without signing in. */
 export interface ServerInfo {
@@ -101,7 +101,7 @@ export interface LockHolder {
 }
 
 /** What changed, so a program reloads only that. */
-export type LiveScope = 'entry' | 'types' | 'relations' | 'trash' | 'world';
+export type LiveScope = 'entry' | 'types' | 'relations' | 'trash' | 'world' | 'maps';
 
 export type LockReason = 'claimed' | 'released' | 'taken_over' | 'expired' | 'trashed';
 

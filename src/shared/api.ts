@@ -446,6 +446,7 @@ export interface ConnectionEntry {
 
 /** The Place Tree is sent as a flat list of parent links, alphabetically by name. */
 export interface PlaceTreeEntry extends ConnectionEntry {
+  kind?: ChoiceOption;
   parentId: string | null;
 }
 
@@ -847,6 +848,13 @@ export const ERROR_CODES = [
   'relation_type_has_field',
   'relation_direction_locked',
   'role_too_long',
+  // Maps and Markers (M10).
+  'map_not_found',
+  'map_exists',
+  'map_changed',
+  'map_not_place',
+  'marker_not_found',
+  'marker_exists',
   // Standalone server (M6.2): Accounts and rights.
   'email_invalid',
   'email_taken',

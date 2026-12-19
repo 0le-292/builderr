@@ -2,6 +2,7 @@ import { cpSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import sharp from 'sharp';
+import { MIGRATIONS } from '../src/server/db/migrations';
 import { describe, expect, it } from 'vitest';
 import { IMAGE_MAX_BYTES, type ImageFile } from '../src/shared/api';
 import { testServer, TOKEN, worldServer, writeLegacyWorld } from './helpers';
@@ -171,6 +172,6 @@ describe('Image Files and Entry Images', () => {
     });
     expect((await s.call('POST', '/api/worlds/open', { path: folder })).status).toBe(200);
     expect((await s.call('GET', '/api/worlds/old/entries/entry')).body).toMatchObject({ name: 'Mara', entryImageId: null });
-    expect(s.worlds.db('old').prepare('PRAGMA user_version').get()).toEqual({ user_version: 13 });
+    expect(s.worlds.db('old').prepare('PRAGMA user_version').get()).toEqual({ user_version: MIGRATIONS.length });
   });
 });

@@ -1,10 +1,11 @@
 import { randomUUID } from 'node:crypto';
-import { mkdir, open, rm, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { mkdir, open, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
 import { Readable } from 'node:stream';
 import { DatabaseSync } from 'node:sqlite';
-import sharp from 'sharp';
+import sharp, { type Sharp } from 'sharp';
 import type { ImageFile, ImageMediaType } from '../shared/api';
+import { MAP_VERSION_MAX_PX, PREVIEW_MAX_PX } from '../shared/maps';
 import { UUID_PATTERN } from '../shared/server-api';
 import { supportedSchemaVersion, WORLD_FILE_NAME, WorldNewerThanAppError, type WorldDb } from './db/world-db';
 import { now } from './change-log';
@@ -16,6 +17,10 @@ const mediaTypes = new Map<string, ImageMediaType>([
   ['webp', 'image/webp'],
   ['gif', 'image/gif'],
 ]);
+
+/** A single upright WebP frame, at most `maxPx` on the longest side and never enlarged. */
+const webpVersion = (image: Sharp, maxPx: number) =>
+  image.autoOrient().resize(maxPx, maxPx, { fit: 'inside', withoutEnlargement: true }).webp().toBuffer();
 
 export function requireImageFile(db: WorldDb, id: string): ImageMediaType {
   const file = UUID_PATTERN.test(id)
@@ -43,10 +48,7 @@ export async function saveImageFile(
     mediaType = type;
     ({ width, height } = meta.autoOrient);
     // Keep a single lightweight frame for the page. The viewer serves the untouched original.
-    preview = await image.autoOrient()
-      .resize(1600, 1600, { fit: 'inside', withoutEnlargement: true })
-      .webp()
-      .toBuffer();
+    preview = await webpVersion(image, PREVIEW_MAX_PX);
   } catch {
     throw new WorldError('image_invalid');
   }
@@ -74,9 +76,60 @@ export async function saveImageFile(
   }
 }
 
-export async function readImageFile(worlds: WorldStore, worldId: string, id: string, preview: boolean) {
-  const mediaType = requireImageFile(worlds.db(worldId), id);
-  return streamImageFile(worlds.info(worldId).path, id, mediaType, preview);
+/** The untouched original, the page preview (1600 px) or the Map Version (8192 px). All but the original are WebP. */
+export type ImageVariant = 'original' | 'preview' | 'map';
+
+export async function readImageFile(worlds: WorldStore, worldId: string, id: string, variant: ImageVariant) {
+  const db = worlds.db(worldId);
+  const mediaType = requireImageFile(db, id);
+  if (variant === 'map') {
+    // Only images used as a Map have one. Reading never renders 8192 px versions of other images.
+    if (!db.prepare('SELECT 1 FROM map WHERE image_id = ?').get(id)) throw new WorldError('image_not_found');
+    await ensureMapVersion(worlds, worldId, id);
+  }
+  return streamImageFile(worlds.info(worldId).path, id, mediaType, variant);
+}
+
+/** One creation per file at a time, even when two requests ask for it together. */
+const creatingMapVersions = new Map<string, Promise<void>>();
+
+/**
+ * Makes the Map Version of an Image File unless it exists: WebP, at most MAP_VERSION_MAX_PX on the
+ * longest side, never enlarged, original unchanged. Also repairs copies made without it (spec M10).
+ */
+export async function ensureMapVersion(worlds: WorldStore, worldId: string, id: string): Promise<void> {
+  requireImageFile(worlds.db(worldId), id);
+  const images = join(worlds.info(worldId).path, 'images');
+  const target = join(images, 'map', id);
+  if (await stat(target).then((s) => s.isFile(), () => false)) return;
+  let pending = creatingMapVersions.get(target);
+  if (!pending) {
+    pending = createMapVersion(join(images, id), target).finally(() => creatingMapVersions.delete(target));
+    creatingMapVersions.set(target, pending);
+  }
+  await pending;
+}
+
+async function createMapVersion(original: string, target: string): Promise<void> {
+  const bytes = await readFile(original).catch((error: NodeJS.ErrnoException) => {
+    if (error.code === 'ENOENT') throw new WorldError('image_not_found');
+    throw error;
+  });
+  let version: Buffer;
+  try {
+    version = await webpVersion(sharp(bytes, { failOn: 'warning' }), MAP_VERSION_MAX_PX);
+  } catch {
+    throw new WorldError('image_invalid');
+  }
+  // Written next to its final name and renamed, so a copy or a reader never sees half a file.
+  const temp = join(dirname(target), `.${randomUUID()}.tmp`);
+  await mkdir(dirname(target), { recursive: true });
+  try {
+    await writeFile(temp, version, { flag: 'wx' });
+    await rename(temp, target);
+  } finally {
+    await rm(temp, { force: true });
+  }
 }
 
 /** Reads the selected clipboard source even after its World was closed or forgotten. */
@@ -98,12 +151,12 @@ export async function readClipboardImageFile(path: string, worldId: string, id: 
     // The local folder may have been moved or replaced since it was opened.
     throw new WorldError('image_not_found');
   }
-  return streamImageFile(path, id, mediaType, false);
+  return streamImageFile(path, id, mediaType, 'original');
 }
 
-async function streamImageFile(path: string, id: string, mediaType: ImageMediaType, preview: boolean) {
+async function streamImageFile(path: string, id: string, mediaType: ImageMediaType, variant: ImageVariant) {
   const dir = join(path, 'images');
-  const filename = preview ? join(dir, 'preview', id) : join(dir, id);
+  const filename = variant === 'original' ? join(dir, id) : join(dir, variant, id);
   const file = await open(filename, 'r').catch((error: NodeJS.ErrnoException) => {
     if (error.code === 'ENOENT') throw new WorldError('image_not_found');
     throw error;
@@ -111,7 +164,7 @@ async function streamImageFile(path: string, id: string, mediaType: ImageMediaTy
   const stream = file.createReadStream();
   return new Response(Readable.toWeb(stream) as ReadableStream, {
     headers: {
-      'content-type': preview ? 'image/webp' : mediaType,
+      'content-type': variant === 'original' ? mediaType : 'image/webp',
       'cache-control': 'private, max-age=31536000, immutable',
       'x-content-type-options': 'nosniff',
     },

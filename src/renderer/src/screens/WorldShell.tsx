@@ -8,9 +8,10 @@ import { createPortal } from 'react-dom';
 import type { AppearancePreferences } from '../../../shared/accent-colors';
 import type { EntryDetail, EntrySummary, EntryTypeInfo, LayoutPrefs, PlaceTreeEntry, RelationInfo, TrashedEntry, WorldInfo, WorldTypes } from '../../../shared/api';
 import { IMAGE_MEDIA_TYPES, isStructureType } from '../../../shared/api';
+import type { MapDetail, RemovedMap } from '../../../shared/maps';
 import { saveBeforeClose } from '../api/before-close';
 import { api, codeOf } from '../api/client';
-import { syncStatus, useConnection } from '../api/connection';
+import { holdsLock, syncStatus, useConnection } from '../api/connection';
 import { onLiveChange, onLockChange, onReconnect, releaseOwnLocks, startLive } from '../api/live';
 import { onTextConflict, saveEntryText } from '../editor/EntryEditor';
 import { plainText } from '../../../shared/text';
@@ -21,6 +22,8 @@ import { NavHistory, type Place } from '../navigation/history';
 import type { DiagramViewport } from '../ui/diagram-zoom';
 import { Button, useScrollingClass } from '../ui/components';
 import { isTextTarget, requestContextMenu, type MenuEntry } from '../ui/ContextMenu';
+import { AtlasPage, type MarkerUndo } from './AtlasPage';
+import { firstMap, markerToShow } from '../atlas/layout';
 import { DashboardPage, type DashboardSettings } from './DashboardPage';
 import { EntryPage } from './EntryPage';
 import type { FamilyRename, FamilyRenameResult } from '../../../shared/family-name';
@@ -53,12 +56,14 @@ interface Props {
 }
 
 type UndoNotice =
+  | MarkerUndo
+  | { kind: 'map'; map: RemovedMap; message: string }
   | { kind: 'family'; id: string; input: FamilyRename; message: string }
   | { kind: 'entry'; entry: EntryDetail }
   | { kind: 'relation'; relation: RelationInfo; name: string }
   | { kind: 'image'; entryId: string; imageId: string };
 
-type SpecialView = Extract<Place, { kind: 'family-tree' | 'structure' }>;
+type SpecialView = Extract<Place, { kind: 'family-tree' | 'structure' | 'atlas' }>;
 type TrashView = Extract<Place, { kind: 'trash' | 'trashed-entry' }>;
 
 const TOAST_MS = 8000;
@@ -116,18 +121,23 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
   const imageInput = useRef<HTMLInputElement>(null);
   const imageTarget = useRef<EntrySummary | null>(null);
   const imageWork = useRef<Promise<void> | null>(null);
+  const mapWork = useRef<Promise<void> | null>(null);
+  const [mapBusy, setMapBusy] = useState(false);
   const [imageOperation, setImageOperation] = useState<{ id: string; uploading: boolean } | null>(null);
   const [imageError, setImageError] = useState<{ id: string; text: string } | null>(null);
   const [imageEdit, setImageEdit] = useState<Pick<EntryDetail, 'id' | 'updatedAt' | 'updatedBy'>>();
   const [connectionsRevision, setConnectionsRevision] = useState(0);
   const [editRevision, setEditRevision] = useState(0);
-  const [switcherOpen, setSwitcherOpen] = useState<'search' | SpecialView['kind'] | null>(null);
+  const [switcherOpen, setSwitcherOpen] = useState<'search' | 'family-tree' | 'structure' | null>(null);
   /** The search page is open while this is set. */
   const [searchOpen, setSearchOpen] = useState(false);
   /** The words of the search page, kept when an Entry is opened from it. */
   const [searchQuery, setSearchQuery] = useState('');
   /** The Network of this Entry is shown while this is set. */
   const [networkId, setNetworkId] = useState<string | null>(null);
+  const lastMap = useRef<string | null>(null);
+  const mapNavigation = useRef(0);
+  const [atlasHighlightRevision, setAtlasHighlightRevision] = useState(0);
   const [specialView, setSpecialView] = useState<SpecialView | null>(null);
   /** Unfolded nodes, filters and arrangement per Network, so Back returns to it as it was. Not stored. */
   const networkMemory = useRef(new Map<string, NetworkMemory>());
@@ -247,13 +257,13 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
       if (e.defaultPrevented || !(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || e.key.toLowerCase() !== 'k') return;
       e.preventDefault();
       // Not on top of another dialog (new entry, "are you sure?"); a second Ctrl+K closes the switcher.
-      if (document.querySelector('[aria-modal="true"]:not(.switcher)')) return;
+      if (!switcherOpen && document.querySelector('[aria-modal="true"]')) return;
       setMenuOpen(false);
       setSwitcherOpen((open) => open ? null : 'search');
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, []);
+  }, [switcherOpen]);
 
   // The Undo notice goes away by itself.
   useEffect(() => {
@@ -275,7 +285,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
     layoutWrite.current = layoutWrite.current.then(async () => { await api.setLayout(next); }).catch(() => undefined);
   }, []);
   useEffect(() => saveBeforeClose(async () => {
-    await Promise.all([layoutWrite.current, imageWork.current]);
+    await Promise.all([layoutWrite.current, imageWork.current, mapWork.current?.catch(() => undefined)]);
   }), []);
   // Closing the window ends this program's Edit Locks, after the last words are saved.
   useEffect(() => (remote ? saveBeforeClose(async () => {
@@ -497,6 +507,43 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
     setWriting(false);
   }, []);
 
+  const openMap = useCallback((id: string) => openSpecialView({ kind: 'atlas', id }), [openSpecialView]);
+  const mapSeen = useCallback((id: string) => { lastMap.current = id; }, []);
+
+  const showOnMap = async (entryId: string) => {
+    const origin = history.current.current;
+    const request = ++mapNavigation.current;
+    const current = () => history.current.current === origin && mapNavigation.current === request;
+    try {
+      const [markers, tree] = await Promise.all([api.entryMarkers(world.id, entryId), api.placeTree(world.id)]);
+      if (!current()) return;
+      const target = markerToShow(markers, tree);
+      if (target) {
+        setLiveToast(null);
+        if (origin?.kind === 'atlas' && origin.id === target.mapPlaceId && origin.highlight === target.markerId) {
+          setAtlasHighlightRevision(revision => revision + 1);
+        }
+        openSpecialView({ kind: 'atlas', id: target.mapPlaceId, highlight: target.markerId });
+      } else setLiveToast(t('atlas.notOnAnyMap'));
+    } catch (err) {
+      if (current()) setLiveToast(errorText(codeOf(err)));
+    }
+  };
+
+  const openAtlas = async () => {
+    const origin = history.current.current;
+    const request = ++mapNavigation.current;
+    const current = () => history.current.current === origin && mapNavigation.current === request;
+    try {
+      const [maps, tree] = await Promise.all([api.maps(world.id), api.placeTree(world.id)]);
+      if (!current()) return;
+      const id = maps.find(map => map.placeId === lastMap.current)?.placeId ?? firstMap(maps, tree);
+      if (origin?.kind !== 'atlas' || origin.id !== id) openSpecialView({ kind: 'atlas', id });
+    } catch (err) {
+      if (current()) setLiveToast(errorText(codeOf(err)));
+    }
+  };
+
   /** The Timeline, optionally highlighting an Entry ("Show on timeline"). */
   const openTimeline = useCallback((highlight: string | null) => {
     setTimeline({ highlight });
@@ -523,6 +570,50 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
     }).catch(() => undefined);
   };
 
+  /** A change without its own Undo (new Marker, Map image) keeps the Undo of an earlier change. */
+  const atlasChanged = (notice: UndoNotice | null) => {
+    if (notice) {
+      setUndoError(null);
+      setUndoNotice(notice);
+    }
+    connectionsChanged();
+  };
+
+  const editMap = async <T,>(placeId: string, change: () => Promise<T>): Promise<T> => {
+    const hadLock = holdsLock(placeId);
+    try {
+      return await change();
+    } finally {
+      const current = history.current.current;
+      if (remote && !hadLock && !(current?.kind === 'entry' && current.id === placeId)) {
+        await api.releaseEntry(world.id, placeId).catch(() => undefined);
+      }
+    }
+  };
+
+  const runMapWrite = async (write: () => Promise<void>) => {
+    if (mapWork.current) return;
+    setMapBusy(true);
+    const pending = write();
+    mapWork.current = pending;
+    try { await pending; }
+    finally { mapWork.current = null; setMapBusy(false); }
+  };
+
+  const saveMapImage = (placeId: string, file: File, expected: string | null) => runMapWrite(async () => {
+    const image = await api.uploadImage(world.id, file);
+    await editMap(placeId, () => api.setMap(world.id, placeId, image.id, expected));
+    atlasChanged(null);
+  });
+
+  const removeMap = (map: MapDetail) => runMapWrite(async () => {
+    const { placeId, placeName, image, totalMarkerCount } = map;
+    const removed = await editMap(placeId, () => api.removeMap(world.id, placeId, {
+      imageId: image.id, markerCount: totalMarkerCount,
+    }));
+    atlasChanged({ kind: 'map', map: removed, message: t('atlas.mapRemoved', { name: placeName }) });
+  });
+
   const connectionRemoved = (relation: RelationInfo, name: string) => {
     connectionsChanged();
     setUndoError(null);
@@ -541,11 +632,21 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
   };
 
   const undo = async () => {
-    if (!undoNotice || undoBusy || trashBusy || (undoNotice.kind === 'image' && imageWork.current)) return;
+    if (!undoNotice || undoBusy || trashBusy || mapWork.current || (undoNotice.kind === 'image' && imageWork.current)) return;
     setUndoBusy(true);
     setUndoError(null);
     try {
-      if (undoNotice.kind === 'family') {
+      if (undoNotice.kind === 'marker') {
+        const { placeId, marker, removed } = undoNotice;
+        if (removed) await api.restoreMarker(world.id, placeId, marker);
+        else await api.moveMarker(world.id, placeId, marker.id, { x: marker.x, y: marker.y });
+        connectionsChanged();
+      } else if (undoNotice.kind === 'map') {
+        await runMapWrite(async () => {
+          await editMap(undoNotice.map.placeId, () => api.restoreMap(world.id, undoNotice.map));
+          connectionsChanged();
+        });
+      } else if (undoNotice.kind === 'family') {
         applyFamilyRename(await api.renameFamily(world.id, undoNotice.id, undoNotice.input, true));
       } else if (undoNotice.kind === 'entry') {
         const restored = await restoreFromTrash(undoNotice.entry.id);
@@ -575,7 +676,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
       ? { kind: 'search', query: searchQuery }
       : networkEntry
         ? { kind: 'network', id: networkEntry.id }
-        : specialView && specialViewEntry
+        : specialView && (specialViewEntry || specialView.kind === 'atlas')
         ? specialView
         : timeline
         ? { kind: 'timeline', highlight: timeline.highlight }
@@ -583,6 +684,17 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
         ? { kind: 'entry', id: selected.id }
         : { kind: 'dashboard' });
   const placeKey = JSON.stringify(place);
+  const selectedPlaceId = place.kind === 'entry' && selected && typeById.get(selected.typeId)?.baseType === 'place'
+    ? selected.id : null;
+  const [placeMap, setPlaceMap] = useState<{ worldId: string; id: string; hasMap: boolean }>();
+  useEffect(() => {
+    if (!selectedPlaceId) return;
+    let active = true;
+    void api.maps(world.id).then(maps => {
+      if (active) setPlaceMap({ worldId: world.id, id: selectedPlaceId, hasMap: maps.some(map => map.placeId === selectedPlaceId) });
+    }).catch(() => undefined);
+    return () => { active = false; };
+  }, [world.id, selectedPlaceId, connectionsRevision]);
   const dashboardOpen = place.kind === 'dashboard';
   useLayoutEffect(() => {
     if (!dashboardOpen) return;
@@ -594,7 +706,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
   const gone = useCallback(
     (p: Place) => p.kind === 'trashed-entry'
       ? !!trash && !trash.some((e) => e.id === p.id)
-      : (p.kind === 'entry' || p.kind === 'network' || p.kind === 'family-tree' || p.kind === 'structure') && !!entries && !entries.some((e) => e.id === p.id),
+      : (p.kind === 'entry' || (p.kind === 'atlas' && !!p.id) || p.kind === 'network' || p.kind === 'family-tree' || p.kind === 'structure') && !!entries && !entries.some((e) => e.id === p.id),
     [entries, trash],
   );
 
@@ -607,7 +719,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
   const show = useCallback(
     (p: Place) => {
       setMenuOpen(false);
-      if (p.kind === 'family-tree' || p.kind === 'structure') {
+      if (p.kind === 'atlas' || p.kind === 'family-tree' || p.kind === 'structure') {
         openSpecialView(p);
         return;
       }
@@ -693,6 +805,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
         : []),
       ...(isStructureType(baseType) ? [{ label: t('contextMenu.showStructure'), icon: 'structure' as const, onSelect: () => openSpecialView({ kind: 'structure', id }) }] : []),
       { label: t('contextMenu.showOnTimeline'), icon: 'timeline', disabled: !entry, onSelect: () => openTimeline(id) },
+      { label: t('atlas.showOnMap'), icon: 'place', disabled: !entry, onSelect: () => void showOnMap(id) },
       ...(!readOnly && entry ? [{
         label: t(entry.entryImageId ? 'images.replaceImage' : 'images.add'),
         icon: 'image' as const,
@@ -708,7 +821,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
   };
 
   const panelOpen = layout.panelOpen && !writing;
-  const entryShown = selected && !trashView && !settingsOpen && !searchOpen && !networkEntry && !specialViewEntry && !timeline;
+  const entryShown = place.kind === 'entry';
   const inspectedTrashEntry = trashView?.kind === 'trashed-entry' ? trash?.find((entry) => entry.id === trashView.id) : undefined;
   const trashActions = {
     readOnly,
@@ -759,7 +872,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
   const switchWorld = async () => {
     setSwitchingWorld(true);
     try {
-      await Promise.all([layoutWrite.current, imageWork.current]);
+      await Promise.all([layoutWrite.current, imageWork.current, mapWork.current?.catch(() => undefined)]);
       if (remote && await saveAllEditors()) await releaseOwnLocks();
       await onSwitchWorld();
     } finally {
@@ -873,6 +986,8 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
           onOpenEntry={(id) => openEntry(id)}
           dashboardOpen={dashboardOpen}
           onDashboard={() => show({ kind: 'dashboard' })}
+          atlasOpen={place.kind === 'atlas'}
+          onAtlas={() => void openAtlas()}
           timelineOpen={!!timeline && !settingsOpen && !searchOpen}
           onTimeline={() => openTimeline(null)}
           sync={live ? syncStatus(connection) : undefined}
@@ -946,6 +1061,12 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
               revision={connectionsRevision}
               onOpenEntry={(id) => openEntry(id)}
             />
+          ) : specialView?.kind === 'atlas' && entries ? (
+            <AtlasPage key={JSON.stringify([specialView.id, specialView.highlight, atlasHighlightRevision])} world={world}
+              placeId={specialView.id} highlight={specialView.highlight} tree={placeTree}
+              entries={entries} types={typeById} revision={connectionsRevision} offline={offline || readOnly}
+              mapDisabled={mapBusy || undoBusy} onOpen={openEntry} onMap={openMap} onMapSeen={mapSeen}
+              onChange={atlasChanged} onSaveImage={saveMapImage} onRemoveMap={removeMap} />
           ) : specialViewEntry && specialView?.kind === 'family-tree' ? (
             <FamilyTreePage
               key={specialViewEntry.id}
@@ -1006,6 +1127,9 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
               onConnectionRemoved={connectionRemoved}
               onOpenEntry={(id) => openEntry(id)}
               onNetwork={() => openNetwork(selected.id)}
+              mapAction={placeMap?.worldId === world.id && placeMap.id === selectedPlaceId
+                ? { hasMap: placeMap.hasMap, open: () => openMap(selected.id) } : undefined}
+              onShowOnMap={() => void showOnMap(selected.id)}
               onFamilyTree={() => openSpecialView({ kind: 'family-tree', id: selected.id })}
               onStructure={() => openSpecialView({ kind: 'structure', id: selected.id })}
               onTimeline={() => openTimeline(selected.id)}
@@ -1045,28 +1169,31 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
         />
       )}
 
-      {undoNotice && (
-        <div className="toast undo-toast text-ui" role="status">
-          <ToastMessage>
-            {undoError ?? (undoNotice.kind === 'family' ? undoNotice.message : undoNotice.kind === 'entry'
-              ? t('entry.trashed', { name: undoNotice.entry.name })
-              : undoNotice.kind === 'relation' ? t('connections.removed', { name: undoNotice.name }) : t('images.removed'))}
-          </ToastMessage>
-          <Button variant="ghost" size="sm" disabled={undoBusy || trashBusy || (undoNotice.kind === 'image' && !!imageOperation)} onClick={() => void undo()}>
-            {t('entry.undo')}
-          </Button>
-          <Button variant="ghost" size="sm" iconOnly icon="x" onClick={() => setUndoNotice(null)}>
-            {t('entry.dismiss')}
-          </Button>
-        </div>
-      )}
-
-      {liveToast && (
-        <div className="toast undo-toast text-ui" role="status">
-          <ToastMessage>{liveToast}</ToastMessage>
-          <Button variant="ghost" size="sm" iconOnly icon="x" onClick={() => setLiveToast(null)}>
-            {t('entry.dismiss')}
-          </Button>
+      {(undoNotice || liveToast) && (
+        <div className="toast-stack">
+          {liveToast && (
+            <div className="toast text-ui" role="status">
+              <ToastMessage>{liveToast}</ToastMessage>
+              <Button variant="ghost" size="sm" iconOnly icon="x" onClick={() => setLiveToast(null)}>
+                {t('entry.dismiss')}
+              </Button>
+            </div>
+          )}
+          {undoNotice && (
+            <div className="toast undo-toast text-ui" role="status">
+              <ToastMessage>
+                {undoError ?? (undoNotice.kind === 'marker' || undoNotice.kind === 'map' || undoNotice.kind === 'family' ? undoNotice.message : undoNotice.kind === 'entry'
+                  ? t('entry.trashed', { name: undoNotice.entry.name })
+                  : undoNotice.kind === 'relation' ? t('connections.removed', { name: undoNotice.name }) : t('images.removed'))}
+              </ToastMessage>
+              <Button variant="ghost" size="sm" disabled={undoBusy || trashBusy || mapBusy || (undoNotice.kind === 'image' && !!imageOperation)} onClick={() => void undo()}>
+                {t('entry.undo')}
+              </Button>
+              <Button variant="ghost" size="sm" iconOnly icon="x" onClick={() => setUndoNotice(null)}>
+                {t('entry.dismiss')}
+              </Button>
+            </div>
+          )}
         </div>
       )}
 
