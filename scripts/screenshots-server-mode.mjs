@@ -185,7 +185,11 @@ export async function serverModeScreenshots({ launch, quit, shot, check, worldsD
       db.prepare('INSERT INTO author_list VALUES (?, ?)').run('local-sera', 'Sera');
       const { latest } = db.prepare('SELECT substr(max(changed_at), 1, 10) AS latest FROM change_log').get();
       check(Boolean(latest), 'the acceptance ZIP contains recorded activity');
-      dashboardDate = latest;
+      // The M7 calendar example predates the Atlas changes in this same World.
+      dashboardDate = db.prepare(`
+        SELECT substr(max(c.changed_at), 1, 10) AS day FROM change_log c
+        JOIN entry e ON e.id = c.entry_id WHERE e.name = 'Kethra IV' AND c.kind = 'text'
+      `).get().day;
       const yesterday = new Date();
       yesterday.setUTCHours(0, 0, 0, 0);
       yesterday.setUTCDate(yesterday.getUTCDate() - 1);
@@ -193,7 +197,7 @@ export async function serverModeScreenshots({ launch, quit, shot, check, worldsD
       // Shift only the temporary copy if the real dates are outside the test window.
       if (offset > 60 || offset < 0) {
         db.prepare("UPDATE change_log SET changed_at = strftime('%Y-%m-%dT%H:%M:%fZ', changed_at, ?)").run(`${offset} days`);
-        dashboardDate = yesterday.toISOString().slice(0, 10);
+        dashboardDate = new Date(Date.parse(dashboardDate) + offset * 86_400_000).toISOString().slice(0, 10);
       }
       db.exec('COMMIT');
     } finally {
@@ -443,6 +447,9 @@ export async function serverModeScreenshots({ launch, quit, shot, check, worldsD
     const connected = await api(`/api/servers/${savedServer.id}`);
     const hosted = connected.worlds.find(({ name }) => name === 'Kethra Reach');
     const remoteBase = `/api/worlds/${connected.id}~${hosted.id}`;
+    const uploadedMaps = await api(`${remoteBase}/maps`);
+    check(uploadedMaps.length === 4 && uploadedMaps.some(map => map.width === 9000),
+      'the uploaded Kethra Reach keeps all four Maps and the large original');
     check(JSON.stringify(await api(`${remoteBase}/entries/${ilya.id}/family-tree`)) === JSON.stringify(localTree),
       'Kethra Reach has the same Family Tree on the Server');
     check(JSON.stringify(await api(`${remoteBase}/timeline`)) === JSON.stringify(localTimeline),
@@ -822,28 +829,66 @@ async function liveScreenshots({ page, app, shot, check, button, dialog, openEnt
   await liveShot('sync-revision');
   await button('Dismiss', page.locator('.live-notice')).click();
 
-  // A second client edits the Atlas while the first stays on the same page.
+  // Observe the Marker's Change Log before changing the image on the same Map.
   const port = (await asTarin('GET', '/entries')).body.find(entry => entry.name === 'Port Vale');
   const { entryImageId } = (await asTarin('GET', `/entries/${kethraId}`)).body;
-  await button('Atlas').click();
-  await page.getByText('No maps yet', { exact: true }).waitFor();
-  await asTarin('PUT', `/entries/${port.id}/lock`);
-  check((await asTarin('PUT', `/entries/${port.id}/map`, { imageId: entryImageId })).status === 200,
-    'the second author creates a Map');
+  const mapPath = `/maps/${port.id}`;
+  const markerPath = mapPath + '/markers';
+  await openEntry('Port Vale');
+  await button('Map').click();
   await page.locator('.atlas-path h1').getByText('Port Vale').waitFor();
-  await page.locator('.atlas-sheet img').evaluate(img => img.decode());
-  const path = `/maps/${port.id}/markers`;
-  const added = await asTarin('POST', path, { entryId: kael.id, x: .3, y: .4 });
+  const sheet = page.locator('.atlas-sheet');
+  const mapImage = sheet.locator('> img');
+  await mapImage.evaluate(img => img.decode());
+  const added = await asTarin('POST', markerPath, { entryId: kael.id, x: .3, y: .4 });
+  check(added.status === 201, 'the second author adds a Marker');
   const marker = page.locator('.atlas-marker[aria-label^="Kael Corrin,"]');
   await marker.waitFor();
+  await button('Dashboard').click();
+  const recent = page.getByRole('region', { name: 'Recently edited', exact: true })
+    .getByRole('listitem').filter({ has: button('Port Vale') });
+  await recent.getByText(/^Tarin Sol · map ·/).waitFor();
+  await shot(page, 'm10.4-recently-edited');
+  await button('Atlas').click();
+  await marker.waitFor();
+
+  const lockPath = `/entries/${port.id}/lock`;
+  check((await asTarin('PUT', lockPath)).status === 204, 'Tarin takes the Edit Lock on Port Vale');
+  const originalImage = await mapImage.getAttribute('src');
+  const pick = page.waitForEvent('filechooser');
+  await button('Map actions').click();
+  await page.getByRole('menuitem', { name: 'Replace image' }).click();
+  await (await pick).setFiles('docs/abnahme/kethra-iv-survey.webp');
+  await page.getByRole('alert').getByText('Someone else is editing this entry right now.', { exact: true }).waitFor();
+  check(await mapImage.getAttribute('src') === originalImage, 'the other author’s Edit Lock prevents image replacement');
+  await shot(page, 'm10.4-locked');
+  const moved = page.waitForResponse(response => response.request().method() === 'PATCH'
+    && new URL(response.url()).pathname.endsWith(markerPath + '/' + added.body.id));
+  await marker.dragTo(sheet, { targetPosition: { x: 470, y: 250 } });
+  const movedResponse = await moved;
+  check(movedResponse.ok(), 'Mara can move a Marker while Tarin holds the Edit Lock');
+  const { x, y } = await movedResponse.json();
+  check(x !== .3 || y !== .4, 'the move under the Edit Lock changes the Marker position');
+  check((await asTarin('DELETE', lockPath)).status === 204, 'Tarin releases the Edit Lock on Port Vale');
+
+  check((await asTarin('PUT', `/entries/${port.id}/map`, { imageId: entryImageId })).status === 200,
+    'the second author can replace the Map once the Edit Lock is released');
+  const replacement = mapImage.and(page.locator(`img[src*="/images/${entryImageId}"]`));
+  await replacement.evaluate(img => img.decode());
+  await asTarin('DELETE', lockPath);
   const left = await marker.evaluate(node => node.style.left);
-  await asTarin('PATCH', path + '/' + added.body.id, { x: .6, y: .4 });
-  await page.waitForFunction(left => document.querySelector('.atlas-marker')?.style.left !== left, left);
-  await asTarin('DELETE', path + '/' + added.body.id);
+  check((await asTarin('PATCH', markerPath + '/' + added.body.id, { x: .6, y: .4 })).status === 200,
+    'the second author moves the Marker');
+  await page.waitForFunction(left => {
+    const current = document.querySelector('.atlas-marker[aria-label^="Kael Corrin,"]');
+    return current && current.style.left !== left;
+  }, left);
+  check((await asTarin('DELETE', markerPath + '/' + added.body.id)).status === 200,
+    'the second author removes the Marker');
   await marker.waitFor({ state: 'hidden' });
   check((await asTarin('DELETE', `/entries/${port.id}/map`)).status === 200, 'the second author removes the Map');
   await page.getByRole('heading', { name: 'Add a map of Port Vale', exact: true }).waitFor();
   await page.locator('.atlas-sheet').waitFor({ state: 'hidden' });
-  await asTarin('DELETE', `/entries/${port.id}/lock`);
-  check(true, 'Atlas receives its first Map, marker creation, move, removal and Map removal live');
+  await asTarin('DELETE', lockPath);
+  check(true, 'Atlas receives image replacement, marker creation, move, removal and Map removal live');
 }

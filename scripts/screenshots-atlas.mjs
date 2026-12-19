@@ -20,6 +20,21 @@ export async function atlasScreenshots({ launch, quit, shot, check, worldsDir })
       await page.locator(`html[data-theme="${theme}"] .dashboard-day`).first().waitFor();
       const button = name => page.getByRole('button', { name, exact: true });
       const heading = name => page.getByRole('heading', { name, exact: true });
+      // These scenarios supply their own Maps to exercise the approved design's overlapping Markers.
+      await page.evaluate(async path => {
+        const request = async (method, route, body) => {
+          const response = await fetch(window.wb.serverUrl + route, {
+            method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
+          });
+          if (!response.ok) throw new Error(`${method} ${route}: ${await response.text()}`);
+          return response.json();
+        };
+        const { id } = await request('POST', '/api/worlds/open', { path });
+        const base = `/api/worlds/${id}`;
+        for (const { placeId } of await request('GET', base + '/maps')) {
+          await request('DELETE', `${base}/entries/${placeId}/map`);
+        }
+      }, world.path);
       if (theme === 'graphite') {
         await button('Atlas').click();
         await heading('No maps yet').waitFor();

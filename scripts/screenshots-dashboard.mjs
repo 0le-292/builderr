@@ -55,8 +55,7 @@ export async function localDashboardScreenshots({ page, shot, check, date }) {
   await calendar(page).getByRole('tooltip').waitFor({ state: 'hidden' });
 
   check(await recentRows.count() === 20, 'Recently edited starts with 20 grouped rows');
-  check(await recentRows.first().getByRole('button', { name: 'Kethra IV', exact: true }).count() === 1 &&
-    (await recentRows.first().innerText()).includes('Mara · text, relations'),
+  check(await recentRows.filter({ has: button(page, 'Kethra IV') }).filter({ hasText: 'Mara · text, relations' }).count() === 1,
     'the acceptance ZIP shows both changes to Kethra IV in one row');
   await button(recent, 'Show more').click();
   await recentRows.nth(39).waitFor();
@@ -83,7 +82,9 @@ export async function localDashboardScreenshots({ page, shot, check, date }) {
   await button(page, 'Customize').click();
   await needsWork.check();
   await page.keyboard.press('Escape');
-  const needsWorkRows = region(page, 'Needs work').getByRole('listitem');
+  const needsWorkPanel = region(page, 'Needs work');
+  await button(needsWorkPanel, 'Show more').click();
+  const needsWorkRows = needsWorkPanel.getByRole('listitem');
   for (const [name, expected] of [
     ['Drift beacon', ['no text', 'not connected']],
     ['Uncharted relay', ['not connected']],
