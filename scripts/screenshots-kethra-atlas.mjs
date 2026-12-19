@@ -75,15 +75,22 @@ export async function kethraAtlasScreenshots({ launch, quit, shot, check, worlds
     }), 'the 9000px original opens at high zoom with an 8192px Map Version');
     await button('Fit to view').click();
 
-    const before = await position(city);
-    const oldImage = await mapImage().getAttribute('src');
+    const planetMarkers = [city, 'Ilya Corrin', 'Aren Corrin', 'Blackglass Reach', 'Halcyon Gate'];
+    const positions = names => Promise.all(names.map(position));
+    const before = await positions(planetMarkers);
+    const replace = page.waitForResponse(response => response.request().method() === 'PUT'
+      && new URL(response.url()).pathname.endsWith('/map'));
     const chooseFile = page.waitForEvent('filechooser');
     await button('Map actions').click();
     await menuItem('Replace image').click();
     await (await chooseFile).setFiles('docs/abnahme/kethra-iv-survey.webp');
-    await page.waitForFunction(src => document.querySelector('.atlas-sheet > img')?.getAttribute('src') !== src, oldImage);
-    await decodeMap();
-    check(await position(city) === before, 'Replace image preserves the Marker coordinates');
+    const replacement = await replace;
+    check(replacement.ok(), 'Replace image saves the replacement');
+    const { image: { id: imageId } } = await replacement.json();
+    const replacementImage = () => mapImage().and(page.locator(`img[src*="/images/${imageId}"]`));
+    await replacementImage().evaluate(img => img.decode());
+    check(JSON.stringify(await positions(planetMarkers)) === JSON.stringify(before),
+      'Replace image preserves every Marker’s relative position');
     await capture('replacement');
 
     const move = page.waitForResponse(response => response.ok() && response.request().method() === 'PATCH'
@@ -91,7 +98,7 @@ export async function kethraAtlasScreenshots({ launch, quit, shot, check, worlds
     await marker(city).dragTo(sheet(), { targetPosition: { x: 470, y: 250 } });
     const { x, y } = await (await move).json();
     const moved = [Number(x.toFixed(5)), Number(y.toFixed(5))].join(',');
-    check(moved !== before, 'dragging a Marker saves a new position');
+    check(moved !== before[0], 'dragging a Marker saves a new position');
     await quit(app);
     ({ app, page } = await launch({ userDataOverride: profile }));
     await page.setViewportSize({ width: 1440, height: 900 });
@@ -108,6 +115,8 @@ export async function kethraAtlasScreenshots({ launch, quit, shot, check, worlds
     await ashfall.dragTo(sheet(), { targetPosition: { x: 324, y: 368 } });
     await marker('Ashfall Region').waitFor();
     await ashfall.waitFor({ state: 'hidden' });
+    const remainingMarkers = [...planetMarkers, 'Ashfall Region'];
+    const beforeRemove = await positions(remainingMarkers);
     await button('Map actions').click();
     await menuItem('Remove map').click();
     const removing = page.getByRole('dialog', { name: 'Remove map and its 6 markers?' });
@@ -115,8 +124,9 @@ export async function kethraAtlasScreenshots({ launch, quit, shot, check, worlds
     await removing.getByRole('button', { name: 'Remove map', exact: true }).click();
     await heading('Add a map of Kethra IV').waitFor();
     await button('Undo').click();
-    await marker('Ashfall Region').waitFor();
-    check(await position(city) === moved, 'Undo restores the Map and its Marker positions');
+    await replacementImage().evaluate(img => img.decode());
+    check(JSON.stringify(await positions(remainingMarkers)) === JSON.stringify(beforeRemove),
+      'Undo restores the replacement image and every Marker’s position');
 
     await openEntry(city);
     await button('More actions').click();

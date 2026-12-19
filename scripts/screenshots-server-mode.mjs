@@ -829,15 +829,31 @@ async function liveScreenshots({ page, app, shot, check, button, dialog, openEnt
   await liveShot('sync-revision');
   await button('Dismiss', page.locator('.live-notice')).click();
 
-  // A second client edits the Map while the first stays on the same page.
+  // Observe the Marker's Change Log before changing the image on the same Map.
   const port = (await asTarin('GET', '/entries')).body.find(entry => entry.name === 'Port Vale');
   const { entryImageId } = (await asTarin('GET', `/entries/${kethraId}`)).body;
+  const mapPath = `/maps/${port.id}`;
+  const markerPath = mapPath + '/markers';
   await openEntry('Port Vale');
   await button('Map').click();
   await page.locator('.atlas-path h1').getByText('Port Vale').waitFor();
-  const mapImage = page.locator('.atlas-sheet img');
+  const sheet = page.locator('.atlas-sheet');
+  const mapImage = sheet.locator('> img');
   await mapImage.evaluate(img => img.decode());
-  await asTarin('PUT', `/entries/${port.id}/lock`);
+  const added = await asTarin('POST', markerPath, { entryId: kael.id, x: .3, y: .4 });
+  check(added.status === 201, 'the second author adds a Marker');
+  const marker = page.locator('.atlas-marker[aria-label^="Kael Corrin,"]');
+  await marker.waitFor();
+  await button('Dashboard').click();
+  const recent = page.getByRole('region', { name: 'Recently edited', exact: true })
+    .getByRole('listitem').filter({ has: button('Port Vale') });
+  await recent.getByText(/^Tarin Sol · map ·/).waitFor();
+  await shot(page, 'm10.4-recently-edited');
+  await button('Atlas').click();
+  await marker.waitFor();
+
+  const lockPath = `/entries/${port.id}/lock`;
+  check((await asTarin('PUT', lockPath)).status === 204, 'Tarin takes the Edit Lock on Port Vale');
   const originalImage = await mapImage.getAttribute('src');
   const pick = page.waitForEvent('filechooser');
   await button('Map actions').click();
@@ -846,34 +862,33 @@ async function liveScreenshots({ page, app, shot, check, button, dialog, openEnt
   await page.getByRole('alert').getByText('Someone else is editing this entry right now.', { exact: true }).waitFor();
   check(await mapImage.getAttribute('src') === originalImage, 'the other author’s Edit Lock prevents image replacement');
   await shot(page, 'm10.4-locked');
-  await asTarin('DELETE', `/entries/${port.id}/lock`);
+  const moved = page.waitForResponse(response => response.request().method() === 'PATCH'
+    && new URL(response.url()).pathname.endsWith(markerPath + '/' + added.body.id));
+  await marker.dragTo(sheet, { targetPosition: { x: 470, y: 250 } });
+  const movedResponse = await moved;
+  check(movedResponse.ok(), 'Mara can move a Marker while Tarin holds the Edit Lock');
+  const { x, y } = await movedResponse.json();
+  check(x !== .3 || y !== .4, 'the move under the Edit Lock changes the Marker position');
+  check((await asTarin('DELETE', lockPath)).status === 204, 'Tarin releases the Edit Lock on Port Vale');
+
   check((await asTarin('PUT', `/entries/${port.id}/map`, { imageId: entryImageId })).status === 200,
     'the second author can replace the Map once the Edit Lock is released');
-  await page.waitForFunction(src => document.querySelector('.atlas-sheet img')?.getAttribute('src') !== src, originalImage);
-  await mapImage.evaluate(img => img.decode());
-  await asTarin('DELETE', `/entries/${port.id}/lock`);
-  const path = `/maps/${port.id}/markers`;
-  const added = await asTarin('POST', path, { entryId: kael.id, x: .3, y: .4 });
-  check(added.status === 201, 'the second author adds a Marker without an Edit Lock');
-  const marker = page.locator('.atlas-marker[aria-label^="Kael Corrin,"]');
-  await marker.waitFor();
-  await button('Dashboard').click();
-  const recent = page.locator('.dashboard-row').filter({ hasText: 'Port Vale' }).first();
-  await recent.getByText(/· map ·/).waitFor();
-  await shot(page, 'm10.4-recently-edited');
-  await button('Atlas').click();
-  await marker.waitFor();
+  const replacement = mapImage.and(page.locator(`img[src*="/images/${entryImageId}"]`));
+  await replacement.evaluate(img => img.decode());
+  await asTarin('DELETE', lockPath);
   const left = await marker.evaluate(node => node.style.left);
-  await asTarin('PATCH', path + '/' + added.body.id, { x: .6, y: .4 });
+  check((await asTarin('PATCH', markerPath + '/' + added.body.id, { x: .6, y: .4 })).status === 200,
+    'the second author moves the Marker');
   await page.waitForFunction(left => {
     const current = document.querySelector('.atlas-marker[aria-label^="Kael Corrin,"]');
     return current && current.style.left !== left;
   }, left);
-  await asTarin('DELETE', path + '/' + added.body.id);
+  check((await asTarin('DELETE', markerPath + '/' + added.body.id)).status === 200,
+    'the second author removes the Marker');
   await marker.waitFor({ state: 'hidden' });
   check((await asTarin('DELETE', `/entries/${port.id}/map`)).status === 200, 'the second author removes the Map');
   await page.getByRole('heading', { name: 'Add a map of Port Vale', exact: true }).waitFor();
   await page.locator('.atlas-sheet').waitFor({ state: 'hidden' });
-  await asTarin('DELETE', `/entries/${port.id}/lock`);
+  await asTarin('DELETE', lockPath);
   check(true, 'Atlas receives image replacement, marker creation, move, removal and Map removal live');
 }
