@@ -45,7 +45,8 @@ it('forwards stdio queries with the configured key and loses access on rotation'
   }
 });
 
-it('serves only authenticated, read-only MCP queries for the World selected by the window', async () => {
+// Seeding Kethra Reach over HTTP and restarting twice can exceed five seconds on CI.
+it('serves only authenticated, read-only MCP queries for the World selected by the window', { timeout: process.platform === 'win32' ? 60_000 : 15_000 }, async () => {
   const appDataDir = tempDir();
   const defaultWorldsDir = tempDir();
   const options = {

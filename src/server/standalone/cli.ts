@@ -9,6 +9,7 @@ import { parseBackupSchedule, scheduleBackups } from './backup-schedule';
 import { openServerDb, SERVER_DB_FILE_NAME } from './db';
 import { prepareServerData } from './prepare-data';
 import { startStandaloneServer } from './serve';
+import { scheduleMirror } from './world-mirror';
 
 export interface CliResult {
   exitCode: number;
@@ -50,10 +51,11 @@ export async function runCli(args: string[], env: Record<string, string | undefi
       testServer: env.BUILDERR_TEST_SERVER === 'true',
     });
     const stopBackups = scheduleBackups(backups, matches);
+    const stopMirror = scheduleMirror(dataDir, env, print);
     print(text('listening', { url: server.url, dataDir }));
     return {
       exitCode: 0,
-      stop: async () => { await Promise.all([server.stop(), stopBackups()]); },
+      stop: async () => { await Promise.all([server.stop(), stopBackups(), stopMirror()]); },
     };
   }
 

@@ -5,7 +5,7 @@ RUN ELECTRON_SKIP_BINARY_DOWNLOAD=1 npm ci
 COPY --chmod=644 vite.server.config.ts ./
 COPY src/server ./src/server
 COPY src/shared ./src/shared
-COPY src/renderer/src/i18n/en.json ./src/renderer/src/i18n/en.json
+COPY src/renderer/src/i18n/ ./src/renderer/src/i18n/
 RUN npm run build:server
 
 FROM node:24-bookworm-slim AS runtime

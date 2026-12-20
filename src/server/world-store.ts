@@ -38,6 +38,21 @@ interface WorldRow {
   present_granularity: WorldDate['granularity'];
 }
 
+export function readWorldInfo(db: WorldDb, path: string): WorldInfo {
+  const row = db
+    .prepare('SELECT id, name, era_suffix, allow_ai_access, present_value, present_granularity FROM world WHERE singleton = 1')
+    .get() as unknown as WorldRow;
+  return {
+    id: row.id,
+    name: row.name,
+    eraSuffix: row.era_suffix,
+    allowAiAccess: row.allow_ai_access === 1,
+    present: { value: row.present_value, granularity: row.present_granularity },
+    path,
+    moved: movedLocation(db),
+  };
+}
+
 export class WorldStore {
   private readonly open = new Map<string, OpenWorld>();
 
@@ -139,18 +154,7 @@ export class WorldStore {
 
   info(id: string): WorldInfo {
     const w = this.get(id);
-    const row = w.db
-      .prepare('SELECT id, name, era_suffix, allow_ai_access, present_value, present_granularity FROM world WHERE singleton = 1')
-      .get() as unknown as WorldRow;
-    return {
-      id: row.id,
-      name: row.name,
-      eraSuffix: row.era_suffix,
-      allowAiAccess: row.allow_ai_access === 1,
-      present: { value: row.present_value, granularity: row.present_granularity },
-      path: w.path,
-      moved: movedLocation(w.db),
-    };
+    return readWorldInfo(w.db, w.path);
   }
 
   update(id: string, patch: UpdateWorldInput, authorId: string): WorldInfo {
