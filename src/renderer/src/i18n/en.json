@@ -47,8 +47,7 @@
   },
   "mirror": {
     "notice": "Read only. Builderr is the source of truth.",
-    "present": "Present",
-    "era": "Era Suffix",
+    "title": "World Mirror",
     "calendar": "Calendar: Proleptic Gregorian with year zero",
     "updated": "Last mirrored",
     "fields": "Fields",

@@ -2,11 +2,11 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { t } from '../../renderer/src/i18n/i18n';
 import en from '../../renderer/src/i18n/en.json';
-import type { WorldInfo } from '../../shared/api';
-import { WORLD_FILE_NAME } from '../db/world-db';
-import { renderWorld, type MirrorWorld } from '../mirror-markdown';
+import { readWorldInfo } from '../world-store';
+import { supportedSchemaVersion, WORLD_FILE_NAME } from '../db/world-db';
+import { renderWorld } from '../mirror-markdown';
 import { SERVER_DB_FILE_NAME } from './db';
-import { MirrorError, publish } from './mirror-github';
+import { MirrorError, publish, type MirrorSource } from './mirror-github';
 import { WORLDS_DIR_NAME } from './worlds';
 
 const log = en.serverCli;
@@ -35,13 +35,14 @@ export class MirrorSchedule {
   private retry = Infinity;
 
   due(version: string, now: number) {
+    const changedAfterFailure = version !== this.previous && this.retry !== Infinity;
     const startup = this.previous === undefined;
     if (version !== this.previous) {
       this.previous = version;
       this.first ??= now;
       this.last = now;
     }
-    return startup || now >= this.retry || (this.first !== undefined &&
+    return startup || changedAfterFailure || now >= this.retry || (this.first !== undefined &&
       (now - this.first >= 30 * minute || now - this.last >= 5 * minute));
   }
 
@@ -51,48 +52,53 @@ export class MirrorSchedule {
   }
 }
 
-export function scheduleMirror(dataDir: string, env: NodeJS.ProcessEnv, print: (line: string) => void, request = fetch) {
+export function scheduleMirror(dataDir: string, env: NodeJS.ProcessEnv, write: (line: string) => void, request = fetch) {
   const config = { repo: env.MIRROR_REPO?.trim() ?? '', token: env.MIRROR_TOKEN?.trim() ?? '', branch: env.MIRROR_BRANCH?.trim() };
   const ids = new Set(env.MIRROR_WORLDS?.split(',').map(id => id.trim()).filter(Boolean));
   const enabled = !!config.repo && !!config.token && ids.size > 0;
   const schedule = new MirrorSchedule();
+  const print = (line: string) => write(config.token ? line.replaceAll(config.token, '[redacted]') : line);
   const report = (error: unknown) => print(error instanceof MirrorError ? error.message : log.mirrorFailed);
-  function scan(startup: boolean, output?: MirrorWorld[]) {
+  function scan(startup: boolean, output?: MirrorSource[]) {
     const rows = read(join(dataDir, SERVER_DB_FILE_NAME), db =>
       db.prepare('SELECT id, folder FROM world ORDER BY id').all() as { id: string; folder: string }[]);
     const versions: unknown[] = [];
     const stamp = output && timestamp();
-    let failed = false;
     for (const { id, folder } of rows) {
       const listed = ids.has(id);
       if (!startup && !listed) continue;
       const path = join(dataDir, WORLDS_DIR_NAME, folder);
       try {
         read(join(path, WORLD_FILE_NAME), db => {
-          const row = db.prepare('SELECT id, name, allow_ai_access, era_suffix, present_value, present_granularity FROM world WHERE singleton=1').get()!;
-          if (row.id !== id || !/^[\w-]+$/.test(id)) throw new Error();
-          const world: WorldInfo = {
-            id, path, name: String(row.name), allowAiAccess: row.allow_ai_access === 1,
-            present: { value: Number(row.present_value), granularity: row.present_granularity as WorldInfo['present']['granularity'] },
-            eraSuffix: String(row.era_suffix),
-          };
-          if (startup) print([world.name, id, !listed || !enabled ? log.unlisted : world.allowAiAccess ? log.mirrored : log.aiOff].join(' · '));
-          if (!listed) return;
-          // Revision saves may update an existing row instead of appending one.
-          versions.push([id, world.allowAiAccess, world.allowAiAccess && db.prepare(
-            'SELECT max(id) AS id, max(changed_at) AS latest FROM change_log').get()]);
-          if (output && world.allowAiAccess) output.push(renderWorld(db, world, stamp!));
+          supportedSchemaVersion(db);
+          const world = readWorldInfo(db, path);
+          if (world.id !== id || !/^[\w-]+$/.test(id)) throw new Error();
+          if (startup) {
+            const status = !listed || !enabled ? log.unlisted : world.allowAiAccess ? log.mirrored : log.aiOff;
+            print([world.name, id, status].join(' · '));
+          }
+          if (!enabled || !listed) return;
+          if (!world.allowAiAccess) {
+            versions.push([id, false]);
+          } else if (output) {
+            output.push(renderWorld(db, world, stamp!));
+          } else {
+            // Text edits can update a log row in place. Writer renames bypass the log.
+            versions.push([id, db.prepare('SELECT max(id), max(changed_at) FROM change_log').get(),
+              db.prepare('SELECT id, name FROM author_list ORDER BY id').all()]);
+          }
         });
       } catch {
-        if (startup) print(id + ' · ' + log.mirrorFailed);
-        if (listed) failed = true;
+        if (startup || output) print(id + ' · ' + log.mirrorFailed);
+        if (listed) {
+          versions.push([id, 'unavailable']);
+          output?.push({ unavailable: id });
+        }
       }
     }
     if (startup) for (const id of ids) {
       if (!rows.some(row => row.id === id)) print(t('serverCli.unknownWorld', { id }));
     }
-    // Never interpret a read failure as a deletion.
-    if (failed) throw new MirrorError(log.mirrorFailed);
     return JSON.stringify(versions);
   }
 
@@ -100,13 +106,21 @@ export function scheduleMirror(dataDir: string, env: NodeJS.ProcessEnv, print: (
     try {
       const version = scan(startup);
       if (!enabled || !schedule.due(version, Date.now())) return;
+    } catch (error) {
+      // A failed poll must not discard a pending update.
+      report(error);
+      return;
+    }
+    try {
+      let complete = true;
       const render = () => {
-        const worlds: MirrorWorld[] = [];
+        const worlds: MirrorSource[] = [];
         scan(false, worlds);
+        complete = worlds.every(w => !('unavailable' in w));
         return worlds;
       };
       if (await publish(config, render, request) === 'initialized') await publish(config, render, request);
-      schedule.finished(true, Date.now());
+      schedule.finished(complete, Date.now());
     } catch (error) {
       report(error);
       schedule.finished(false, Date.now());
