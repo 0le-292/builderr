@@ -387,6 +387,10 @@ Eine **World** als Ordner auf dem eigenen Rechner. Es gilt der **Handover**. Nac
 **Server World** (Server-Welt):
 Eine **World** auf einem Server im **Server Mode**, mit einem **Owner** und **Members**. „Download as ZIP“ ergibt eine **Local World** als Kopie, das Original bleibt auf dem Server.
 
+**World Mirror** (Welt-Spiegel):
+Eine lesbare Fassung einer **Server World** als Markdown-Dateien in einem privaten GitHub-Repo, damit KIs in der Cloud den Stand der **World** lesen können. Der Server schreibt sie selbst und überschreibt sie jedes Mal. Niemand bearbeitet sie von Hand, und nichts fließt von dort zurück. Es gilt immer die **World** in Builderr. Kein Ersatz für die Sicherung: Bilder, **Trash**, **Revisions** und **Change Log** fehlen.
+_Avoid_: Backup, Export, Snapshot, Kopie
+
 **Moved World** (verschobene Welt):
 Eine **Local World**, deren Original nach dem Hochladen die **Server World** ist. Die lokale Welt-Datei merkt den Server und öffnet sich auch nach dem Kopieren nur noch zum Lesen. Solange der Server den Umzug nicht bestätigt hat, lässt er sich mit „Cancel move“ abbrechen.
 
