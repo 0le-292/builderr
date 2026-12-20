@@ -259,6 +259,11 @@ export async function serverModeScreenshots({ launch, quit, shot, check, worldsD
       cleanup.push(mock);
       await connect(mock.url);
       await dialog(title).waitFor();
+      if (title === 'Please update Builderr') {
+        const message = await dialog(title).innerText();
+        check(message.includes('GitHub Actions') && !message.includes('Check for updates'),
+          'Without an updater, the dialog explains how to update manually');
+      }
       await shotState(filename);
       await button('Close', dialog(title)).click();
     }

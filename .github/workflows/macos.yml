@@ -25,29 +25,35 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
+      - name: Identify the download by its Mac workflow run number
+        run: |
+          version=$(node scripts/release-info.ts version "$GITHUB_RUN_NUMBER")
+          npm pkg set version="$version"
       - run: npm run build
-      - name: Package unsigned Intel app
+      - name: Package and verify unsigned Intel app
+        id: package
         run: |
           options=(--mac dir --x64 --publish never -c.mac.identity=null)
+          product=Builderr
           if [[ "$WB_TEST_BUILD" == true ]]; then
+            product="Builderr Test"
             options+=(
               -c.appId=com.ole292.builderr.test
-              -c.productName="Builderr Test"
+              -c.productName="$product"
               -c.extraMetadata.name=builderr-test
-              -c.extraMetadata.productName="Builderr Test"
+              -c.extraMetadata.productName="$product"
             )
           fi
           npx electron-builder "${options[@]}"
-      - name: Verify architecture and preserve app permissions and symlinks
-        env:
-          PRODUCT: ${{ github.event_name == 'pull_request' && 'Builderr Test' || 'Builderr' }}
-        run: |
-          app="release/mac/$PRODUCT.app"
-          lipo "$app/Contents/MacOS/$PRODUCT" -verify_arch x86_64
-          ditto -c -k --keepParent "$app" "$PRODUCT.zip"
+          app="release/mac/$product.app"
+          lipo "$app/Contents/MacOS/$product" -verify_arch x86_64
+          # Preserve executable permissions and symlinks inside the artifact.
+          ditto -c -k --keepParent "$app" "$product.zip"
+          echo "archive=$product.zip" >> "$GITHUB_OUTPUT"
+          echo "artifact=${product// /-}-Mac-x64" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
         with:
-          name: ${{ github.event_name == 'pull_request' && 'Builderr-Test-Mac-x64' || 'Builderr-Mac-x64' }}
-          path: 'Builderr*.zip'
+          name: ${{ steps.package.outputs.artifact }}
+          path: ${{ steps.package.outputs.archive }}
           if-no-files-found: error
           compression-level: 0

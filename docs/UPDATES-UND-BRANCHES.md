@@ -20,7 +20,7 @@ Das Programm heißt bis M5.0 noch „Worldbuilding“ und danach **„Builderr�
 
 **Merke:** Du arbeitest nie selbst auf einem Branch. Du mergst nur Pull Requests, und zwar immer in den Branch, der im PR als Ziel steht (`m4`, `m5` oder `main`).
 
-## Zwei Arten von Installern (ab M5.0)
+## Zwei Arten von Windows-Installern (ab M5.0)
 
 | | Normale Version | Testversion (Test Build) |
 |---|---|---|
@@ -103,8 +103,10 @@ Sequoia), wähle nach dem Öffnungsversuch unter **Systemeinstellungen → Daten
 vertrauten Download aus dem eigenen Workflow.
 
 Es gibt weder einen Mac-Release noch automatische Updates. Erscheint nach einem
-Server-Update **„App needs update“**, beende Builderr, lade die aktuelle Version
-aus `main` wie oben herunter und ersetze die App in „Programme“.
+Server-Update **„Please update Builderr“**, beende Builderr, lade die aktuelle Version
+aus `main` wie oben herunter und ersetze die App in „Programme“. Auf dem
+Startbildschirm entspricht die letzte Zahl der Version der Laufnummer des
+Mac-Workflows. Windows zählt seine Versionen getrennt.
 
 ### Mac-Check nach dem Merge
 
@@ -112,4 +114,4 @@ aus `main` wie oben herunter und ersetze die App in „Programme“.
 2. Verbinde dich mit dem echten Server und melde dich an.
 3. Öffne deine Welt und darin einen Eintrag.
 4. Schreibe einen Satz und warte, bis er gespeichert ist.
-5. Beende Builderr vollständig (⌘Q), starte es neu und prüfe im Eintrag, ob der Satz noch da ist.
+5. Schließe Builderr über das × oben rechts, starte es neu und prüfe im Eintrag, ob der Satz noch da ist.

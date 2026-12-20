@@ -4,6 +4,7 @@ import type { AccountRef, ServerListing, WorldMembers } from '../../../shared/se
 import { api, codeOf } from '../api/client';
 import { errorText, t } from '../i18n/i18n';
 import { Button, Dialog, Input } from '../ui/components';
+import { useCanCheckForUpdates } from './AppUpdates';
 
 export function ServerSelect({ label, value, onChange, children, disabled }: {
   label: string; value: string; onChange: (value: string) => void; children: ReactNode; disabled?: boolean;
@@ -50,11 +51,13 @@ export function ConnectServerDialog({ defaultName, onConnected, onClose }: {
     }
   };
 
+  const canCheckForUpdates = useCanCheckForUpdates();
   const oldServer = error === 'server_needs_update';
   if (oldServer || error === 'app_needs_update') {
+    const appMessage = canCheckForUpdates ? 'server.appOldBody' : 'server.appOldManualBody';
     return <Dialog title={t(oldServer ? 'server.serverOld' : 'server.appOld')} onClose={onClose}
       actions={<Button variant="primary" onClick={onClose}>{t('server.close')}</Button>}>
-      <p>{t(oldServer ? 'server.serverOldBody' : 'server.appOldBody', { address })}</p>
+      <p>{t(oldServer ? 'server.serverOldBody' : appMessage, { address })}</p>
     </Dialog>;
   }
 
