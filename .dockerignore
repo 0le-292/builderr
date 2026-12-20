@@ -14,3 +14,5 @@
 !src/renderer/src/
 !src/renderer/src/i18n/
 !src/renderer/src/i18n/en.json
+!src/renderer/src/i18n/i18n.ts
+!src/renderer/src/i18n/time-span.ts
