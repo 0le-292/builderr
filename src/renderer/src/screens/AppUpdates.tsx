@@ -149,6 +149,10 @@ function UpdateControls({ state, startScreen = false }: { state: AppUpdateState;
   );
 }
 
+export function useCanCheckForUpdates(): boolean {
+  return useContext(UpdateContext)?.availability === 'enabled';
+}
+
 export function AppUpdateSettings() {
   const state = useContext(UpdateContext);
   if (!state) return null;

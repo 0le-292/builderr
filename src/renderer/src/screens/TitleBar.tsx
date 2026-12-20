@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { t } from '../i18n/i18n';
+import { shortcutText, t } from '../i18n/i18n';
 import { Button, Icon, Keys } from '../ui/components';
 
 interface Props {
@@ -38,7 +38,7 @@ export function TitleBar({ worldControls, children }: Props) {
           aria-label={t('search.open')} aria-keyshortcuts="Control+k Meta+k" disabled={!worldControls.onSearch}>
           <span className="wb-input-icon"><Icon name="search" /></span>
           <span className="title-search-label">{t('search.open')}</span>
-          <Keys keys={[t('search.keyCtrl'), t('search.keyK')]} />
+          <Keys keys={[shortcutText('search.keyCtrl'), t('search.keyK')]} />
         </button>
       )}
       <div className="title-bar-actions">

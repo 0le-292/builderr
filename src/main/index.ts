@@ -17,6 +17,7 @@ import { remoteWorldKey } from '../server/connected-servers';
 import { isWebAddress } from '../shared/web-address';
 import { startServer, type RunningServer } from '../server/index';
 import { AppUpdates } from '../server/app-updates';
+import { appMenuTemplate } from './app-menu';
 import { IPC } from '../preload/channels';
 import { IS_TEST_BUILD, TEST_BUILD_DATA_FOLDER } from './build-info';
 import { screenshotUpdateSource, windowsUpdateSource } from './update-source';
@@ -43,7 +44,8 @@ function updateSource() {
 }
 
 async function start(): Promise<void> {
-  Menu.setApplicationMenu(null);
+  const menu = appMenuTemplate(process.platform);
+  Menu.setApplicationMenu(menu ? Menu.buildFromTemplate(menu) : null);
 
   const token = randomBytes(32).toString('hex');
   const devUrl = process.env.ELECTRON_RENDERER_URL;
