@@ -126,7 +126,10 @@ it('formats editor nodes, missing targets and file names', () => {
     { type: 'table', content: [{ type: 'tableRow', content: [{ type: 'tableCell', content: [text] }] }] },
     { type: 'mention', attrs: { id: 'gone', deletedName: 'Old' } },
     { type: 'inlineImage', attrs: { caption: 'Sky' } }, { type: 'inlineImage' },
-  ] }, () => undefined)).toBe('| **value** |\n| --- |\n\nOld\n\n_Image: Sky_\n\n_Image_');
+    { type: 'heading', attrs: { level: 2 }, content: [{ type: 'text', text: 'Ports' }] },
+    { type: 'paragraph', content: [{ type: 'text', text: '- not a list' }] },
+    { type: 'paragraph', content: [{ type: 'text', text: '1. not a list either' }] },
+  ] }, () => undefined)).toBe('| **value** |\n| --- |\n\nOld\n\n_Image: Sky_\n\n_Image_\n\n### Ports\n\n\\- not a list\n\n1\\. not a list either');
 });
 
 it('refuses public and unrelated targets before reading entries or writing', async () => {
@@ -228,7 +231,10 @@ it('waits five quiet minutes, at most thirty busy minutes, and retries failures'
   expect(due(41, 70)).toBe(false);
   expect(due(41, 71)).toBe(true);
   clock.finished(false, 71 * 60000);
-  expect(due(42, 72)).toBe(true);
+  // After a failure a change still waits five quiet minutes, so typing never commits every minute.
+  expect(due(42, 72)).toBe(false);
+  expect(due(43, 73)).toBe(false);
+  expect(due(43, 78)).toBe(true);
 });
 
 it('keeps allowed web links and a visible fallback for lost mentions', () => {

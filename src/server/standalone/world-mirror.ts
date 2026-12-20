@@ -35,14 +35,14 @@ export class MirrorSchedule {
   private retry = Infinity;
 
   due(version: string, now: number) {
-    const changedAfterFailure = version !== this.previous && this.retry !== Infinity;
     const startup = this.previous === undefined;
     if (version !== this.previous) {
       this.previous = version;
       this.first ??= now;
       this.last = now;
     }
-    return startup || changedAfterFailure || now >= this.retry || (this.first !== undefined &&
+    // After a failure, new changes still wait for the quiet period (no commit per minute while typing).
+    return startup || now >= this.retry || (this.first !== undefined &&
       (now - this.first >= 30 * minute || now - this.last >= 5 * minute));
   }
 

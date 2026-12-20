@@ -47,7 +47,8 @@ export function markdown(node: TextNode, mention: (id: string) => string | undef
     case 'mention': return mention(String(attrs?.id)) ?? escape(deletedNameOf(node) ?? en.editor.deletedEntry);
     case 'inlineImage': return '_' + labels.image + (attrs?.caption ? ': ' + escape(String(attrs.caption)) : '') + '_';
     case 'hardBreak': return '  \n';
-    case 'heading': return '#'.repeat(Math.min(6, Math.max(1, Number(attrs?.level) || 1))) + ' ' + inline;
+    // The editor starts at level 2, the file's own sections too. Text headings sit one level below "## Text".
+    case 'heading': return '#'.repeat(Math.min(6, Math.max(2, Number(attrs?.level) || 2) + 1)) + ' ' + inline;
     case 'horizontalRule': return '---';
     case 'blockquote': return blocks.replace(/^/gm, '> ');
     case 'bulletList':
@@ -59,7 +60,8 @@ export function markdown(node: TextNode, mention: (id: string) => string | undef
     case 'table':
       parts.splice(1, 0, '|' + ' --- |'.repeat(children[0]?.content?.length ?? 0));
       return parts.join('\n');
-    case 'paragraph': return inline;
+    // A sentence starting with "- " or "1. " must stay a sentence, not turn into a list.
+    case 'paragraph': return inline.replace(/^([-+])(?= |$)/, '\\$1').replace(/^(\d+)([.)])(?= |$)/, '$1\\$2');
     default: return blocks;
   }
 }
