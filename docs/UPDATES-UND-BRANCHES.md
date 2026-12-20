@@ -87,3 +87,29 @@ Einmalig nach dem Umzug:
 **Geht beim Update etwas verloren?** Nein. Vor dem Installieren speichert das Programm wie beim normalen Schließen. Klappt das nicht, fragt es „Close anyway / Keep open“. Deine Welten liegen in ihren Ordnern und werden vom Update nicht angefasst.
 
 **Ist im öffentlichen Repo etwas Privates?** Nein, das wurde vor dem Umzug geprüft: keine Zugangsdaten, keine echten Namen, keine persönlichen Pfade. Die Commit-Adressen wurden ersetzt. Eure echte Welt liegt nie im Repo.
+
+## Schreiben auf dem Intel-Mac (ab macOS 13)
+
+Öffne angemeldet auf GitHub [Actions → macOS (Intel)](https://github.com/0le-292/builderr/actions/workflows/macos.yml).
+Wähle den letzten erfolgreichen **Push auf `main`** und lade unter **Artifacts**
+`Builderr-Mac-x64` herunter. Entpacke die ZIP-Datei und die darin enthaltene
+`Builderr.zip`. Ziehe `Builderr.app` nach „Programme“. Pull Requests liefern
+`Builderr-Test-Mac-x64` für den Test-Server. Damit erreichst du die echte Welt nicht.
+
+Die App ist unsigniert und hat keinen offiziellen Mac-Support. Öffne sie beim
+ersten Start per Rechtsklick → Öffnen. Blockiert macOS den Start (etwa unter
+Sequoia), wähle nach dem Öffnungsversuch unter **Systemeinstellungen → Datenschutz
+& Sicherheit** bei Builderr **„Trotzdem öffnen“**. Bestätige das nur für den
+vertrauten Download aus dem eigenen Workflow.
+
+Es gibt weder einen Mac-Release noch automatische Updates. Erscheint nach einem
+Server-Update **„App needs update“**, beende Builderr, lade die aktuelle Version
+aus `main` wie oben herunter und ersetze die App in „Programme“.
+
+### Mac-Check nach dem Merge
+
+1. Öffne Builderr aus „Programme“.
+2. Verbinde dich mit dem echten Server und melde dich an.
+3. Öffne deine Welt und darin einen Eintrag.
+4. Schreibe einen Satz und warte, bis er gespeichert ist.
+5. Beende Builderr vollständig (⌘Q), starte es neu und prüfe im Eintrag, ob der Satz noch da ist.

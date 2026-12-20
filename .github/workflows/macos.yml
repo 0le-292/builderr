@@ -1,0 +1,53 @@
+name: macOS (Intel)
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    # Install native dependencies (especially Sharp) for the target CPU.
+    runs-on: macos-15-intel
+    env:
+      WB_TEST_BUILD: ${{ github.event_name == 'pull_request' }}
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - name: Package unsigned Intel app
+        run: |
+          options=(--mac dir --x64 --publish never -c.mac.identity=null)
+          if [[ "$WB_TEST_BUILD" == true ]]; then
+            options+=(
+              -c.appId=com.ole292.builderr.test
+              -c.productName="Builderr Test"
+              -c.extraMetadata.name=builderr-test
+              -c.extraMetadata.productName="Builderr Test"
+            )
+          fi
+          npx electron-builder "${options[@]}"
+      - name: Verify architecture and preserve app permissions and symlinks
+        env:
+          PRODUCT: ${{ github.event_name == 'pull_request' && 'Builderr Test' || 'Builderr' }}
+        run: |
+          app="release/mac/$PRODUCT.app"
+          lipo -verify_arch x86_64 "$app/Contents/MacOS/$PRODUCT"
+          ditto -c -k --keepParent "$app" "$PRODUCT.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ github.event_name == 'pull_request' && 'Builderr-Test-Mac-x64' || 'Builderr-Mac-x64' }}
+          path: 'Builderr*.zip'
+          if-no-files-found: error
+          compression-level: 0
