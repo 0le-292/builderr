@@ -29,3 +29,39 @@ Lege einen zweiten Stack `builderr-test` mit [docker-compose.test.yml](docker-co
 ## Passwort zurücksetzen
 
 Öffne für den Builderr-Container **Console** in Portainer und führe `builderr reset-password <E-Mail>` aus. Der Befehl zeigt ein neues Passwort an und beendet alle bisherigen Anmeldungen dieses Kontos. Das neue Passwort bleibt gültig, bis es erneut zurückgesetzt wird. Gib es nur an den betreffenden Autor weiter.
+
+## World Mirror einrichten
+
+Der Server schreibt ausgewählte Welten als Markdown auf GitHub. **Verwende ein eigenes privates Repo nur für den Spiegel.** Builderr löscht auf dem Zielbranch alle Dateien, die es nicht selbst erzeugt. Bearbeite die Welt ausschließlich in Builderr. Einträge im Papierkorb, Bilder und Karten fehlen im Spiegel. Frühere Inhalte bleiben in der Git-Historie erhalten, auch wenn du den Zugriff abschaltest. Behalte deine Sicherungen.
+
+### Erst am Test-Server ausprobieren
+
+1. Klicke auf GitHub oben rechts auf **+ → New repository**. Wähle den Besitzer, gib als **Repository name** etwa `worldbuilding-stand-test` ein und wähle **Private**. Lass README, .gitignore und Lizenz aus. Klicke auf **Create repository**.
+2. Öffne dein Profilbild → **Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token**. Vergib einen Namen, etwa `Builderr Test`. Wähle unter **Expiration** den Wert **No expiration** und unter **Resource owner** den Besitzer des Repos. Wähle bei **Repository access → Only select repositories** ausschließlich das neue Repo. Klicke auf **Permissions → Add permissions → Repository → Contents** und stelle **Read and write** ein. Lass die übrigen Rechte unverändert. Klicke auf **Generate token**, bestätige und kopiere den Token. Gib ihn keiner KI.
+3. Öffne in Portainer **Stacks → builderr-test → Editor**. Füge unter **Environment variables → Add an environment variable** den Namen `MIRROR_TOKEN` und als Wert den kopierten Token ein. Entferne im Dienst `builderr-test` unter `environment` das Kommentarzeichen vor `MIRROR_REPO` und `MIRROR_TOKEN` wie in der [Testvorlage](docker-compose.test.yml). Ersetze `besitzer` und den Repo-Namen. Lass `${MIRROR_TOKEN}` im Editor stehen. Klicke auf **Update the stack → Update**. Bis die Kennungen eingetragen sind, bleibt der Spiegel aus.
+4. Öffne **Containers → builderr-test → Logs**. Kopiere unter **Server worlds** die ganze Kennung neben Kethra Reach. Bei **AI Access off** muss der Owner in den Welteinstellungen **Allow AI Access** einschalten. Öffne wieder **Stacks → builderr-test → Editor**. Aktiviere die Zeile `MIRROR_WORLDS` und ersetze den Beispielwert durch die Kennung. Trenne mehrere Kennungen mit Kommas. Klicke auf **Update the stack → Update**. Kontrolliere im Log den Status **mirrored**. **not listed** bedeutet, dass die Welt nicht ausgewählt oder der Spiegel aus ist.
+5. Öffne nach ein bis zwei Minuten das Repo auf GitHub. Beim leeren Repo legt GitHub zuerst die Datei `.builderr-mirror` in einem eigenen Commit an. Der erste Datenlauf schreibt die README und die Weltordner. Standardmäßig gilt der Standardbranch. Mit `MIRROR_BRANCH` kannst du einen anderen Branch wählen. Trage dafür den Namen schon beim ersten Start ein. Dann bleibt auf dem Standardbranch nur das Kennzeichen. Bei einem bereits eingerichteten Repo lege den neuen Branch zuerst auf GitHub über die Branch-Auswahl aus dem Spiegelbranch an. Andere Branches bleiben auf ihrem alten Stand.
+6. Folge in der README dem Link zur Welt. Prüfe bei Kethra IV die Links auf andere Einträge. Ändere einen Satz in Builderr und prüfe nach spätestens sechs Minuten den neuen Commit. Bei laufender Arbeit bündelt der Server Änderungen bis zu 30 Minuten. Ohne inhaltliche Änderung bleibt der Zeitstempel des letzten veröffentlichten Stands erhalten. Teste auch Papierkorb, Wiederherstellen und das Abschalten von **Allow AI Access**. Beim nächsten Lauf verschwindet dann der ganze Weltordner.
+7. Wiederhole die Schritte für **builderr** mit dem [Hauptstack](docker-compose.yml), einem eigenen privaten Repo wie `worldbuilding-stand`, einem neuen Token und den Kennungen aus dessen Log. Teile niemals Repo oder Token zwischen Test und Produktion.
+
+### KIs lesen lassen
+
+- **ChatGPT** → Profil → **Settings → Apps → GitHub → Connect** bzw. **Manage**. Öffne die GitHub-Konfiguration und füge bei **Only select repositories** das Spiegel-Repo hinzu. Speichere mit **Save**.
+- **Claude** → **Projects** → Projekt öffnen → **Add content → GitHub**. Verbinde GitHub und wähle Repo und Dateien aus. Aktualisiere die Projektdateien bei Bedarf über **Sync**.
+- **Codex Cloud** → GitHub → Profilbild → **Settings → Applications → Installed GitHub Apps** → bei der Codex-Verbindung **Configure**. Nimm das Spiegel-Repo in **Only select repositories** auf und klicke **Save**.
+
+Teste mit „Lies im Repo worldbuilding-stand die README und nenne mir die Present der Welt.“ Alle mit Repo-Zugriff können alle gespiegelten Welten und frühere Commits lesen.
+
+### Fehler im Container-Log
+
+| Meldung | Was du tun kannst |
+|---|---|
+| World Mirror off | Prüfe alle drei Pflichtvariablen und den Token-Wert in Portainer. |
+| repository must be private | Stoppe die Einrichtung und prüfe den Repo-Namen. Wähle ein privates Ziel. |
+| 401/403/404 | Prüfe Besitzer, Repo, Token und Contents-Schreibrecht. Ersetze einen ungültigen Token in Portainer. |
+| Target is not a World Mirror | Prüfe Repo und Branch. Wähle ein neues leeres Repo oder einen Spiegel mit Kennzeichen. Füge das Kennzeichen niemals von Hand in ein fremdes Repo ein. |
+| unknown world | Kopiere die Kennung erneut aus dem Log dieses Servers. |
+| GitHub unreachable / rate limit | Prüfe Netz und DNS oder warte auf das nächste GitHub-Zeitfenster. |
+| branch changed again | Prüfe, ob ein zweiter Server oder eine andere Person auf denselben Branch schreibt. |
+
+Nach einem Fehler versucht es der Server bei der nächsten Änderung oder spätestens nach 30 Minuten erneut. Fehlt eine Pflichtvariable, stoppt die Übertragung. Bereits veröffentlichte Dateien bleiben dann bestehen.

@@ -1,0 +1,214 @@
+import { createHash } from 'node:crypto';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { inflateRawSync } from 'node:zlib';
+import { expect, it } from 'vitest';
+import { markdown, renderWorld, slug } from '../src/server/mirror-markdown';
+import { openServerDb } from '../src/server/standalone/db';
+import { MirrorSchedule, scheduleMirror } from '../src/server/standalone/world-mirror';
+import { publish } from '../src/server/standalone/mirror-github';
+import { tempDir } from './helpers';
+
+const id = '390cb655-6ed8-4edd-8ec3-b321466ed29b';
+const config = { repo: 'test/mirror', token: 'secret-token' };
+const env = { MIRROR_REPO: config.repo, MIRROR_TOKEN: config.token, MIRROR_WORLDS: id };
+
+function kethra() {
+  const dir = tempDir();
+  const server = openServerDb(join(dir, 'server.sqlite'));
+  server.exec("INSERT INTO account VALUES ('a','Writer','test@example.org','',1,'')");
+  server.prepare("INSERT INTO world VALUES (?,?, 'a','')").run(id, id);
+  server.close();
+  const folder = join(dir, 'worlds', id);
+  mkdirSync(folder, { recursive: true });
+  const path = join(folder, 'world.sqlite');
+  // The first member of this fixture is the deflated database.
+  const zip = readFileSync('docs/abnahme/kethra-reach.zip');
+  expect(zip.toString('utf8', 30, 30 + zip.readUInt16LE(26))).toBe('Kethra Reach/world.sqlite');
+  writeFileSync(path, inflateRawSync(zip.subarray(30 + zip.readUInt16LE(26) + zip.readUInt16LE(28))));
+  return { dir, path };
+}
+
+function github() {
+  const files = new Map<string, string>();
+  const writes: string[] = [];
+  const messages: string[] = [];
+  const sha = (s: string) => createHash('sha1').update('blob ' + Buffer.byteLength(s) + '\0' + s).digest('hex');
+  let pending = new Map<string, string>();
+  const state = { private: true, conflicts: 0 };
+  const request: typeof fetch = async (input, init) => {
+    const path = String(input).split(config.repo)[1]!;
+    if (init?.method !== 'GET') writes.push(path);
+    const body = JSON.parse(String(init?.body ?? '{}'));
+    const json = (data: unknown, status = 200) => Response.json(data, { status });
+    if (!path) return json({ private: state.private, default_branch: 'main' });
+    if (path === '/git/ref/heads/main' || path === '/git/ref/heads/test/data') return files.size ? json({ object: { sha: 'head' } }) : json({}, 409);
+    if (path === '/commits?per_page=1') return json({}, 409);
+    if (path === '/contents/.builderr-mirror') {
+      files.set('.builderr-mirror', Buffer.from(body.content, 'base64').toString());
+      return json({ commit: { sha: 'initial' } });
+    }
+    if (path === '/git/refs' && body.ref === 'refs/heads/test/data' && body.sha === 'initial') return json({});
+    if (path === '/git/commits/head') return json({ sha: 'head', tree: { sha: 'old' } });
+    if (path === '/git/trees/old?recursive=1') return json({
+      tree: [...files].map(([path, text]) => ({ path, sha: sha(text), type: 'blob', mode: '100644' })),
+    });
+    if (path.startsWith('/git/blobs/')) {
+      const content = [...files.values()].find(s => path.endsWith(sha(s)))!;
+      return json({ content: Buffer.from(content).toString('base64') });
+    }
+    if (path === '/git/trees') {
+      pending = new Map();
+      for (const item of body.tree) pending.set(item.path, item.content ?? files.get(item.path)!);
+      return json({ sha: 'next' });
+    }
+    if (path === '/git/commits') {
+      messages.push(body.message);
+      return json({ sha: 'commit' });
+    }
+    if ((path === '/git/refs/heads/main' || path === '/git/refs/heads/test/data') && body.force === false) {
+      if (state.conflicts-- > 0) return json({}, 422);
+      files.clear();
+      for (const [key, value] of pending) files.set(key, value);
+      return json({});
+    }
+    return json({}, 500);
+  };
+  return { files, messages, writes, state, request };
+}
+
+it('renders all active Kethra entries in under a second, including page details', () => {
+  const { path } = kethra();
+  const db = new DatabaseSync(path);
+  try {
+    const world = { id, path, name: 'Kethra Reach', present: { value: 1586052403200, granularity: 'year' as const },
+      eraSuffix: 'GZ', allowAiAccess: true };
+    const start = performance.now();
+    const { files } = renderWorld(db, world, 'now');
+    expect(performance.now() - start).toBeLessThan(1000);
+    expect(files.size).toBe(72);
+    expect(files.get('README.md')).toContain('Character: 29');
+    const all = [...files.values()].join('\n');
+    for (const s of ['Admiral', 'rumor', 'adopted', 'Ended', 'via parents', 'earlier:', 'GZ', 'Mentioned in', '](../places/']) {
+      expect(all.includes(s), s).toBe(true);
+    }
+    db.exec("INSERT INTO entry_type VALUES ('custom','note','Memo',99); UPDATE entry SET type_id='custom' WHERE type_id='note'");
+    for (const [type, field, value] of [['life-form','sapient',false],['place','gravity',1.25],['character','occupation','Sailor']] as const) {
+      db.prepare('INSERT OR REPLACE INTO field_value SELECT id, ?, ? FROM entry WHERE type_id=? AND trashed_at IS NULL LIMIT 1')
+        .run(type + '.' + field, JSON.stringify(value), type);
+    }
+    const updated = renderWorld(db, world, 'later').files;
+    expect([...updated].some(([p,s]) => p.startsWith('notes/') && s.includes('type: "Memo"'))).toBe(true);
+    for (const s of [': no', '1.25 g', 'Sailor', 'Galaxy']) expect([...updated.values()].some(v => v.includes(s)), s).toBe(true);
+  } finally { db.close(); }
+});
+
+it('formats editor nodes, missing targets and file names', () => {
+  expect(slug(' ÄÖÜ / ß!')).toBe('aeoeue-ss');
+  expect(slug('x'.repeat(90))).toHaveLength(60);
+  const text = { type: 'text', text: 'value', marks: [{ type: 'bold' }] };
+  expect(markdown({ type: 'doc', content: [
+    { type: 'table', content: [{ type: 'tableRow', content: [{ type: 'tableCell', content: [text] }] }] },
+    { type: 'mention', attrs: { id: 'gone', deletedName: 'Old' } },
+    { type: 'inlineImage', attrs: { caption: 'Sky' } }, { type: 'inlineImage' },
+  ] }, () => undefined)).toBe('| **value** |\n| --- |\n\nOld\n\n_Image: Sky_\n\n_Image_');
+});
+
+it('refuses public and unrelated targets before reading entries or writing', async () => {
+  const git = github();
+  git.state.private = false;
+  const render = () => { throw new Error('unexpected'); };
+  await expect(publish(config, render, git.request)).rejects.toThrow('private');
+  git.state.private = true;
+  git.files.set('README.md', 'other');
+  await expect(publish(config, render, git.request)).rejects.toThrow('not a World Mirror');
+  expect(git.writes).toEqual([]);
+});
+
+it('initializes, retries a moved branch once, skips unchanged runs and removes stale files', async () => {
+  const git = github();
+  const { dir, path } = kethra();
+  const lines: string[] = [];
+  const run = (worlds = id) => scheduleMirror(dir, { ...env, MIRROR_WORLDS: worlds }, s => lines.push(s), git.request)();
+  git.state.conflicts = 1;
+  await run();
+  expect(lines.join(' ')).toContain('Kethra Reach · ' + id + ' · mirrored');
+  expect(git.files.has('.builderr-mirror')).toBe(true);
+  expect(git.messages).toHaveLength(2);
+  expect(git.messages[1]).toContain('Kethra Reach: 0 changed, 71 added, 0 removed');
+  await run();
+  expect(git.messages).toHaveLength(2);
+  const edit = (sql: string) => {
+    const db = new DatabaseSync(path);
+    try { db.exec(sql); } finally { db.close(); }
+  };
+  const has = (part: string) => [...git.files.keys()].some(p => p.includes(part));
+  edit("UPDATE entry SET name='New Name' WHERE name='Kethra IV'");
+  await run();
+  expect(has('kethra-iv--')).toBe(false);
+  const port = () => [...git.files].find(([p]) => p.includes('port-vale--'))![1];
+  expect(port()).toContain('[New Name](../places/new-name--');
+  edit("UPDATE entry SET trashed_at='now', trashed_by='legacy:kethra-mara' WHERE name='New Name'");
+  await run();
+  expect(has('new-name--')).toBe(false);
+  expect(port()).toContain('on New Name.');
+  edit("UPDATE entry SET trashed_at=NULL, trashed_by=NULL WHERE name='New Name'");
+  await run();
+  expect(has('new-name--')).toBe(true);
+  await run('missing');
+  expect(git.files.size).toBe(2);
+  expect(lines.join(' ')).toContain('unknown world missing');
+  await run();
+  edit('UPDATE world SET allow_ai_access=0');
+  await run();
+  expect(git.files.size).toBe(2);
+  expect(lines.join(' ')).toContain('AI Access off');
+  expect(git.messages.at(-1)).toContain('Kethra Reach: 0 changed, 0 added, 71 removed');
+});
+
+it('ignores only the timestamp, honors a custom branch and stops after two conflicts', async () => {
+  const git = github();
+
+  const run = (time: string, count = 1) => publish({ ...config, branch: 'test/data' }, () => [{
+    name: 'Test', folder: 'test--12345678',
+    files: new Map([['README.md', '- Last mirrored: ' + time + '\n- Character: ' + count]]),
+  }], git.request);
+  expect(await run('today')).toBe('initialized');
+  expect(git.writes).toContain('/git/refs');
+  expect(await run('today')).toBe('published');
+  expect(git.writes).toContain('/git/refs/heads/test/data');
+  expect(await run('tomorrow')).toBe('unchanged');
+  git.state.conflicts = 2;
+  await expect(run('tomorrow', 2)).rejects.toThrow('branch changed again');
+  expect(git.messages).toHaveLength(3);
+});
+
+it.each([401, 403, 404, 429])('reports HTTP %i without echoing the response', async status => {
+  const request = async () => new Response(config.token, { status });
+  await expect(publish(config, () => [], request)).rejects.toThrow(status === 429 ? 'rate limit' : 'permission');
+});
+
+it('logs network errors without leaking credentials', async () => {
+  const lines: string[] = [];
+  await scheduleMirror(kethra().dir, env, s => lines.push(s), async () => { throw new Error(config.token); })();
+  expect(lines.join(' ')).toContain('unreachable');
+  expect(lines.join(' ')).not.toContain(config.token);
+});
+
+it('waits five quiet minutes, at most thirty busy minutes, and retries failures', () => {
+  const clock = new MirrorSchedule();
+  const due = (version: number, minute: number) => clock.due(String(version), minute * 60000);
+  expect(due(0, 0)).toBe(true);
+  clock.finished(true,0);
+  expect(due(1, 1)).toBe(false);
+  expect(due(2, 5)).toBe(false);
+  expect(due(2, 9)).toBe(false);
+  expect(due(2, 10)).toBe(true);
+  clock.finished(true,600000);
+  for (let n = 11; n < 41; n++) expect(due(n, n)).toBe(false);
+  expect(due(41, 41)).toBe(true);
+  clock.finished(false,41 * 60000);
+  expect(due(41, 70)).toBe(false);
+  expect(due(41, 71)).toBe(true);
+});

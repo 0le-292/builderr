@@ -14,6 +14,11 @@ services:
       # Minute, Stunde, Tag, Monat, Wochentag. Standard ist täglich um 03:00.
       BACKUP_SCHEDULE: "0 3 * * *"
       BACKUP_KEEP: "14"
+      # Optionaler World Mirror. Token in Portainer unter Environment variables setzen.
+      # MIRROR_REPO: "besitzer/worldbuilding-stand"
+      # MIRROR_TOKEN: "${MIRROR_TOKEN}"
+      # MIRROR_WORLDS: "kennung1,kennung2"
+      # MIRROR_BRANCH: "main"
     labels:
       # Für Updates nur per Hand den Wert auf "false" setzen.
       com.centurylinklabs.watchtower.enable: "true"
