@@ -43,7 +43,7 @@ jobs:
           PRODUCT: ${{ github.event_name == 'pull_request' && 'Builderr Test' || 'Builderr' }}
         run: |
           app="release/mac/$PRODUCT.app"
-          lipo -verify_arch x86_64 "$app/Contents/MacOS/$PRODUCT"
+          lipo "$app/Contents/MacOS/$PRODUCT" -verify_arch x86_64
           ditto -c -k --keepParent "$app" "$PRODUCT.zip"
       - uses: actions/upload-artifact@v4
         with:
