@@ -363,10 +363,13 @@ _Avoid_: Upgrade, Patch
 Einstellung des Programms: Ist sie an, sucht es bei jedem Start einmal nach einem **App Update** und lädt es still herunter. Installiert wird erst beim nächsten Neustart.
 
 **Release** (Release):
-Eine veröffentlichte Version des Programms auf der Releases-Seite des Repos, mit Versionsnummer `0.<Meilenstein>.<Laufnummer>` (z. B. `v0.5.17`), Installer und Release-Notiz (Titel der Pull Requests seit dem vorigen Release). Entsteht aus jedem Merge auf `main`. „Version“ meint hier immer die Programmversion, nie eine **Revision** eines Texts.
+Eine veröffentlichte Version des Programms auf der Releases-Seite des Repos, mit Versionsnummer `0.<Meilenstein>.<Laufnummer>` (z. B. `v0.5.17`), Installer und Release-Notiz (Titel der Pull Requests seit dem vorigen Release). Entsteht aus jedem Merge auf `main`. „Version“ meint hier immer die Programmversion, nie eine **Revision** eines Texts. Ein **Mac Build** ist kein Release.
+
+**Mac Build** (Mac-Version):
+Ein normales Builderr für einen Intel-Mac, das bei jedem Merge auf `main` entsteht, nur als Download auf der Seite des Workflow-Laufs (Artifact `Builderr-Mac-x64`). Unsigniert, ohne **Release** und ohne **App Updates**: Neue Versionen lädt man von Hand. Kein offizieller Mac-Support. Seine Versionsnummer zählt die Mac-Läufe, getrennt von Windows.
 
 **Test Build** (Testversion):
-Ein Installer aus einem Pull Request, gedacht für eine Abnahme. Installiert sich als eigenes Programm „Builderr Test“ neben der normalen Installation und sucht keine **App Updates**.
+Ein Installer aus einem Pull Request, gedacht für eine Abnahme (auf dem Mac eine gepackte App statt eines Installers). Installiert sich als eigenes Programm „Builderr Test“ neben der normalen Installation und sucht keine **App Updates**.
 
 **AI Access** (KI-Zugriff):
 Ein Zugang, über den eine KI des **Author** die geöffnete **World** als Sparringspartner **nur lesen** kann, solange sein Programm läuft. Jeder **Author** schaltet ihn in seinem Programm ein (Standard: aus). Der **Owner** einer **Server World** kann ihn für alle **Members** dieser **World** verbieten.

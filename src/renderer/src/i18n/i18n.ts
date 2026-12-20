@@ -20,6 +20,22 @@ export function t(key: TextKey, params: Record<string, string | number> = {}): s
   return value.replace(/\{(\w+)\}/g, (_, name: string) => String(params[name] ?? `{${name}}`));
 }
 
+/** True when the program runs on a Mac (shortcuts use ⌘ instead of Ctrl there). */
+export const IS_MAC = typeof navigator !== 'undefined' && /^Mac/.test(navigator.platform);
+
+/**
+ * Text that names a keyboard shortcut. On a Mac it uses the variant with the same key plus
+ * "Mac" (⌘ instead of Ctrl), if the language file has one (#222).
+ */
+export function shortcutText(key: TextKey, mac: boolean = IS_MAC): string {
+  const macKey = `${key}Mac` as TextKey;
+  if (mac) {
+    const macText = t(macKey);
+    if (macText !== macKey) return macText;
+  }
+  return t(key);
+}
+
 export function errorText(code: ErrorCode, details: ApiErrorDetails = {}): string {
   return t(`errors.${code}` as TextKey, { entries: details.entries?.join(t('app.listSeparator')) ?? '' });
 }

@@ -7,7 +7,7 @@ import type { Editor } from '@tiptap/core';
 import { useEditorState } from '@tiptap/react';
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { normalizeWebAddress } from '../../../shared/web-address';
-import { t } from '../i18n/i18n';
+import { shortcutText, t } from '../i18n/i18n';
 import { Button, Input } from '../ui/components';
 import { requestLinkCard } from './extensions';
 
@@ -169,7 +169,7 @@ export function LinkCard({ editor, frame }: Props) {
       <span className="link-card-url text-ui" title={state.href}>
         {state.href.replace(/^(mailto:|https?:\/\/)/, '').replace(/\/$/, '')}
       </span>
-      <Button variant="ghost" size="sm" icon="external-link" title={t('editor.link.openHint')} onClick={() => openWebLink(state.href)}>
+      <Button variant="ghost" size="sm" icon="external-link" title={shortcutText('editor.link.openHint')} onClick={() => openWebLink(state.href)}>
         {t('editor.link.open')}
       </Button>
       <Button variant="ghost" size="sm" iconOnly icon="pencil" onClick={() => requestLinkCard(editor)}>

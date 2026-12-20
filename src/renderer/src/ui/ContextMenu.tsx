@@ -13,7 +13,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { ContextInfo, EditCommand } from '../../../preload/api';
-import { t } from '../i18n/i18n';
+import { shortcutText, t } from '../i18n/i18n';
 import { Icon } from './components';
 import type { IconName } from './icons';
 
@@ -65,11 +65,11 @@ export function textMenu(info: ContextInfo): MenuEntry[] {
     items.push('separator');
   }
   items.push(
-    { label: t('contextMenu.cut'), hint: t('contextMenu.cutKey'), disabled: !info.canCut, onSelect: () => edit('cut') },
-    { label: t('contextMenu.copy'), hint: t('contextMenu.copyKey'), disabled: !info.canCopy, onSelect: () => edit('copy') },
-    { label: t('contextMenu.paste'), hint: t('contextMenu.pasteKey'), disabled: !info.canPaste, onSelect: () => edit('paste') },
+    { label: t('contextMenu.cut'), hint: shortcutText('contextMenu.cutKey'), disabled: !info.canCut, onSelect: () => edit('cut') },
+    { label: t('contextMenu.copy'), hint: shortcutText('contextMenu.copyKey'), disabled: !info.canCopy, onSelect: () => edit('copy') },
+    { label: t('contextMenu.paste'), hint: shortcutText('contextMenu.pasteKey'), disabled: !info.canPaste, onSelect: () => edit('paste') },
     'separator',
-    { label: t('contextMenu.selectAll'), hint: t('contextMenu.selectAllKey'), disabled: !info.canSelectAll, onSelect: () => edit('selectAll') },
+    { label: t('contextMenu.selectAll'), hint: shortcutText('contextMenu.selectAllKey'), disabled: !info.canSelectAll, onSelect: () => edit('selectAll') },
   );
   return items;
 }

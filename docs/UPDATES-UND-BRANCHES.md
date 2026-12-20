@@ -88,30 +88,47 @@ Einmalig nach dem Umzug:
 
 **Ist im öffentlichen Repo etwas Privates?** Nein, das wurde vor dem Umzug geprüft: keine Zugangsdaten, keine echten Namen, keine persönlichen Pfade. Die Commit-Adressen wurden ersetzt. Eure echte Welt liegt nie im Repo.
 
-## Schreiben auf dem Intel-Mac (ab macOS 13)
+## Builderr auf dem Intel-Mac (ab macOS 13)
 
-Öffne angemeldet auf GitHub [Actions → macOS (Intel)](https://github.com/0le-292/builderr/actions/workflows/macos.yml).
-Wähle den letzten erfolgreichen **Push auf `main`** und lade unter **Artifacts**
-`Builderr-Mac-x64` herunter. Entpacke die ZIP-Datei und die darin enthaltene
-`Builderr.zip`. Ziehe `Builderr.app` nach „Programme“. Pull Requests liefern
-`Builderr-Test-Mac-x64` für den Test-Server. Damit erreichst du die echte Welt nicht.
+Kein offizieller Mac-Support: Die App ist unsigniert, es gibt keinen Mac-Release und keine automatischen Updates. Jeder Merge auf `main` baut aber ein normales Builderr für den Intel-Mac (**Mac Build**), mit dem du in der echten Welt schreiben kannst.
 
-Die App ist unsigniert und hat keinen offiziellen Mac-Support. Öffne sie beim
-ersten Start per Rechtsklick → Öffnen. Blockiert macOS den Start (etwa unter
-Sequoia), wähle nach dem Öffnungsversuch unter **Systemeinstellungen → Datenschutz
-& Sicherheit** bei Builderr **„Trotzdem öffnen“**. Bestätige das nur für den
-vertrauten Download aus dem eigenen Workflow.
+### Herunterladen
 
-Es gibt weder einen Mac-Release noch automatische Updates. Erscheint nach einem
-Server-Update **„Please update Builderr“**, beende Builderr, lade die aktuelle Version
-aus `main` wie oben herunter und ersetze die App in „Programme“. Auf dem
-Startbildschirm entspricht die letzte Zahl der Version der Laufnummer des
-Mac-Workflows. Windows zählt seine Versionen getrennt.
+1. Öffne angemeldet auf GitHub [Actions → macOS (Intel)](https://github.com/0le-292/builderr/actions/workflows/macos.yml).
+2. Wähle den obersten grünen Lauf mit **`main`** (nicht „Pull request“) und lade unten unter **Artifacts** `Builderr-Mac-x64` herunter. Der Download bleibt 90 Tage liegen.
+3. Die Datei ist zweimal gepackt. Doppelklicke, bis `Builderr.app` erscheint (Safari packt die erste Hülle oft schon selbst aus).
+4. Ziehe `Builderr.app` nach „Programme“. Eine ältere Builderr.app dort ersetzt du einfach.
+
+Pull Requests liefern `Builderr-Test-Mac-x64` („Builderr Test“). Das verbindet sich nur mit dem Test-Server, nie mit der echten Welt, und liegt 7 Tage bereit.
+
+### Erster Start unter Sequoia (macOS 15)
+
+Unter Sequoia hilft Rechtsklick → Öffnen nicht mehr. So geht es:
+
+1. Doppelklicke Builderr in „Programme“. macOS meldet, dass es die App nicht prüfen kann. Klicke **Fertig** (nicht „In den Papierkorb“).
+2. Öffne **Systemeinstellungen → Datenschutz & Sicherheit** und scrolle nach unten. Bei „Builderr wurde blockiert …“ klicke **Trotzdem öffnen** und gib dein Mac-Passwort ein. Der Knopf erscheint nur etwa eine Stunde nach dem Startversuch.
+3. Beim nächsten Start fragt macOS noch einmal. Klicke **Trotzdem öffnen**. Danach startet Builderr normal.
+
+Bestätige das nur für den Download aus dem eigenen Workflow. Nach jedem neuen Download fragt macOS eventuell wieder.
+
+**Plan B, falls macOS „ist beschädigt“ meldet** (dann gibt es kein „Trotzdem öffnen“): Öffne das Programm **Terminal**, füge diese eine Zeile ein und drücke Enter. Danach startet Builderr per Doppelklick.
+
+```
+xattr -dr com.apple.quarantine /Applications/Builderr.app
+```
+
+### Bedienung
+
+Oben am Bildschirmrand hat Builderr die üblichen Mac-Menüs (Builderr, Bearbeiten, Fenster). Kopieren, Einfügen, Rückgängig und Beenden gehen mit ⌘C, ⌘V, ⌘Z und ⌘Q. Beim Beenden speichert Builderr wie beim Schließen über das × oben rechts.
+
+### Nach einem Server-Update
+
+Erscheint beim Verbinden **„Please update Builderr“**, beende Builderr und lade die neueste Version wie oben unter „Herunterladen“. Welche du hast, steht auf dem Startbildschirm: Die letzte Zahl der Version ist die Laufnummer des Mac-Workflows. Windows zählt getrennt, Mac 0.5.12 und Windows 0.5.12 sind also nicht derselbe Stand.
 
 ### Mac-Check nach dem Merge
 
-1. Öffne Builderr aus „Programme“.
+1. Öffne Builderr aus „Programme“ (beim ersten Mal wie oben unter „Erster Start“).
 2. Verbinde dich mit dem echten Server und melde dich an.
 3. Öffne deine Welt und darin einen Eintrag.
-4. Schreibe einen Satz und warte, bis er gespeichert ist.
-5. Schließe Builderr über das × oben rechts, starte es neu und prüfe im Eintrag, ob der Satz noch da ist.
+4. Schreibe einen Satz, markiere ihn, kopiere ihn mit ⌘C, füge ihn mit ⌘V noch einmal ein und mache das mit ⌘Z rückgängig.
+5. Beende Builderr mit ⌘Q, starte es neu und prüfe im Eintrag, ob der Satz noch da ist.

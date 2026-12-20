@@ -1,3 +1,9 @@
+# Builds Builderr for an Intel Mac (#222, docs/UPDATES-UND-BRANCHES.md). No official Mac support:
+# unsigned, no release, no App Updates. Windows workflow and electron-builder.yml stay untouched;
+# Mac settings come only from the command line below.
+# - Push to main: normal "Builderr" for the real server, as a download on the run page (Artifacts),
+#   kept 90 days. Its version counts the runs of this workflow, separate from Windows.
+# - Pull request into main: Test Build "Builderr Test" for the Test Server, kept 7 days like Windows.
 name: macOS (Intel)
 
 on:
@@ -9,9 +15,14 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: macos-${{ github.ref }}
+  # Superseded pull request builds may stop; a build from main always finishes.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   build:
-    # Install native dependencies (especially Sharp) for the target CPU.
+    # An Intel runner, so that native parts (especially Sharp) are installed for the Intel CPU.
     runs-on: macos-15-intel
     env:
       WB_TEST_BUILD: ${{ github.event_name == 'pull_request' }}
@@ -57,3 +68,4 @@ jobs:
           path: ${{ steps.package.outputs.archive }}
           if-no-files-found: error
           compression-level: 0
+          retention-days: ${{ github.event_name == 'pull_request' && 7 || 90 }}
