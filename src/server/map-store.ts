@@ -38,8 +38,8 @@ const storedMarker = (r: MarkerRow): StoredMarker => ({
 export class MapStore {
   constructor(private readonly db: WorldDb, private readonly authorId: string) {}
 
-  /** Every Map whose Place is not in the Trash, by Place name. */
-  list(): MapSummary[] {
+  /** Every Map whose Place is not in the Trash, by Place name. Discarded Places stay out (M12), except `keep`, the Place a page is about. */
+  list(keep: string | null = null): MapSummary[] {
     const rows = this.db.prepare(`
       SELECT m.place_id, e.name AS place_name, e.type_id AS place_type_id, m.image_id, i.width, i.height,
              m.updated_at, a.name AS updated_by,
@@ -47,7 +47,7 @@ export class MapStore {
               WHERE k.map_place_id = m.place_id AND t.trashed_at IS NULL AND ${notDiscarded('t')}) AS marker_count
       FROM map m JOIN entry e ON e.id = m.place_id JOIN image_file i ON i.id = m.image_id
       JOIN author_list a ON a.id = m.updated_by
-      WHERE e.trashed_at IS NULL AND ${notDiscarded('e')} ORDER BY e.name COLLATE NOCASE, e.id`).all() as unknown as Array<{
+      WHERE e.trashed_at IS NULL AND (e.id = ? OR ${notDiscarded('e')}) ORDER BY e.name COLLATE NOCASE, e.id`).all(keep) as unknown as Array<{
         place_id: string; place_name: string; place_type_id: string; image_id: string; width: number; height: number;
         updated_at: string; updated_by: string; marker_count: number;
       }>;

@@ -7,7 +7,7 @@ import type { SuggestionProps } from '@tiptap/suggestion';
 import type { EntrySummary, EntryTypeInfo } from '../../../shared/api';
 import { findEntries, fold, matchRange } from '../../../shared/find-entries';
 import { t, typeLabel } from '../i18n/i18n';
-import { isDiscarded, ListCanonBadge, type useCanonLists } from '../ui/CanonStatus';
+import { isDiscarded, ListCanonBadge, type CanonListPreferences } from '../ui/CanonStatus';
 import { Icon, Keys, TypeIcon } from '../ui/components';
 import type { IconName } from '../ui/icons';
 import { useEditorWorld } from './world';
@@ -66,14 +66,14 @@ export type EntryChoice = { kind: 'entry'; entry: EntrySummary; alias: string | 
 export const CLOSE_BRACKETS = ']]';
 
 /** Shared name/Alias search and create row for Mention and Relation pickers. */
-export function suggestEntries(list: EntrySummary[], query: string, canonLists?: ReturnType<typeof useCanonLists>): EntryChoice[] {
+export function suggestEntries(list: EntrySummary[], query: string, canonLists?: CanonListPreferences | null): EntryChoice[] {
   const name = query.trim();
   const match = (entries: EntrySummary[], limit: number) => name
     ? findEntries(entries, name, limit)
     : [...entries].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, limit).map((entry) => ({ entry, alias: null }));
-  const found = match(canonLists ? list.filter((entry) => entry.canonStatus !== 'discarded') : list, 8);
+  const found = match(canonLists ? list.filter((entry) => !isDiscarded(canonLists, entry.canonStatus)) : list, 8);
   if (canonLists?.discardedEntriesInLists === 'dimmed' && found.length < 8) {
-    found.push(...match(list.filter((entry) => entry.canonStatus === 'discarded'), 8 - found.length));
+    found.push(...match(list.filter((entry) => isDiscarded(canonLists, entry.canonStatus)), 8 - found.length));
   }
   const choices: EntryChoice[] = found.map((match) => ({ kind: 'entry', ...match }));
   if (name && !list.some((e) => fold(e.name) === fold(name))) choices.push({ kind: 'create', name });
@@ -106,7 +106,7 @@ interface EntrySuggestionProps {
   types: Map<string, EntryTypeInfo>;
   /** In the editor, typing the closing brackets chooses the active row. */
   accept?: boolean;
-  canonLists?: ReturnType<typeof useCanonLists>;
+  canonLists?: CanonListPreferences | null;
   inDialog?: boolean;
 }
 
@@ -133,7 +133,7 @@ export const EntrySuggestionList = forwardRef<KeyHandler, EntrySuggestionProps>(
             const type = types.get(c.entry.typeId);
             return (
               <Option key={c.entry.id} active={i === active} onHover={() => setActive(i)} onPick={() => command(c)} className="wb-suggest-item"
-                discarded={isDiscarded(!!canonLists, c.entry.canonStatus)}>
+                discarded={isDiscarded(canonLists, c.entry.canonStatus)}>
                 {type && <TypeIcon type={type.baseType} />}
                 <span className="wb-suggest-name">
                   <Highlight text={c.entry.name} query={c.alias ? '' : query} />

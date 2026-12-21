@@ -18,6 +18,8 @@
     "removeMapTitleOne": "Remove map and its 1 marker?",
     "removeMapTitleNone": "Remove map?",
     "removeMapBody": "This removes the map from {place}. The entries stay in {world}. You can undo this.",
+    "removeMapHidden": "This also removes {count} hidden markers of discarded or trashed entries.",
+    "removeMapHiddenOne": "This also removes 1 hidden marker of a discarded or trashed entry.",
     "removeMapChanged": "The map has changed. Open Remove map again to review what will be removed",
     "mapRemoved": "Removed map of {name}",
     "open": "Open",

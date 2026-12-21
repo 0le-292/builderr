@@ -444,7 +444,7 @@ Ein **Account**, der eine **World** auf dem Server öffnen und darin schreiben d
 _Avoid_: Teilnehmer, Gast
 
 **Edit Lock** (Bearbeitungssperre):
-Im **Server Mode** sperrt ein **Author** einen **Entry**, sobald er daran etwas ändert (Text, **Fields**, **Aliases**, **Entry Image**), bis er die Seite verlässt. Lesen sperrt nie. **Relations** und Einstellungen werden nicht gesperrt. Hat sein Programm 2 Minuten lang keine Verbindung zum Server, endet die Sperre von selbst.
+Im **Server Mode** sperrt ein **Author** einen **Entry**, sobald er daran etwas ändert (Text, **Fields**, **Aliases**, **Entry Image**, **Canon Status**), bis er die Seite verlässt. Lesen sperrt nie. **Relations** und Einstellungen werden nicht gesperrt. Hat sein Programm 2 Minuten lang keine Verbindung zum Server, endet die Sperre von selbst.
 
 **Take Over** (Übernehmen):
 Ein anderer **Member** beendet eine fremde **Edit Lock** und sperrt den **Entry** selbst. Was der bisherige **Author** geschrieben hat, bleibt gespeichert; seine Seite wechselt auf nur lesen.
@@ -459,7 +459,7 @@ Die dauerhafte Verbindung zwischen Programm und Server, solange eine **World** a
 _Avoid_: Socket, Sync
 
 **Change Log** (Änderungsprotokoll):
-Diese Liste hält für jede Änderung einer **World** fest, wer sie wann und gegebenenfalls an welchem **Entry** vorgenommen hat. Sie erfasst Anlegen, Umbenennen, Text, **Fields**, **Aliases**, Bilder, **Maps** und **Markers** (beim **Place**, dem die **Map** gehört), **Relations**, Verschieben in den **Trash**, Wiederherstellen, **Delete Forever** und Welt-Einstellungen. Sie ist die Grundlage für „zuletzt bearbeitet“ und den Aktivitätskalender.
+Diese Liste hält für jede Änderung einer **World** fest, wer sie wann und gegebenenfalls an welchem **Entry** vorgenommen hat. Sie erfasst Anlegen, Umbenennen, Text, **Fields**, **Aliases**, Bilder, **Maps** und **Markers** (beim **Place**, dem die **Map** gehört), **Relations**, **Canon Status** (mit altem und neuem Wert), Verschieben in den **Trash**, Wiederherstellen, **Delete Forever** und Welt-Einstellungen. Sie ist die Grundlage für „zuletzt bearbeitet“ und den Aktivitätskalender.
 _Avoid_: History (das ist der Verlauf der geöffneten Seiten), Audit-Log
 
 **Revision** (Fassung):

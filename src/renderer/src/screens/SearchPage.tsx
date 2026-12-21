@@ -99,7 +99,7 @@ export function SearchPage({ worldId, query, revision, types, onQuery, onOpen }:
             {hits.map((hit) => (
               <li key={hit.entry.id}>
                 <button type="button" className="search-hit" data-entry-id={hit.entry.id}
-                  data-discarded={isDiscarded(!!canonLists, hit.entry.canonStatus) || undefined} onClick={() => onOpen(hit.entry.id)}>
+                  data-discarded={isDiscarded(canonLists, hit.entry.canonStatus) || undefined} onClick={() => onOpen(hit.entry.id)}>
                   <span>
                     <span className="search-hit-name text-ui-strong"><Marked text={hit.entry.name} words={words} /></span>
                     <ListCanonBadge status={hit.entry.canonStatus} lists={canonLists} />

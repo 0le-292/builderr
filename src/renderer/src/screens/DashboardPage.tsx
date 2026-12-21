@@ -129,7 +129,7 @@ function DashboardEntryLink({ id, name, type, status, onOpen }: {
   return (
     <button className="wb-entry-link dashboard-entry-link" aria-label={name}
       aria-description={listCanonDescription(status, canonLists)}
-      data-discarded={isDiscarded(!!canonLists, status) || undefined} type="button" data-entry-id={id} onClick={() => onOpen(id)}>
+      data-discarded={isDiscarded(canonLists, status) || undefined} type="button" data-entry-id={id} onClick={() => onOpen(id)}>
       {type && <TypeIcon type={type.baseType} />}
       <span className="wb-entry-link-name">{name}</span>
       {status && <ListCanonBadge status={status} lists={canonLists} />}

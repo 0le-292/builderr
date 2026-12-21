@@ -6,7 +6,7 @@ import { useEffect, useMemo, useState } from 'react';
 import type { EntrySummary, EntryTypeInfo } from '../../../shared/api';
 import { findEntries } from '../../../shared/find-entries';
 import { t, typeLabel } from '../i18n/i18n';
-import { isDiscarded, ListCanonBadge, useCanonLists } from '../ui/CanonStatus';
+import { isDiscarded, ListCanonBadge, useCanonLists, visibleInLists } from '../ui/CanonStatus';
 import { Icon, Keys, Marked, TypeIcon, useScrollingClass } from '../ui/components';
 
 const SHOWN = 8;
@@ -33,8 +33,7 @@ export function QuickSwitcher({
   const canonLists = useCanonLists();
 
   const rows = useMemo<Row[]>(() => {
-    const visible = canonLists?.discardedEntriesInLists === 'hidden'
-      ? entries.filter((entry) => entry.canonStatus !== 'discarded') : entries;
+    const visible = visibleInLists(entries, canonLists);
     const matches = q
       ? findEntries(visible, q, matchLimit)
       : [...visible]
@@ -121,7 +120,7 @@ export function QuickSwitcher({
                     aria-selected={i === active}
                     className={`wb-suggest-item${i === active ? ' is-active' : ''}`}
                     data-entry-id={r.entry.id}
-                    data-discarded={isDiscarded(!!canonLists, r.entry.canonStatus) || undefined}
+                    data-discarded={isDiscarded(canonLists, r.entry.canonStatus) || undefined}
                     onMouseEnter={() => setActive(i)}
                     onMouseDown={(e) => {
                       e.preventDefault();

@@ -1,7 +1,7 @@
 import type {
   ActivityCalendar, CalendarMonths, DashboardCounts, DashboardPage, NeedsWork, NotCanonYet, RecentlyEdited,
 } from '../shared/dashboard';
-import { canonStatusEnabled, notDiscarded } from './canon-status';
+import { canonStatusEnabled, notDiscarded, USES_CANON_STATUS } from './canon-status';
 import type { WorldDb } from './db/world-db';
 
 const PAGE_SIZE = 20;
@@ -37,7 +37,7 @@ export function recentlyEdited(db: WorldDb, after?: DashboardCursor): DashboardP
     JOIN author_list a ON a.id = c.author_id
     WHERE e.trashed_at IS NULL AND c.kind NOT IN ('settings', 'trash', 'delete_forever')
       -- Canon Status changes stay hidden while the World does not use Canon Status (spec M12).
-      AND (c.kind <> 'canon_status' OR (SELECT canon_status_enabled FROM world WHERE singleton = 1) = 1)
+      AND (c.kind <> 'canon_status' OR ${USES_CANON_STATUS})
     ORDER BY c.changed_at DESC, c.id DESC
   `).iterate() as Iterable<Change>;
 

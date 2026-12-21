@@ -196,7 +196,7 @@ function WorldSettings({ world, onSaved }: { world: WorldInfo; onSaved: (w: Worl
         <div id="canon-world-hint" className="wb-field-hint text-label">{t('canonStatus.worldHint')}</div>
         {usesCanonStatus && <label className="canon-world-default text-ui">
           {t('canonStatus.newEntries')}
-          <select className="wb-select text-ui" value={newEntryCanonStatus ?? world.newEntryCanonStatus}
+          <select className="wb-input text-ui connection-select" value={newEntryCanonStatus ?? world.newEntryCanonStatus}
             disabled={busy || !!world.moved} onChange={(event) => {
               const next = NEW_ENTRY_CANON_STATUSES.find((status) => status === event.currentTarget.value);
               if (next) setNewEntryCanonStatus(next);

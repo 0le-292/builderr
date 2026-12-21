@@ -1,7 +1,7 @@
 import { EditorContent, useEditor } from '@tiptap/react';
 import { useEffect, useRef, useState } from 'react';
 import type { EntryDetail, EntrySummary, EntryTypeInfo, TrashedEntry } from '../../../shared/api';
-import { CanonBadge, isDiscarded, ListCanonBadge, listCanonDescription, useCanonLists } from '../ui/CanonStatus';
+import { CanonBadge, isDiscarded, ListCanonBadge, listCanonDescription, useCanonLists, visibleInLists } from '../ui/CanonStatus';
 import { api, codeOf } from '../api/client';
 import { editorExtensions } from '../editor/extensions';
 import { openWebLink } from '../editor/LinkCard';
@@ -30,8 +30,7 @@ interface TrashPageProps extends TrashActions {
 
 export function TrashPage({ entries, types, loadError, actionError, onRetry, onOpen, onEmpty, ...actions }: TrashPageProps) {
   const canonLists = useCanonLists();
-  const visible = canonLists?.discardedEntriesInLists === 'hidden'
-    ? entries?.filter((entry) => entry.canonStatus !== 'discarded') : entries;
+  const visible = entries && visibleInLists(entries, canonLists);
   return (
     <section className="shell-page trash-page" aria-busy={!entries && !loadError}>
       <header className="trash-header">
@@ -65,7 +64,7 @@ export function TrashPage({ entries, types, loadError, actionError, onRetry, onO
                   <td>
                     <button type="button" className="trash-entry-link wb-entry-link" aria-label={entry.name}
                       aria-description={listCanonDescription(entry.canonStatus, canonLists)}
-                      data-discarded={isDiscarded(!!canonLists, entry.canonStatus) || undefined} onClick={() => onOpen(entry.id)}>
+                      data-discarded={isDiscarded(canonLists, entry.canonStatus) || undefined} onClick={() => onOpen(entry.id)}>
                       {type && <TypeIcon type={type.baseType} size={14} />}
                       <span className="wb-entry-link-name">{entry.name}</span>
                       <ListCanonBadge status={entry.canonStatus} lists={canonLists} />

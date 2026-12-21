@@ -116,7 +116,7 @@ export function worldContentRoutes({ worlds, authorId, views, familySession }: W
     const id = c.req.param('id');
     const db = worlds.db(id);
     const present = worlds.info(id).present;
-    return c.json(c.req.query('sidebar') === '1' ? placeTree(db, present, null, true) : atlasPlaceTree(db, present));
+    return c.json(c.req.query('includeDiscarded') === '1' ? placeTree(db, present, { includeDiscarded: true }) : atlasPlaceTree(db, present));
   });
   app.get('/api/worlds/:id/entries/:entryId/place-overview', (c) => {
     const { id, entryId } = c.req.param();
@@ -129,9 +129,13 @@ export function worldContentRoutes({ worlds, authorId, views, familySession }: W
   });
 
   const dashboardPath = '/api/worlds/:id/dashboard';
-  app.get(`${dashboardPath}/recently-edited`, (c) => {
+  /** Where the next page starts. Undefined: from the beginning. Null: not a valid cursor. */
+  const dashboardAfter = (c: Context) => {
     const raw = c.req.query('after');
-    const after = raw === undefined ? undefined : dashboardCursor(raw);
+    return raw === undefined ? undefined : dashboardCursor(raw);
+  };
+  app.get(`${dashboardPath}/recently-edited`, (c) => {
+    const after = dashboardAfter(c);
     if (after === null || (after && (!/^\d+$/.test(after.id) || !Number.isSafeInteger(Number(after.id))))) return fail(c, 'invalid_input');
     return c.json(recentlyEdited(worlds.db(c.req.param('id')!), after));
   });
@@ -150,14 +154,12 @@ export function worldContentRoutes({ worlds, authorId, views, familySession }: W
   });
   app.get(`${dashboardPath}/counts`, (c) => c.json(dashboardCounts(worlds.db(c.req.param('id')!))));
   app.get(`${dashboardPath}/needs-work`, (c) => {
-    const raw = c.req.query('after');
-    const after = raw === undefined ? undefined : dashboardCursor(raw);
+    const after = dashboardAfter(c);
     if (after === null) return fail(c, 'invalid_input');
     return c.json(needsWork(worlds.db(c.req.param('id')!), after));
   });
   app.get(`${dashboardPath}/not-canon-yet`, (c) => {
-    const raw = c.req.query('after');
-    const after = raw === undefined ? undefined : dashboardCursor(raw);
+    const after = dashboardAfter(c);
     if (after === null) return fail(c, 'invalid_input');
     return c.json(notCanonYet(worlds.db(c.req.param('id')!), after));
   });
@@ -343,7 +345,8 @@ export function worldContentRoutes({ worlds, authorId, views, familySession }: W
   // --- Maps and Markers (M10.1, ADR 0009) ------------------------------------------------
   const maps = (c: Context) => new MapStore(worlds.db(c.req.param('id')!), authorId(c));
 
-  app.get('/api/worlds/:id/maps', (c) => c.json(maps(c).list()));
+  /** `?keep=<placeId>` also lists the Map of that Place when it is Discarded: its own page shows it (M12). */
+  app.get('/api/worlds/:id/maps', (c) => c.json(maps(c).list(c.req.query('keep'))));
   app.get('/api/worlds/:id/maps/:placeId', (c) => c.json(maps(c).get(c.req.param('placeId'))));
   /** "+ Add map" and "Replace image". The Map Version is ready before the Map points to the image. */
   app.put('/api/worlds/:id/entries/:entryId/map', async (c) => {
@@ -448,10 +451,10 @@ export function worldContentRoutes({ worlds, authorId, views, familySession }: W
     const id = c.req.param('id');
     return c.json(timeline(worlds.db(id), worlds.info(id).present, c.req.query('highlight') ?? null));
   });
-  /** The Network around an Entry (M2.4). `?mentions=1` adds Mentions in both directions. */
+  /** The Network around an Entry (M2.4). `?mentions=1` adds Mentions in both directions, `?root=<entryId>` names the Entry it is unfolded in. */
   app.get('/api/worlds/:id/entries/:entryId/network', (c) => {
     const id = c.req.param('id');
-    return c.json(neighborhood(worlds.db(id), worlds.info(id).present, c.req.param('entryId'), c.req.query('mentions') === '1'));
+    return c.json(neighborhood(worlds.db(id), worlds.info(id).present, c.req.param('entryId'), c.req.query('mentions') === '1', c.req.query('root')));
   });
   /** How the author left the Network of an Entry (Issue #53), kept per installation. Null: never opened. */
   app.get('/api/worlds/:id/entries/:entryId/network-view', (c) => {

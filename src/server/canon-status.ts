@@ -4,14 +4,16 @@
 
 import type { WorldDb } from './db/world-db';
 
+/** SQL condition: the World uses Canon Status. Needs no parameter, so it fits into any query. */
+export const USES_CANON_STATUS = '(SELECT canon_status_enabled FROM world WHERE singleton = 1) = 1';
+
 export function canonStatusEnabled(db: WorldDb): boolean {
-  const row = db.prepare('SELECT canon_status_enabled AS enabled FROM world WHERE singleton = 1').get() as { enabled: number } | undefined;
-  return row?.enabled === 1;
+  return (db.prepare(`SELECT ${USES_CANON_STATUS} AS enabled`).get() as { enabled: number | null }).enabled === 1;
 }
 
 /**
- * SQL condition: the Entry `alias` is not hidden as Discarded. Needs no parameter, so it fits into any query.
+ * SQL condition: the Entry `alias` is not hidden as Discarded.
  * Discarded Entries count as shown while the World does not use Canon Status.
  */
 export const notDiscarded = (alias: string) =>
-  `(${alias}.canon_status <> 'discarded' OR (SELECT canon_status_enabled FROM world WHERE singleton = 1) = 0)`;
+  `(${alias}.canon_status <> 'discarded' OR NOT ${USES_CANON_STATUS})`;

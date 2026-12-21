@@ -5,6 +5,7 @@ import { useId, useMemo, useRef, useState } from 'react';
 import { CANON_STATUSES, type CanonStatus, type EntrySummary, type EntryTypeInfo, type PlaceTreeEntry, type WorldInfo } from '../../../shared/api';
 import type { SyncStatus } from '../api/connection';
 import { t, typeLabel } from '../i18n/i18n';
+import { filterToStore, sidebarCanonStatuses } from '../../../shared/canon-lists';
 import { CanonBadge, isDiscarded, ListCanonBadge, listCanonDescription, useCanonLists } from '../ui/CanonStatus';
 import { Button, Icon, TypeIcon, useDismiss, useScrollingClass } from '../ui/components';
 
@@ -38,12 +39,10 @@ export function Sidebar(p: Props) {
   const typeById = useMemo(() => new Map(p.types.map((ty) => [ty.id, ty])), [p.types]);
   const collator = useMemo(() => new Intl.Collator(t('app.locale'), { sensitivity: 'base', numeric: true }), []);
   const canonLists = useCanonLists();
-  const hideDiscarded = canonLists?.discardedEntriesInLists === 'hidden';
-  const activeStatuses = useMemo(() => p.canonStatuses
-    ?? CANON_STATUSES.filter((status) => status !== 'discarded' || !hideDiscarded),
-  [p.canonStatuses, hideDiscarded]);
-  const sorted = useMemo(() => p.entries.filter((entry) => !canonLists || activeStatuses.includes(entry.canonStatus))
-    .sort((a, b) => collator.compare(a.name, b.name)), [p.entries, collator, canonLists, activeStatuses]);
+  const discardedMode = canonLists?.discardedEntriesInLists ?? 'dimmed';
+  const shownCanonStatuses = useMemo(() => sidebarCanonStatuses(p.canonStatuses, discardedMode), [p.canonStatuses, discardedMode]);
+  const sorted = useMemo(() => p.entries.filter((entry) => !canonLists || shownCanonStatuses.includes(entry.canonStatus))
+    .sort((a, b) => collator.compare(a.name, b.name)), [p.entries, collator, canonLists, shownCanonStatuses]);
   const visibleById = useMemo(() => new Map(sorted.map((entry) => [entry.id, entry])), [sorted]);
   const favorites = sorted.filter((e) => e.favorite);
   const expandedPlaces = useMemo(() => new Set(p.expandedPlaceTree), [p.expandedPlaceTree]);
@@ -89,7 +88,8 @@ export function Sidebar(p: Props) {
           <span className="wb-side-icon"><Icon name="map" /></span>
           <span className="wb-side-label">{t('atlas.title')}</span>
         </button>
-        {canonLists && <CanonFilter statuses={activeStatuses} explicit={p.canonStatuses !== null} onChange={p.onCanonStatuses} />}
+        {canonLists && <CanonFilter shown={shownCanonStatuses} explicit={p.canonStatuses !== null}
+          onChange={(selection) => p.onCanonStatuses(selection && filterToStore(selection, discardedMode))} />}
       </div>
 
       <div className="wb-sidebar-sections wb-scroll" ref={sectionsRef}>
@@ -108,7 +108,7 @@ export function Sidebar(p: Props) {
                   type="button"
                   key={e.id}
                   className={`wb-side-row wb-side-fav${e.id === p.selectedId ? ' is-selected' : ''}`}
-                  data-discarded={isDiscarded(!!canonLists, e.canonStatus) || undefined}
+                  data-discarded={isDiscarded(canonLists, e.canonStatus) || undefined}
                   aria-current={e.id === p.selectedId ? 'page' : undefined}
                   aria-label={e.name}
                   aria-description={listCanonDescription(e.canonStatus, canonLists)}
@@ -158,7 +158,7 @@ export function Sidebar(p: Props) {
                     type="button"
                     key={e.id}
                     className={`wb-side-row wb-side-entry${e.id === p.selectedId ? ' is-selected' : ''}`}
-                    data-discarded={isDiscarded(!!canonLists, e.canonStatus) || undefined}
+                    data-discarded={isDiscarded(canonLists, e.canonStatus) || undefined}
                     aria-current={e.id === p.selectedId ? 'page' : undefined}
                     aria-label={e.name}
                     aria-description={listCanonDescription(e.canonStatus, canonLists)}
@@ -233,7 +233,7 @@ function PlaceBranches(props: PlaceBranchesProps) {
                   aria-label={place.name}
                   aria-description={listCanonDescription(entry?.canonStatus, canonLists)}
                   data-entry-id={place.id}
-                  data-discarded={isDiscarded(!!canonLists, entry?.canonStatus) || undefined}
+                  data-discarded={isDiscarded(canonLists, entry?.canonStatus) || undefined}
                   onClick={() => onOpenEntry(place.id)}
                 >
                   {entry && <SidebarEntryName entry={entry} />}
@@ -256,10 +256,10 @@ function SidebarEntryName({ entry }: { entry: EntrySummary }) {
   </span>;
 }
 
-function CanonFilter({ statuses, explicit, onChange }: {
-  statuses: readonly CanonStatus[];
+function CanonFilter({ shown, explicit, onChange }: {
+  shown: readonly CanonStatus[];
   explicit: boolean;
-  onChange: (statuses: CanonStatus[] | null) => void;
+  onChange: (selection: CanonStatus[] | null) => void;
 }) {
   const id = useId();
   const root = useRef<HTMLDivElement>(null);
@@ -269,16 +269,16 @@ function CanonFilter({ statuses, explicit, onChange }: {
     setOpen(false);
     if (event.type === 'keydown') trigger.current?.focus();
   });
-  const label = statuses.length === CANON_STATUSES.length ? t('canonStatus.all')
-    : statuses.length === 0 ? t('canonStatus.none')
-    : statuses.map((status) => t(`canonStatus.${status}`)).join(t('app.listSeparator'));
+  const label = shown.length === CANON_STATUSES.length ? t('canonStatus.all')
+    : shown.length === 0 ? t('canonStatus.none')
+    : shown.map((status) => t(`canonStatus.${status}`)).join(t('app.listSeparator'));
   return <div className="canon-filter" ref={root}>
     <button type="button" ref={trigger} className="wb-side-row" aria-expanded={open} aria-controls={open ? id : undefined}
       aria-label={t('canonStatus.filter')} aria-description={label} onClick={() => setOpen(!open)}>
       <span className="wb-side-icon"><Icon name="filter" /></span>
       <span>{t('canonStatus.label')}</span>
       <span className="canon-filter-summary text-label" title={label}>
-        {statuses.length === 3 ? t('canonStatus.selectedCount', { count: statuses.length, total: CANON_STATUSES.length }) : label}
+        {shown.length === CANON_STATUSES.length - 1 ? t('canonStatus.selectedCount', { count: shown.length, total: CANON_STATUSES.length }) : label}
       </span>
       <Icon name="chevron-down" />
     </button>
@@ -286,9 +286,9 @@ function CanonFilter({ statuses, explicit, onChange }: {
       <span className="canon-options-label text-label" aria-hidden>{t('canonStatus.label')}</span>
       {CANON_STATUSES.map((status) => (
         <label key={status} className="menu-item">
-          <input type="checkbox" checked={statuses.includes(status)}
+          <input type="checkbox" checked={shown.includes(status)}
             onChange={(event) => onChange(CANON_STATUSES.filter((value) =>
-              value === status ? event.currentTarget.checked : statuses.includes(value)))} />
+              value === status ? event.currentTarget.checked : shown.includes(value)))} />
           <CanonBadge status={status} />
         </label>
       ))}

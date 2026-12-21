@@ -173,7 +173,7 @@ export const api = {
 
   types: (world: string) => call<WorldTypes>('GET', `/api/worlds/${world}/types`),
   entries: (world: string) => call<EntrySummary[]>('GET', `/api/worlds/${world}/entries`),
-  placeTree: (world: string, sidebar = false) => call<PlaceTreeEntry[]>('GET', `/api/worlds/${world}/place-tree${sidebar ? '?sidebar=1' : ''}`),
+  placeTree: (world: string, includeDiscarded = false) => call<PlaceTreeEntry[]>('GET', `/api/worlds/${world}/place-tree${includeDiscarded ? '?includeDiscarded=1' : ''}`),
   placeOverview: (world: string, id: string) => call<PlaceOverviewData>('GET', `/api/worlds/${world}/entries/${id}/place-overview`),
   search: (world: string, query: string, hideDiscarded: boolean) =>
     call<SearchResult>('GET', `/api/worlds/${world}/search?q=${encodeURIComponent(query)}${hideDiscarded ? '&hideDiscarded=1' : ''}`),
@@ -272,8 +272,9 @@ export const api = {
     call<EntryConnections>('GET', `/api/worlds/${world}/entries/${entry}/connections`),
   addReference: (world: string, entry: string, field: string, input: NewReferenceInput) =>
     call<RelationInfo>('POST', `/api/worlds/${world}/entries/${entry}/fields/${field}/references`, input),
-  network: (world: string, entry: string, mentions: boolean) =>
-    call<EntryNeighborhood>('GET', `/api/worlds/${world}/entries/${entry}/network${mentions ? '?mentions=1' : ''}`),
+  /** `root`: the Entry whose Network is shown, `entry` is unfolded in it. */
+  network: (world: string, root: string, entry: string, mentions: boolean) =>
+    call<EntryNeighborhood>('GET', `/api/worlds/${world}/entries/${entry}/network?root=${root}${mentions ? '&mentions=1' : ''}`),
   /** The Timeline (M3.2), with what to mark for `highlight` when given. */
   timeline: (world: string, highlight: string | null) =>
     call<Timeline>('GET', `/api/worlds/${world}/timeline${highlight ? `?highlight=${encodeURIComponent(highlight)}` : ''}`),
@@ -287,7 +288,9 @@ export const api = {
   restoreRelation: (world: string, relation: RelationInfo) => call<RelationInfo>('POST', `/api/worlds/${world}/relations/restore`, { relation }),
 
   // Maps and Markers (M10.1). Markers take no Edit Lock; Add map, Replace image and Remove map do.
-  maps: (world: string) => call<MapSummary[]>('GET', `/api/worlds/${world}/maps`),
+  /** `keep`: a Place whose Map is listed even when the Place is Discarded. */
+  maps: (world: string, keep: string | null = null) =>
+    call<MapSummary[]>('GET', `/api/worlds/${world}/maps${keep ? `?keep=${keep}` : ''}`),
   map: (world: string, place: string) => call<MapDetail>('GET', `/api/worlds/${world}/maps/${place}`),
   /** Up to 8192 px, for zoom levels from about 100 % screen size (spec M10). */
   mapImageUrl: (world: string, id: string) => `${base}/api/worlds/${world}/images/${encodeURIComponent(id)}?map=1`,

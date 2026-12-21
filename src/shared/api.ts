@@ -100,10 +100,6 @@ export type CanonStatus = (typeof CANON_STATUSES)[number];
 export const NEW_ENTRY_CANON_STATUSES = ['idea', 'draft', 'canon'] as const;
 export type NewEntryCanonStatus = (typeof NEW_ENTRY_CANON_STATUSES)[number];
 
-export interface SetCanonStatusInput {
-  canonStatus: CanonStatus;
-}
-
 // --- Entries (M1.2) ------------------------------------------------------------
 
 /**
