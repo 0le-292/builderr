@@ -11,7 +11,7 @@ export function RelationEntryLink({ entry, baseType, onOpenEntry, children }: {
   onOpenEntry: (id: string) => void;
   children?: ReactNode;
 }) {
-  const discarded = isDiscarded(!!useCanonLists(), entry.canonStatus);
+  const discarded = isDiscarded(useCanonLists(), entry.canonStatus);
   return (
     <button type="button" className="connection-entry wb-entry-link" data-discarded={discarded || undefined} data-entry-id={entry.id} onClick={() => onOpenEntry(entry.id)}>
       {children ?? (

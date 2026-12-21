@@ -36,19 +36,19 @@ export function searchWorld(
   const long = words.filter((w) => [...w].length >= SEARCH_MIN_TEXT_CHARS);
   const short = words.filter((w) => !long.includes(w));
   const textSearched = long.length > 0;
-  const onlyStatus = hideDiscarded ? `AND ${notDiscarded('e')}` : canonStatus === undefined ? '' : 'AND e.canon_status = ?';
-  const statusArgs = hideDiscarded || canonStatus === undefined ? [] : [canonStatus];
+  const byCanonStatus = `${hideDiscarded ? `AND ${notDiscarded('e')}` : ''} ${canonStatus ? 'AND e.canon_status = ?' : ''}`;
+  const canonStatusArgs = canonStatus ? [canonStatus] : [];
 
   // With a long word the index does the work. Only short words: names and Aliases of all Entries.
   const rows = (
     textSearched
       ? db
           .prepare(
-            `${SELECT} WHERE entry_search MATCH ? AND e.trashed_at IS NULL ${onlyStatus}
+            `${SELECT} WHERE entry_search MATCH ? AND e.trashed_at IS NULL ${byCanonStatus}
              ORDER BY bm25(entry_search, 10.0, 5.0, 3.0, 1.0) LIMIT ${CANDIDATES}`,
           )
-          .all(authorId, long.map(phrase).join(' AND '), ...statusArgs)
-      : db.prepare(`${SELECT} WHERE e.trashed_at IS NULL ${onlyStatus}`).all(authorId, ...statusArgs)
+          .all(authorId, long.map(phrase).join(' AND '), ...canonStatusArgs)
+      : db.prepare(`${SELECT} WHERE e.trashed_at IS NULL ${byCanonStatus}`).all(authorId, ...canonStatusArgs)
   ) as unknown as Row[];
 
   const hits: Array<{ hit: SearchHit; tier: number; order: number }> = [];

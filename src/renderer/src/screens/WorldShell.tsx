@@ -6,6 +6,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import type { AppearancePreferences } from '../../../shared/accent-colors';
+import { filterAfterModeChange } from '../../../shared/canon-lists';
 import type { CanonStatus, EntryDetail, EntrySummary, EntryTypeInfo, LayoutPrefs, PlaceTreeEntry, RelationInfo, TrashedEntry, WorldInfo, WorldTypes } from '../../../shared/api';
 import { IMAGE_MEDIA_TYPES, isStructureType } from '../../../shared/api';
 import type { MapDetail, RemovedMap } from '../../../shared/maps';
@@ -20,7 +21,7 @@ import { hasClosedSaveFailure, saveAllEditors, subscribeToClosedSaveFailures } f
 import { errorText, t } from '../i18n/i18n';
 import { NavHistory, type Place } from '../navigation/history';
 import type { DiagramViewport } from '../ui/diagram-zoom';
-import { CanonStatusContext } from '../ui/CanonStatus';
+import { CanonStatusContext, isDiscarded } from '../ui/CanonStatus';
 import { Button, useScrollingClass } from '../ui/components';
 import { isTextTarget, requestContextMenu, type MenuEntry } from '../ui/ContextMenu';
 import { AtlasPage, type MarkerUndo } from './AtlasPage';
@@ -97,6 +98,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
   const [sidebarPlaces, setSidebarPlaces] = useState<PlaceTreeEntry[]>([]);
   const [canonEdit, setCanonEdit] = useState<Pick<EntryDetail, 'id' | 'canonStatus' | 'updatedAt' | 'updatedBy'>>();
   const [canonBusy, setCanonBusy] = useState(false);
+  const canonLists = world.canonStatusEnabled ? appearance : null;
   const canonWork = useRef<Promise<void> | null>(null);
   const [entryToReveal, setEntryToReveal] = useState<{ id: string } | null>(null);
   const [writing, setWriting] = useState(false);
@@ -291,6 +293,14 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
     // Keep rapid toggles in order, even while the preceding write is still in flight.
     layoutWrite.current = layoutWrite.current.then(async () => { await api.setLayout(next); }).catch(() => undefined);
   }, []);
+  /** The sidebar filter follows "Discarded entries in lists", also when the Author has made a selection. */
+  const changeAppearance = async (patch: Partial<AppearancePreferences>) => {
+    await onAppearance(patch);
+    const stored = layoutRef.current.sidebarCanonStatuses;
+    if (stored && patch.discardedEntriesInLists) {
+      changeLayout({ sidebarCanonStatuses: filterAfterModeChange(stored, patch.discardedEntriesInLists) });
+    }
+  };
   useEffect(() => saveBeforeClose(async () => {
     await Promise.all([layoutWrite.current, imageWork.current, mapWork.current?.catch(() => undefined), canonWork.current]);
   }), []);
@@ -587,14 +597,14 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
     connectionsChanged();
   };
 
-  const editWithLock = async <T,>(placeId: string, change: () => Promise<T>): Promise<T> => {
-    const hadLock = holdsLock(placeId);
+  const editWithLock = async <T,>(entryId: string, change: () => Promise<T>): Promise<T> => {
+    const hadLock = holdsLock(entryId);
     try {
       return await change();
     } finally {
       const current = history.current.current;
-      if (remote && !hadLock && !(current?.kind === 'entry' && current.id === placeId)) {
-        await api.releaseEntry(world.id, placeId).catch(() => undefined);
+      if (remote && !hadLock && !(current?.kind === 'entry' && current.id === entryId)) {
+        await api.releaseEntry(world.id, entryId).catch(() => undefined);
       }
     }
   };
@@ -609,17 +619,22 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
     timelineMemory.current.view = null;
   };
 
+  /** Closing the window and other changes wait for this. */
+  const runCanonStatusWrite = async (id: string, next: CanonStatus, expected: CanonStatus) => {
+    const pending = saveCanonStatus(id, next, expected);
+    canonWork.current = pending.catch(() => undefined);
+    try { await pending; }
+    finally { canonWork.current = null; }
+  };
+
   const changeCanonStatus = async (entry: EntryDetail, next: CanonStatus) => {
     if (canonWork.current || undoBusy) return;
     setCanonBusy(true);
-    const pending = saveCanonStatus(entry.id, next, entry.canonStatus);
-    canonWork.current = pending.catch(() => undefined);
     try {
-      await pending;
+      await runCanonStatusWrite(entry.id, next, entry.canonStatus);
       setUndoError(null);
       setUndoNotice({ kind: 'canon-status', entryId: entry.id, previous: entry.canonStatus, current: next });
     } finally {
-      canonWork.current = null;
       setCanonBusy(false);
     }
   };
@@ -685,10 +700,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
         const restored = await restoreFromTrash(undoNotice.entry.id);
         openEntry(restored.id, restored.typeId);
       } else if (undoNotice.kind === 'canon-status') {
-        const pending = saveCanonStatus(undoNotice.entryId, undoNotice.previous, undoNotice.current);
-        canonWork.current = pending.catch(() => undefined);
-        try { await pending; }
-        finally { canonWork.current = null; }
+        await runCanonStatusWrite(undoNotice.entryId, undoNotice.previous, undoNotice.current);
       } else if (undoNotice.kind === 'image') {
         applyImage(await api.setEntryImage(world.id, undoNotice.entryId, undoNotice.imageId, null));
       } else {
@@ -728,7 +740,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
   useEffect(() => {
     if (!selectedPlaceId) return;
     let active = true;
-    void api.maps(world.id).then(maps => {
+    void api.maps(world.id, selectedPlaceId).then(maps => {
       if (active) setPlaceMap({ worldId: world.id, id: selectedPlaceId, hasMap: maps.some(map => map.placeId === selectedPlaceId) });
     }).catch(() => undefined);
     return () => { active = false; };
@@ -1082,7 +1094,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
               catalog={catalog}
               entries={entries}
               appearance={appearance}
-              onAppearance={onAppearance}
+              onAppearance={changeAppearance}
               onWorld={(updated) => {
                 if (updated.present.value !== world.present.value || updated.canonStatusEnabled !== world.canonStatusEnabled) {
                   timelineMemory.current.view = null;
@@ -1250,7 +1262,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
           key={switcherOpen}
           entries={switcherOpen === 'search' ? entries : entries.filter((entry) => {
             const baseType = typeById.get(entry.typeId)?.baseType;
-            if (world.canonStatusEnabled && entry.canonStatus === 'discarded') return false;
+            if (isDiscarded(canonLists, entry.canonStatus)) return false;
             return switcherOpen === 'structure' ? isStructureType(baseType) : baseType === 'character';
           })}
           types={typeById}
@@ -1291,7 +1303,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
       )}
     </div>
   );
-  return <CanonStatusContext.Provider value={world.canonStatusEnabled ? appearance : null}>{shell}</CanonStatusContext.Provider>;
+  return <CanonStatusContext.Provider value={canonLists}>{shell}</CanonStatusContext.Provider>;
 }
 
 function ToastMessage({ children }: { children: string }) {

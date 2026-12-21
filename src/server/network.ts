@@ -12,14 +12,22 @@ import type { WorldDb } from './db/world-db';
 import { WorldError } from './world-store';
 
 /**
+ * `rootId` is the Entry whose Network is shown; the others are unfolded in it. A Discarded Entry (M12) has a
+ * Network of its own, but cannot stay unfolded in another one: it counts as not found, like one in the Trash.
+ *
  * The Entry, its neighbors over Relations (and Mentions in both directions when `mentions`),
  * and every Relation and Mention between any two of them.
  */
-export function neighborhood(db: WorldDb, present: WorldDate, entryId: string, mentions: boolean): EntryNeighborhood {
-  if (!db.prepare('SELECT 1 FROM entry WHERE id = ? AND trashed_at IS NULL').get(entryId)) throw new WorldError('entry_not_found');
+export function neighborhood(
+  db: WorldDb, present: WorldDate, entryId: string, mentions: boolean, rootId = entryId,
+): EntryNeighborhood {
+  const shown = `(e.id = $rootId OR ${notDiscarded('e')})`;
+  const ids = { id: entryId, rootId };
+  if (!db.prepare(`SELECT 1 FROM entry e WHERE e.id = $id AND e.trashed_at IS NULL AND ${shown}`).get(ids)) {
+    throw new WorldError('entry_not_found');
+  }
 
   // All Entries of this network: the Entry and whoever is linked to it, active ones only.
-  // Discarded neighbors stay out (M12); a Discarded Entry opened directly keeps its own Network.
   const members = `
     WITH linked(id) AS (
       SELECT $id
@@ -27,19 +35,19 @@ export function neighborhood(db: WorldDb, present: WorldDate, entryId: string, m
       UNION SELECT source_id FROM relation WHERE target_id = $id
       ${mentions ? 'UNION SELECT target_id FROM mention WHERE entry_id = $id UNION SELECT entry_id FROM mention WHERE target_id = $id' : ''}
     ), members(id) AS (
-      SELECT e.id FROM linked JOIN entry e ON e.id = linked.id WHERE e.trashed_at IS NULL AND (e.id = $id OR ${notDiscarded('e')})
+      SELECT e.id FROM linked JOIN entry e ON e.id = linked.id WHERE e.trashed_at IS NULL AND ${shown}
     )`;
 
   const order = new Intl.Collator(en.app.locale);
   const entries = (db.prepare(`${members} SELECT e.id, e.type_id AS typeId, e.name FROM members JOIN entry e ON e.id = members.id`)
-    .all({ id: entryId }) as unknown as NetworkEntry[])
+    .all(ids) as unknown as NetworkEntry[])
     .sort((a, b) => order.compare(a.name, b.name) || a.id.localeCompare(b.id));
 
   const relations = db.prepare(
     `${members} SELECT r.* FROM relation r
      WHERE r.source_id IN (SELECT id FROM members) AND r.target_id IN (SELECT id FROM members)
      ORDER BY r.created_at, r.id`,
-  ).all({ id: entryId }) as unknown as Array<TimeSpanRow & {
+  ).all(ids) as unknown as Array<TimeSpanRow & {
     id: string; type_id: string; source_id: string; target_id: string; certainty: string; role: string; parentage: string | null;
   }>;
   const lines: NetworkLine[] = relations.map((r) => ({
@@ -60,7 +68,7 @@ export function neighborhood(db: WorldDb, present: WorldDate, entryId: string, m
        WHERE m.entry_id <> m.target_id
          AND m.entry_id IN (SELECT id FROM members) AND m.target_id IN (SELECT id FROM members)
        ORDER BY m.entry_id, m.target_id`,
-    ).all({ id: entryId }) as unknown as Array<{ sourceId: string; targetId: string }>;
+    ).all(ids) as unknown as Array<{ sourceId: string; targetId: string }>;
     for (const r of rows) lines.push({ kind: 'mention', sourceId: r.sourceId, targetId: r.targetId });
   }
 

@@ -1035,16 +1035,13 @@ body:has(.update-toast) .toast-stack { bottom: calc(2 * var(--space-6) + var(--s
 .download-notice[role="alert"] { color: var(--danger); }
 
 /* Canon Status uses theme colors independently of the author's accent. */
-[data-canon-status="idea"] { --canon-tone: var(--canon-idea); }
-[data-canon-status="draft"] { --canon-tone: var(--canon-draft); }
-[data-canon-status="canon"] { --canon-tone: var(--canon-canon); }
-[data-canon-status="discarded"] { --canon-tone: var(--canon-discarded); }
+[data-canon-status="idea"] { --canon-tone: var(--canon-idea); --canon-text: var(--canon-idea-text); }
+[data-canon-status="draft"] { --canon-tone: var(--canon-draft); --canon-text: var(--canon-draft-text); }
+[data-canon-status="canon"] { --canon-tone: var(--canon-canon); --canon-text: var(--canon-canon-text); }
+[data-canon-status="discarded"] { --canon-tone: var(--canon-discarded); --canon-text: var(--canon-discarded-text); }
 .canon-badge, .wb-btn.canon-picker {
-  color: color-mix(in srgb, var(--canon-tone) 75%, var(--ink));
+  color: var(--canon-text);
   background: color-mix(in srgb, var(--canon-tone) 13%, var(--surface));
-}
-:is([data-theme="paper"], [data-theme="chalk"]) :is(.canon-badge, .wb-btn.canon-picker) {
-  color: color-mix(in srgb, var(--canon-tone) 34%, var(--ink));
 }
 .canon-badge {
   display: inline-block;
@@ -1122,12 +1119,6 @@ body:has(.update-toast) .toast-stack { bottom: calc(2 * var(--space-6) + var(--s
 }
 .canon-world-default select {
   width: var(--width-field-label);
-  min-height: var(--size-control);
-  padding-inline: var(--space-3);
-  color: var(--ink);
-  background: var(--surface-raised);
-  border: var(--line-width) solid var(--line);
-  border-radius: var(--radius-md);
 }
 .canon-list-mode { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); }
 .canon-list-mode .wb-btn[aria-pressed="true"] {

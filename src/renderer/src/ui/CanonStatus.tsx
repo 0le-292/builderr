@@ -4,21 +4,26 @@ import type { AppearancePreferences } from '../../../shared/accent-colors';
 import { t } from '../i18n/i18n';
 import { Button, Icon, useDismiss } from './components';
 
-type ListPreferences = Pick<AppearancePreferences, 'showCanonStatusInLists' | 'discardedEntriesInLists'>;
+/** The Author's Appearance settings for lists. Null while the World does not use Canon Status. */
+export type CanonListPreferences = Pick<AppearancePreferences, 'showCanonStatusInLists' | 'discardedEntriesInLists'>;
 
-export const CanonStatusContext = createContext<ListPreferences | null>(null);
+export const CanonStatusContext = createContext<CanonListPreferences | null>(null);
 export const useCanonLists = () => useContext(CanonStatusContext);
-export const isDiscarded = (enabled: boolean, status: CanonStatus | undefined) => enabled && status === 'discarded';
+export const isDiscarded = (lists: CanonListPreferences | null | undefined, status: CanonStatus | undefined) =>
+  !!lists && status === 'discarded';
+/** Entries for a list: without the Discarded ones when Appearance hides them. */
+export const visibleInLists = <T extends { canonStatus: CanonStatus }>(entries: T[], lists: CanonListPreferences | null) =>
+  lists?.discardedEntriesInLists === 'hidden' ? entries.filter((entry) => !isDiscarded(lists, entry.canonStatus)) : entries;
 
 export function CanonBadge({ status }: { status: CanonStatus }) {
   return <span className="canon-badge text-caption" data-canon-status={status}>{t(`canonStatus.${status}`)}</span>;
 }
 
-export function listCanonDescription(status: CanonStatus | undefined, lists: ListPreferences | null) {
+export function listCanonDescription(status: CanonStatus | undefined, lists: CanonListPreferences | null) {
   return status && status !== 'canon' && lists?.showCanonStatusInLists ? t(`canonStatus.${status}`) : undefined;
 }
 
-export function ListCanonBadge({ status, lists }: { status: CanonStatus; lists: ListPreferences | null }) {
+export function ListCanonBadge({ status, lists }: { status: CanonStatus; lists: CanonListPreferences | null }) {
   return lists?.showCanonStatusInLists && status !== 'canon' ? <CanonBadge status={status} /> : null;
 }
 

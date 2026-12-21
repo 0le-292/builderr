@@ -211,7 +211,7 @@ export class AppSettingsStore {
           sidebarOpen: typeof raw.layout?.sidebarOpen === 'boolean' ? raw.layout.sidebarOpen : DEFAULT_LAYOUT.sidebarOpen,
           panelOpen: typeof raw.layout?.panelOpen === 'boolean' ? raw.layout.panelOpen : DEFAULT_LAYOUT.panelOpen,
           expandedPlaceTree: placeTreeExpansion(raw.layout?.expandedPlaceTree) ?? [],
-          sidebarCanonStatuses: sidebarCanonStatuses(raw.layout?.sidebarCanonStatuses),
+          sidebarCanonStatuses: storedCanonStatuses(raw.layout?.sidebarCanonStatuses),
         },
         dashboard: dashboardPreferences(raw.dashboard),
         aiAccess: validAiAccess(raw.aiAccess) ? raw.aiAccess : DEFAULTS.aiAccess,
@@ -229,11 +229,11 @@ export class AppSettingsStore {
   }
 }
 
-export function sidebarCanonStatuses(raw: unknown): CanonStatus[] | null | undefined {
+export function storedCanonStatuses(raw: unknown): CanonStatus[] | null | undefined {
   if (raw === null) return null;
   if (!Array.isArray(raw)) return undefined;
-  const statuses = CANON_STATUSES.filter((status) => raw.includes(status));
-  return raw.every((value) => statuses.includes(value)) ? statuses : undefined;
+  const canonStatuses = CANON_STATUSES.filter((canonStatus) => raw.includes(canonStatus));
+  return raw.every((value) => canonStatuses.includes(value)) ? canonStatuses : undefined;
 }
 
 export function dashboardPreferences(raw: unknown): DashboardPreferences {

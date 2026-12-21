@@ -85,6 +85,70 @@ export async function canonStatusScreenshots({ launch, quit, shot, check, openSe
     check(true, `the M12 acceptance World ${enabled ? 'hides' : 'shows'} Mira in Family Tree and Halcyon Gate in Atlas`);
   };
 
+  /** Findings of the closing review: pickers, stored Networks and Maps with Discarded Entries (Appearance: Dimmed). */
+  const checkDiscardedLeftovers = async (worldId) => {
+    // Harlan's Network was left with Mira unfolded before she became Discarded.
+    await page.evaluate(async (id) => {
+      const base = `${window.wb.serverUrl}/api/worlds/${id}`;
+      const entries = await (await fetch(`${base}/entries`)).json();
+      const [harlan, mira] = ['Harlan Corrin', 'Mira Corrin'].map((name) => entries.find((entry) => entry.name === name).id);
+      const response = await fetch(`${base}/entries/${harlan}/network-view`, {
+        method: 'PUT', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ unfolded: [harlan, mira], filter: { hideUncertain: false, groupId: null, mentions: false }, positions: {} }),
+      });
+      if (!response.ok) throw new Error(`Save Network: ${response.status}`);
+    }, worldId);
+    await openEntry('Harlan Corrin');
+    await button('Network').click();
+    const nodes = page.locator('.network-entry-name');
+    await nodes.getByText('Harlan Corrin', { exact: true }).waitFor();
+    await nodes.nth(1).waitFor();
+    check(await nodes.getByText('Mira Corrin', { exact: true }).count() === 0, 'a Discarded Entry unfolded earlier leaves the Network');
+
+    await openEntry('Harlan Corrin');
+    await button('Add relation').click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByRole('button', { name: 'parent of', exact: true }).click();
+    await dialog.getByLabel('Find an entry').fill('Mira Corrin');
+    const option = dialog.getByRole('option', { name: /Mira Corrin/ }).first();
+    await option.and(page.locator('[data-discarded]')).locator('.canon-badge').waitFor();
+    await shot(page, 'm12-relation-picker');
+    await page.keyboard.press('Escape');
+    await dialog.waitFor({ state: 'hidden' });
+    check(true, 'the relation picker dims Discarded Entries and shows their badge');
+
+    await openEntry('Port Vale');
+    await status('Canon').click();
+    await page.getByRole('menuitemradio', { name: 'Discarded', exact: true }).click();
+    await status('Discarded').waitFor();
+    await button('Map').click();
+    await page.getByRole('heading', { name: 'Port Vale', exact: true }).waitFor();
+    await button('Map actions').waitFor();
+    check(await page.getByRole('heading', { name: 'Add a map of Port Vale' }).count() === 0, 'a Discarded Place keeps its own Map');
+    await shot(page, 'm12-discarded-place-map');
+    await openEntry('Port Vale');
+    await status('Discarded').click();
+    await page.getByRole('menuitemradio', { name: 'Canon', exact: true }).click();
+    await status('Canon').waitFor();
+    // Later checks wait for the Undo of their own change, not for this one.
+    await page.locator('.undo-toast').getByRole('button', { name: 'Dismiss', exact: true }).click();
+
+    await openEntry('Kethra IV');
+    await button('Map').click();
+    await page.getByRole('button', { name: /^Port Vale,/ }).waitFor();
+    await button('Add marker…').first().click();
+    await switcher().locator('input').fill('Halcyon Gate');
+    await switcher().getByText('No entry has this name or alias').waitFor();
+    await page.keyboard.press('Escape');
+    await switcher().waitFor({ state: 'hidden' });
+    await button('Map actions').click();
+    await page.getByRole('menuitem', { name: 'Remove map' }).click();
+    await page.getByRole('dialog').getByText('This also removes 1 hidden marker of a discarded or trashed entry.').waitFor();
+    await shot(page, 'm12-remove-map-hidden');
+    await page.getByRole('dialog').getByRole('button', { name: 'Cancel', exact: true }).click();
+    check(true, 'the Atlas offers no Discarded Entries and names hidden Markers before it removes a Map');
+  };
+
   try {
     await page.getByRole('heading', { name: 'Dashboard', exact: true }).waitFor();
     const worldId = await seedCanonStatus(page, world.path);
@@ -234,10 +298,21 @@ export async function canonStatusScreenshots({ launch, quit, shot, check, openSe
     await page.locator('.trash-items').getByText('Idea memo', { exact: true }).waitFor();
     await capture('paper', 'trash');
 
+    await checkDiscardedLeftovers(worldId);
+    await filter().click();
+    const idea = filterOptions().getByRole('checkbox', { name: 'Idea', exact: true });
+    await idea.uncheck();
+    await button('Reset filter').waitFor();
+    await idea.check();
+    check(await button('Reset filter').count() === 0, 'a selection back at the default follows Appearance again');
+    await idea.uncheck();
+    await page.keyboard.press('Escape');
     await openSettings(page);
     await button('Hidden').click();
     await button('Hidden', { pressed: true }).waitFor();
     await closeSettings();
+    await sidebar().getByText('Mira Corrin', { exact: true }).waitFor({ state: 'hidden' });
+    check(await filter().getAttribute('aria-description') === 'Draft, Canon', 'Hidden takes Discarded out of a sidebar selection and keeps the rest');
     await openTrash();
     await page.locator('.trash-items').getByText('Idea memo', { exact: true }).waitFor();
     await discardedTrash().waitFor({ state: 'hidden' });
