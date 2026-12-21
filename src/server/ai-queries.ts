@@ -1,7 +1,7 @@
 // The same read-only projection runs locally and on the Server World host.
 // Select output fields explicitly: store records also contain private author and image data.
 import en from '../renderer/src/i18n/en.json';
-import type { EntrySummary, RelationInfo, WorldInfo } from '../shared/api';
+import { CANON_STATUSES, type ConnectionEntry, type EntrySummary, type RelationInfo, type WorldInfo } from '../shared/api';
 import { builtinName } from '../shared/builtin-names';
 import { compareAtCommonGranularity, formatWorldDate, parseWorldDate, type WorldDate } from '../shared/calendar';
 import { fold } from '../shared/find-entries';
@@ -43,8 +43,12 @@ export function queryWorld(db: WorldDb, world: WorldInfo, author: string, args: 
   const relations = new RelationStore(db, author);
   const { types, fields, lists } = new TemplateStore(db).all();
   const names = new Map(types.map(t => [t.id, t.name ?? en.types[t.baseType].one]));
+  // Every Entry outside the Trash, Discarded ones included: the AI tells them apart by their Canon Status (spec M12).
+  const active = entries.list();
+  const canonStatusOf = new Map(world.canonStatusEnabled ? active.map(e => [e.id, e.canonStatus]) : []);
   const summary = ({ id, name, typeId }: Pick<EntrySummary, 'id' | 'name' | 'typeId'>) =>
-    ({ id, name, type: names.get(typeId) });
+    ({ id, name, type: names.get(typeId), canonStatus: canonStatusOf.get(id) });
+  const connection = ({ id, name }: ConnectionEntry) => ({ id, name, canonStatus: canonStatusOf.get(id) });
   const date = (d: WorldDate) => [formatWorldDate(d), world.eraSuffix].filter(Boolean).join(' ');
   const boundary = (b?: TimeBoundary) => b?.kind === 'date'
     ? { precision: b.precision, date: date(b.date), date2: b.precision === 'between' ? date(b.date2) : undefined }
@@ -57,6 +61,11 @@ export function queryWorld(db: WorldDb, world: WorldInfo, author: string, args: 
   };
 
   if (args.tool === 'search_entries') {
+    const wanted = args.canon_status;
+    if (wanted !== undefined && !world.canonStatusEnabled) return problem('This world does not use Canon Status.');
+    if (wanted !== undefined && !CANON_STATUSES.some(status => status === wanted)) {
+      return problem('Unknown canon_status. Use idea, draft, canon or discarded.');
+    }
     // The normal search index includes Mentions of trashed Entries. Match against the visible text.
     const affected = new Set((db.prepare(`
       SELECT DISTINCT m.entry_id FROM mention m JOIN entry target ON target.id = m.target_id
@@ -64,12 +73,12 @@ export function queryWorld(db: WorldDb, world: WorldInfo, author: string, args: 
     `).all() as Array<{ entry_id: string }>).map(row => row.entry_id));
     const { hits } = searchWorld(db, author, args.query ?? '', (id, plain) =>
       affected.has(id) ? textOf(entries.get(id)) : plain);
-    return answer(hits.slice(0, 50).map(({ entry, alias, field, excerpt }) => ({
+    return answer(hits.filter(({ entry }) => wanted === undefined || entry.canonStatus === wanted)
+      .slice(0, 50).map(({ entry, alias, field, excerpt }) => ({
       ...summary(entry), alias, field, excerpt: excerpt ?? textOf(entries.get(entry.id)).slice(0, 160),
     })));
   }
 
-  const active = entries.list();
   if (args.tool === 'list_entries') {
     const type = fold(args.type ?? '');
     const offset = Number(args.offset ?? 0);
@@ -88,6 +97,9 @@ export function queryWorld(db: WorldDb, world: WorldInfo, author: string, args: 
     return answer({
       name: world.name, present: date(world.present), eraSuffix: world.eraSuffix,
       entryTypes: types.map(({ id }) => ({ id, name: names.get(id), count: counts.get(id) ?? 0 })),
+      canonStatuses: world.canonStatusEnabled
+        ? Object.fromEntries(CANON_STATUSES.map(status => [status, active.filter(e => e.canonStatus === status).length]))
+        : undefined,
       relationGroups: catalog.groups.map(g => g.name ?? builtinName('relation-group', g.key)),
     });
   }
@@ -117,11 +129,11 @@ export function queryWorld(db: WorldDb, world: WorldInfo, author: string, args: 
         const value = e.values[f.id];
         return {
           name: f.name ?? builtinName('field', f.key), unit: f.unit || undefined,
-          value: f.kind === 'reference' ? connections.references[f.id]?.current.map(c => c.entry) ?? []
+          value: f.kind === 'reference' ? connections.references[f.id]?.current.map(c => connection(c.entry)) ?? []
             : Array.isArray(value) ? value.map(id => options.get(id)) : value ?? null,
         };
       }),
-      relations: relations.forEntry(e.id).map(relation), mentionedIn: connections.mentionedIn,
+      relations: relations.forEntry(e.id).map(relation), mentionedIn: connections.mentionedIn.map(connection),
     });
   }
 
@@ -143,7 +155,7 @@ export function queryWorld(db: WorldDb, world: WorldInfo, author: string, args: 
       : !touchesRange(span, from.value, to.value, world.present)) return;
     rows.push({ sort: datedBoundaryValue(span.start) ?? datedBoundaryValue(end) ?? Infinity, data });
   };
-  for (const group of timeline(db, world.present, null).groups) {
+  for (const group of timeline(db, world.present, null, { includeDiscarded: true }).groups) {
     for (const row of group.rows) {
       if (row.kind !== 'entry') continue;
       const lifespanEnd = row.timeSpan.end;

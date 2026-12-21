@@ -3,7 +3,8 @@ import { DatabaseSync } from 'node:sqlite';
 import { t } from '../../renderer/src/i18n/i18n';
 import en from '../../renderer/src/i18n/en.json';
 import { readWorldInfo } from '../world-store';
-import { supportedSchemaVersion, WORLD_FILE_NAME } from '../db/world-db';
+import { MIGRATIONS } from '../db/migrations';
+import { openWorldDb, schemaVersion, supportedSchemaVersion, WORLD_FILE_NAME } from '../db/world-db';
 import { renderWorld } from '../mirror-markdown';
 import { SERVER_DB_FILE_NAME } from './db';
 import { MirrorError, publish, type MirrorSource } from './mirror-github';
@@ -11,6 +12,14 @@ import { WORLDS_DIR_NAME } from './worlds';
 
 const log = en.serverCli;
 const minute = 60_000;
+
+/**
+ * A World nobody opened since a server update still has the old structure (e.g. no Canon Status, M12).
+ * Bring it up to date as opening it would. The server backed everything up before (prepare-data).
+ */
+function upgrade(path: string) {
+  if (read(path, schemaVersion) < MIGRATIONS.length) openWorldDb(path, { create: false }).close();
+}
 
 function read<T>(path: string, fn: (db: DatabaseSync) => T) {
   const db = new DatabaseSync(path, { readOnly: true, timeout: 1000 });
@@ -69,6 +78,7 @@ export function scheduleMirror(dataDir: string, env: NodeJS.ProcessEnv, write: (
       if (!startup && !listed) continue;
       const path = join(dataDir, WORLDS_DIR_NAME, folder);
       try {
+        upgrade(join(path, WORLD_FILE_NAME));
         read(join(path, WORLD_FILE_NAME), db => {
           supportedSchemaVersion(db);
           const world = readWorldInfo(db, path);

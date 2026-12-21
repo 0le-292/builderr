@@ -30,7 +30,7 @@ Wie weit die Autoren einen **Entry** entschieden haben: Idea, Draft, Canon oder 
 _Avoid_: Status (allein), Tag, Kanon-Feld, Certainty
 
 **Discarded** (verworfen):
-**Canon Status** eines verworfenen **Entry**, der zum Nachlesen bleibt. Fehlt in den Spezialansichten und in **Needs Work**, steht in Listen grau oder gar nicht. Kein **Trash**: Ein **Discarded**-**Entry** bleibt offen und bearbeitbar.
+**Canon Status** eines verworfenen **Entry**, der zum Nachlesen bleibt. Fehlt in den Spezialansichten und in **Needs Work**, steht in Listen grau oder gar nicht. Kein **Trash**: Ein **Discarded**-**Entry** bleibt offen und bearbeitbar. Öffnet man ihn direkt, steht er in seinen eigenen Ansichten (Network, Family Tree, Structure, Place Overview) weiter in der Mitte, nur andere **Discarded**-**Entries** fehlen dort. **World Mirror** und **AI Access** zeigen ihn mit seinem **Canon Status**.
 _Avoid_: Archiv, gelöscht, Rejected
 
 **Entry Image** (Eintragsbild):

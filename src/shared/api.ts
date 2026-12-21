@@ -298,6 +298,7 @@ export interface TrashedEntry {
   name: string;
   trashedAt: string;
   trashedBy: string;
+  canonStatus: CanonStatus;
 }
 
 /** An Entry a text points to, as a Mention shows it. */

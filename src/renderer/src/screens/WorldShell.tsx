@@ -396,7 +396,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
       const result = await api.trashEntry(world.id, id);
       upsert(result);
       if (result.trashedAt) {
-        const row = { id, typeId: result.typeId, name: result.name, trashedAt: result.trashedAt, trashedBy: authorName };
+        const row = { id, typeId: result.typeId, name: result.name, trashedAt: result.trashedAt, trashedBy: authorName, canonStatus: result.canonStatus };
         setTrash((list) => list && [row, ...list.filter((entry) => entry.id !== id)]);
       }
       setSelectedId((current) => current === id ? null : current);

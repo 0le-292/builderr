@@ -209,12 +209,16 @@ export class EntryStore {
   listTrash(): TrashedEntry[] {
     const rows = this.db
       .prepare(
-        `SELECT e.id, e.type_id, e.name, e.trashed_at, a.name AS trashed_by
+        `SELECT e.id, e.type_id, e.name, e.trashed_at, a.name AS trashed_by, e.canon_status
          FROM entry e LEFT JOIN author_list a ON a.id = e.trashed_by
          WHERE e.trashed_at IS NOT NULL ORDER BY e.trashed_at DESC, e.rowid DESC`,
       )
-      .all() as unknown as Array<{ id: string; type_id: string; name: string; trashed_at: string; trashed_by: string | null }>;
-    return rows.map((r) => ({ id: r.id, typeId: r.type_id, name: r.name, trashedAt: r.trashed_at, trashedBy: r.trashed_by ?? '' }));
+      .all() as unknown as Array<{
+        id: string; type_id: string; name: string; trashed_at: string; trashed_by: string | null; canon_status: CanonStatus;
+      }>;
+    return rows.map((r) => ({
+      id: r.id, typeId: r.type_id, name: r.name, trashedAt: r.trashed_at, trashedBy: r.trashed_by ?? '', canonStatus: r.canon_status,
+    }));
   }
 
   /**

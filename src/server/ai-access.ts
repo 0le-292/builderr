@@ -5,7 +5,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { z } from 'zod';
 import { problem, type AiResult } from './ai-queries';
-import type { AiAccessSettings } from '../shared/api';
+import { CANON_STATUSES, type AiAccessSettings } from '../shared/api';
 import type { AppSettingsStore } from './app-settings';
 import type { SessionProtection } from './connected-servers';
 
@@ -13,8 +13,12 @@ type Query = (id: string, params: URLSearchParams) => Promise<AiResult>;
 const string = z.string().trim().min(1).max(512);
 const date = string.describe('World date, e.g. 50214, 3.50214 or 12.3.50214.');
 const tools = {
-  world_overview: ['Show the open world, present, era suffix, entry type counts and relation groups.', {}],
-  search_entries: ['Search names, aliases, text and fields. Returns up to 50 matches.', { query: string }],
+  world_overview: ['Show the open world, present, era suffix, entry type counts and relation groups. '
+    + 'If the world uses Canon Status, every entry has canonStatus: idea, draft, canon or discarded (rejected, kept for reference).', {}],
+  search_entries: ['Search names, aliases, text and fields. Returns up to 50 matches.', {
+    query: string,
+    canon_status: z.enum(CANON_STATUSES).optional().describe('Only entries with this Canon Status. Only if the world uses Canon Status.'),
+  }],
   list_entries: ['List 50 entries by type name or id, starting at a zero-based offset.', {
     type: string, offset: z.number().int().nonnegative().optional(),
   }],

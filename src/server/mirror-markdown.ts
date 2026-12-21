@@ -1,7 +1,7 @@
 import en from '../renderer/src/i18n/en.json';
 import { fieldLabel, formatNumber, formatWorldDateWithEra, optionLabel, t, typeLabel } from '../renderer/src/i18n/i18n';
 import { formatTimeBoundary, formatTimeSpan } from '../renderer/src/i18n/time-span';
-import type { Connection, ConnectionEntry, WorldInfo } from '../shared/api';
+import { CANON_STATUSES, type Connection, type ConnectionEntry, type WorldInfo } from '../shared/api';
 import { isWebAddress } from '../shared/web-address';
 import { relationHasEnded, relationStartsAfterPresent } from '../shared/relations';
 import { deletedNameOf, type TextNode } from '../shared/text';
@@ -98,8 +98,9 @@ export function renderWorld(db: WorldDb, world: WorldInfo, timestamp: string): M
     const e = entries.get(entry.id);
     const base = byType.get(e.typeId)!.baseType;
     const timeKey = base === 'character' ? 'lifespan' : base === 'event' ? 'date' : 'existence';
+    // The Canon Status tells the AI which Entries are only ideas or Discarded (spec M12). Discarded ones stay in the mirror.
     const metadata = { id: e.id, name: e.name, type: names.get(e.typeId), base_type: en.types[base].one,
-      aliases: e.aliases, ...(e.timeSpan && { [timeKey]: span(e.timeSpan) }), last_edited: e.updatedAt, last_edited_by: e.updatedBy };
+      ...(world.canonStatusEnabled && { canon_status: e.canonStatus }), aliases: e.aliases, ...(e.timeSpan && { [timeKey]: span(e.timeSpan) }), last_edited: e.updatedAt, last_edited_by: e.updatedBy };
     const lines = ['---', ...Object.entries(metadata).map(([k, v]) => k + ': ' + JSON.stringify(v)), '---'];
     const connections = relations.connections(e.id, world.present);
     const values: string[] = [];
@@ -140,7 +141,10 @@ export function renderWorld(db: WorldDb, world: WorldInfo, timestamp: string): M
   if (files.size !== active.length) throw new Error(en.serverCli.mirrorFailed);
   files.set('README.md', ['# ' + escape(world.name), '', '- ' + en.worldForm.presentLabel + ': ' + escape(formatWorldDateWithEra(world.present, world.eraSuffix)),
     '- ' + en.worldForm.eraSuffixLabel + ': ' + escape(world.eraSuffix), '- ' + labels.calendar, '- ' + labels.updated + ': ' + timestamp, '',
-    ...types.map(t => '- ' + escape(names.get(t.id)!) + ': ' + active.filter(e => e.typeId === t.id).length), ''].join('\n'));
+    ...types.map(t => '- ' + escape(names.get(t.id)!) + ': ' + active.filter(e => e.typeId === t.id).length),
+    ...(world.canonStatusEnabled ? ['- ' + en.canonStatus.label + ': ' + CANON_STATUSES.map(status =>
+      en.canonStatus[status] + ' ' + active.filter(e => e.canonStatus === status).length).join(' · '), '', labels.canonStatusNotice] : []),
+    ''].join('\n'));
   return { name: world.name, folder: stem(world), files };
 }
 

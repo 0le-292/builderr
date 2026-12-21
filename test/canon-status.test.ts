@@ -2,6 +2,7 @@
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { renderWorld } from '../src/server/mirror-markdown';
 import { parseWorldDate } from '../src/shared/calendar';
 import { writeLegacyWorld, testServer, worldServer } from './helpers';
 
@@ -114,6 +115,8 @@ describe('Changing the Canon Status', () => {
     expect((await setStatus(s, 'nobody', 'canon')).status).toBe(404);
     await s.call('POST', `${s.base}/entries/${ilya.id}/trash`);
     expect((await setStatus(s, ilya.id, 'canon')).status).toBe(404);
+    // The Trash list shows it too (badges in M12.2).
+    expect((await s.call('GET', `${s.base}/trash`)).body).toEqual([expect.objectContaining({ id: ilya.id, canonStatus: 'draft' })]);
   });
 
   it('is refused while the system is off, and every value survives turning it off and on', async () => {
@@ -285,5 +288,62 @@ describe('Discarded Entries in the views', () => {
     expect(names((await get(s, '/timeline')).undated)).toEqual(['Cult', 'Empire', 'Guild', 'Lost Undated', 'Orla']);
     expect(await get(s, '/dashboard/counts')).toEqual({ entries: 12, relations: 8, events: 3 });
     expect(await get(s, '/dashboard/not-canon-yet')).toEqual({ rows: [], nextCursor: null });
+  });
+});
+
+describe('World Mirror', () => {
+  it('writes the Canon Status after the Base Type, counts it in the README and keeps Discarded Entries', async () => {
+    const w = await discardedWorld();
+    const { s } = w;
+    const db = s.worlds.db(s.world.id);
+    const files = () => renderWorld(db, s.worlds.info(s.world.id), 'now').files;
+    const page = (all: Map<string, string>, name: string) => [...all].find(([path]) => path.includes(`/${name.toLowerCase()}--`))![1];
+
+    const on = files();
+    expect(page(on, 'wreck')).toMatch(/\nbase_type: "Place"\ncanon_status: "discarded"\n/);
+    expect(page(on, 'orla')).toContain('\ncanon_status: "draft"\n');
+    expect(on.get('README.md')).toContain('- Canon Status: Idea 1 · Draft 1 · Canon 5 · Discarded 5\n');
+
+    await settings(s, { canonStatusEnabled: false });
+    const off = files();
+    expect(off.size).toBe(on.size);
+    expect([...off.values()].some((file) => file.includes('canon_status') || file.includes('Canon Status'))).toBe(false);
+  });
+});
+
+describe('AI Access', () => {
+  it('tells the Canon Status of every Entry and can search by it, only while the World uses it', async () => {
+    const w = await discardedWorld();
+    const { s } = w;
+    const query = async (args: string) => JSON.parse((await s.call('GET', `${s.base}/ai-access?${args}`)).body.text);
+
+    const ilya = await query(`tool=get_entry&id=${w.ilya.id}`);
+    expect(ilya).toMatchObject({ name: 'Ilya', canonStatus: 'canon' });
+    expect(ilya.mentionedIn).toEqual([expect.objectContaining({ name: 'Ghost', canonStatus: 'discarded' })]);
+    expect(ilya.relations).toContainEqual(expect.objectContaining({
+      source: expect.objectContaining({ name: 'Ghost', canonStatus: 'discarded' }),
+    }));
+    const found = await query('tool=search_entries&query=Kethra');
+    expect(found).toHaveLength(2);
+    expect(found).toEqual(expect.arrayContaining([
+      expect.objectContaining({ name: 'Kethra IV', canonStatus: 'idea' }),
+      expect.objectContaining({ name: 'Kethra System', canonStatus: 'canon' }),
+    ]));
+    expect((await query('tool=search_entries&query=Kethra&canon_status=idea')).map((e: { name: string }) => e.name)).toEqual(['Kethra IV']);
+    // The AI sees Discarded Entries on dates too, marked as such.
+    expect(await query('tool=timeline_between&from=50180&to=50181')).toContainEqual(
+      expect.objectContaining({ name: 'Lost Battle', canonStatus: 'discarded' }));
+    expect((await query('tool=world_overview')).canonStatuses).toEqual({ idea: 1, draft: 1, canon: 5, discarded: 5 });
+    const invalid = await s.call('GET', `${s.base}/ai-access?tool=search_entries&query=Kethra&canon_status=maybe`);
+    expect(invalid.body.isError).toBe(true);
+
+    await settings(s, { canonStatusEnabled: false });
+    const all = JSON.stringify([
+      await query(`tool=get_entry&id=${w.ilya.id}`), await query('tool=search_entries&query=Kethra'),
+      await query('tool=timeline_between&from=50100&to=50200'), await query('tool=world_overview'),
+      await query('tool=list_entries&type=character'),
+    ]);
+    expect(all).not.toMatch(/canonStatus/);
+    expect((await s.call('GET', `${s.base}/ai-access?tool=search_entries&query=Kethra&canon_status=idea`)).body.isError).toBe(true);
   });
 });

@@ -5,6 +5,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { inflateRawSync } from 'node:zlib';
 import { expect, it, vi } from 'vitest';
 import { markdown, renderWorld, slug } from '../src/server/mirror-markdown';
+import { openWorldDb } from '../src/server/db/world-db';
 import { openServerDb } from '../src/server/standalone/db';
 import { MirrorSchedule, scheduleMirror } from '../src/server/standalone/world-mirror';
 import { publish } from '../src/server/standalone/mirror-github';
@@ -87,6 +88,8 @@ function github() {
 
 it('renders all active Kethra entries in under a second, including page details', () => {
   const { path } = kethra();
+  // The fixture is an M10 World file; the server brings it up to date before mirroring it.
+  openWorldDb(path, { create: false }).close();
   const db = new DatabaseSync(path);
   try {
     const world = { id, path, name: 'Kethra Reach', present: { value: 1586052403200, granularity: 'year' as const },
