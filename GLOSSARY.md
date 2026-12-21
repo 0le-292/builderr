@@ -25,6 +25,14 @@ _Avoid_: Nachname-Feld, Haus, Sippe
 **Note** (Notiz):
 Ein **Entry** für lose Gedanken, Plot-Ideen und alles, was (noch) kein Ding in der Welt ist.
 
+**Canon Status** (Kanon-Stand):
+Wie weit die Autoren einen **Entry** entschieden haben: Idea, Draft, Canon oder **Discarded**. Feste Eigenschaft jedes **Entry** wie der Name, kein **Field**. Neue **Entries** starten mit dem Startwert der **World** (Standard Draft). Lässt sich pro **World** abschalten, dann bleiben die Werte gespeichert, sind aber unsichtbar, und neue **Entries** werden Canon. Nicht verwechseln mit der **Certainty** einer **Relation**: Die sagt, wie sicher etwas *in der Welt* gilt.
+_Avoid_: Status (allein), Tag, Kanon-Feld, Certainty
+
+**Discarded** (verworfen):
+**Canon Status** eines verworfenen **Entry**, der zum Nachlesen bleibt. Fehlt in den Spezialansichten und in **Needs Work**, steht in Listen grau oder gar nicht. Kein **Trash**: Ein **Discarded**-**Entry** bleibt offen und bearbeitbar.
+_Avoid_: Archiv, gelöscht, Rejected
+
 **Entry Image** (Eintragsbild):
 Das eine Bild eines **Entry**, oben in der rechten Spalte der Eintragsseite, z. B. ein Porträt, ein Planet oder ein Wappen.
 _Avoid_: Cover, Banner, Avatar, Thumbnail
@@ -117,7 +125,7 @@ Die Liste nach `/` im Text: Überschrift, Liste, Zitat, Trennlinie, Tabelle.
 _Avoid_: Slash-Command, Befehlsmenü
 
 **Certainty** (Gewissheit):
-Wie sicher eine **Relation** in der Welt gilt: confirmed, rumor oder disputed.
+Wie sicher eine **Relation** in der Welt gilt: confirmed, rumor oder disputed. Etwas anderes als der **Canon Status** eines **Entry**.
 _Avoid_: Status, Confidence
 
 **Married to** (verheiratet mit):
@@ -334,8 +342,11 @@ Teil des **Dashboard**: Kästchen pro Tag in echter Zeit (nicht in Weltzeit). Ei
 _Avoid_: Heatmap, Contribution Graph
 
 **Needs Work** (Lücken):
-Teil des **Dashboard**: **Entries** außerhalb des **Trash**, deren Text leer ist oder die unverbunden sind, also keine **Relation** in irgendeiner Richtung haben, nirgends erwähnt werden und selbst nichts erwähnen. **Notes** gelten nie als unverbunden. Jede Zeile nennt den Grund.
+Teil des **Dashboard**: **Entries** außerhalb des **Trash**, die nicht **Discarded** sind und deren Text leer ist oder die unverbunden sind, also keine **Relation** in irgendeiner Richtung haben, nirgends erwähnt werden und selbst nichts erwähnen. **Notes** gelten nie als unverbunden. Jede Zeile nennt den Grund.
 _Avoid_: Waisen, Orphans, To-do
+
+**Not canon yet** (noch nicht Kanon):
+Teil des **Dashboard**: **Entries** mit **Canon Status** Idea oder Draft, zuletzt geänderte zuerst. Fehlt, wenn der **Canon Status** in der **World** abgeschaltet ist.
 
 **Who's Here** (Wer ist da):
 Teil des **Dashboard** einer **Server World**: die anderen **Authors**, deren Programm die **World** gerade offen hat, und der **Entry**, auf dem sie eine **Edit Lock** halten.
