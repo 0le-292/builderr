@@ -373,7 +373,7 @@ async function previousScreenshots() {
   await shot(page, '13-rename');
   await page.locator('.entry-title-input').press('Enter');
   await page.locator('.entry-title-button', { hasText: 'Ilya Corrin' }).waitFor();
-  check((await page.locator('.wb-side-entry.is-selected').textContent()) === 'Ilya Corrin', 'sidebar shows the new name');
+  check((await page.locator('.wb-side-entry.is-selected .side-entry-name').textContent()) === 'Ilya Corrin', 'sidebar shows the new name');
 
   // Aliases, with a mistake first
   await page.getByRole('button', { name: 'Add alias' }).click();
@@ -400,7 +400,7 @@ async function previousScreenshots() {
   await page.locator('.wb-side-fav', { hasText: 'Kethra IV' }).waitFor();
   await page.locator('.wb-side-entry', { hasText: 'Ilya Corrin' }).click();
   await page.locator('.entry-title-button', { hasText: 'Ilya Corrin' }).waitFor();
-  const favs = (await page.locator('.wb-side-fav').allTextContents()).map((x) => x.trim()).join('|');
+  const favs = (await page.locator('.wb-side-fav .side-entry-name').allTextContents()).map((x) => x.trim()).join('|');
   check(favs === 'Ilya Corrin|Kethra IV', `favorites listed at the top (${favs})`);
   await shot(page, '15-entry');
 

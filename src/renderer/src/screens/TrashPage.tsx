@@ -63,7 +63,9 @@ export function TrashPage({ entries, types, loadError, actionError, onRetry, onO
               return (
                 <tr key={entry.id}>
                   <td>
-                    <button type="button" className="trash-entry-link wb-entry-link" data-discarded={isDiscarded(!!canonLists, entry.canonStatus) || undefined} onClick={() => onOpen(entry.id)}>
+                    <button type="button" className="trash-entry-link wb-entry-link" aria-label={entry.name}
+                      aria-description={canonLists?.showCanonStatusInLists && entry.canonStatus !== 'canon' ? t(`canonStatus.${entry.canonStatus}`) : undefined}
+                      data-discarded={isDiscarded(!!canonLists, entry.canonStatus) || undefined} onClick={() => onOpen(entry.id)}>
                       {type && <TypeIcon type={type.baseType} size={14} />}
                       <span className="wb-entry-link-name">{entry.name}</span>
                       <ListCanonBadge status={entry.canonStatus} lists={canonLists} />

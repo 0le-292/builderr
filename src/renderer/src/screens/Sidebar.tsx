@@ -245,7 +245,7 @@ function PlaceBranches(props: PlaceBranchesProps) {
 function SidebarEntryName({ entry }: { entry: EntrySummary }) {
   const canonLists = useCanonLists();
   return <span className="wb-side-label canon-side-name">
-    <span>{entry.name}</span>
+    <span className="side-entry-name">{entry.name}</span>
     <ListCanonBadge status={entry.canonStatus} lists={canonLists} />
   </span>;
 }
