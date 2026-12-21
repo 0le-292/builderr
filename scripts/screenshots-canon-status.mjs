@@ -270,6 +270,9 @@ async function seedCanonStatus(page, path) {
     const entry = (name) => entries.find((entry) => entry.name === name);
     const route = (name) => `${base}/entries/${entry(name).id}`;
     for (const [name, canonStatus] of [['Mira Corrin', 'discarded'], ['Harlan Corrin', 'idea'], ['Ilya Corrin', 'draft']]) {
+      if (entry(name).canonStatus === canonStatus) {
+        await call('PUT', `${route(name)}/canon-status`, { canonStatus: 'canon' });
+      }
       await call('PUT', `${route(name)}/canon-status`, { canonStatus });
     }
     for (const [name, canonStatus] of [['Discarded memo', 'discarded'], ['Idea memo', 'idea']]) {

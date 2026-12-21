@@ -1,12 +1,20 @@
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 
-// Exercise the exact ZIP and replacement image shipped with the M10 acceptance checklist.
+// Exercise the original M10 map flows with the current ZIP and replacement image.
 export async function kethraAtlasScreenshots({ launch, quit, shot, check, worldsDir }) {
   const dir = join(worldsDir, 'kethra-atlas');
   execFileSync('unzip', ['-q', 'docs/abnahme/kethra-reach.zip', '-d', dir]);
   const world = { name: 'Kethra Reach', path: join(dir, 'Kethra Reach') };
+  // M10 expects all original markers, including the Discarded example added in M12.
+  const db = new DatabaseSync(join(world.path, 'world.sqlite'));
+  try {
+    db.exec('UPDATE world SET canon_status_enabled = 0');
+  } finally {
+    db.close();
+  }
   const profile = join(dir, 'profile');
   mkdirSync(profile);
   writeFileSync(join(profile, 'settings.json'), JSON.stringify({
