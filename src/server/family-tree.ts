@@ -2,6 +2,7 @@ import { FAMILY_TREE_MAX_DEPTH, type Certainty, type FamilyTree, type FamilyTree
 import type { WorldDate } from '../shared/calendar';
 import { relationHasEnded } from '../shared/relations';
 import en from '../renderer/src/i18n/en.json';
+import { notDiscarded } from './canon-status';
 import { optionalTimeSpanFromRow, type TimeSpanRow } from './db/time-span-columns';
 import type { WorldDb } from './db/world-db';
 import { WorldError } from './world-store';
@@ -25,18 +26,19 @@ export function asFamilyTreeView(raw: unknown): FamilyTreeView | null {
     : null;
 }
 
-function readFamilyRelations(db: WorldDb, present: WorldDate): FamilyRelation[] {
+/** Discarded Characters stay out (M12), except `center`, the Character whose Family Tree this is. */
+function readFamilyRelations(db: WorldDb, present: WorldDate, center: string): FamilyRelation[] {
   const rows = db.prepare(`
     SELECT r.*, r.source_id AS sourceId, r.target_id AS targetId, rt.key AS kind
     FROM relation r
     JOIN relation_type rt ON rt.id = r.type_id
-    JOIN entry s ON s.id = r.source_id AND s.trashed_at IS NULL
+    JOIN entry s ON s.id = r.source_id AND s.trashed_at IS NULL AND (s.id = $center OR ${notDiscarded('s')})
     JOIN entry_type st ON st.id = s.type_id AND st.base_type = 'character'
-    JOIN entry t ON t.id = r.target_id AND t.trashed_at IS NULL
+    JOIN entry t ON t.id = r.target_id AND t.trashed_at IS NULL AND (t.id = $center OR ${notDiscarded('t')})
     JOIN entry_type tt ON tt.id = t.type_id AND tt.base_type = 'character'
     WHERE rt.key IN ('parent-of', 'married-to', 'partner-of', 'sibling-of')
     ORDER BY r.created_at, r.id
-  `).all() as unknown as RelationRow[];
+  `).all({ center }) as unknown as RelationRow[];
   return rows.map(({ id, sourceId, targetId, kind, certainty, parentage, ...span }) => {
     const line = { id, sourceId, targetId, certainty };
     if (kind === 'parent-of') return { ...line, kind, parentage, otherParentUnknown: false };
@@ -73,11 +75,11 @@ export function familyTree(db: WorldDb, present: WorldDate, entryId: string, vie
     SELECT e.id, e.type_id AS typeId, e.name, span.*
     FROM entry e JOIN entry_type t ON t.id = e.type_id
     LEFT JOIN entry_time_span span ON span.entry_id = e.id
-    WHERE e.trashed_at IS NULL AND t.base_type = 'character'
-  `).all() as unknown as Array<TimeSpanRow & { id: string; typeId: string; name: string }>;
+    WHERE e.trashed_at IS NULL AND t.base_type = 'character' AND (e.id = ? OR ${notDiscarded('e')})
+  `).all(entryId) as unknown as Array<TimeSpanRow & { id: string; typeId: string; name: string }>;
   if (!rows.some((entry) => entry.id === entryId)) throw new WorldError('entry_not_found');
 
-  const relations = readFamilyRelations(db, present);
+  const relations = readFamilyRelations(db, present, entryId);
   const parents = new Map<string, Set<string>>();
   const children = new Map<string, Set<string>>();
   const partners = new Map<string, Set<string>>();

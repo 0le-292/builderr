@@ -463,6 +463,8 @@ export interface RelationInfo {
 export interface ConnectionEntry {
   id: string;
   name: string;
+  /** Set in Connections and "Mentioned in" on the entry page, so Discarded Entries can show grey (M12). */
+  canonStatus?: CanonStatus;
 }
 
 /** The Place Tree is sent as a flat list of parent links, alphabetically by name. */

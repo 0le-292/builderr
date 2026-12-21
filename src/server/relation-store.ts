@@ -5,6 +5,7 @@
 
 import { randomUUID } from 'node:crypto';
 import {
+  type CanonStatus,
   BASE_TYPES,
   CERTAINTIES,
   LIMITS,
@@ -87,6 +88,8 @@ interface AuthoredRelationRow extends RelationRow {
 interface NamedRelationRow extends AuthoredRelationRow {
   source_name: string;
   target_name: string;
+  source_canon_status: CanonStatus;
+  target_canon_status: CanonStatus;
 }
 
 interface ReferenceBinding {
@@ -133,7 +136,8 @@ export class RelationStore {
     return this.db
       .prepare(
         `SELECT r.*, creator.name AS creator_name, editor.name AS editor_name,
-                s.name AS source_name, t.name AS target_name FROM relation r
+                s.name AS source_name, t.name AS target_name,
+                s.canon_status AS source_canon_status, t.canon_status AS target_canon_status FROM relation r
          ${RELATION_AUTHORS}
          JOIN entry s ON s.id = r.source_id JOIN entry t ON t.id = r.target_id
          WHERE ${entryId === undefined ? '' : '(r.source_id = ? OR r.target_id = ?) AND'} s.trashed_at IS NULL AND t.trashed_at IS NULL
@@ -181,7 +185,9 @@ export class RelationStore {
     for (const row of this.activeRows(entryId)) {
       const type = byId.get(row.type_id)!;
       const isSource = row.source_id === entryId;
-      const entry = isSource ? { id: row.target_id, name: row.target_name } : { id: row.source_id, name: row.source_name };
+      const entry = isSource
+        ? { id: row.target_id, name: row.target_name, canonStatus: row.target_canon_status }
+        : { id: row.source_id, name: row.source_name, canonStatus: row.source_canon_status };
       const connection: RelationConnection = { kind: 'relation', entry, relation: relationInfo(row) };
       const end = isSource || !type.directed ? 'source' : 'target';
       const fields = references.get(`${type.id}:${end}`);
@@ -200,8 +206,8 @@ export class RelationStore {
       const familyId = groups.find((group) => group.key === 'family')?.id ?? parentType.group_id;
       const siblingType = types.find((type) => type.key === 'sibling-of');
       const label = connectionLabel('sibling-of', siblingType?.forward_name ?? null, 'forward');
-      for (const { id, name, half } of siblings) {
-        if (siblingIds.has(id)) add(familyId, label, { kind: 'sibling', entry: { id, name }, half });
+      for (const { id, name, canonStatus, half } of siblings) {
+        if (siblingIds.has(id)) add(familyId, label, { kind: 'sibling', entry: { id, name, canonStatus }, half });
       }
     }
 
@@ -224,7 +230,7 @@ export class RelationStore {
       });
     }
     result.mentionedIn = (this.db.prepare(
-      `SELECT e.id, e.name FROM mention m JOIN entry e ON e.id = m.entry_id
+      `SELECT e.id, e.name, e.canon_status AS canonStatus FROM mention m JOIN entry e ON e.id = m.entry_id
        WHERE m.target_id = ? AND e.trashed_at IS NULL`,
     ).all(entryId) as unknown as ConnectionEntry[]).sort(byName);
     return result;
@@ -241,7 +247,7 @@ export class RelationStore {
          JOIN relation r ON r.source_id = p.source_id
          WHERE r.type_id = $typeId AND r.target_id <> $entryId GROUP BY r.target_id
        )
-       SELECT e.id, e.name, common_parents < (SELECT count(*) FROM parents)
+       SELECT e.id, e.name, e.canon_status AS canonStatus, common_parents < (SELECT count(*) FROM parents)
          OR common_parents < (
            SELECT count(DISTINCT r.source_id) FROM relation r JOIN entry p ON p.id = r.source_id
            WHERE r.type_id = $typeId AND r.target_id = e.id AND p.trashed_at IS NULL

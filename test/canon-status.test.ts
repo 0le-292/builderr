@@ -2,6 +2,7 @@
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { parseWorldDate } from '../src/shared/calendar';
 import { writeLegacyWorld, testServer, worldServer } from './helpers';
 
 const at = '2026-12-20T10:00:00.000Z';
@@ -131,5 +132,158 @@ describe('Changing the Canon Status', () => {
     await settings(s, { canonStatusEnabled: true });
     const entries = (await s.call('GET', `${s.base}/entries`)).body as Array<{ id: string; canonStatus: string }>;
     expect(ids.map(([id]) => [id, entries.find((e) => e.id === id)!.canonStatus])).toEqual(ids);
+  });
+});
+
+const year = (text: string) => {
+  const parsed = parseWorldDate(text);
+  if ('error' in parsed) throw new Error(text);
+  return { kind: 'date', date: parsed.value, precision: 'exact' };
+};
+
+/**
+ * Kethra System with Kethra IV and the Discarded Wreck in it, Ilya with a Discarded Parent "Ghost" and a canon wife,
+ * a canon and a Discarded Event, an Empire with a canon and a Discarded Organization, and a Map with three Markers.
+ */
+async function discardedWorld() {
+  const s = await worldServer();
+  const catalog = (await s.call('GET', `${s.base}/relation-types`)).body as { types: Array<{ id: string; key: string }> };
+  const connect = async (key: string, sourceId: string, targetId: string, timeSpan?: unknown) => {
+    const typeId = catalog.types.find((t) => t.key === key)!.id;
+    const result = await s.call('POST', `${s.base}/relations`, { typeId, sourceId, targetId, ...(timeSpan ? { timeSpan } : {}) });
+    expect(result.status, key).toBe(201);
+  };
+  const entry = async (name: string, type: string, status: string, span?: unknown) => {
+    const created = await s.create(name, type);
+    if (span) expect((await s.call('PUT', `${s.base}/entries/${created.id}/time-span`, span)).status).toBe(200);
+    expect((await setStatus(s, created.id, status)).status).toBe(200);
+    return created as { id: string; name: string };
+  };
+  const system = await entry('Kethra System', 'place', 'canon');
+  const planet = await entry('Kethra IV', 'place', 'idea');
+  const wreck = await entry('Wreck', 'place', 'discarded');
+  const ilya = await entry('Ilya', 'character', 'canon', { start: year('50150'), end: { kind: 'open' } });
+  const orla = await entry('Orla', 'character', 'draft');
+  const ghost = await entry('Ghost', 'character', 'discarded', { start: year('50100'), end: year('50190') });
+  await entry('Battle of Vale', 'event', 'canon', { start: year('50180') });
+  const lost = await entry('Lost Battle', 'event', 'discarded', { start: year('50181') });
+  const undatedLost = await entry('Lost Undated', 'event', 'discarded');
+  const empire = await entry('Empire', 'state', 'canon');
+  const guild = await entry('Guild', 'organization', 'canon');
+  const cult = await entry('Cult', 'organization', 'discarded');
+  await connect('located-in', planet.id, system.id);
+  await connect('located-in', wreck.id, system.id);
+  await connect('parent-of', ghost.id, ilya.id);
+  await connect('married-to', ilya.id, orla.id, { start: year('50170'), end: { kind: 'open' } });
+  await connect('married-to', ilya.id, ghost.id, { start: year('50160'), end: year('50165') });
+  await connect('took-part-in', ilya.id, lost.id);
+  await connect('part-of', guild.id, empire.id);
+  await connect('part-of', cult.id, empire.id);
+  const mention = (target: { id: string; name: string }) => ({ type: 'doc', content: [{ type: 'paragraph', content: [
+    { type: 'mention', attrs: { id: target.id, label: target.name } }] }] });
+  await s.call('PUT', `${s.base}/entries/${ghost.id}/text`, { text: mention(ilya) });
+  await s.call('PUT', `${s.base}/entries/${ilya.id}/text`, { text: mention(ghost) });
+  return { s, system, planet, wreck, ilya, orla, ghost, lost, undatedLost, empire, guild, cult };
+}
+
+const get = async (s: World, path: string) => {
+  const result = await s.call('GET', `${s.base}${path}`);
+  expect(result.status, path).toBe(200);
+  return result.body;
+};
+const names = (list: Array<{ name: string }>) => list.map((e) => e.name).sort();
+
+describe('Discarded Entries in the views', () => {
+  it('are left out of Network, Timeline, Family Tree, Place Tree, Place Overview and Structure', async () => {
+    const w = await discardedWorld();
+    const { s } = w;
+    const network = await get(s, `/entries/${w.ilya.id}/network?mentions=1`);
+    expect(names(network.entries)).toEqual(['Ilya', 'Orla']);
+    expect(network.lines.every((l: { sourceId: string; targetId: string }) => l.sourceId !== w.ghost.id && l.targetId !== w.ghost.id)).toBe(true);
+
+    const timeline = await get(s, `/timeline?highlight=${w.ilya.id}`);
+    const rows = timeline.groups.flatMap((g: { rows: Array<{ kind: string; entry?: { name: string }; relation?: { source: { name: string }; target: { name: string } } }> }) =>
+      g.rows.map((r) => (r.entry ? r.entry.name : [r.relation!.source.name, r.relation!.target.name].sort().join(' & '))));
+    expect(rows.sort()).toEqual(['Battle of Vale', 'Ilya', 'Ilya & Orla']);
+    expect(names(timeline.undated)).toEqual(['Empire', 'Guild', 'Orla']);
+    expect(timeline.highlight.eventIds).toEqual([]);
+
+    expect(names((await get(s, `/entries/${w.ilya.id}/family-tree`)).entries)).toEqual(['Ilya', 'Orla']);
+    expect(names(await get(s, '/place-tree'))).toEqual(['Kethra IV', 'Kethra System']);
+    const overview = await get(s, `/entries/${w.system.id}/place-overview`);
+    expect(overview.inside.flatMap((g: { places: Array<{ entry: { name: string } }> }) => g.places.map((p) => p.entry.name))).toEqual(['Kethra IV']);
+    expect(names((await get(s, `/entries/${w.empire.id}/structure`)).entries)).toEqual(['Empire', 'Guild']);
+  });
+
+  it('can still be opened directly, with their own views, and show up grey in Connections and Mentioned in', async () => {
+    const w = await discardedWorld();
+    const { s } = w;
+    expect((await get(s, `/entries/${w.ghost.id}`)).canonStatus).toBe('discarded');
+    // The Discarded Entry itself stays at the center of its own views; other Discarded Entries stay out.
+    expect(names((await get(s, `/entries/${w.ghost.id}/network`)).entries)).toEqual(['Ghost', 'Ilya']);
+    expect(names((await get(s, `/entries/${w.ghost.id}/family-tree`)).entries)).toEqual(['Ghost', 'Ilya', 'Orla']);
+    expect(names((await get(s, `/entries/${w.cult.id}/structure`)).entries)).toEqual(['Cult', 'Empire']);
+    expect((await get(s, `/entries/${w.wreck.id}/place-overview`)).inside).toEqual([]);
+
+    const connections = await get(s, `/entries/${w.ilya.id}/connections`);
+    const others = connections.groups.flatMap((g: { sections: Array<{ connections: Array<{ entry: { name: string; canonStatus?: string } }> }> }) =>
+      g.sections.flatMap((section) => section.connections.map((c) => c.entry)));
+    expect(others).toContainEqual(expect.objectContaining({ name: 'Ghost', canonStatus: 'discarded' }));
+    expect(others).toContainEqual(expect.objectContaining({ name: 'Orla', canonStatus: 'draft' }));
+    expect(connections.mentionedIn).toEqual([{ id: w.ghost.id, name: 'Ghost', canonStatus: 'discarded' }]);
+  });
+
+  it('lose their Markers in the Atlas', async () => {
+    const w = await discardedWorld();
+    const { s } = w;
+    const sharp = (await import('sharp')).default;
+    const bytes = await sharp({ create: { width: 40, height: 20, channels: 3, background: '#279' } }).png().toBuffer();
+    const upload = await s.app.request(`${s.base}/images?name=map.png`, {
+      method: 'POST', headers: { host: '127.0.0.1:1234', authorization: 'Bearer test-token', 'content-type': 'image/png' }, body: bytes,
+    });
+    const image = await upload.json() as { id: string };
+    await s.call('PUT', `${s.base}/entries/${w.system.id}/map`, { imageId: image.id, expected: null });
+    await s.call('PUT', `${s.base}/entries/${w.wreck.id}/map`, { imageId: image.id, expected: null });
+    for (const entry of [w.planet, w.wreck, w.ghost]) {
+      expect((await s.call('POST', `${s.base}/maps/${w.system.id}/markers`, { entryId: entry.id, x: 0.5, y: 0.5 })).status).toBe(201);
+    }
+    expect(names((await get(s, `/maps/${w.system.id}`)).markers.map((m: { entryName: string }) => ({ name: m.entryName })))).toEqual(['Kethra IV']);
+    expect(await get(s, '/maps')).toEqual([expect.objectContaining({ placeName: 'Kethra System', markerCount: 1 })]);
+    expect((await get(s, `/entries/${w.ghost.id}/markers`))).toEqual([]);
+    // The Map of a Discarded Place still opens from its page.
+    expect((await get(s, `/maps/${w.wreck.id}`)).placeName).toBe('Wreck');
+  });
+
+  it('are left out of Needs Work and the counts, and "Not canon yet" lists Ideas and Drafts', async () => {
+    const w = await discardedWorld();
+    const { s } = w;
+    const needsWork = await get(s, '/dashboard/needs-work');
+    expect(needsWork.rows.map((r: { entryName: string }) => r.entryName)).not.toContain('Wreck');
+    expect(needsWork.rows.map((r: { entryName: string }) => r.entryName)).not.toContain('Cult');
+    expect(await get(s, '/dashboard/counts')).toEqual({ entries: 7, relations: 3, events: 1 });
+
+    const notCanon = await get(s, '/dashboard/not-canon-yet');
+    expect(notCanon).toEqual({
+      rows: [
+        expect.objectContaining({ entryId: w.orla.id, entryName: 'Orla', typeId: 'character', canonStatus: 'draft' }),
+        expect.objectContaining({ entryId: w.planet.id, entryName: 'Kethra IV', typeId: 'place', canonStatus: 'idea' }),
+      ],
+      nextCursor: null,
+    });
+    await s.call('POST', `${s.base}/entries/${w.orla.id}/trash`);
+    expect((await get(s, '/dashboard/not-canon-yet')).rows.map((r: { entryName: string }) => r.entryName)).toEqual(['Kethra IV']);
+  });
+
+  it('show up everywhere again while the World does not use Canon Status', async () => {
+    const w = await discardedWorld();
+    const { s } = w;
+    await settings(s, { canonStatusEnabled: false });
+    expect(names((await get(s, `/entries/${w.ilya.id}/network`)).entries)).toEqual(['Ghost', 'Ilya', 'Lost Battle', 'Orla']);
+    expect(names((await get(s, `/entries/${w.ilya.id}/family-tree`)).entries)).toEqual(['Ghost', 'Ilya', 'Orla']);
+    expect(names(await get(s, '/place-tree'))).toEqual(['Kethra IV', 'Kethra System', 'Wreck']);
+    expect(names((await get(s, `/entries/${w.empire.id}/structure`)).entries)).toEqual(['Cult', 'Empire', 'Guild']);
+    expect(names((await get(s, '/timeline')).undated)).toEqual(['Cult', 'Empire', 'Guild', 'Lost Undated', 'Orla']);
+    expect(await get(s, '/dashboard/counts')).toEqual({ entries: 12, relations: 8, events: 3 });
+    expect(await get(s, '/dashboard/not-canon-yet')).toEqual({ rows: [], nextCursor: null });
   });
 });

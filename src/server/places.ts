@@ -3,6 +3,7 @@ import type { WorldDate } from '../shared/calendar';
 import { compareCurrentSingleTarget, compareRelationStarts, relationAppliesAtPresent, relationHasEnded } from '../shared/relations';
 import type { TimeSpan } from '../shared/time-span';
 import en from '../renderer/src/i18n/en.json';
+import { notDiscarded } from './canon-status';
 import { optionalTimeSpanFromRow, type TimeSpanRow } from './db/time-span-columns';
 import type { WorldDb } from './db/world-db';
 import { TemplateStore } from './template-store';
@@ -12,12 +13,16 @@ const names = new Intl.Collator(en.app.locale, { sensitivity: 'base', numeric: t
 
 type PlaceRelationRow = TimeSpanRow & { id: string; sourceId: string; targetId: string };
 
-export function placeTree(db: WorldDb, present: WorldDate): PlaceTreeEntry[] {
+/**
+ * Every Place with its current parent. Discarded Places stay out (M12), except `keep`, the Place a page is about.
+ * Places inside a Discarded Place move up to the top.
+ */
+export function placeTree(db: WorldDb, present: WorldDate, keep: string | null = null): PlaceTreeEntry[] {
   const places = db.prepare(`
     SELECT e.id, e.name, NULL AS parentId
     FROM entry e JOIN entry_type t ON t.id = e.type_id
-    WHERE e.trashed_at IS NULL AND t.base_type = 'place'
-  `).all() as unknown as PlaceTreeEntry[];
+    WHERE e.trashed_at IS NULL AND t.base_type = 'place' AND (e.id = ? OR ${notDiscarded('e')})
+  `).all(keep) as unknown as PlaceTreeEntry[];
   places.sort((a, b) => names.compare(a.name, b.name) || a.id.localeCompare(b.id));
   const byId = new Map(places.map((place) => [place.id, place]));
   const locations = db.prepare(`
@@ -71,7 +76,7 @@ export function atlasPlaceTree(db: WorldDb, present: WorldDate) {
 }
 
 export function placeOverview(db: WorldDb, present: WorldDate, entryId: string): PlaceOverviewData {
-  const places = placeTree(db, present);
+  const places = placeTree(db, present, entryId);
   const byId = new Map(places.map((place) => [place.id, place]));
   const root = byId.get(entryId);
   if (!root) throw new WorldError('entry_not_found');
@@ -99,7 +104,7 @@ export function placeOverview(db: WorldDb, present: WorldDate, entryId: string):
            s.name, st.base_type AS baseType, rt.key AS kind
     FROM relation r
     JOIN relation_type rt ON rt.id = r.type_id
-    JOIN entry s ON s.id = r.source_id AND s.trashed_at IS NULL
+    JOIN entry s ON s.id = r.source_id AND s.trashed_at IS NULL AND ${notDiscarded('s')}
     JOIN entry_type st ON st.id = s.type_id
     WHERE (rt.key = 'comes-from' AND st.base_type = 'life-form')
        OR (rt.key = 'controls' AND st.base_type IN ('organization', 'state'))
