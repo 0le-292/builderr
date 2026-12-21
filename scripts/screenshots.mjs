@@ -2033,13 +2033,11 @@ async function previousScreenshots() {
   await shot(page, '10-start-missing');
 
   // Extract the shipped acceptance World outside the default Worlds folder.
-  const archive = fileURLToPath(new URL('../docs/abnahme/kethra-reach.zip', import.meta.url));
+  const archive = fileURLToPath(new URL('../docs/abnahme/kethra-reach-m10.zip', import.meta.url));
   const extracted = join(worldsDir, 'acceptance');
   execFileSync('unzip', ['-q', archive, '-d', extracted]);
   const worldFolder = join(extracted, 'Kethra Reach');
-  const fixtureDb = new DatabaseSync(join(worldFolder, 'world.sqlite'));
-  // The M4–M9 scenarios expect all original family connections and Places.
-  fixtureDb.exec('UPDATE world SET canon_status_enabled = 0');
+  const fixtureDb = new DatabaseSync(join(worldFolder, 'world.sqlite'), { readOnly: true });
   const planetAuthor = fixtureDb.prepare(`SELECT a.name FROM entry e JOIN author_list a ON a.id = e.updated_by
     WHERE e.name = 'Kethra IV'`).get().name;
   const fixtureTrash = fixtureDb.prepare(`SELECT e.name, a.name AS author FROM entry e

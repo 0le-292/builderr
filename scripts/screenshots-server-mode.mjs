@@ -54,7 +54,7 @@ export async function serverModeScreenshots({ launch, quit, shot, check, worldsD
   mkdirSync(userData);
   writeFileSync(join(userData, 'settings.json'), JSON.stringify({ authorName: 'Mara' }));
   const unpacked = join(worldsDir, 'server-mode-worlds');
-  const archive = fileURLToPath(new URL('../docs/abnahme/kethra-reach.zip', import.meta.url));
+  const archive = fileURLToPath(new URL('../docs/abnahme/kethra-reach-m10.zip', import.meta.url));
   execFileSync('unzip', ['-q', archive, '-d', unpacked]);
   const worldFolder = join(unpacked, 'Kethra Reach');
   const server = await launchServer(join(worldsDir, 'standalone-server'));
@@ -148,6 +148,7 @@ export async function serverModeScreenshots({ launch, quit, shot, check, worldsD
     };
 
     await myWorlds().waitFor();
+    const local = await chooseFolder(worldFolder);
     const db = new DatabaseSync(join(worldFolder, 'world.sqlite'));
     db.exec('PRAGMA busy_timeout = 5000');
     let dashboardDate;
@@ -182,10 +183,7 @@ export async function serverModeScreenshots({ launch, quit, shot, check, worldsD
       `).all();
       check(!mismatchedRevisions.length, 'the acceptance ZIP links text changes to matching Revisions');
       db.prepare('INSERT INTO author_list VALUES (?, ?)').run('local-sera', 'Sera');
-      // Keep the pre-M12 dashboard and diagram examples in this disposable copy.
-      db.exec('UPDATE world SET canon_status_enabled = 0');
-      const { latest } = db.prepare(`SELECT substr(max(changed_at), 1, 10) AS latest
-        FROM change_log WHERE kind <> 'canon_status'`).get();
+      const { latest } = db.prepare('SELECT substr(max(changed_at), 1, 10) AS latest FROM change_log').get();
       check(Boolean(latest), 'the acceptance ZIP contains recorded activity');
       // The M7 calendar example predates the Atlas changes in this same World.
       dashboardDate = db.prepare(`
@@ -205,7 +203,6 @@ export async function serverModeScreenshots({ launch, quit, shot, check, worldsD
     } finally {
       db.close();
     }
-    const local = await chooseFolder(worldFolder);
     const localBase = `/api/worlds/${local.id}`;
     const entries = await api(`${localBase}/entries`);
     const ilya = entries.find((entry) => entry.name === 'Ilya Corrin');
