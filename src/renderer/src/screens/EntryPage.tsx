@@ -55,7 +55,7 @@ interface Props {
   onFamilyRename: (proposal: FamilyProposal) => void;
   nameEdit?: FamilyRenameResult['changed'][number];
   canonEdit?: Pick<EntryDetail, 'canonStatus' | 'updatedAt' | 'updatedBy'>;
-  canonUndoBusy: boolean;
+  canonBusy: boolean;
   onCanonStatus: (entry: EntryDetail, status: CanonStatus) => Promise<void>;
   /** A change on the page also changed a Template (e.g. "show on all"). */
   onTypes: (types: WorldTypes) => void;
@@ -73,7 +73,6 @@ export function EntryPage(props: Props) {
   const { worldId, readOnly, entryId, type, catalog, entries, types, panelOpen, onOpenEntry, onNetwork, onFamilyTree, onStructure, onTimeline, onCreateEntry, onChanged, onTypes, onTrash, onMissing } = props;
   const { connectionsRevision, onConnectionsChanged, onConnectionRemoved, canonEdit } = props;
   const canonLists = useCanonLists();
-  const [canonBusy, setCanonBusy] = useState(false);
   const [canonError, setCanonError] = useState<string | null>(null);
   const [entry, setEntry] = useState<EntryDetail | null>(null);
   const entryRef = useRef(entry);
@@ -203,19 +202,16 @@ export function EntryPage(props: Props) {
   /** Text, Fields, Aliases and the Entry Image: not while someone else writes or without connection. */
   const fieldsBlocked = !readOnly && (contentLocked || offline);
   const changeCanonStatus = async (status: CanonStatus) => {
-    if (readOnly || fieldsBlocked || canonBusy || props.canonUndoBusy) return;
-    setCanonBusy(true);
+    if (readOnly || fieldsBlocked || props.canonBusy) return;
     setCanonError(null);
     try {
       await props.onCanonStatus(entry, status);
     } catch (error) {
       setCanonError(errorText(codeOf(error)));
-    } finally {
-      setCanonBusy(false);
     }
   };
   const canonPicker = canonLists && <CanonStatusPicker status={entry.canonStatus}
-    disabled={!!readOnly || fieldsBlocked || canonBusy || props.canonUndoBusy}
+    disabled={!!readOnly || fieldsBlocked || props.canonBusy}
     onChange={(status) => void changeCanonStatus(status)} />;
 
   /** Relations and settings only need the connection. */

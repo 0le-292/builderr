@@ -269,15 +269,17 @@ function CanonFilter({ statuses, explicit, onChange }: {
     setOpen(false);
     if (event.type === 'keydown') trigger.current?.focus();
   });
-  const label = !explicit || statuses.length === CANON_STATUSES.length ? t('canonStatus.all')
+  const label = statuses.length === CANON_STATUSES.length ? t('canonStatus.all')
     : statuses.length === 0 ? t('canonStatus.none')
     : statuses.map((status) => t(`canonStatus.${status}`)).join(t('app.listSeparator'));
   return <div className="canon-filter" ref={root}>
     <button type="button" ref={trigger} className="wb-side-row" aria-expanded={open} aria-controls={open ? id : undefined}
-      aria-label={t('canonStatus.filter')} onClick={() => setOpen(!open)}>
+      aria-label={t('canonStatus.filter')} aria-description={label} onClick={() => setOpen(!open)}>
       <span className="wb-side-icon"><Icon name="filter" /></span>
       <span>{t('canonStatus.label')}</span>
-      <span className="canon-filter-summary text-label" title={label}>{label}</span>
+      <span className="canon-filter-summary text-label" title={label}>
+        {statuses.length === 3 ? t('canonStatus.selectedCount', { count: statuses.length, total: CANON_STATUSES.length }) : label}
+      </span>
       <Icon name="chevron-down" />
     </button>
     {open && <div className="menu canon-options canon-filter-options" id={id} role="group" aria-label={t('canonStatus.label')}>

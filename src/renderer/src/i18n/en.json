@@ -58,6 +58,7 @@
     "all": "All",
     "none": "None",
     "filter": "Filter by Canon Status",
+    "selectedCount": "{count} of {total}",
     "resetFilter": "Reset filter",
     "changed": "Canon Status changed to {status}"
   },

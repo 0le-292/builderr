@@ -96,6 +96,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
   const [placeTree, setPlaceTree] = useState<PlaceTreeEntry[]>([]);
   const [sidebarPlaces, setSidebarPlaces] = useState<PlaceTreeEntry[]>([]);
   const [canonEdit, setCanonEdit] = useState<Pick<EntryDetail, 'id' | 'canonStatus' | 'updatedAt' | 'updatedBy'>>();
+  const [canonBusy, setCanonBusy] = useState(false);
   const canonWork = useRef<Promise<void> | null>(null);
   const [entryToReveal, setEntryToReveal] = useState<{ id: string } | null>(null);
   const [writing, setWriting] = useState(false);
@@ -602,13 +603,15 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
     await whenSaved(world.id, id);
     const result = await editWithLock(id, () => api.setCanonStatus(world.id, id, next, expected));
     upsert(result);
-    setCanonEdit(result);
+    const { canonStatus, updatedAt, updatedBy } = result;
+    setCanonEdit({ id, canonStatus, updatedAt, updatedBy });
     setConnectionsRevision((n) => n + 1);
     timelineMemory.current.view = null;
   };
 
   const changeCanonStatus = async (entry: EntryDetail, next: CanonStatus) => {
     if (canonWork.current || undoBusy) return;
+    setCanonBusy(true);
     const pending = saveCanonStatus(entry.id, next, entry.canonStatus);
     canonWork.current = pending.catch(() => undefined);
     try {
@@ -617,6 +620,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
       setUndoNotice({ kind: 'canon-status', entryId: entry.id, previous: entry.canonStatus, current: next });
     } finally {
       canonWork.current = null;
+      setCanonBusy(false);
     }
   };
 
@@ -1178,7 +1182,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
               onFamilyRename={setFamilyProposal}
               nameEdit={nameEdit?.id === selected.id ? nameEdit : undefined}
               canonEdit={canonEdit?.id === selected.id ? canonEdit : undefined}
-              canonUndoBusy={undoBusy}
+              canonBusy={canonBusy || undoBusy}
               onCanonStatus={changeCanonStatus}
               onTypes={setCatalog}
               onTrash={(e) => void moveToTrash(e.id)}
@@ -1230,7 +1234,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
                   : visibleUndo.kind === 'canon-status' ? t('canonStatus.changed', { status: t(`canonStatus.${visibleUndo.current}`) })
                   : visibleUndo.kind === 'relation' ? t('connections.removed', { name: visibleUndo.name }) : t('images.removed'))}
               </ToastMessage>
-              <Button variant="ghost" size="sm" disabled={undoBusy || trashBusy || mapBusy || (visibleUndo.kind === 'image' && !!imageOperation)} onClick={() => void undo()}>
+              <Button variant="ghost" size="sm" disabled={undoBusy || canonBusy || trashBusy || mapBusy || (visibleUndo.kind === 'image' && !!imageOperation)} onClick={() => void undo()}>
                 {t('entry.undo')}
               </Button>
               <Button variant="ghost" size="sm" iconOnly icon="x" onClick={() => setUndoNotice(null)}>

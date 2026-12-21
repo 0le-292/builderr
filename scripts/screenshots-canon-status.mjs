@@ -163,6 +163,10 @@ export async function canonStatusScreenshots({ launch, quit, shot, check, openSe
     await page.keyboard.press('Escape');
     for (const _ of '@Mira') await page.keyboard.press('Backspace');
 
+    await page.keyboard.type('[[Mira]]');
+    await editor.locator('.mention').first().getByText('Mira Corrin', { exact: true }).waitFor();
+    check(true, 'closing brackets select the exact Discarded alias before partial matches');
+
     const openTrash = async () => {
       await page.locator('.wb-world').click();
       await page.getByRole('menuitem', { name: /^Trash/ }).click();
@@ -191,6 +195,9 @@ export async function canonStatusScreenshots({ launch, quit, shot, check, openSe
     await sidebar().getByText('Mira Corrin', { exact: true }).waitFor();
     await button('Reset filter').click();
     await sidebar().getByText('Mira Corrin', { exact: true }).waitFor({ state: 'hidden' });
+    check(await filter().getByText('3 of 4').isVisible() && await filter().getAttribute('aria-description') === 'Idea, Draft, Canon',
+      'reset shows the active statuses when Appearance hides Discarded');
+    await capture('paper', 'hidden');
     check(true, 'Hidden removes Discarded entries from search and lists, with an explicit sidebar override');
 
     await openSettings(page);
@@ -218,6 +225,28 @@ export async function canonStatusScreenshots({ launch, quit, shot, check, openSe
     await closeSettings();
     await openEntry('Ilya Corrin');
     await status('Draft').waitFor();
+    await editor.press('Control+Home');
+    await page.keyboard.type('[[Mira]]');
+    await page.locator('.wb-suggest .menu-note').waitFor();
+    check((await editor.innerText()).startsWith('[[Mira]]'), 'a hidden exact alias never links to another entry');
+    await page.keyboard.press('Escape');
+
+    const held = Promise.withResolvers();
+    await page.route('**/entries/*/canon-status', async (route) => {
+      await held.promise;
+      await route.continue();
+    }, { times: 1 });
+    try {
+      await status('Draft').click();
+      await page.getByRole('menuitemradio', { name: 'Canon', exact: true }).click();
+      await openEntry('Harlan Corrin');
+      await status('Idea').waitFor();
+      check(await status('Idea').isDisabled(), 'a pending status save blocks a second change across entries');
+    } finally {
+      held.resolve();
+    }
+    await button('Undo').waitFor();
+    check(await status('Idea').isEnabled(), 'the next entry can change status once the save finishes');
   } finally {
     if (app.process().exitCode === null) await quit(app);
   }
@@ -253,6 +282,7 @@ async function seedCanonStatus(page, path) {
     const quayImage = await addImage('port-vale', quay);
     const ilya = route('Ilya Corrin');
     await call('PUT', `${ilya}/image`, { imageId: portraitImage.id });
+    await call('PATCH', route('Mira Corrin'), { aliases: ['Mira'] });
     await call('PATCH', ilya, { aliases: ['The Courier'] });
     await call('PUT', `${ilya}/favorite`, { favorite: true });
     await call('PUT', `${route('Kethra IV')}/favorite`, { favorite: true });
