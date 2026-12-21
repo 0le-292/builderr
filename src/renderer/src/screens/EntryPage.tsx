@@ -2,7 +2,7 @@
 // it last, the text column with the editor (M1.4) and the right column with the
 // Fields, Connections and incoming Mentions.
 
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { CanonStatus, EntryConnections, EntryDetail, EntrySummary, EntryTypeInfo, RelationInfo, WorldTime, WorldTypes } from '../../../shared/api';
 import { isStructureType } from '../../../shared/api';
 import { changesFamilyName, type FamilyRenameResult } from '../../../shared/family-name';
@@ -425,12 +425,13 @@ function EntryTitle({ worldId, entry, type, editing, onEditing, onSaved, onFamil
   const cancelled = useRef(false);
   const saving = useRef(false);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!editing) return;
     setDraft(entry.name);
     setError(null);
     cancelled.current = false;
-    requestAnimationFrame(() => inputRef.current?.select());
+    inputRef.current?.focus();
+    inputRef.current?.select();
   }, [editing, entry.name]);
 
   const save = async () => {
