@@ -1,7 +1,7 @@
 import type { CanonStatus } from './api';
 import type { ChangeKind } from './change-log';
 
-export const DASHBOARD_SECTIONS = ['recentlyEdited', 'activityCalendar', 'counts', 'whosHere', 'needsWork'] as const;
+export const DASHBOARD_SECTIONS = ['recentlyEdited', 'activityCalendar', 'counts', 'whosHere', 'needsWork', 'notCanonYet'] as const;
 export type DashboardSection = typeof DASHBOARD_SECTIONS[number];
 
 export const CALENDAR_MONTHS = [3, 6, 12] as const;

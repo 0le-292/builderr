@@ -3,7 +3,7 @@
 // Fields, Connections and incoming Mentions.
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import type { EntryConnections, EntryDetail, EntrySummary, EntryTypeInfo, RelationInfo, WorldTime, WorldTypes } from '../../../shared/api';
+import type { CanonStatus, EntryConnections, EntryDetail, EntrySummary, EntryTypeInfo, RelationInfo, WorldTime, WorldTypes } from '../../../shared/api';
 import { isStructureType } from '../../../shared/api';
 import { changesFamilyName, type FamilyRenameResult } from '../../../shared/family-name';
 import type { FamilyProposal } from './FamilyRenameDialog';
@@ -14,6 +14,7 @@ import { connectionState, holdsLock, otherHolder, useConnection } from '../api/c
 import { assumeLock, onLockChange } from '../api/live';
 import { EntryEditor, hasUnsavedEntryText, whenSaved } from '../editor/EntryEditor';
 import { errorText, formatRelative, t, typeLabel } from '../i18n/i18n';
+import { CanonStatusPicker, useCanonLists } from '../ui/CanonStatus';
 import { Button, Icon, Input, TypeTag, useDismiss } from '../ui/components';
 import { ConnectionsPanel } from './ConnectionsPanel';
 import { EntryImagePanel, type EntryImageActions } from './EntryImagePanel';
@@ -53,6 +54,9 @@ interface Props {
   onChanged: (entry: EntryDetail) => void;
   onFamilyRename: (proposal: FamilyProposal) => void;
   nameEdit?: FamilyRenameResult['changed'][number];
+  canonEdit?: Pick<EntryDetail, 'canonStatus' | 'updatedAt' | 'updatedBy'>;
+  canonUndoBusy: boolean;
+  onCanonStatus: (entry: EntryDetail, status: CanonStatus) => Promise<void>;
   /** A change on the page also changed a Template (e.g. "show on all"). */
   onTypes: (types: WorldTypes) => void;
   onTrash: (entry: EntryDetail) => void;
@@ -67,7 +71,10 @@ interface Props {
 
 export function EntryPage(props: Props) {
   const { worldId, readOnly, entryId, type, catalog, entries, types, panelOpen, onOpenEntry, onNetwork, onFamilyTree, onStructure, onTimeline, onCreateEntry, onChanged, onTypes, onTrash, onMissing } = props;
-  const { connectionsRevision, onConnectionsChanged, onConnectionRemoved } = props;
+  const { connectionsRevision, onConnectionsChanged, onConnectionRemoved, canonEdit } = props;
+  const canonLists = useCanonLists();
+  const [canonBusy, setCanonBusy] = useState(false);
+  const [canonError, setCanonError] = useState<string | null>(null);
   const [entry, setEntry] = useState<EntryDetail | null>(null);
   const entryRef = useRef(entry);
   entryRef.current = entry;
@@ -153,6 +160,10 @@ export function EntryPage(props: Props) {
     if (nameEdit) setEntry((e) => e && e.updatedAt <= nameEdit.updatedAt ? { ...e, ...nameEdit } : e);
   }, [nameEdit]);
 
+  useEffect(() => {
+    if (canonEdit) setEntry((e) => e && e.updatedAt <= canonEdit.updatedAt ? { ...e, ...canonEdit } : e);
+  }, [canonEdit]);
+
   const [connections, setConnections] = useState<EntryConnections | null>(null);
   const [connectionsError, setConnectionsError] = useState<string | null>(null);
   const [retry, setRetry] = useState(0);
@@ -191,6 +202,22 @@ export function EntryPage(props: Props) {
   const contentLocked = !!writer || !!takenOverBy || !fresh;
   /** Text, Fields, Aliases and the Entry Image: not while someone else writes or without connection. */
   const fieldsBlocked = !readOnly && (contentLocked || offline);
+  const changeCanonStatus = async (status: CanonStatus) => {
+    if (readOnly || fieldsBlocked || canonBusy || props.canonUndoBusy) return;
+    setCanonBusy(true);
+    setCanonError(null);
+    try {
+      await props.onCanonStatus(entry, status);
+    } catch (error) {
+      setCanonError(errorText(codeOf(error)));
+    } finally {
+      setCanonBusy(false);
+    }
+  };
+  const canonPicker = canonLists && <CanonStatusPicker status={entry.canonStatus}
+    disabled={!!readOnly || fieldsBlocked || canonBusy || props.canonUndoBusy}
+    onChange={(status) => void changeCanonStatus(status)} />;
+
   /** Relations and settings only need the connection. */
   const relationsBlocked = !readOnly && offline;
 
@@ -290,13 +317,14 @@ export function EntryPage(props: Props) {
         </div>
 
         {readOnly || fieldsBlocked ? <>
-          <h1 className="wb-entry-title text-entry-title">{entry.name}</h1>
+          <h1 className="wb-entry-title text-entry-title" aria-label={entry.name}>{entry.name}{canonPicker}</h1>
           {entry.aliases.length > 0 && <p className="wb-entry-aliases text-ui">{t('entry.aliasesLabel')} {entry.aliases.join(', ')}</p>}
         </> : <>
           <EntryTitle worldId={worldId} entry={entry} editing={renaming} onEditing={setRenaming} onSaved={apply}
-            type={type} onFamilyRename={props.onFamilyRename} />
+            type={type} onFamilyRename={props.onFamilyRename} trailing={canonPicker} />
           <AliasLine worldId={worldId} entry={entry} onSaved={apply} />
         </>}
+        {canonLists && canonError && <p className="wb-field-error-text text-label" role="alert">{canonError}</p>}
         <p className="wb-entry-meta text-caption">
           {t('entry.lastEdited', { author: lastEdit.updatedBy, when: formatRelative(lastEdit.updatedAt) })}
         </p>
@@ -330,7 +358,7 @@ export function EntryPage(props: Props) {
             worldId={worldId}
             clipboardSourceId={props.clipboardSourceId}
             entry={entry}
-            world={{ entryId: entry.id, entries, mentioned: entry.mentioned, types, openEntry: onOpenEntry, createEntry: onCreateEntry }}
+            world={{ entryId: entry.id, entries, mentioned: entry.mentioned, types, openEntry: onOpenEntry, createEntry: onCreateEntry, canonLists }}
             onSaved={setEntry}
             onEntryChanged={onChanged}
             onStale={reloadAfterRevision}
@@ -385,11 +413,12 @@ interface TitleProps extends Pick<Props, 'type' | 'onFamilyRename'> {
   entry: EntryDetail;
   editing: boolean;
   onEditing: (editing: boolean) => void;
+  trailing: ReactNode;
   onSaved: (entry: EntryDetail) => void;
 }
 
 /** The name as a big title. A click turns it into a text box; Enter or clicking away saves, Escape cancels. */
-function EntryTitle({ worldId, entry, type, editing, onEditing, onSaved, onFamilyRename }: TitleProps) {
+function EntryTitle({ worldId, entry, type, editing, onEditing, onSaved, onFamilyRename, trailing }: TitleProps) {
   const [draft, setDraft] = useState(entry.name);
   const [error, setError] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -431,34 +460,36 @@ function EntryTitle({ worldId, entry, type, editing, onEditing, onSaved, onFamil
 
   if (!editing)
     return (
-      <h1 className="wb-entry-title text-entry-title">
+      <h1 className="wb-entry-title text-entry-title" aria-label={entry.name}>
         <button type="button" data-entry-id={entry.id} className="entry-title-button" title={t('entry.renameHint')} onClick={() => onEditing(true)}>
           {entry.name}
-        </button>
+        </button>{trailing}
       </h1>
     );
 
   return (
     <div className="wb-entry-title">
-      <input
-        ref={inputRef}
-        className="entry-title-input text-entry-title"
-        value={draft}
-        aria-label={t('entry.rename')}
-        aria-invalid={error ? true : undefined}
-        onChange={(e) => {
-          setDraft(e.target.value);
-          setError(null);
-        }}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter') void save();
-          if (e.key === 'Escape') {
-            cancelled.current = true;
-            onEditing(false);
-          }
-        }}
-        onBlur={() => void save()}
-      />
+      <div className="entry-title-edit-row">
+        <input
+          ref={inputRef}
+          className="entry-title-input text-entry-title"
+          value={draft}
+          aria-label={t('entry.rename')}
+          aria-invalid={error ? true : undefined}
+          onChange={(e) => {
+            setDraft(e.target.value);
+            setError(null);
+          }}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') void save();
+            if (e.key === 'Escape') {
+              cancelled.current = true;
+              onEditing(false);
+            }
+          }}
+          onBlur={() => void save()}
+        />{trailing}
+      </div>
       {error && <p className="wb-field-error-text text-caption entry-title-error">{error}</p>}
     </div>
   );

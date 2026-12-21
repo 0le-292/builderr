@@ -6,20 +6,21 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import type { AppearancePreferences } from '../../../shared/accent-colors';
-import type { EntryDetail, EntrySummary, EntryTypeInfo, LayoutPrefs, PlaceTreeEntry, RelationInfo, TrashedEntry, WorldInfo, WorldTypes } from '../../../shared/api';
+import type { CanonStatus, EntryDetail, EntrySummary, EntryTypeInfo, LayoutPrefs, PlaceTreeEntry, RelationInfo, TrashedEntry, WorldInfo, WorldTypes } from '../../../shared/api';
 import { IMAGE_MEDIA_TYPES, isStructureType } from '../../../shared/api';
 import type { MapDetail, RemovedMap } from '../../../shared/maps';
 import { saveBeforeClose } from '../api/before-close';
 import { api, codeOf } from '../api/client';
 import { holdsLock, syncStatus, useConnection } from '../api/connection';
 import { onLiveChange, onLockChange, onReconnect, releaseOwnLocks, startLive } from '../api/live';
-import { onTextConflict, saveEntryText } from '../editor/EntryEditor';
+import { onTextConflict, saveEntryText, whenSaved } from '../editor/EntryEditor';
 import { plainText } from '../../../shared/text';
 import type { LiveScope } from '../../../shared/server-api';
 import { hasClosedSaveFailure, saveAllEditors, subscribeToClosedSaveFailures } from '../editor/saver';
 import { errorText, t } from '../i18n/i18n';
 import { NavHistory, type Place } from '../navigation/history';
 import type { DiagramViewport } from '../ui/diagram-zoom';
+import { CanonStatusContext } from '../ui/CanonStatus';
 import { Button, useScrollingClass } from '../ui/components';
 import { isTextTarget, requestContextMenu, type MenuEntry } from '../ui/ContextMenu';
 import { AtlasPage, type MarkerUndo } from './AtlasPage';
@@ -60,6 +61,7 @@ type UndoNotice =
   | { kind: 'map'; map: RemovedMap; message: string }
   | { kind: 'family'; id: string; input: FamilyRename; message: string }
   | { kind: 'entry'; entry: EntryDetail }
+  | { kind: 'canon-status'; entryId: string; previous: CanonStatus; current: CanonStatus }
   | { kind: 'relation'; relation: RelationInfo; name: string }
   | { kind: 'image'; entryId: string; imageId: string };
 
@@ -92,6 +94,9 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
   const layoutRef = useRef(savedLayout);
   const layoutWrite = useRef(Promise.resolve());
   const [placeTree, setPlaceTree] = useState<PlaceTreeEntry[]>([]);
+  const [sidebarPlaces, setSidebarPlaces] = useState<PlaceTreeEntry[]>([]);
+  const [canonEdit, setCanonEdit] = useState<Pick<EntryDetail, 'id' | 'canonStatus' | 'updatedAt' | 'updatedBy'>>();
+  const canonWork = useRef<Promise<void> | null>(null);
   const [entryToReveal, setEntryToReveal] = useState<{ id: string } | null>(null);
   const [writing, setWriting] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -203,6 +208,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
       if (has('types')) void api.types(world.id).then(setCatalog).catch(() => undefined);
       if (has('entry') || has('trash') || has('relations')) void api.entries(world.id).then(setEntries).catch(() => undefined);
       if (has('trash')) setTrashRevision((n) => n + 1);
+      if (has('entry')) setEditRevision((n) => n + 1);
       if (has('world')) void api.world(world.id).then(onWorld).catch(() => undefined);
       setConnectionsRevision((n) => n + 1);
       if (all || (selectedRef.current && entryIds.has(selectedRef.current))) setLiveRevision((n) => n + 1);
@@ -285,7 +291,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
     layoutWrite.current = layoutWrite.current.then(async () => { await api.setLayout(next); }).catch(() => undefined);
   }, []);
   useEffect(() => saveBeforeClose(async () => {
-    await Promise.all([layoutWrite.current, imageWork.current, mapWork.current?.catch(() => undefined)]);
+    await Promise.all([layoutWrite.current, imageWork.current, mapWork.current?.catch(() => undefined), canonWork.current]);
   }), []);
   // Closing the window ends this program's Edit Locks, after the last words are saved.
   useEffect(() => (remote ? saveBeforeClose(async () => {
@@ -294,26 +300,27 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
 
   const placeEntriesKey = useMemo(() => JSON.stringify(
     (entries ?? []).filter((entry) => typeById.get(entry.typeId)?.baseType === 'place')
-      .map(({ id, name }) => [id, name]).sort(),
+      .map(({ id, name, canonStatus }) => [id, name, canonStatus]).sort(),
   ), [entries, typeById]);
 
   useEffect(() => {
     if (settingsOpen) return;
     let active = true;
-    void api.placeTree(world.id).then((tree) => {
-      if (active) setPlaceTree(tree);
-    }).catch(() => undefined);
+    const tree = api.placeTree(world.id);
+    const sidebar = world.canonStatusEnabled ? api.placeTree(world.id, true) : tree;
+    void tree.then((places) => { if (active) setPlaceTree(places); }).catch(() => undefined);
+    void sidebar.then((places) => { if (active) setSidebarPlaces(places); }).catch(() => undefined);
     return () => { active = false; };
-  }, [world.id, world.present, placeEntriesKey, connectionsRevision, settingsOpen]);
+  }, [world.id, world.present, world.canonStatusEnabled, placeEntriesKey, connectionsRevision, settingsOpen]);
 
   const placePath = useMemo(() => {
-    const byId = new Map(placeTree.map((entry) => [entry.id, entry]));
+    const byId = new Map(sidebarPlaces.map((entry) => [entry.id, entry]));
     const place = entryToReveal && byId.get(entryToReveal.id);
     if (!place) return '';
     const path = ['place'];
     for (let id = place.parentId; id; id = byId.get(id)?.parentId ?? null) path.push(id);
     return path.join(' ');
-  }, [entryToReveal, placeTree]);
+  }, [entryToReveal, sidebarPlaces]);
   useEffect(() => {
     if (!placePath) return;
     const current = layoutRef.current.expandedPlaceTree;
@@ -579,7 +586,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
     connectionsChanged();
   };
 
-  const editMap = async <T,>(placeId: string, change: () => Promise<T>): Promise<T> => {
+  const editWithLock = async <T,>(placeId: string, change: () => Promise<T>): Promise<T> => {
     const hadLock = holdsLock(placeId);
     try {
       return await change();
@@ -588,6 +595,28 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
       if (remote && !hadLock && !(current?.kind === 'entry' && current.id === placeId)) {
         await api.releaseEntry(world.id, placeId).catch(() => undefined);
       }
+    }
+  };
+
+  const saveCanonStatus = async (id: string, next: CanonStatus, expected: CanonStatus) => {
+    await whenSaved(world.id, id);
+    const result = await editWithLock(id, () => api.setCanonStatus(world.id, id, next, expected));
+    upsert(result);
+    setCanonEdit(result);
+    setConnectionsRevision((n) => n + 1);
+    timelineMemory.current.view = null;
+  };
+
+  const changeCanonStatus = async (entry: EntryDetail, next: CanonStatus) => {
+    if (canonWork.current || undoBusy) return;
+    const pending = saveCanonStatus(entry.id, next, entry.canonStatus);
+    canonWork.current = pending.catch(() => undefined);
+    try {
+      await pending;
+      setUndoError(null);
+      setUndoNotice({ kind: 'canon-status', entryId: entry.id, previous: entry.canonStatus, current: next });
+    } finally {
+      canonWork.current = null;
     }
   };
 
@@ -602,13 +631,13 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
 
   const saveMapImage = (placeId: string, file: File, expected: string | null) => runMapWrite(async () => {
     const image = await api.uploadImage(world.id, file);
-    await editMap(placeId, () => api.setMap(world.id, placeId, image.id, expected));
+    await editWithLock(placeId, () => api.setMap(world.id, placeId, image.id, expected));
     atlasChanged(null);
   });
 
   const removeMap = (map: MapDetail) => runMapWrite(async () => {
     const { placeId, placeName, image, totalMarkerCount } = map;
-    const removed = await editMap(placeId, () => api.removeMap(world.id, placeId, {
+    const removed = await editWithLock(placeId, () => api.removeMap(world.id, placeId, {
       imageId: image.id, markerCount: totalMarkerCount,
     }));
     atlasChanged({ kind: 'map', map: removed, message: t('atlas.mapRemoved', { name: placeName }) });
@@ -632,7 +661,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
   };
 
   const undo = async () => {
-    if (!undoNotice || undoBusy || trashBusy || mapWork.current || (undoNotice.kind === 'image' && imageWork.current)) return;
+    if (!undoNotice || undoBusy || trashBusy || canonWork.current || mapWork.current || (undoNotice.kind === 'image' && imageWork.current)) return;
     setUndoBusy(true);
     setUndoError(null);
     try {
@@ -643,7 +672,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
         connectionsChanged();
       } else if (undoNotice.kind === 'map') {
         await runMapWrite(async () => {
-          await editMap(undoNotice.map.placeId, () => api.restoreMap(world.id, undoNotice.map));
+          await editWithLock(undoNotice.map.placeId, () => api.restoreMap(world.id, undoNotice.map));
           connectionsChanged();
         });
       } else if (undoNotice.kind === 'family') {
@@ -651,6 +680,11 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
       } else if (undoNotice.kind === 'entry') {
         const restored = await restoreFromTrash(undoNotice.entry.id);
         openEntry(restored.id, restored.typeId);
+      } else if (undoNotice.kind === 'canon-status') {
+        const pending = saveCanonStatus(undoNotice.entryId, undoNotice.previous, undoNotice.current);
+        canonWork.current = pending.catch(() => undefined);
+        try { await pending; }
+        finally { canonWork.current = null; }
       } else if (undoNotice.kind === 'image') {
         applyImage(await api.setEntryImage(world.id, undoNotice.entryId, undoNotice.imageId, null));
       } else {
@@ -822,6 +856,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
 
   const panelOpen = layout.panelOpen && !writing;
   const entryShown = place.kind === 'entry';
+  const visibleUndo = undoNotice?.kind === 'canon-status' && !world.canonStatusEnabled ? null : undoNotice;
   const inspectedTrashEntry = trashView?.kind === 'trashed-entry' ? trash?.find((entry) => entry.id === trashView.id) : undefined;
   const trashActions = {
     readOnly,
@@ -872,7 +907,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
   const switchWorld = async () => {
     setSwitchingWorld(true);
     try {
-      await Promise.all([layoutWrite.current, imageWork.current, mapWork.current?.catch(() => undefined)]);
+      await Promise.all([layoutWrite.current, imageWork.current, mapWork.current?.catch(() => undefined), canonWork.current]);
       if (remote && await saveAllEditors()) await releaseOwnLocks();
       await onSwitchWorld();
     } finally {
@@ -880,7 +915,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
     }
   };
 
-  return (
+  const shell = (
     <div className={`shell world-shell${writing ? ' is-writing' : ''}`} onContextMenu={onContextMenu} inert={switchingWorld || !!trashConfirmation}>
       <input
         ref={imageInput}
@@ -973,7 +1008,9 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
           // Only marked while its page is shown, not under the settings or the search page.
           selectedId={entryShown ? selectedId : null}
           expanded={expanded}
-          placeTree={placeTree}
+          placeTree={sidebarPlaces}
+          canonStatuses={layout.sidebarCanonStatuses ?? null}
+          onCanonStatuses={(sidebarCanonStatuses) => changeLayout({ sidebarCanonStatuses })}
           expandedPlaceTree={layout.expandedPlaceTree}
           onTogglePlaceBranch={togglePlaceBranch}
           onToggleSection={(id) =>
@@ -1043,14 +1080,17 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
               appearance={appearance}
               onAppearance={onAppearance}
               onWorld={(updated) => {
-                if (updated.present.value !== world.present.value) timelineMemory.current.view = null;
+                if (updated.present.value !== world.present.value || updated.canonStatusEnabled !== world.canonStatusEnabled) {
+                  timelineMemory.current.view = null;
+                  setEditRevision((revision) => revision + 1);
+                }
                 onWorld(updated);
               }}
               onTypes={setCatalog}
               onClose={() => setSettingsOpen(false)}
             />
           ) : searchOpen ? (
-            <SearchPage worldId={world.id} query={searchQuery} types={types} onQuery={setSearchQuery} onOpen={(id) => openEntry(id)} />
+            <SearchPage worldId={world.id} query={searchQuery} revision={editRevision} types={types} onQuery={setSearchQuery} onOpen={(id) => openEntry(id)} />
           ) : networkEntry ? (
             <NetworkPage
               key={networkEntry.id}
@@ -1137,6 +1177,9 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
               onChanged={upsert}
               onFamilyRename={setFamilyProposal}
               nameEdit={nameEdit?.id === selected.id ? nameEdit : undefined}
+              canonEdit={canonEdit?.id === selected.id ? canonEdit : undefined}
+              canonUndoBusy={undoBusy}
+              onCanonStatus={changeCanonStatus}
               onTypes={setCatalog}
               onTrash={(e) => void moveToTrash(e.id)}
               onMissing={() => setSelectedId(null)}
@@ -1169,7 +1212,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
         />
       )}
 
-      {(undoNotice || liveToast) && (
+      {(visibleUndo || liveToast) && (
         <div className="toast-stack">
           {liveToast && (
             <div className="toast text-ui" role="status">
@@ -1179,14 +1222,15 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
               </Button>
             </div>
           )}
-          {undoNotice && (
+          {visibleUndo && (
             <div className="toast undo-toast text-ui" role="status">
               <ToastMessage>
-                {undoError ?? (undoNotice.kind === 'marker' || undoNotice.kind === 'map' || undoNotice.kind === 'family' ? undoNotice.message : undoNotice.kind === 'entry'
-                  ? t('entry.trashed', { name: undoNotice.entry.name })
-                  : undoNotice.kind === 'relation' ? t('connections.removed', { name: undoNotice.name }) : t('images.removed'))}
+                {undoError ?? (visibleUndo.kind === 'marker' || visibleUndo.kind === 'map' || visibleUndo.kind === 'family' ? visibleUndo.message : visibleUndo.kind === 'entry'
+                  ? t('entry.trashed', { name: visibleUndo.entry.name })
+                  : visibleUndo.kind === 'canon-status' ? t('canonStatus.changed', { status: t(`canonStatus.${visibleUndo.current}`) })
+                  : visibleUndo.kind === 'relation' ? t('connections.removed', { name: visibleUndo.name }) : t('images.removed'))}
               </ToastMessage>
-              <Button variant="ghost" size="sm" disabled={undoBusy || trashBusy || mapBusy || (undoNotice.kind === 'image' && !!imageOperation)} onClick={() => void undo()}>
+              <Button variant="ghost" size="sm" disabled={undoBusy || trashBusy || mapBusy || (visibleUndo.kind === 'image' && !!imageOperation)} onClick={() => void undo()}>
                 {t('entry.undo')}
               </Button>
               <Button variant="ghost" size="sm" iconOnly icon="x" onClick={() => setUndoNotice(null)}>
@@ -1202,6 +1246,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
           key={switcherOpen}
           entries={switcherOpen === 'search' ? entries : entries.filter((entry) => {
             const baseType = typeById.get(entry.typeId)?.baseType;
+            if (world.canonStatusEnabled && entry.canonStatus === 'discarded') return false;
             return switcherOpen === 'structure' ? isStructureType(baseType) : baseType === 'character';
           })}
           types={typeById}
@@ -1242,6 +1287,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
       )}
     </div>
   );
+  return <CanonStatusContext.Provider value={world.canonStatusEnabled ? appearance : null}>{shell}</CanonStatusContext.Provider>;
 }
 
 function ToastMessage({ children }: { children: string }) {

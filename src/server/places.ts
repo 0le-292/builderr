@@ -17,12 +17,12 @@ type PlaceRelationRow = TimeSpanRow & { id: string; sourceId: string; targetId: 
  * Every Place with its current parent. Discarded Places stay out (M12), except `keep`, the Place a page is about.
  * Places inside a Discarded Place move up to the top.
  */
-export function placeTree(db: WorldDb, present: WorldDate, keep: string | null = null): PlaceTreeEntry[] {
+export function placeTree(db: WorldDb, present: WorldDate, keep: string | null = null, includeDiscarded = false): PlaceTreeEntry[] {
   const places = db.prepare(`
     SELECT e.id, e.name, NULL AS parentId
     FROM entry e JOIN entry_type t ON t.id = e.type_id
-    WHERE e.trashed_at IS NULL AND t.base_type = 'place' AND (e.id = ? OR ${notDiscarded('e')})
-  `).all(keep) as unknown as PlaceTreeEntry[];
+    WHERE e.trashed_at IS NULL AND t.base_type = 'place' AND (? OR e.id = ? OR ${notDiscarded('e')})
+  `).all(Number(includeDiscarded), keep) as unknown as PlaceTreeEntry[];
   places.sort((a, b) => names.compare(a.name, b.name) || a.id.localeCompare(b.id));
   const byId = new Map(places.map((place) => [place.id, place]));
   const locations = db.prepare(`

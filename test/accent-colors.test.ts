@@ -2,7 +2,7 @@ import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import tokens from '../design/tokens.json';
-import { accentColors, contrastRatio, DEFAULT_ACCENT, DEFAULT_APPEARANCE_TOGGLES, parseAccentHex, storedAccent } from '../src/shared/accent-colors';
+import { accentColors, contrastRatio, DEFAULT_ACCENT, DEFAULT_APPEARANCE_TOGGLES, DEFAULT_DISCARDED_LIST_MODE, parseAccentHex, storedAccent } from '../src/shared/accent-colors';
 import { ACCENT_CHOICES, LIGHT_THEMES, THEMES, THEME_ACCENTS, THEME_ACCENT_CONTRAST, THEME_PREVIEW } from '../src/shared/design.generated';
 import { tempDir, testServer } from './helpers';
 
@@ -89,7 +89,7 @@ describe('installation appearance settings', () => {
       writeFileSync(settings, JSON.stringify(fields));
       const { call } = testServer(appDataDir);
       expect((await call('GET', '/api/app')).body)
-        .toMatchObject({ theme: 'zinc', accent: DEFAULT_ACCENT, ...DEFAULT_APPEARANCE_TOGGLES });
+        .toMatchObject({ theme: 'zinc', accent: DEFAULT_ACCENT, ...DEFAULT_APPEARANCE_TOGGLES, discardedEntriesInLists: DEFAULT_DISCARDED_LIST_MODE });
     }
   });
 
@@ -109,15 +109,15 @@ describe('installation appearance settings', () => {
     const { call, appDataDir } = testServer();
     const route = '/api/app/appearance';
     expect((await call('PATCH', route, { theme: 'ink' })).body)
-      .toEqual({ theme: 'ink', accent: DEFAULT_ACCENT, ...DEFAULT_APPEARANCE_TOGGLES });
+      .toEqual({ theme: 'ink', accent: DEFAULT_ACCENT, ...DEFAULT_APPEARANCE_TOGGLES, discardedEntriesInLists: DEFAULT_DISCARDED_LIST_MODE });
     expect((await call('PATCH', route, { accent: { kind: 'custom', hex: '#ABCDEF' } })).body)
-      .toEqual({ theme: 'ink', accent: { kind: 'custom', hex: '#abcdef' }, ...DEFAULT_APPEARANCE_TOGGLES });
+      .toEqual({ theme: 'ink', accent: { kind: 'custom', hex: '#abcdef' }, ...DEFAULT_APPEARANCE_TOGGLES, discardedEntriesInLists: DEFAULT_DISCARDED_LIST_MODE });
     expect((await call('PATCH', route, { theme: 'unknown' })).status).toBe(400);
     const restarted = testServer(appDataDir);
     expect((await restarted.call('GET', '/api/app')).body)
       .toMatchObject({ theme: 'ink', accent: { kind: 'custom', hex: '#abcdef' } });
     expect((await restarted.call('PATCH', route, { accent: { kind: 'custom', hex: 'red' } })).body)
-      .toEqual({ theme: 'ink', accent: DEFAULT_ACCENT, ...DEFAULT_APPEARANCE_TOGGLES });
+      .toEqual({ theme: 'ink', accent: DEFAULT_ACCENT, ...DEFAULT_APPEARANCE_TOGGLES, discardedEntriesInLists: DEFAULT_DISCARDED_LIST_MODE });
   });
 
   it('saves each appearance switch independently and rejects invalid values without applying the patch', async () => {

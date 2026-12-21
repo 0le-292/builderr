@@ -107,6 +107,18 @@ describe('Changing the Canon Status', () => {
       .toMatchObject({ entryId: ilya.id, authorName: 'Tarin', kinds: ['canon_status'] });
   });
 
+  it('rejects stale changes and Undo without overwriting the current Canon Status', async () => {
+    const s = await worldServer();
+    const ilya = await s.create('Ilya');
+    const route = `${s.base}/entries/${ilya.id}/canon-status`;
+    await setStatus(s, ilya.id, 'idea');
+    const result = await s.call('PUT', route, { canonStatus: 'draft', expected: 'canon' });
+    expect(result.status).toBe(409);
+    expect(result.body.error.code).toBe('canon_status_changed');
+    expect((await s.call('GET', `${s.base}/entries/${ilya.id}`)).body.canonStatus).toBe('idea');
+    expect((await s.call('PUT', route, { canonStatus: 'canon', expected: 'idea' })).body.canonStatus).toBe('canon');
+  });
+
   it('accepts only the four values, and only for Entries outside the Trash', async () => {
     const s = await worldServer();
     const ilya = await s.create('Ilya');
@@ -213,6 +225,8 @@ describe('Discarded Entries in the views', () => {
 
     expect(names((await get(s, `/entries/${w.ilya.id}/family-tree`)).entries)).toEqual(['Ilya', 'Orla']);
     expect(names(await get(s, '/place-tree'))).toEqual(['Kethra IV', 'Kethra System']);
+    const sidebar = await get(s, '/place-tree?sidebar=1');
+    expect(sidebar).toContainEqual(expect.objectContaining({ id: w.wreck.id, parentId: w.system.id }));
     const overview = await get(s, `/entries/${w.system.id}/place-overview`);
     expect(overview.inside.flatMap((g: { places: Array<{ entry: { name: string } }> }) => g.places.map((p) => p.entry.name))).toEqual(['Kethra IV']);
     expect(names((await get(s, `/entries/${w.empire.id}/structure`)).entries)).toEqual(['Empire', 'Guild']);

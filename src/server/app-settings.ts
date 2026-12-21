@@ -6,13 +6,13 @@ import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import type { ConnectedServer, ServerWorld } from '../shared/server-api';
-import type { AiAccessSettings, LayoutPrefs } from '../shared/api';
+import { CANON_STATUSES, type AiAccessSettings, type CanonStatus, type LayoutPrefs } from '../shared/api';
 import {
   CALENDAR_MONTHS, DASHBOARD_DEFAULTS, DASHBOARD_SECTIONS,
   type CalendarMonths, type DashboardPreferences, type DashboardSection,
 } from '../shared/dashboard';
 import type { UpdatePreferences } from '../shared/app-updates';
-import { DEFAULT_ACCENT, DEFAULT_APPEARANCE_TOGGLES, storedAccent, type AppearancePreferences } from '../shared/accent-colors';
+import { DEFAULT_ACCENT, DEFAULT_APPEARANCE_TOGGLES, DEFAULT_DISCARDED_LIST_MODE, DISCARDED_LIST_MODES, storedAccent, type AppearancePreferences } from '../shared/accent-colors';
 import { DEFAULT_THEME, THEMES } from '../shared/design.generated';
 
 import type { LocalAuthor } from './author-list';
@@ -59,6 +59,7 @@ const DEFAULTS: AppSettings = {
   theme: DEFAULT_THEME,
   accent: DEFAULT_ACCENT,
   ...DEFAULT_APPEARANCE_TOGGLES,
+  discardedEntriesInLists: DEFAULT_DISCARDED_LIST_MODE,
   recentWorlds: [],
   lastWorldPath: null,
   layout: DEFAULT_LAYOUT,
@@ -140,8 +141,10 @@ export class AppSettingsStore {
   }
 
   appearance(): AppearancePreferences {
-    const { theme, accent, coloredTypeIcons, underlineEntryNames, dashboardSectionFrames } = this.settings;
-    return { theme, accent, coloredTypeIcons, underlineEntryNames, dashboardSectionFrames };
+    const { theme, accent, coloredTypeIcons, underlineEntryNames, dashboardSectionFrames,
+      showCanonStatusInLists, discardedEntriesInLists } = this.settings;
+    return { theme, accent, coloredTypeIcons, underlineEntryNames, dashboardSectionFrames,
+      showCanonStatusInLists, discardedEntriesInLists };
   }
 
   setDashboard(dashboard: DashboardPreferences): void {
@@ -196,6 +199,8 @@ export class AppSettingsStore {
         coloredTypeIcons: typeof raw.coloredTypeIcons === 'boolean' ? raw.coloredTypeIcons : DEFAULTS.coloredTypeIcons,
         underlineEntryNames: typeof raw.underlineEntryNames === 'boolean' ? raw.underlineEntryNames : DEFAULTS.underlineEntryNames,
         dashboardSectionFrames: typeof raw.dashboardSectionFrames === 'boolean' ? raw.dashboardSectionFrames : DEFAULTS.dashboardSectionFrames,
+        showCanonStatusInLists: typeof raw.showCanonStatusInLists === 'boolean' ? raw.showCanonStatusInLists : DEFAULTS.showCanonStatusInLists,
+        discardedEntriesInLists: DISCARDED_LIST_MODES.find((mode) => mode === raw.discardedEntriesInLists) ?? DEFAULT_DISCARDED_LIST_MODE,
         recentWorlds: Array.isArray(raw.recentWorlds)
           ? raw.recentWorlds
               .filter((w) => w && typeof w.path === 'string' && typeof w.name === 'string')
@@ -206,6 +211,7 @@ export class AppSettingsStore {
           sidebarOpen: typeof raw.layout?.sidebarOpen === 'boolean' ? raw.layout.sidebarOpen : DEFAULT_LAYOUT.sidebarOpen,
           panelOpen: typeof raw.layout?.panelOpen === 'boolean' ? raw.layout.panelOpen : DEFAULT_LAYOUT.panelOpen,
           expandedPlaceTree: placeTreeExpansion(raw.layout?.expandedPlaceTree) ?? [],
+          sidebarCanonStatuses: sidebarCanonStatuses(raw.layout?.sidebarCanonStatuses),
         },
         dashboard: dashboardPreferences(raw.dashboard),
         aiAccess: validAiAccess(raw.aiAccess) ? raw.aiAccess : DEFAULTS.aiAccess,
@@ -221,6 +227,13 @@ export class AppSettingsStore {
       return structuredClone(DEFAULTS);
     }
   }
+}
+
+export function sidebarCanonStatuses(raw: unknown): CanonStatus[] | null | undefined {
+  if (raw === null) return null;
+  if (!Array.isArray(raw)) return undefined;
+  const statuses = CANON_STATUSES.filter((status) => raw.includes(status));
+  return raw.every((value) => statuses.includes(value)) ? statuses : undefined;
 }
 
 export function dashboardPreferences(raw: unknown): DashboardPreferences {

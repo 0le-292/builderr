@@ -19,6 +19,7 @@ export const ICONS = {
  "concept": "<path d=\"M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5\" /> <path d=\"M9 18h6\" /> <path d=\"M10 22h4\" />",
  "note": "<path d=\"M21 9a2.4 2.4 0 0 0-.706-1.706l-3.588-3.588A2.4 2.4 0 0 0 15 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2z\" /> <path d=\"M15 3v5a1 1 0 0 0 1 1h5\" />",
  "server": "<rect x=\"2\" y=\"3\" width=\"20\" height=\"7\" rx=\"2\" /> <rect x=\"2\" y=\"14\" width=\"20\" height=\"7\" rx=\"2\" /> <path d=\"M6 6.5h.01M6 17.5h.01\" />",
+ "filter": '<path d="M3 6h18 M6 12h12 M10 18h4" />',
  "search": "<path d=\"m21 21-4.34-4.34\" /> <circle cx=\"11\" cy=\"11\" r=\"8\" />",
  "plus": "<path d=\"M5 12h14\" /> <path d=\"M12 5v14\" />",
  "chevron-right": "<path d=\"m9 18 6-6-6-6\" />",

@@ -1,3 +1,4 @@
+import { canonStatusScreenshots } from './screenshots-canon-status.mjs';
 import { atlasScreenshots } from './screenshots-atlas.mjs';
 import { kethraAtlasScreenshots } from './screenshots-kethra-atlas.mjs';
 // Starts the built app (npm run build first), clicks through the M1 to M4 flows and
@@ -99,15 +100,18 @@ const openSettings = async (page) => {
 };
 
 try {
-  if (!process.env.WB_SERVER_MODE_SHOTS_ONLY && !process.env.WB_APPEARANCE_SHOTS_ONLY) {
+  const canonOnly = process.env.WB_CANON_STATUS_SHOTS_ONLY;
+  const legacyOnly = process.env.WB_SERVER_MODE_SHOTS_ONLY || process.env.WB_APPEARANCE_SHOTS_ONLY || process.env.WB_ATLAS_SHOTS_ONLY;
+  if (!legacyOnly) await canonStatusScreenshots({ launch, quit, shot, check, openSettings, worldsDir });
+  if (!canonOnly && !process.env.WB_SERVER_MODE_SHOTS_ONLY && !process.env.WB_APPEARANCE_SHOTS_ONLY) {
     await kethraAtlasScreenshots({ launch, quit, shot, check, worldsDir });
     await atlasScreenshots({ launch, quit, shot, check, worldsDir });
   }
-  if (!process.env.WB_SERVER_MODE_SHOTS_ONLY && !process.env.WB_ATLAS_SHOTS_ONLY) {
+  if (!canonOnly && !process.env.WB_SERVER_MODE_SHOTS_ONLY && !process.env.WB_ATLAS_SHOTS_ONLY) {
     await appearanceScreenshots({ launch, quit, shot, check, openSettings, worldsDir });
     if (!process.env.WB_APPEARANCE_SHOTS_ONLY) await previousScreenshots();
   }
-  if (!process.env.WB_APPEARANCE_SHOTS_ONLY && !process.env.WB_ATLAS_SHOTS_ONLY) await serverModeScreenshots({ launch, quit, shot, check, worldsDir });
+  if (!canonOnly && !process.env.WB_APPEARANCE_SHOTS_ONLY && !process.env.WB_ATLAS_SHOTS_ONLY) await serverModeScreenshots({ launch, quit, shot, check, worldsDir });
   console.log('all checks passed');
 } finally {
   rmSync(userData, { recursive: true, force: true });

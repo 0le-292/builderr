@@ -141,7 +141,7 @@ function mentionTrigger(world: RefObject<EditorWorld>, char: '@' | '[['): Mentio
       return match;
     },
     items: ({ query }) =>
-      suggestEntries(candidates(), query.endsWith(CLOSE_BRACKETS) ? query.slice(0, -CLOSE_BRACKETS.length) : query),
+      suggestEntries(candidates(), query.endsWith(CLOSE_BRACKETS) ? query.slice(0, -CLOSE_BRACKETS.length) : query, world.current.canonLists),
     command: ({ editor, range, props }) => {
       if (props.kind === 'entry') return insertMention(editor, range, props.entry.id, char);
       // A new Entry needs a type: the "New entry" dialog asks for it. The typed text stays until then.

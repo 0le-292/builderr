@@ -72,7 +72,7 @@ export function queryWorld(db: WorldDb, world: WorldInfo, author: string, args: 
       WHERE target.trashed_at IS NOT NULL
     `).all() as Array<{ entry_id: string }>).map(row => row.entry_id));
     const { hits } = searchWorld(db, author, args.query ?? '', (id, plain) =>
-      affected.has(id) ? textOf(entries.get(id)) : plain, wantedCanonStatus);
+      affected.has(id) ? textOf(entries.get(id)) : plain, { canonStatus: wantedCanonStatus });
     return answer(hits.slice(0, 50).map(({ entry, alias, field, excerpt }) => ({
       ...summary(entry), alias, field, excerpt: excerpt ?? textOf(entries.get(entry.id)).slice(0, 160),
     })));
