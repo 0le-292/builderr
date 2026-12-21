@@ -22,7 +22,8 @@ function StartWindow({ children }: { children: ReactNode }) {
   return <div className="start-window"><TitleBar />{children}</div>;
 }
 
-function applyAppearance({ theme, accent, coloredTypeIcons, underlineEntryNames, dashboardSectionFrames }: AppearancePreferences) {
+function applyAppearance({ theme, accent, coloredTypeIcons, underlineEntryNames, dashboardSectionFrames }: Pick<AppearancePreferences,
+  'theme' | 'accent' | 'coloredTypeIcons' | 'underlineEntryNames' | 'dashboardSectionFrames'>) {
   const root = document.documentElement;
   root.dataset.theme = theme;
   root.toggleAttribute('data-muted-type-icons', !coloredTypeIcons);

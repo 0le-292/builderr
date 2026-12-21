@@ -28,6 +28,7 @@ export function Icon({ name, size = 16, className }: { name: IconName; size?: nu
 }
 
 type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
+  ref?: RefObject<HTMLButtonElement | null>;
   variant?: 'primary' | 'secondary' | 'ghost' | 'danger';
   size?: 'md' | 'sm';
   icon?: IconName;

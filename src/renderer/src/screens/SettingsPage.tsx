@@ -4,6 +4,8 @@ import { useState } from 'react';
 import type { AppearancePreferences } from '../../../shared/accent-colors';
 import {
   BASE_TYPES,
+  NEW_ENTRY_CANON_STATUSES,
+  type NewEntryCanonStatus,
   type BaseType,
   type BuiltinList,
   type ChoiceListInfo,
@@ -78,7 +80,7 @@ export function SettingsPage({ world, catalog, entries, appearance, onAppearance
         <div className={tab === 'general' || tab === 'ai' ? 'settings-general' : undefined} id="settings-panel" role="tabpanel" aria-labelledby={`settings-tab-${tab}`}>
           {tab === 'general' && <>
             <AppUpdateSettings />
-            <AppearanceSettings appearance={appearance} onSave={onAppearance} />
+            <AppearanceSettings canonStatusEnabled={world.canonStatusEnabled} appearance={appearance} onSave={onAppearance} />
           </>}
           {tab === 'ai' && <AiAccessSettingsPanel />}
           {tab === 'world' && <WorldSettings world={world} onSaved={onWorld} />}
@@ -100,6 +102,9 @@ export function SettingsPage({ world, catalog, entries, appearance, onAppearance
 
 function WorldSettings({ world, onSaved }: { world: WorldInfo; onSaved: (w: WorldInfo) => void }) {
   const [allowAiAccess, setAllowAiAccess] = useState<boolean | undefined>();
+  const [canonStatusEnabled, setCanonStatusEnabled] = useState<boolean>();
+  const [newEntryCanonStatus, setNewEntryCanonStatus] = useState<NewEntryCanonStatus>();
+  const usesCanonStatus = canonStatusEnabled ?? world.canonStatusEnabled;
   const canManage = !world.remote || world.remote.canManageMembers;
   const [values, setValues] = useState<WorldFormValues>({ name: world.name, eraSuffix: world.eraSuffix, present: formatWorldDate(world.present) });
   const [errors, setErrors] = useState<WorldFormErrors>({});
@@ -108,14 +113,19 @@ function WorldSettings({ world, onSaved }: { world: WorldInfo; onSaved: (w: Worl
   const [saved, setSaved] = useState(false);
 
   const submit = async () => {
+    if (busy) return;
     const found = checkWorldForm(values);
     setErrors(found);
     setFormError(null);
     if (hasErrors(found)) return;
     setBusy(true);
     try {
-      onSaved(await api.updateWorld(world.id, { ...values, allowAiAccess: canManage ? allowAiAccess : undefined }));
+      onSaved(await api.updateWorld(world.id, {
+        ...values, allowAiAccess: canManage ? allowAiAccess : undefined, canonStatusEnabled, newEntryCanonStatus,
+      }));
       setAllowAiAccess(undefined);
+      setCanonStatusEnabled(undefined);
+      setNewEntryCanonStatus(undefined);
       setSaved(true);
     } catch (err) {
       const code = codeOf(err);
@@ -173,6 +183,28 @@ function WorldSettings({ world, onSaved }: { world: WorldInfo; onSaved: (w: Worl
         <div id="ai-world-hint" className="wb-field-hint text-caption">
           {t('ai.agreement')} {!canManage && t('ai.manager')}
         </div>
+      </div>
+      <div className="canon-world-settings">
+        <label className="check text-ui">
+          <input type="checkbox" role="switch" className="update-switch" checked={usesCanonStatus} disabled={busy || !!world.moved}
+            aria-describedby="canon-world-hint" onChange={(event) => {
+              setCanonStatusEnabled(event.currentTarget.checked);
+              setSaved(false);
+            }} />
+          {t('canonStatus.use')}
+        </label>
+        <div id="canon-world-hint" className="wb-field-hint text-label">{t('canonStatus.worldHint')}</div>
+        {usesCanonStatus && <label className="canon-world-default text-ui">
+          {t('canonStatus.newEntries')}
+          <select className="wb-select text-ui" value={newEntryCanonStatus ?? world.newEntryCanonStatus}
+            disabled={busy || !!world.moved} onChange={(event) => {
+              const next = NEW_ENTRY_CANON_STATUSES.find((status) => status === event.currentTarget.value);
+              if (next) setNewEntryCanonStatus(next);
+              setSaved(false);
+            }}>
+            {NEW_ENTRY_CANON_STATUSES.map((status) => <option key={status} value={status}>{t(`canonStatus.${status}`)}</option>)}
+          </select>
+        </label>}
       </div>
       {formError && <p className="form-error text-caption">{formError}</p>}
       <div className="settings-actions">

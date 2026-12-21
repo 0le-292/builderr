@@ -4,20 +4,28 @@ import {
 
 export type Accent = { kind: 'theme' } | { kind: 'choice'; id: (typeof ACCENT_CHOICES)[number] } | { kind: 'custom'; hex: string };
 
+export const DISCARDED_LIST_MODES = ['dimmed', 'hidden'] as const;
+export type DiscardedListMode = (typeof DISCARDED_LIST_MODES)[number];
+
 export interface AppearancePreferences {
   theme: ThemeId;
   accent: Accent;
   coloredTypeIcons: boolean;
   underlineEntryNames: boolean;
   dashboardSectionFrames: boolean;
+  showCanonStatusInLists: boolean;
+  discardedEntriesInLists: DiscardedListMode;
 }
 
-export const APPEARANCE_TOGGLES = ['coloredTypeIcons', 'underlineEntryNames', 'dashboardSectionFrames'] as const;
+export const APPEARANCE_TOGGLES = ['coloredTypeIcons', 'underlineEntryNames', 'showCanonStatusInLists', 'dashboardSectionFrames'] as const;
 export const DEFAULT_APPEARANCE_TOGGLES = {
   coloredTypeIcons: true,
   underlineEntryNames: true,
+  showCanonStatusInLists: true,
   dashboardSectionFrames: true,
 };
+
+export const DEFAULT_DISCARDED_LIST_MODE: DiscardedListMode = 'dimmed';
 
 export const DEFAULT_ACCENT: Accent = { kind: 'theme' };
 

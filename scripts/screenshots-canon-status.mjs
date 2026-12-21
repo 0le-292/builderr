@@ -1,0 +1,311 @@
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+export async function canonStatusScreenshots({ launch, quit, shot, check, openSettings, worldsDir }) {
+  const dir = join(worldsDir, 'canon-status');
+  execFileSync('unzip', ['-q', 'docs/abnahme/kethra-reach.zip', '-d', dir]);
+  const world = { name: 'Kethra Reach', path: join(dir, 'Kethra Reach') };
+  const profile = join(dir, 'profile');
+  mkdirSync(profile);
+  writeFileSync(join(profile, 'settings.json'), JSON.stringify({
+    authorName: 'Mara', recentWorlds: [world], lastWorldPath: world.path,
+  }));
+  const directory = process.env.WB_M12_ACCEPTANCE_SHOTS === '1' ? 'docs/screenshots/m12.2' : undefined;
+  if (directory) mkdirSync(directory, { recursive: true });
+
+  const start = () => launch({ userDataOverride: profile, testUpdates: true });
+  let { app, page } = await start();
+  const button = (name, state) => page.getByRole('button', { name, exact: true, ...state });
+  const switcher = () => page.locator('.switcher');
+  const sidebar = () => page.locator('.wb-sidebar');
+  const status = (name) => button(`Canon Status: ${name}`);
+  const filter = () => button('Filter by Canon Status');
+  const filterOptions = () => sidebar().getByRole('group', { name: 'Canon Status' });
+  const setting = () => page.getByRole('switch', { name: 'Use Canon Status' });
+  const startValue = () => page.getByLabel('New entries start as');
+  const badges = () => page.getByRole('checkbox', { name: 'Show Canon Status in lists' });
+  const pending = () => page.getByRole('region', { name: 'Not canon yet' });
+  const relations = () => page.locator('.connection-sections');
+  const recent = () => page.getByRole('region', { name: 'Recently edited' });
+  const closeSettings = () => button('Close settings').click();
+  const worldSettings = () => page.getByRole('group', { name: 'World', exact: true }).getByRole('tab', { name: 'General' }).click();
+  const find = async (name) => {
+    await page.locator('.title-search').click();
+    await switcher().locator('input').fill(name);
+  };
+  const openEntry = async (name) => {
+    await find(name);
+    await switcher().getByRole('option', { name: new RegExp(name) }).first().click();
+    await page.locator('.entry-title-button', { hasText: name }).waitFor();
+  };
+  const capture = async (theme, name) => {
+    await page.mouse.move(0, 0);
+    await shot(page, `m12-${theme}-${name}`, { directory });
+  };
+
+  try {
+    await page.getByRole('heading', { name: 'Dashboard', exact: true }).waitFor();
+    await seedCanonStatus(page, world.path);
+    await quit(app);
+    ({ app, page } = await start());
+    await page.setViewportSize({ width: 1440, height: 1000 });
+    await openEntry('Ilya Corrin');
+    await status('Draft').click();
+    await status('Draft').press('Escape');
+    check(await status('Draft').evaluate((node) => node === document.activeElement), 'Escape closes the status menu and returns focus');
+    await status('Draft').click();
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('Enter');
+    await status('Canon').waitFor();
+    await button('Undo').click();
+    await status('Draft').waitFor();
+    check(true, 'the keyboard changes Draft to Canon and Undo restores Draft');
+
+    for (const [theme, id] of [['Graphite', 'graphite'], ['Paper', 'paper']]) {
+      await openSettings(page);
+      await button(theme).click();
+      await button(theme, { pressed: true }).waitFor();
+      await capture(id, 'appearance');
+      await worldSettings();
+      await startValue().waitFor();
+      check(await startValue().inputValue() === 'draft', 'Draft is the default for new entries');
+      await capture(id, 'world');
+      await closeSettings();
+
+      await status('Draft').waitFor();
+      await relations().locator('[data-discarded] .canon-badge', { hasText: 'Discarded' }).first().waitFor();
+      const mentions = page.locator('.mention-group');
+      await mentions.locator('summary').click();
+      await mentions.locator('[data-discarded] .canon-badge', { hasText: 'Discarded' }).waitFor();
+      await mentions.locator('summary').click();
+      await page.locator('.shell-content').evaluate((element) => { element.scrollTop = 0; });
+      await sidebar().locator('[data-discarded]', { hasText: 'Mira Corrin' }).waitFor();
+      await page.locator('.entry-body img').evaluateAll((images) => Promise.all(images.map((image) => image.decode())));
+      await capture(id, 'entry');
+      await relations().locator('[data-discarded]').first().scrollIntoViewIfNeeded();
+      await capture(id, 'relations');
+      await page.locator('.shell-content').evaluate((element) => { element.scrollTop = 0; });
+      await status('Draft').click();
+      const menu = page.getByRole('menu', { name: 'Canon Status', exact: true });
+      const active = page.getByRole('menuitemradio', { name: 'Draft', checked: true });
+      await active.waitFor();
+      check(await menu.getByRole('menuitemradio').count() === 4, 'the status menu shows all four choices');
+      const [menuBox, triggerBox] = await Promise.all([menu.boundingBox(), status('Draft').boundingBox()]);
+      check(Math.abs(menuBox.x - triggerBox.x) < 1 && menuBox.y > triggerBox.y, 'the menu aligns below the status button');
+      await capture(id, 'menu');
+      await page.keyboard.press('Escape');
+
+      await filter().click();
+      await filterOptions().getByRole('checkbox', { name: 'Canon', exact: true }).uncheck();
+      await filterOptions().getByRole('checkbox', { name: 'Discarded', exact: true }).uncheck();
+      check(await sidebar().getByText('Mira Corrin', { exact: true }).count() === 0, 'the sidebar filter excludes unselected statuses');
+      await capture(id, 'filter');
+      if (id === 'paper') {
+        await quit(app);
+        ({ app, page } = await start());
+        await page.setViewportSize({ width: 1440, height: 1000 });
+        await openEntry('Ilya Corrin');
+        await filter().click();
+        check(!(await filterOptions().getByRole('checkbox', { name: 'Canon', exact: true }).isChecked()), 'the sidebar filter survives restart');
+      }
+      await button('Reset filter').click();
+
+      await openSettings(page);
+      await badges().click();
+      await badges().and(page.getByRole('checkbox', { checked: false })).waitFor();
+      await closeSettings();
+      await status('Draft').waitFor();
+      check(await sidebar().locator('.canon-badge').count() === 0 &&
+        await relations().locator('[data-discarded] .canon-badge').count() > 0,
+      'Appearance hides list badges and leaves the entry status and Discarded connections visible');
+      await capture(id, 'plain');
+      await openSettings(page);
+      await badges().click();
+      await badges().and(page.getByRole('checkbox', { checked: true })).waitFor();
+      await closeSettings();
+
+      await find('Corrin');
+      await switcher().locator('[data-discarded]', { hasText: 'Mira Corrin' }).waitFor();
+      await capture(id, 'switcher');
+      await switcher().getByRole('option', { name: 'Search all texts for “Corrin”' }).click();
+      await page.locator('.search-hit[data-discarded]', { hasText: 'Mira Corrin' }).waitFor();
+      await capture(id, 'search');
+
+      await button('Dashboard').click();
+      await pending().getByText('Ilya Corrin').waitFor();
+      await pending().getByText('Harlan Corrin').waitFor();
+      check((await pending().locator('.wb-entry-link-name').allTextContents()).slice(0, 2).join() === 'Ilya Corrin,Harlan Corrin',
+        'Not canon yet lists Idea and Draft in descending edit order');
+      await recent().getByText(/Canon Status/).first().waitFor();
+      await pending().scrollIntoViewIfNeeded();
+      await capture(id, 'dashboard');
+      await page.locator('.shell-content').evaluate((element) => { element.scrollTop = 0; });
+      await button('Customize').click();
+      const showPending = page.getByRole('checkbox', { name: 'Not canon yet' });
+      await showPending.uncheck();
+      await pending().waitFor({ state: 'hidden' });
+      await showPending.check();
+      await pending().waitFor();
+      await capture(id, 'customize');
+      await page.keyboard.press('Escape');
+      if (id === 'graphite') await openEntry('Ilya Corrin');
+    }
+
+    await openEntry('Ilya Corrin');
+    const editor = page.locator('.entry-editor');
+    await editor.press('Control+Home');
+    await page.keyboard.type('@Mira');
+    const suggestions = page.locator('.wb-suggest-items .wb-suggest-item');
+    await suggestions.filter({ hasText: 'Mira Corrin' }).waitFor();
+    check((await suggestions.last().textContent()).includes('Mira Corrin'), 'Discarded entries come last among mention matches');
+    await capture('paper', 'mentions');
+    await page.keyboard.press('Escape');
+    for (const _ of '@Mira') await page.keyboard.press('Backspace');
+
+    await page.keyboard.type('[[Mira]]');
+    await editor.locator('.mention').first().getByText('Mira Corrin', { exact: true }).waitFor();
+    check(true, 'closing brackets select the exact Discarded alias before partial matches');
+
+    const openTrash = async () => {
+      await page.locator('.wb-world').click();
+      await page.getByRole('menuitem', { name: /^Trash/ }).click();
+    };
+    await openTrash();
+    const discardedTrash = () => page.locator('.trash-items [data-discarded]', { hasText: 'Discarded memo' });
+    await discardedTrash().locator('.canon-badge').waitFor();
+    await page.locator('.trash-items').getByText('Idea memo', { exact: true }).waitFor();
+    await capture('paper', 'trash');
+
+    await openSettings(page);
+    await button('Hidden').click();
+    await button('Hidden', { pressed: true }).waitFor();
+    await closeSettings();
+    await openTrash();
+    await page.locator('.trash-items').getByText('Idea memo', { exact: true }).waitFor();
+    await discardedTrash().waitFor({ state: 'hidden' });
+    await find('Mira Corrin');
+    await switcher().getByText('No entry has this name or alias').waitFor();
+    const search = page.waitForResponse((response) => response.ok() && response.url().includes('hideDiscarded=1'));
+    await switcher().getByRole('option', { name: 'Search all texts for “Mira Corrin”' }).click();
+    const { hits } = await (await search).json();
+    check(hits.every((hit) => hit.entry.canonStatus !== 'discarded'), 'search omits Discarded results in Hidden mode');
+    await filter().click();
+    await filterOptions().getByRole('checkbox', { name: 'Discarded', exact: true }).check();
+    await sidebar().getByText('Mira Corrin', { exact: true }).waitFor();
+    await button('Reset filter').click();
+    await sidebar().getByText('Mira Corrin', { exact: true }).waitFor({ state: 'hidden' });
+    check(await filter().getByText('3 of 4').isVisible() && await filter().getAttribute('aria-description') === 'Idea, Draft, Canon',
+      'reset shows the active statuses when Appearance hides Discarded');
+    await capture('paper', 'hidden');
+    check(true, 'Hidden removes Discarded entries from search and lists, with an explicit sidebar override');
+
+    await openSettings(page);
+    await worldSettings();
+    await startValue().selectOption('idea');
+    await setting().click();
+    await button('Save changes').click();
+    await filter().waitFor({ state: 'hidden' });
+    check(await startValue().count() === 0, 'the world switch also hides the start value');
+    await closeSettings();
+    await openEntry('Mira Corrin');
+    check(await page.locator('.canon-picker, .canon-badge, [data-discarded]').count() === 0, 'a disabled world shows neither badges nor dimming');
+    await button('Dashboard').click();
+    check(await pending().count() === 0, 'a disabled world hides Not canon yet');
+    await button('Customize').click();
+    check(await page.getByRole('checkbox', { name: 'Not canon yet' }).count() === 0, 'Customize also hides Not canon yet');
+    await page.keyboard.press('Escape');
+    await openSettings(page);
+    check(await badges().count() === 0, 'a disabled world hides Canon Status appearance controls');
+    await worldSettings();
+    await setting().click();
+    await button('Save changes').click();
+    await filter().waitFor();
+    check(await startValue().inputValue() === 'idea', 'the saved start value returns when the system is switched on');
+    await closeSettings();
+    await openEntry('Ilya Corrin');
+    await status('Draft').waitFor();
+    await editor.press('Control+Home');
+    await page.keyboard.type('[[Mira]]');
+    await page.locator('.wb-suggest .menu-note').waitFor();
+    check((await editor.innerText()).startsWith('[[Mira]]'), 'a hidden exact alias never links to another entry');
+    await page.keyboard.press('Escape');
+
+    const held = Promise.withResolvers();
+    await page.route('**/entries/*/canon-status', async (route) => {
+      await held.promise;
+      await route.continue();
+    }, { times: 1 });
+    try {
+      await status('Draft').click();
+      await page.getByRole('menuitemradio', { name: 'Canon', exact: true }).click();
+      await openEntry('Harlan Corrin');
+      await status('Idea').waitFor();
+      check(await status('Idea').isDisabled(), 'a pending status save blocks a second change across entries');
+    } finally {
+      held.resolve();
+    }
+    await button('Undo').waitFor();
+    check(await status('Idea').isEnabled(), 'the next entry can change status once the save finishes');
+  } finally {
+    if (app.process().exitCode === null) await quit(app);
+  }
+}
+
+async function seedCanonStatus(page, path) {
+  const image = (name) => [...readFileSync(`docs/entwuerfe/m5-bilder/${name}.webp`)];
+  await page.evaluate(async ({ path, portrait, quay }) => {
+    const call = async (method, route, body) => {
+      const binary = body instanceof Uint8Array;
+      const response = await fetch(window.wb.serverUrl + route, {
+        method, headers: { 'content-type': binary ? 'application/octet-stream' : 'application/json' },
+        body: binary ? body : JSON.stringify(body),
+      });
+      if (!response.ok) throw new Error(`${method} ${route}: ${response.status} ${await response.text()}`);
+      return response.json();
+    };
+    const { id } = await call('POST', '/api/worlds/open', { path });
+    const base = `/api/worlds/${id}`;
+    const entries = await call('GET', `${base}/entries`);
+    const entry = (name) => entries.find((entry) => entry.name === name);
+    const route = (name) => `${base}/entries/${entry(name).id}`;
+    for (const [name, canonStatus] of [['Mira Corrin', 'discarded'], ['Harlan Corrin', 'idea'], ['Ilya Corrin', 'draft']]) {
+      await call('PUT', `${route(name)}/canon-status`, { canonStatus });
+    }
+    for (const [name, canonStatus] of [['Discarded memo', 'discarded'], ['Idea memo', 'idea']]) {
+      const memo = await call('POST', `${base}/entries`, { typeId: 'note', name });
+      await call('PUT', `${base}/entries/${memo.id}/canon-status`, { canonStatus });
+      await call('POST', `${base}/entries/${memo.id}/trash`);
+    }
+    const addImage = (name, bytes) => call('POST', `${base}/images?name=${name}.webp`, new Uint8Array(bytes));
+    const portraitImage = await addImage('ilya-corrin', portrait);
+    const quayImage = await addImage('port-vale', quay);
+    const ilya = route('Ilya Corrin');
+    await call('PUT', `${ilya}/image`, { imageId: portraitImage.id });
+    await call('PATCH', route('Mira Corrin'), { aliases: ['Mira'] });
+    await call('PATCH', ilya, { aliases: ['The Courier'] });
+    await call('PUT', `${ilya}/favorite`, { favorite: true });
+    await call('PUT', `${route('Kethra IV')}/favorite`, { favorite: true });
+    const connections = await call('GET', `${ilya}/connections`);
+    const siblings = connections.groups.flatMap((group) => group.sections.flatMap((section) => section.connections));
+    if (!siblings.some((connection) => connection.entry.id === entry('Mira Corrin').id)) {
+      await call('POST', `${base}/relations`, { typeId: 'sibling-of', sourceId: entry('Ilya Corrin').id, targetId: entry('Mira Corrin').id });
+    }
+    const words = (text) => ({ type: 'text', text });
+    const mention = (name) => ({ type: 'mention', attrs: { id: entry(name).id } });
+    const paragraph = (...content) => ({ type: 'paragraph', content });
+    await call('PUT', `${ilya}/text`, { text: { type: 'doc', content: [
+      paragraph(words('Ilya Corrin flew the last civilian shuttle out of '), mention('Port Vale'),
+        words(' before the blockade. The passenger list gave her a crew of two. Everyone on the docks remembers six.')),
+      { type: 'heading', attrs: { level: 2 }, content: [words('The night crossing')] },
+      paragraph(words('By the time the harbor lights went out, '), mention('Kael Corrin'),
+        words(' had already cleared the lower quay. Ilya waited for the tide to turn, then took the shuttle under the western cranes.')),
+      { type: 'inlineImage', attrs: { imageId: quayImage.id, size: 'medium', caption: 'The lower quay at Port Vale' } },
+      paragraph(words('At dawn the watch at '), mention('Halcyon Gate'),
+        words(' logged a single arrival from Kethra IV. No one signed for the cargo.')),
+    ] } });
+    await call('PUT', `${route('Mira Corrin')}/text`, {
+      text: { type: 'doc', content: [paragraph(mention('Ilya Corrin'), words(' flew the last shuttle.'))] },
+    });
+  }, { path, portrait: image('ilya-corrin'), quay: image('port-vale') });
+}

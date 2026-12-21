@@ -171,10 +171,11 @@ export class EntryStore {
   }
 
   /** Sets the Canon Status. Undo sends the old value the same way. Refused while the World does not use Canon Status. */
-  setCanonStatus(id: string, canonStatus: CanonStatus): EntryDetail {
+  setCanonStatus(id: string, canonStatus: CanonStatus, expected?: CanonStatus): EntryDetail {
     return transaction(this.db, () => {
       const current = this.getActive(id);
       if (!canonStatusEnabled(this.db)) throw new WorldError('canon_status_disabled');
+      if (expected !== undefined && current.canonStatus !== expected) throw new WorldError('canon_status_changed');
       if (current.canonStatus === canonStatus) return current;
       this.db.prepare('UPDATE entry SET canon_status = ? WHERE id = ?').run(canonStatus, id);
       editEntryValue(this.db, this.authorId, id, 'canon_status', current.canonStatus, canonStatus);
