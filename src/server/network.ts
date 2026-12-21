@@ -6,6 +6,7 @@ import type { Certainty, EntryNeighborhood, NetworkLine, NetworkEntry, Parentage
 import type { WorldDate } from '../shared/calendar';
 import { relationAppliesAtPresent } from '../shared/relations';
 import en from '../renderer/src/i18n/en.json';
+import { notDiscarded } from './canon-status';
 import { optionalTimeSpanFromRow, type TimeSpanRow } from './db/time-span-columns';
 import type { WorldDb } from './db/world-db';
 import { WorldError } from './world-store';
@@ -18,6 +19,7 @@ export function neighborhood(db: WorldDb, present: WorldDate, entryId: string, m
   if (!db.prepare('SELECT 1 FROM entry WHERE id = ? AND trashed_at IS NULL').get(entryId)) throw new WorldError('entry_not_found');
 
   // All Entries of this network: the Entry and whoever is linked to it, active ones only.
+  // Discarded neighbors stay out (M12); a Discarded Entry opened directly keeps its own Network.
   const members = `
     WITH linked(id) AS (
       SELECT $id
@@ -25,7 +27,7 @@ export function neighborhood(db: WorldDb, present: WorldDate, entryId: string, m
       UNION SELECT source_id FROM relation WHERE target_id = $id
       ${mentions ? 'UNION SELECT target_id FROM mention WHERE entry_id = $id UNION SELECT entry_id FROM mention WHERE target_id = $id' : ''}
     ), members(id) AS (
-      SELECT e.id FROM linked JOIN entry e ON e.id = linked.id WHERE e.trashed_at IS NULL
+      SELECT e.id FROM linked JOIN entry e ON e.id = linked.id WHERE e.trashed_at IS NULL AND (e.id = $id OR ${notDiscarded('e')})
     )`;
 
   const order = new Intl.Collator(en.app.locale);

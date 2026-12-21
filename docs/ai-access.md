@@ -6,6 +6,17 @@ Die KI kann Einträge suchen und lesen, Verbindungen verfolgen und Fragen zu Zei
 
 Unter **Settings → World → General → Allow AI Access** kannst du den Zugang für die Welt mit **Save changes** sperren oder wieder erlauben. Das dürfen bei einer Server-Welt nur Owner und Server Admin. Die Einstellung ist eine Abmachung. Wer die Welt lesen darf, kann Texte weiterhin von Hand kopieren.
 
+## Canon Status
+
+Nutzt die Welt den Canon Status (Welt-Einstellung „Use Canon Status“), liefert die KI zu jedem Eintrag das Feld `canonStatus` mit:
+
+- `idea`: eine Idee, noch nicht entschieden
+- `draft`: ein Entwurf, noch nicht entschieden
+- `canon`: von den Autoren beschlossen, gilt in der Welt
+- `discarded`: verworfen, bleibt nur zum Nachlesen. Gilt nicht in der Welt.
+
+Die Suche `search_entries` kann mit `canon_status` auf einen der vier Werte eingeschränkt werden. `world_overview` zählt die Einträge je Wert. Verworfene Einträge liefert die KI weiterhin, damit sie sie als verworfen erkennen kann. Ist der Canon Status in der Welt ausgeschaltet, fehlen Feld, Zählung und Filter.
+
 ## Claude Desktop auf demselben PC
 
 1. Klicke in Builderr auf **Copy for Claude Desktop**. Die Zwischenablage enthält die vollständige Konfiguration einschließlich Schlüssel. Bewahre sie vertraulich auf.

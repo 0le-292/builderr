@@ -22,10 +22,10 @@ export function holderOf(c: Context<Env>): LockHolder {
 const suffixOf = (c: Context) => c.req.path.slice(`/api/worlds/${c.req.param('id')}`.length);
 
 /**
- * Changes that take the Edit Lock: name, Aliases, time, Entry Image, Fields and the Map of a Place
+ * Changes that take the Edit Lock: name, Aliases, time, Entry Image, Canon Status, Fields and the Map of a Place
  * (its image, not its Markers: spec M10). Text has its own route.
  */
-const LOCKING = /^\/entries\/([^/]+)(?:\/(?:image|time-span|map(?:\/restore)?|fields(?:\/[^/]+(?:\/promote)?)?))?$/;
+const LOCKING = /^\/entries\/([^/]+)(?:\/(?:image|time-span|canon-status|map(?:\/restore)?|fields(?:\/[^/]+(?:\/promote)?)?))?$/;
 
 /** Changes nobody else needs to hear about: own views, Favorites, image files, members, the lock routes. */
 const QUIET = /^\/(?:entries\/[^/]+\/(?:network-view|family-tree|structure|structure-network|favorite|lock|take-over)|images|members(?:\/.*)?|live(?:\/.*)?|download)$/;

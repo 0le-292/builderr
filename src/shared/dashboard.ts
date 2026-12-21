@@ -1,3 +1,4 @@
+import type { CanonStatus } from './api';
 import type { ChangeKind } from './change-log';
 
 export const DASHBOARD_SECTIONS = ['recentlyEdited', 'activityCalendar', 'counts', 'whosHere', 'needsWork'] as const;
@@ -53,4 +54,9 @@ export interface DashboardCounts {
 export interface NeedsWork extends DashboardEntry {
   updatedAt: string;
   reasons: ('no_text' | 'not_connected')[];
+}
+
+export interface NotCanonYet extends DashboardEntry {
+  canonStatus: Extract<CanonStatus, 'idea' | 'draft'>;
+  updatedAt: string;
 }

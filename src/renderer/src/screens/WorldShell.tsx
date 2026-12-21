@@ -344,7 +344,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
   );
 
   const upsert = useCallback((e: EntryDetail) => {
-    const summary: EntrySummary = { id: e.id, typeId: e.typeId, name: e.name, aliases: e.aliases, updatedAt: e.updatedAt, favorite: e.favorite, entryImageId: e.entryImageId };
+    const summary: EntrySummary = { id: e.id, typeId: e.typeId, name: e.name, aliases: e.aliases, updatedAt: e.updatedAt, favorite: e.favorite, canonStatus: e.canonStatus, entryImageId: e.entryImageId };
     setEntries((list) => {
       const rest = (list ?? []).filter((x) => x.id !== e.id);
       return e.trashedAt ? rest : [...rest, summary];
@@ -396,7 +396,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
       const result = await api.trashEntry(world.id, id);
       upsert(result);
       if (result.trashedAt) {
-        const row = { id, typeId: result.typeId, name: result.name, trashedAt: result.trashedAt, trashedBy: authorName };
+        const row = { id, typeId: result.typeId, name: result.name, trashedAt: result.trashedAt, trashedBy: authorName, canonStatus: result.canonStatus };
         setTrash((list) => list && [row, ...list.filter((entry) => entry.id !== id)]);
       }
       setSelectedId((current) => current === id ? null : current);

@@ -6,6 +6,7 @@ import { bodyLimit } from 'hono/body-limit';
 import { resolve } from 'node:path';
 import {
   BASE_TYPES,
+  CANON_STATUSES,
   CERTAINTIES,
   FIELD_KINDS,
   PARENTAGES,
@@ -37,7 +38,7 @@ import { checkTextDoc } from '../shared/text';
 import { readTimeSpan, type TimeSpan } from '../shared/time-span';
 import { queryWorld } from './ai-queries';
 import { changeSettings } from './change-log';
-import { activityCalendar, activityDateFormat, dashboardCounts, dashboardCursor, needsWork, recentlyEdited } from './dashboard';
+import { activityCalendar, activityDateFormat, dashboardCounts, dashboardCursor, needsWork, notCanonYet, recentlyEdited } from './dashboard';
 import type { WorldDb } from './db/world-db';
 import { EntryStore } from './entry-store';
 import { EntryViewStore } from './entry-views';
@@ -152,6 +153,12 @@ export function worldContentRoutes({ worlds, authorId, views, familySession }: W
     if (after === null) return fail(c, 'invalid_input');
     return c.json(needsWork(worlds.db(c.req.param('id')!), after));
   });
+  app.get(`${dashboardPath}/not-canon-yet`, (c) => {
+    const raw = c.req.query('after');
+    const after = raw === undefined ? undefined : dashboardCursor(raw);
+    if (after === null) return fail(c, 'invalid_input');
+    return c.json(notCanonYet(worlds.db(c.req.param('id')!), after));
+  });
 
   app.post('/api/worlds/:id/entries', async (c) => {
     const body = await readJson(c);
@@ -203,6 +210,13 @@ export function worldContentRoutes({ worlds, authorId, views, familySession }: W
     const patch = asEntryPatch(await readJson(c));
     if (!patch) return fail(c, 'invalid_input');
     return c.json(entries(c).update(c.req.param('entryId'), patch));
+  });
+
+  app.put('/api/worlds/:id/entries/:entryId/canon-status', async (c) => {
+    const body = await readJson(c);
+    const canonStatus = CANON_STATUSES.find((value) => value === body?.canonStatus);
+    if (!canonStatus) return fail(c, 'invalid_input');
+    return c.json(entries(c).setCanonStatus(c.req.param('entryId'), canonStatus));
   });
 
   app.put('/api/worlds/:id/entries/:entryId/time-span', async (c) => {

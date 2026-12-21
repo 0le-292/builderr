@@ -21,7 +21,8 @@ async function serverWithWorld() {
 describe('Server Worlds', () => {
   it('can be created by any Account, which becomes the Owner', async () => {
     const s = await serverWithWorld();
-    expect(s.world).toEqual({ id: expect.any(String), name: 'Andara', eraSuffix: 'GZ', present: expect.any(Object), allowAiAccess: true, path: '' });
+    expect(s.world).toEqual({ id: expect.any(String), name: 'Andara', eraSuffix: 'GZ', present: expect.any(Object), allowAiAccess: true,
+      canonStatusEnabled: true, newEntryCanonStatus: 'draft', path: '' });
     expect(existsSync(join(s.dataDir, 'worlds', s.world.id, 'world.sqlite'))).toBe(true);
     // The same name twice is fine: folders are named after the id.
     expect((await s.sera.call('POST', '/api/worlds', NEW_WORLD)).status).toBe(201);

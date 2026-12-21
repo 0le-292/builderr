@@ -3,7 +3,7 @@
 import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, rmSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import type { ApiErrorDetails, CreateWorldInput, ErrorCode, UpdateWorldInput, WorldInfo } from '../shared/api';
+import type { ApiErrorDetails, CreateWorldInput, ErrorCode, NewEntryCanonStatus, UpdateWorldInput, WorldInfo } from '../shared/api';
 import { parsePresentDate, type WorldDate } from '../shared/calendar';
 import { checkEraSuffix, checkWorldName, worldFolderName } from '../shared/validation';
 import type { WritingAuthor } from './author-list';
@@ -34,19 +34,24 @@ interface WorldRow {
   name: string;
   era_suffix: string;
   allow_ai_access: number;
+  canon_status_enabled: number;
+  new_entry_canon_status: NewEntryCanonStatus;
   present_value: number;
   present_granularity: WorldDate['granularity'];
 }
 
 export function readWorldInfo(db: WorldDb, path: string): WorldInfo {
   const row = db
-    .prepare('SELECT id, name, era_suffix, allow_ai_access, present_value, present_granularity FROM world WHERE singleton = 1')
+    .prepare(`SELECT id, name, era_suffix, allow_ai_access, canon_status_enabled, new_entry_canon_status, present_value, present_granularity
+              FROM world WHERE singleton = 1`)
     .get() as unknown as WorldRow;
   return {
     id: row.id,
     name: row.name,
     eraSuffix: row.era_suffix,
     allowAiAccess: row.allow_ai_access === 1,
+    canonStatusEnabled: row.canon_status_enabled === 1,
+    newEntryCanonStatus: row.new_entry_canon_status,
     present: { value: row.present_value, granularity: row.present_granularity },
     path,
     moved: movedLocation(db),
@@ -171,12 +176,17 @@ export class WorldStore {
     // Renaming a World does not rename its folder: the other Author may have it
     // saved under that path, and the folder name does not matter to the app.
     const allowAiAccess = patch.allowAiAccess ?? current.allowAiAccess;
+    const canonStatusEnabled = patch.canonStatusEnabled ?? current.canonStatusEnabled;
+    const newEntryCanonStatus = patch.newEntryCanonStatus ?? current.newEntryCanonStatus;
     if (allowAiAccess === current.allowAiAccess && name === current.name && eraSuffix === current.eraSuffix
-      && present.value === current.present.value && present.granularity === current.present.granularity) return current;
+      && present.value === current.present.value && present.granularity === current.present.granularity
+      && canonStatusEnabled === current.canonStatusEnabled && newEntryCanonStatus === current.newEntryCanonStatus) return current;
     transaction(w.db, () => {
       const t = now();
-      w.db.prepare('UPDATE world SET name = ?, allow_ai_access = ?, era_suffix = ?, present_value = ?, present_granularity = ?, updated_at = ? WHERE singleton = 1')
-        .run(name, Number(allowAiAccess), eraSuffix, present.value, present.granularity, t);
+      w.db.prepare(`UPDATE world SET name = ?, allow_ai_access = ?, era_suffix = ?, present_value = ?, present_granularity = ?,
+                      canon_status_enabled = ?, new_entry_canon_status = ?, updated_at = ? WHERE singleton = 1`)
+        .run(name, Number(allowAiAccess), eraSuffix, present.value, present.granularity,
+          Number(canonStatusEnabled), newEntryCanonStatus, t);
       recordChange(w.db, authorId, 'settings', null, t);
     });
     return this.info(id);

@@ -7,6 +7,7 @@ import { randomUUID } from 'node:crypto';
 import {
   LIMITS,
   type BaseType,
+  type CanonStatus,
   type CreateEntryInput,
   type EntryDetail,
   type EntrySummary,
@@ -26,7 +27,8 @@ import { transaction } from './db/transaction';
 import type { WorldDb } from './db/world-db';
 import { FIELD_COLUMNS, checkUniqueReference, fieldDef, sameFieldName, TemplateStore, type FieldRow } from './template-store';
 import { requireImageFile } from './image-files';
-import { editEntry, now, recordChange } from './change-log';
+import { editEntry, editEntryValue, now, recordChange } from './change-log';
+import { canonStatusEnabled } from './canon-status';
 import { WorldError } from './world-store';
 
 interface EntryRow {
@@ -39,11 +41,12 @@ interface EntryRow {
   updated_by: string;
   trashed_at: string | null;
   favorite: number;
+  canon_status: CanonStatus;
   entry_image_id: string | null;
 }
 
 const SELECT_ENTRY = `
-  SELECT e.id, e.type_id, e.name, e.created_at, creator.name AS created_by, e.updated_at, editor.name AS updated_by, e.trashed_at, e.entry_image_id,
+  SELECT e.id, e.type_id, e.name, e.created_at, creator.name AS created_by, e.updated_at, editor.name AS updated_by, e.trashed_at, e.entry_image_id, e.canon_status,
          EXISTS (SELECT 1 FROM favorite f WHERE f.entry_id = e.id AND f.author = ?) AS favorite
   FROM entry e
   JOIN author_list creator ON creator.id = e.created_by
@@ -129,9 +132,11 @@ export class EntryStore {
     const id = randomUUID();
     const t = now();
     transaction(this.db, () => {
+      // With the system off a new Entry is Canon, so turning it on later does not make everything a Draft (spec M12).
       this.db.prepare(
-        `INSERT INTO entry (id, type_id, name, created_at, created_by, updated_at, updated_by)
-         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO entry (id, type_id, name, created_at, created_by, updated_at, updated_by, canon_status)
+         SELECT ?, ?, ?, ?, ?, ?, ?, CASE canon_status_enabled WHEN 1 THEN new_entry_canon_status ELSE 'canon' END
+         FROM world WHERE singleton = 1`,
       ).run(id, input.typeId, name, t, this.authorId, t, this.authorId);
       recordChange(this.db, this.authorId, 'create', id, t);
     });
@@ -165,6 +170,18 @@ export class EntryStore {
     return this.get(id);
   }
 
+  /** Sets the Canon Status. Undo sends the old value the same way. Refused while the World does not use Canon Status. */
+  setCanonStatus(id: string, canonStatus: CanonStatus): EntryDetail {
+    return transaction(this.db, () => {
+      const current = this.getActive(id);
+      if (!canonStatusEnabled(this.db)) throw new WorldError('canon_status_disabled');
+      if (current.canonStatus === canonStatus) return current;
+      this.db.prepare('UPDATE entry SET canon_status = ? WHERE id = ?').run(canonStatus, id);
+      editEntryValue(this.db, this.authorId, id, 'canon_status', current.canonStatus, canonStatus);
+      return this.get(id);
+    });
+  }
+
   /** Moves the Entry to the Trash. Nothing is deleted. */
   trash(id: string): EntryDetail {
     return transaction(this.db, () => {
@@ -192,12 +209,16 @@ export class EntryStore {
   listTrash(): TrashedEntry[] {
     const rows = this.db
       .prepare(
-        `SELECT e.id, e.type_id, e.name, e.trashed_at, a.name AS trashed_by
+        `SELECT e.id, e.type_id, e.name, e.trashed_at, a.name AS trashed_by, e.canon_status
          FROM entry e LEFT JOIN author_list a ON a.id = e.trashed_by
          WHERE e.trashed_at IS NOT NULL ORDER BY e.trashed_at DESC, e.rowid DESC`,
       )
-      .all() as unknown as Array<{ id: string; type_id: string; name: string; trashed_at: string; trashed_by: string | null }>;
-    return rows.map((r) => ({ id: r.id, typeId: r.type_id, name: r.name, trashedAt: r.trashed_at, trashedBy: r.trashed_by ?? '' }));
+      .all() as unknown as Array<{
+        id: string; type_id: string; name: string; trashed_at: string; trashed_by: string | null; canon_status: CanonStatus;
+      }>;
+    return rows.map((r) => ({
+      id: r.id, typeId: r.type_id, name: r.name, trashedAt: r.trashed_at, trashedBy: r.trashed_by ?? '', canonStatus: r.canon_status,
+    }));
   }
 
   /**
@@ -504,6 +525,7 @@ export class EntryStore {
 
 function summary(row: EntryRow, aliases: string[]): EntrySummary {
   return { id: row.id, typeId: row.type_id, name: row.name, aliases, updatedAt: row.updated_at, favorite: row.favorite === 1,
+    canonStatus: row.canon_status,
     ...(row.entry_image_id ? { entryImageId: row.entry_image_id } : {}),
   };
 }

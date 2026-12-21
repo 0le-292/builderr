@@ -13,6 +13,7 @@ import { optionalTimeSpanFromRow, TIME_SPAN_COLUMNS, type TimeSpanRow } from './
 import { transaction } from './db/transaction';
 import type { WorldDb } from './db/world-db';
 import { requireImageFile } from './image-files';
+import { notDiscarded } from './canon-status';
 import { WorldError } from './world-store';
 
 interface MarkerRow {
@@ -43,10 +44,10 @@ export class MapStore {
       SELECT m.place_id, e.name AS place_name, e.type_id AS place_type_id, m.image_id, i.width, i.height,
              m.updated_at, a.name AS updated_by,
              (SELECT count(*) FROM marker k JOIN entry t ON t.id = k.entry_id
-              WHERE k.map_place_id = m.place_id AND t.trashed_at IS NULL) AS marker_count
+              WHERE k.map_place_id = m.place_id AND t.trashed_at IS NULL AND ${notDiscarded('t')}) AS marker_count
       FROM map m JOIN entry e ON e.id = m.place_id JOIN image_file i ON i.id = m.image_id
       JOIN author_list a ON a.id = m.updated_by
-      WHERE e.trashed_at IS NULL ORDER BY e.name COLLATE NOCASE, e.id`).all() as unknown as Array<{
+      WHERE e.trashed_at IS NULL AND ${notDiscarded('e')} ORDER BY e.name COLLATE NOCASE, e.id`).all() as unknown as Array<{
         place_id: string; place_name: string; place_type_id: string; image_id: string; width: number; height: number;
         updated_at: string; updated_by: string; marker_count: number;
       }>;
@@ -219,8 +220,8 @@ export class MapStore {
     this.requireActiveEntry(entryId);
     const rows = this.db.prepare(`
       SELECT k.id, k.map_place_id, p.name AS map_place_name, k.x, k.y, k.updated_at
-      FROM marker k JOIN entry p ON p.id = k.map_place_id
-      WHERE k.entry_id = ? AND p.trashed_at IS NULL
+      FROM marker k JOIN entry p ON p.id = k.map_place_id JOIN entry e ON e.id = k.entry_id
+      WHERE k.entry_id = ? AND p.trashed_at IS NULL AND ${notDiscarded('p')} AND ${notDiscarded('e')}
       ORDER BY k.updated_at DESC, k.id`).all(entryId) as unknown as Array<{
         id: string; map_place_id: string; map_place_name: string; x: number; y: number; updated_at: string;
       }>;
@@ -229,15 +230,15 @@ export class MapStore {
     }));
   }
 
-  /** Visible Markers on a Map, by Entry name. */
+  /** Visible Markers on a Map, by Entry name. Markers of Discarded Entries are hidden (M12), unless asked for by id. */
   private markersOn(placeId: string, markerId?: string): MapMarker[] {
     const rows = this.db.prepare(`
       SELECT k.*, e.name AS entry_name, e.type_id AS entry_type_id, t.base_type, ${SPAN_COLUMNS},
              EXISTS (SELECT 1 FROM map own WHERE own.place_id = e.id) AS has_map
       FROM marker k JOIN entry e ON e.id = k.entry_id JOIN entry_type t ON t.id = e.type_id
       LEFT JOIN entry_time_span s ON s.entry_id = e.id
-      WHERE k.map_place_id = ? AND e.trashed_at IS NULL AND (? IS NULL OR k.id = ?)
-      ORDER BY e.name COLLATE NOCASE, k.id`).all(placeId, markerId ?? null, markerId ?? null) as unknown as Array<MarkerRow & TimeSpanRow & {
+      WHERE k.map_place_id = ? AND e.trashed_at IS NULL AND (? IS NULL OR k.id = ?) AND (k.id = ? OR ${notDiscarded('e')})
+      ORDER BY e.name COLLATE NOCASE, k.id`).all(placeId, markerId ?? null, markerId ?? null, markerId ?? null) as unknown as Array<MarkerRow & TimeSpanRow & {
         entry_name: string; entry_type_id: string; base_type: BaseType; has_map: number;
       }>;
     return rows.map((r) => ({
