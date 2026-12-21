@@ -132,7 +132,7 @@ Meilenstein 14, Branch `m11` von `main`. Erster Teil: **M11.1 World Mirror** ([S
 Meilenstein 16, Branch `m12` von `main`. [Spec](specs/m12-canon-status.md), Befragung vom 21.12.2026, Grundlage #220. Wird vor dem Rest von M11 gebaut.
 - Jeder Entry hat einen **Canon Status** (Idea, Draft, Canon, Discarded), sichtbar auf der Eintragsseite, als Abzeichen und Filter in Listen, im Dashboard-Bereich „Not canon yet“, im World Mirror und in AI Access. Discarded fehlt in den Spezialansichten.
 - Modular: pro Welt abschaltbar (Standard an), Abzeichen und Darstellung von Discarded in Listen pro Autor in Appearance.
-- M12.0–M12.2 (#228–#230): Entwürfe, Speichern und Regeln mit Migration 15, Oberfläche mit Canon Status. M12.3 (#231): [Kethra Reach mit Statusbeispielen](abnahme/kethra-reach.zip) und [Klick-Liste mit Screenshots und Mac-Check](abnahme/m12.md). Review erledigt (Korrekturen im PR `claude/m12-review-fixes`), Abnahme in PR #237.
+- M12.0–M12.2 (#228–#230): Entwürfe, Speichern und Regeln mit Migration 15, Oberfläche mit Canon Status. M12.3 (#231): [Kethra Reach mit Statusbeispielen](abnahme/kethra-reach.zip) und [Klick-Liste mit Screenshots und Mac-Check](abnahme/m12.md). Review erledigt (Korrekturen in PR #238), Abnahme in PR #237.
 - Ändert die Welt-Datei (Migration 15). Erst nach bestandenem Mac-Check nach `main`.
 - **Fertig, wenn:** vorhandene Einträge Canon und neue Draft sind, sich der Status mit Undo und Change Log ändern lässt, Discarded aus den Ansichten verschwindet und sich das System ohne Datenverlust aus- und wieder einschalten lässt (Einzelheiten in der Spec).
 
