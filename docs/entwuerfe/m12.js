@@ -3,8 +3,10 @@ glyphs.map = '<path d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3z M9 3v15 M15 6v15"/>';
 glyphs.check = '<path d="m5 12 4 4L19 6"/>';
 glyphs.filter = '<path d="M3 6h18 M6 12h12 M10 18h4"/>';
 const statuses = ['Idea', 'Draft', 'Canon', 'Discarded'];
+const pendingStatuses = ['Idea', 'Draft'];
+const currentName = 'Ilya Corrin';
 const characters = [
-  ['Aren Corrin', 'Canon'], ['Harlan Corrin', 'Idea'], ['Ilya Corrin', 'Draft'],
+  ['Aren Corrin', 'Canon'], ['Harlan Corrin', 'Idea'], [currentName, 'Draft'],
   ['Kael Corrin', 'Canon'], ['Mira Corrin', 'Discarded'], ['Vesna Corrin', 'Canon']
 ];
 const statusOf = Object.fromEntries(characters);
@@ -13,40 +15,44 @@ const muted = text => h('span', { className: 'text-label m7-muted' }, text);
 const link = (name, type = 'character') => h(W.EntryLink, { name, type });
 const dim = name => statusOf[name] === 'Discarded' ? ' dim' : '';
 
-function badge(status, dropdown = false) {
-  return h('span', { className: 'badge text-caption', 'data-status': status }, status,
-    dropdown && h(W.Icon, { name: 'chevron-down' }));
+function badge(status) {
+  return h('span', { className: 'badge text-caption', 'data-status': status }, status);
+}
+
+function listBadge(name) {
+  const status = statusOf[name];
+  return status && status !== 'Canon' && badge(status);
 }
 
 function listed(name, show = true) {
-  const status = statusOf[name];
-  return h('span', { className: 'inline' + dim(name) }, name,
-    show && status && status !== 'Canon' && badge(status));
+  return h('span', { className: 'inline' + dim(name) }, name, show && listBadge(name));
 }
 
-function choices(filter) {
-  return h('div', { className: 'choices text-ui' },
+function StatusMenu({ filter = false }) {
+  return h('div', { className: 'menu choices text-ui', id: 'status-menu' },
     muted('Canon Status'),
-    statuses.map((status, i) => h('div', { key: status, className: 'wb-suggest-item' },
-      filter && h('input', { type: 'checkbox', defaultChecked: i < 2 }),
-      badge(status), !filter && status === 'Draft' && h(DraftIcon, { name: 'check' }))));
+    statuses.map(status => filter
+      ? h('label', { key: status, className: 'menu-item' },
+          h('input', { type: 'checkbox', defaultChecked: pendingStatuses.includes(status) }), badge(status))
+      : h('button', { key: status, className: 'menu-item', type: 'button' },
+          badge(status), status === statusOf[currentName] && h(DraftIcon, { name: 'check' }))));
 }
 
 function SidebarDraft({ view, entry }) {
   const filter = view === 'filter';
-  const visible = filter ? characters.filter(([, s]) => ['Idea', 'Draft'].includes(s)) : characters;
-  const item = name => ({ type: 'character', name: listed(name, view !== 'plain'), selected: entry && name === 'Ilya Corrin' });
+  const visible = filter ? characters.filter(([, s]) => pendingStatuses.includes(s)) : characters;
+  const item = name => ({ type: 'character', name: listed(name, view !== 'plain'), selected: entry && name === currentName });
   return h('aside', { className: 'm5-sidebar m7-sidebar' },
     h('nav', { className: 'm5-sidebar-timeline m7-sidebar-nav text-ui' },
       [['dashboard', 'Dashboard'], ['timeline', 'Timeline'], ['map', 'Atlas']].map(([icon, text]) =>
         h('div', { key: icon, className: 'wb-side-row', 'aria-current': view.startsWith(icon) ? 'page' : undefined },
           h('span', { className: 'wb-side-icon' }, h(DraftIcon, { name: icon })), text)),
       h('div', { className: 'wb-side-row filter' },
-        h(DraftIcon, { name: 'filter' }), 'Canon Status', muted(filter ? 'Idea, Draft' : 'All'),
-        h(W.Icon, { name: 'chevron-down' }), filter && choices(true))),
+        h(DraftIcon, { name: 'filter' }), 'Canon Status', muted(filter ? pendingStatuses.join(', ') : 'All'),
+        h(W.Icon, { name: 'chevron-down' }), filter && h(StatusMenu, { filter }))),
     h(W.Sidebar, {
-      favorites: { label: 'Favorites', items: filter ? [item('Ilya Corrin')] :
-        [item('Ilya Corrin'), { type: 'place', name: 'Kethra IV' }] },
+      favorites: { label: 'Favorites', items: filter ? [item(currentName)] :
+        [item(currentName), { type: 'place', name: 'Kethra IV' }] },
       sections: sections.map(s => s.type === 'character'
         ? { ...s, expanded: true, entries: visible.map(([name]) => item(name)), count: visible.length }
         : { ...s, count: filter ? 0 : s.count })
@@ -55,7 +61,12 @@ function SidebarDraft({ view, entry }) {
 }
 
 function Character({ open }) {
-  const name = inline('Ilya Corrin', h('span', { className: 'picker' }, badge('Draft', true), open && choices(false)));
+  const status = statusOf[currentName];
+  const name = h(Fragment, null, currentName,
+    h(W.Button, {
+      size: 'sm', icon: 'chevron-down', className: 'picker', 'data-status': status,
+      'aria-expanded': open, 'aria-controls': open ? 'status-menu' : undefined
+    }, status));
   const header = { name, type: 'character', typeLabel: 'Character', aliases: ['The Courier'], meta: 'Last edited by Mara, 12 min ago' };
   const fields = [
     { label: 'Occupation', value: 'Pilot' },
@@ -71,8 +82,8 @@ function Character({ open }) {
   const panel = h(Fragment, null,
     h(Picture, { asset: assets.ilya }),
     h(W.FieldList, { title: 'Fields', fields, addLabel: 'Add field' }),
-    h(W.RelationList, { title: 'Connections', groups, addLabel: 'Add connection' }));
-  return h(DraftEntry, { header, panel },
+    h(W.RelationList, { title: 'Relations', groups, addLabel: 'Add relation' }));
+  return h(DraftEntry, { header, panel, notice: open && h(StatusMenu) },
     h('p', null, 'Ilya Corrin flew the last civilian shuttle out of ', link('Port Vale', 'place'),
       ' before the blockade. The passenger list gave her a crew of two. Everyone on the docks remembers six.'),
     h('h2', { className: 'text-prose-h2' }, 'The night crossing'),
@@ -86,10 +97,10 @@ function Character({ open }) {
 
 function SearchDraft({ quick }) {
   const input = h(W.Input, { icon: 'search', defaultValue: 'Corrin', 'aria-label': 'Search' });
-  const results = characters.map(([name, status], i) =>
-    h('li', { key: name, className: (quick ? 'wb-suggest-item' + (i === 2 ? ' is-active' : '') : 'search-hit') + dim(name) },
+  const results = characters.map(([name], i) =>
+    h('li', { key: name, className: (quick ? 'wb-suggest-item' + (name === currentName ? ' is-active' : '') : 'search-hit') + dim(name) },
       inline(quick && h(W.TypeTag, { type: 'character', variant: 'icon' }),
-        h('span', null, name.split(' ')[0], ' ', h('mark', null, 'Corrin')), status !== 'Canon' && badge(status)),
+        h('span', null, name.split(' ')[0], ' ', h('mark', null, 'Corrin')), listBadge(name)),
       quick ? muted('Character') : muted(['Port Vale harbor master', 'Signal officer at Halcyon Gate', 'Pilot · The Courier',
         'Dockworker at Port Vale', 'Navigator aboard the last shuttle', 'Flight instructor on Kethra IV'][i])));
   if (quick) return h('div', { className: 'wb-scrim switcher-scrim' },
@@ -102,7 +113,7 @@ function SearchDraft({ quick }) {
   return h('div', { className: 'search-page text-ui' },
     h('h1', { className: 'search-title text-title' }, 'Search'), input,
     h('div', { className: 'search-group' },
-      h('div', { className: 'search-group-head' }, h(W.TypeTag, { type: 'character', variant: 'icon' }), 'Characters', muted(results.length)),
+      h('div', { className: 'search-group-head' }, h(W.TypeTag, { type: 'character', variant: 'icon' }), 'Characters', muted(h('span', { className: 'wb-number' }, results.length))),
       h('ul', { className: 'search-hits' }, results)));
 }
 
@@ -124,7 +135,7 @@ function SettingsDraft({ world }) {
       muted('When off, Canon Status is hidden for everyone. Existing values are kept and new entries start as Canon.'),
       h('div', { className: 'spread' }, 'New entries start as',
         h('select', { className: 'wb-input text-ui', defaultValue: 'Draft' },
-          statuses.slice(0, 3).map(s => h('option', { key: s }, s))))),
+          statuses.filter(s => s !== 'Discarded').map(s => h('option', { key: s }, s))))),
     h(W.Button, { variant: 'primary' }, 'Save changes'))
     : h(Fragment, null,
       h('section', null, h('h2', { className: 'text-section' }, 'Updates'),
@@ -151,24 +162,24 @@ function DashboardDraft({ customize }) {
   const controls = h('div', { className: 'm7-customize' },
     h(W.Button, { size: 'sm', icon: 'settings', 'aria-expanded': customize }, 'Customize'),
     customize && h('div', { className: 'menu m7-customize-options' },
-      ['Recently edited', 'Activity calendar', 'World statistics', 'Who’s here', 'Needs work', 'Not canon yet'].map(label =>
+      ['Recently edited', 'Activity calendar', 'World statistics', 'Needs work', 'Not canon yet'].map(label =>
         h('label', { key: label, className: 'check text-ui' },
-          h('input', { type: 'checkbox', defaultChecked: !['Who’s here', 'Needs work'].includes(label) }), label))));
+          h('input', { type: 'checkbox', defaultChecked: label !== 'Needs work' }), label))));
   const edits = [
-    ['Ilya Corrin', 'Mara · Canon Status', '12 min ago'],
-    ['Kael Corrin', 'Tarin · Connections', '1 h ago'],
-    ['Harlan Corrin', 'Mara · Text', '3 h ago']
+    [currentName, 'Mara · Canon Status', '12 min ago'],
+    ['Kael Corrin', 'Tarin · relations', '1 h ago'],
+    ['Harlan Corrin', 'Mara · text', '3 h ago']
   ];
   const list = pending => h(Panel, { title: pending ? 'Not canon yet' : 'Recently edited' },
-    edits.filter(([name]) => !pending || ['Idea', 'Draft'].includes(statusOf[name])).map(([name, edit, time]) =>
+    edits.filter(([name]) => !pending || pendingStatuses.includes(statusOf[name])).map(([name, edit, time]) =>
       h('div', { key: name, className: 'spread text-ui' },
-        inline(link(name), statusOf[name] !== 'Canon' && badge(statusOf[name])),
+        inline(link(name), listBadge(name)),
         muted(pending ? time : edit + ' · ' + time))));
   return h('div', { className: 'm7-dashboard' },
     h('header', { className: 'm7-dashboard-head' }, h('h1', { className: 'text-title' }, 'Dashboard'), controls),
     h('div', { className: 'm7-board' },
       h('div', { className: 'overview' }, h(Calendar, {}),
-        h('div', { className: 'totals text-section' }, inline('41', muted('Entries')), inline('75', muted('Relations')), inline('2', muted('Events')))),
+        h('div', { className: 'totals text-section wb-number' }, inline('41', muted('Entries')), inline('75', muted('Relations')), inline('2', muted('Events')))),
       list(false), list(true)));
 }
 

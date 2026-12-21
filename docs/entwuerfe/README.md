@@ -51,9 +51,9 @@ Vorschläge für [#228](https://github.com/0le-292/builderr/issues/228) nach der
 
 ### Neue Muster
 
-- Das Abzeichen mit Pfeil am Namen öffnet eine Einfachauswahl. Der Haken zeigt den aktuellen Wert. In Listen entfällt der Pfeil und Canon bleibt ohne Abzeichen. Die Schrift benennt den Wert auch ohne Farbe. Die vier Farbvariablen im Entwurf verwenden Brass, Lapis, Verdigris und gedämpfte Schrift aus dem Design System.
+- Rechts neben dem Namen steht der Status als kleiner Button mit Pfeil. Der ganze Button öffnet die Einfachauswahl. Bei langen Namen folgt er dem Textumbruch. Das Menü öffnet sich direkt darunter und rückt am rechten Rand nach links. Der Haken zeigt den aktuellen Wert. In Listen entfällt der Pfeil und Canon bleibt ohne Abzeichen. Die Schrift benennt den Wert auch ohne Farbe. Die vier Farbvariablen im Entwurf verwenden Brass, Lapis, Verdigris und gedämpfte Schrift aus dem Design System.
 - Der Filter unter Atlas zeigt die Auswahl in der Seitenleiste. Mehrere Häkchen sind möglich. Im Beispiel bleiben Harlan und Ilya sichtbar.
-- Die persönlichen Listenoptionen stehen unter „Lists“. Ohne Abzeichen bleibt Mira grau. Ihre Connection behält das Abzeichen gemäß Spec. Die durchgezogene Linie zeigt weiterhin die Gewissheit der Verbindung.
+- Die persönlichen Listenoptionen stehen unter „Lists“. Ohne Abzeichen bleibt Mira grau. Unter „Relations“ behält Mira das Abzeichen gemäß Spec. Linienart und Farbe zeigen weiterhin die Gewissheit der Verbindung.
 - „Not canon yet“ folgt auf „Recently edited“. Im Beispiel steht Ilya vor Harlan, weil ihr Eintrag zuletzt geändert wurde.
 
 ## M10.0 Atlas
