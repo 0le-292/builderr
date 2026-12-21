@@ -90,7 +90,7 @@ it('renders all active Kethra entries in under a second, including page details'
   const db = new DatabaseSync(path);
   try {
     const world = { id, path, name: 'Kethra Reach', present: { value: 1586052403200, granularity: 'year' as const },
-      eraSuffix: 'GZ', allowAiAccess: true };
+      eraSuffix: 'GZ', allowAiAccess: true, canonStatusEnabled: true, newEntryCanonStatus: 'draft' as const };
     const start = performance.now();
     const { files } = renderWorld(db, world, 'now');
     expect(performance.now() - start).toBeLessThan(1000);

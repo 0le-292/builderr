@@ -218,7 +218,8 @@
       "image": "images",
       "relation": "relations",
       "map": "map",
-      "restore": "restored"
+      "restore": "restored",
+      "canon_status": "Canon Status"
     },
     "reasons": {
       "no_text": "no text",
@@ -693,6 +694,7 @@
     "entry_locked": "Someone else is editing this entry right now.",
     "entry_changed_offline": "Someone else changed this entry meanwhile. Your text was saved as a revision.",
     "entry_trashed": "This entry was moved to the Trash meanwhile. Your text was kept as a revision.",
+    "canon_status_disabled": "This world no longer uses Canon Status.",
     "no_connection": "This needs a connection to the server."
   },
   "fields": {

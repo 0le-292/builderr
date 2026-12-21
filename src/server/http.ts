@@ -2,7 +2,7 @@
 
 import type { Context } from 'hono';
 import type { ContentfulStatusCode } from 'hono/utils/http-status';
-import type { ApiErrorBody, ErrorCode, UpdateWorldInput } from '../shared/api';
+import { NEW_ENTRY_CANON_STATUSES, type ApiErrorBody, type ErrorCode, type UpdateWorldInput } from '../shared/api';
 import { WorldError } from './world-store';
 
 export const fail = (c: Context, code: ErrorCode, status: 400 | 401 | 403 | 404 | 409 | 413 | 500 = 400) =>
@@ -44,6 +44,8 @@ const STATUS: Partial<Record<ErrorCode, ContentfulStatusCode>> = {
   entry_locked: 409,
   entry_changed_offline: 409,
   entry_trashed: 409,
+  // Canon Status (M12): someone turned the system off meanwhile.
+  canon_status_disabled: 409,
 };
 
 export function onError(err: Error, c: Context) {
@@ -82,6 +84,15 @@ export function asUpdateInput(b: Record<string, unknown> | null): UpdateWorldInp
   if (b.allowAiAccess !== undefined) {
     if (typeof b.allowAiAccess !== 'boolean') return null;
     patch.allowAiAccess = b.allowAiAccess;
+  }
+  if (b.canonStatusEnabled !== undefined) {
+    if (typeof b.canonStatusEnabled !== 'boolean') return null;
+    patch.canonStatusEnabled = b.canonStatusEnabled;
+  }
+  if (b.newEntryCanonStatus !== undefined) {
+    const status = NEW_ENTRY_CANON_STATUSES.find((value) => value === b.newEntryCanonStatus);
+    if (!status) return null;
+    patch.newEntryCanonStatus = status;
   }
   return patch;
 }

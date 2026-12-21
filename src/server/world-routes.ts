@@ -6,6 +6,7 @@ import { bodyLimit } from 'hono/body-limit';
 import { resolve } from 'node:path';
 import {
   BASE_TYPES,
+  CANON_STATUSES,
   CERTAINTIES,
   FIELD_KINDS,
   PARENTAGES,
@@ -203,6 +204,13 @@ export function worldContentRoutes({ worlds, authorId, views, familySession }: W
     const patch = asEntryPatch(await readJson(c));
     if (!patch) return fail(c, 'invalid_input');
     return c.json(entries(c).update(c.req.param('entryId'), patch));
+  });
+
+  app.put('/api/worlds/:id/entries/:entryId/canon-status', async (c) => {
+    const body = await readJson(c);
+    const canonStatus = CANON_STATUSES.find((value) => value === body?.canonStatus);
+    if (!canonStatus) return fail(c, 'invalid_input');
+    return c.json(entries(c).setCanonStatus(c.req.param('entryId'), canonStatus));
   });
 
   app.put('/api/worlds/:id/entries/:entryId/time-span', async (c) => {

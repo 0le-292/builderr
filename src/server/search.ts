@@ -3,7 +3,7 @@
 // Every search word must appear somewhere (name, an Alias, a Field or the text), as a whole
 // word or part of one; case and accents do not matter. Entries in the Trash are left out.
 
-import { SEARCH_LIMIT, SEARCH_MIN_TEXT_CHARS, type EntrySummary, type SearchHit, type SearchResult } from '../shared/api';
+import { SEARCH_LIMIT, SEARCH_MIN_TEXT_CHARS, type CanonStatus, type EntrySummary, type SearchHit, type SearchResult } from '../shared/api';
 import { fold, matchRange } from '../shared/find-entries';
 import type { WorldDb } from './db/world-db';
 
@@ -12,6 +12,7 @@ interface Row {
   type_id: string;
   updated_at: string;
   favorite: number;
+  canon_status: CanonStatus;
   name: string;
   aliases: string;
   fields: string;
@@ -76,7 +77,7 @@ export function searchWorld(
 }
 
 const SELECT = `
-  SELECT e.id, e.type_id, e.updated_at, s.name, s.aliases, s.fields, s.plain,
+  SELECT e.id, e.type_id, e.updated_at, e.canon_status, s.name, s.aliases, s.fields, s.plain,
          EXISTS (SELECT 1 FROM favorite f WHERE f.entry_id = e.id AND f.author = ?) AS favorite
   FROM entry_search s
   JOIN search_key k ON k.doc = s.rowid
@@ -142,5 +143,6 @@ function summary(r: Row): EntrySummary {
     aliases: r.aliases ? r.aliases.split('\n') : [],
     updatedAt: r.updated_at,
     favorite: r.favorite === 1,
+    canonStatus: r.canon_status,
   };
 }

@@ -344,7 +344,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
   );
 
   const upsert = useCallback((e: EntryDetail) => {
-    const summary: EntrySummary = { id: e.id, typeId: e.typeId, name: e.name, aliases: e.aliases, updatedAt: e.updatedAt, favorite: e.favorite, entryImageId: e.entryImageId };
+    const summary: EntrySummary = { id: e.id, typeId: e.typeId, name: e.name, aliases: e.aliases, updatedAt: e.updatedAt, favorite: e.favorite, canonStatus: e.canonStatus, entryImageId: e.entryImageId };
     setEntries((list) => {
       const rest = (list ?? []).filter((x) => x.id !== e.id);
       return e.trashedAt ? rest : [...rest, summary];
