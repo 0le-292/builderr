@@ -10,13 +10,13 @@ import { openWorldDb } from '../src/server/db/world-db';
 import { openServerDb } from '../src/server/standalone/db';
 import { MirrorSchedule, scheduleMirror } from '../src/server/standalone/world-mirror';
 import { publish } from '../src/server/standalone/mirror-github';
-import { tempDir } from './helpers';
+import { tempDir, writeLegacyWorld } from './helpers';
 
 const id = '390cb655-6ed8-4edd-8ec3-b321466ed29b';
 const config = { repo: 'test/mirror', token: 'secret-token' };
 const env = { MIRROR_REPO: config.repo, MIRROR_TOKEN: config.token, MIRROR_WORLDS: id };
 
-function kethra() {
+function mirrorWorld() {
   const dir = tempDir();
   const server = openServerDb(join(dir, 'server.sqlite'));
   server.exec("INSERT INTO account VALUES ('a','Writer','fixture','',1,'')");
@@ -24,7 +24,11 @@ function kethra() {
   server.close();
   const folder = join(dir, 'worlds', id);
   mkdirSync(folder, { recursive: true });
-  const path = join(folder, 'world.sqlite');
+  return { dir, path: join(folder, 'world.sqlite') };
+}
+
+function kethra() {
+  const { dir, path } = mirrorWorld();
   // The first member of this fixture is the deflated database.
   const zip = readFileSync('docs/abnahme/kethra-reach.zip');
   expect(zip.toString('utf8', 30, 30 + zip.readUInt16LE(26))).toBe('Kethra Reach/world.sqlite');
@@ -89,7 +93,6 @@ function github() {
 
 it('renders all active Kethra entries in under a second, including page details', () => {
   const { path } = kethra();
-  // The fixture is an M10 World file; the server brings it up to date before mirroring it.
   openWorldDb(path, { create: false }).close();
   const db = new DatabaseSync(path);
   try {
@@ -317,7 +320,14 @@ it('counts entries with matching ID prefixes separately, including a rename', as
 
 it('leaves World files it does not mirror untouched, and brings a mirrored one up to date first (M12)', async () => {
   const git = github();
-  const { dir, path } = kethra();
+  const { dir, path } = mirrorWorld();
+  writeLegacyWorld(path, 14, (db) => {
+    db.prepare(`INSERT INTO author_list (id, name) VALUES ('mara', 'Mara')`).run();
+    db.prepare(`INSERT INTO world (singleton, id, name, created_by, created_at, updated_at, present_value)
+      VALUES (1, ?, 'Kethra Reach', 'mara', '', '', 0)`).run(id);
+    db.prepare(`INSERT INTO entry (id, type_id, name, created_at, created_by, updated_at, updated_by)
+      VALUES ('note', 'note', 'Old survey', '', 'mara', '', 'mara')`).run();
+  });
   const version = () => {
     const db = new DatabaseSync(path, { readOnly: true });
     try { return (db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version; } finally { db.close(); }

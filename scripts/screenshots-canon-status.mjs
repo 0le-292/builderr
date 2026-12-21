@@ -43,10 +43,51 @@ export async function canonStatusScreenshots({ launch, quit, shot, check, openSe
     await page.mouse.move(0, 0);
     await shot(page, `m12-${theme}-${name}`, { directory });
   };
+  const checkDiscardedViews = async (worldId, enabled) => {
+    await openEntry('Harlan Corrin');
+    await button('Family tree').click();
+    const cards = page.locator('.family-card');
+    const harlan = cards.filter({ hasText: 'Harlan Corrin' });
+    const mira = cards.filter({ hasText: 'Mira Corrin' });
+    await harlan.waitFor();
+    await mira.waitFor({ state: enabled ? 'hidden' : 'visible' });
+    const familyTop = await cards.evaluateAll((nodes) => {
+      const bounds = nodes.map((node) => node.getBoundingClientRect());
+      const top = Math.min(...bounds.map((rect) => rect.top));
+      const row = bounds.filter((rect) => rect.top === top);
+      const x = Math.min(...row.map((rect) => rect.left));
+      const right = Math.max(...row.map((rect) => rect.right));
+      return { x: x - 12, y: top - 8, width: right - x + 24, height: row[0].height + 16 };
+    });
+    await shot(page, enabled ? 'm12-family-on-detail' : 'm12-family-off-detail', { clip: familyTop });
+
+    await openEntry('Kethra IV');
+    const atlasTree = await page.evaluate(async (id) => {
+      const response = await fetch(`${window.wb.serverUrl}/api/worlds/${id}/place-tree`);
+      if (!response.ok) throw new Error(`Read Place Tree: ${response.status}`);
+      return response.json();
+    }, worldId);
+    check(atlasTree.some((place) => place.name === 'Halcyon Gate') === !enabled,
+      'the Place Tree follows the world switch independently of Appearance');
+    await button('Map').click();
+    await page.getByRole('button', { name: /^Port Vale,/ }).waitFor();
+    const gate = page.getByRole('button', { name: /^Halcyon Gate,/ });
+    await gate.waitFor({ state: enabled ? 'hidden' : 'visible' });
+    if (!enabled) {
+      await gate.click();
+      const preview = page.locator('.atlas-page .structure-panel');
+      const title = preview.getByRole('heading', { name: 'Halcyon Gate' });
+      await title.waitFor();
+      const { x, y, width } = await preview.boundingBox();
+      const { y: titleY, height } = await title.boundingBox();
+      await shot(page, 'm12-atlas-marker-detail', { clip: { x, y, width, height: titleY + height - y + 12 } });
+    }
+    check(true, `the M12 acceptance World ${enabled ? 'hides' : 'shows'} Mira in Family Tree and Halcyon Gate in Atlas`);
+  };
 
   try {
     await page.getByRole('heading', { name: 'Dashboard', exact: true }).waitFor();
-    await seedCanonStatus(page, world.path);
+    const worldId = await seedCanonStatus(page, world.path);
     await quit(app);
     ({ app, page } = await start());
     await page.setViewportSize({ width: 1440, height: 1000 });
@@ -101,6 +142,9 @@ export async function canonStatusScreenshots({ launch, quit, shot, check, openSe
       await filterOptions().getByRole('checkbox', { name: 'Discarded', exact: true }).uncheck();
       check(await sidebar().getByText('Mira Corrin', { exact: true }).count() === 0, 'the sidebar filter excludes unselected statuses');
       await capture(id, 'filter');
+      if (id === 'graphite') {
+        await shot(page, 'm12-filter-detail', { clip: { x: 0, y: 48, width: 440, height: 350 } });
+      }
       if (id === 'paper') {
         await quit(app);
         ({ app, page } = await start());
@@ -138,6 +182,19 @@ export async function canonStatusScreenshots({ launch, quit, shot, check, openSe
       check((await pending().locator('.wb-entry-link-name').allTextContents()).slice(0, 2).join() === 'Ilya Corrin,Harlan Corrin',
         'Not canon yet lists Idea and Draft in descending edit order');
       await recent().getByText(/Canon Status/).first().waitFor();
+      if (id === 'graphite') {
+        await page.setViewportSize({ width: 760, height: 1000 });
+        const statusRow = recent().getByRole('listitem').filter({ hasText: /Ilya Corrin.*Canon Status/ }).first();
+        await statusRow.scrollIntoViewIfNeeded();
+        const { x, width } = await recent().boundingBox();
+        const { y, height } = await statusRow.boundingBox();
+        await shot(page, 'm12-recent-status-detail', { clip: { x, y, width, height } });
+        const pendingPanel = pending();
+        await pendingPanel.scrollIntoViewIfNeeded();
+        const clip = await pendingPanel.boundingBox();
+        await shot(page, 'm12-not-canon-yet-detail', { clip });
+        await page.setViewportSize({ width: 1440, height: 1000 });
+      }
       await pending().scrollIntoViewIfNeeded();
       await capture(id, 'dashboard');
       await page.locator('.shell-content').evaluate((element) => { element.scrollTop = 0; });
@@ -201,6 +258,11 @@ export async function canonStatusScreenshots({ launch, quit, shot, check, openSe
     check(true, 'Hidden removes Discarded entries from search and lists, with an explicit sidebar override');
 
     await openSettings(page);
+    await button('Graphite').click();
+    await button('Graphite', { pressed: true }).waitFor();
+    await closeSettings();
+    await checkDiscardedViews(worldId, true);
+    await openSettings(page);
     await worldSettings();
     await startValue().selectOption('idea');
     await setting().click();
@@ -208,12 +270,14 @@ export async function canonStatusScreenshots({ launch, quit, shot, check, openSe
     await filter().waitFor({ state: 'hidden' });
     check(await startValue().count() === 0, 'the world switch also hides the start value');
     await closeSettings();
+    await checkDiscardedViews(worldId, false);
     await openEntry('Mira Corrin');
     check(await page.locator('.canon-picker, .canon-badge, [data-discarded]').count() === 0, 'a disabled world shows neither badges nor dimming');
     await button('Dashboard').click();
     check(await pending().count() === 0, 'a disabled world hides Not canon yet');
     await button('Customize').click();
     check(await page.getByRole('checkbox', { name: 'Not canon yet' }).count() === 0, 'Customize also hides Not canon yet');
+    await shot(page, 'm12-saved-off');
     await page.keyboard.press('Escape');
     await openSettings(page);
     check(await badges().count() === 0, 'a disabled world hides Canon Status appearance controls');
@@ -254,7 +318,7 @@ export async function canonStatusScreenshots({ launch, quit, shot, check, openSe
 
 async function seedCanonStatus(page, path) {
   const image = (name) => [...readFileSync(`docs/entwuerfe/m5-bilder/${name}.webp`)];
-  await page.evaluate(async ({ path, portrait, quay }) => {
+  return page.evaluate(async ({ path, portrait, quay }) => {
     const call = async (method, route, body) => {
       const binary = body instanceof Uint8Array;
       const response = await fetch(window.wb.serverUrl + route, {
@@ -269,8 +333,11 @@ async function seedCanonStatus(page, path) {
     const entries = await call('GET', `${base}/entries`);
     const entry = (name) => entries.find((entry) => entry.name === name);
     const route = (name) => `${base}/entries/${entry(name).id}`;
-    for (const [name, canonStatus] of [['Mira Corrin', 'discarded'], ['Harlan Corrin', 'idea'], ['Ilya Corrin', 'draft']]) {
-      await call('PUT', `${route(name)}/canon-status`, { canonStatus });
+    for (const [name, canonStatus] of [
+      ['Mira Corrin', 'discarded'], ['Harlan Corrin', 'idea'], ['Ilya Corrin', 'draft'],
+      ['Halcyon Gate', 'discarded'], ['Kethra IV', 'canon'],
+    ]) {
+      if (entry(name)?.canonStatus !== canonStatus) throw new Error(`The acceptance ZIP must have ${name} set to ${canonStatus}`);
     }
     for (const [name, canonStatus] of [['Discarded memo', 'discarded'], ['Idea memo', 'idea']]) {
       const memo = await call('POST', `${base}/entries`, { typeId: 'note', name });
@@ -307,5 +374,6 @@ async function seedCanonStatus(page, path) {
     await call('PUT', `${route('Mira Corrin')}/text`, {
       text: { type: 'doc', content: [paragraph(mention('Ilya Corrin'), words(' flew the last shuttle.'))] },
     });
+    return id;
   }, { path, portrait: image('ilya-corrin'), quay: image('port-vale') });
 }

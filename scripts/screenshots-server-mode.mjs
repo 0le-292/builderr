@@ -54,7 +54,7 @@ export async function serverModeScreenshots({ launch, quit, shot, check, worldsD
   mkdirSync(userData);
   writeFileSync(join(userData, 'settings.json'), JSON.stringify({ authorName: 'Mara' }));
   const unpacked = join(worldsDir, 'server-mode-worlds');
-  const archive = fileURLToPath(new URL('../docs/abnahme/kethra-reach.zip', import.meta.url));
+  const archive = fileURLToPath(new URL('../docs/abnahme/kethra-reach-m10.zip', import.meta.url));
   execFileSync('unzip', ['-q', archive, '-d', unpacked]);
   const worldFolder = join(unpacked, 'Kethra Reach');
   const server = await launchServer(join(worldsDir, 'standalone-server'));

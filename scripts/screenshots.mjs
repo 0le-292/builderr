@@ -2033,7 +2033,7 @@ async function previousScreenshots() {
   await shot(page, '10-start-missing');
 
   // Extract the shipped acceptance World outside the default Worlds folder.
-  const archive = fileURLToPath(new URL('../docs/abnahme/kethra-reach.zip', import.meta.url));
+  const archive = fileURLToPath(new URL('../docs/abnahme/kethra-reach-m10.zip', import.meta.url));
   const extracted = join(worldsDir, 'acceptance');
   execFileSync('unzip', ['-q', archive, '-d', extracted]);
   const worldFolder = join(extracted, 'Kethra Reach');

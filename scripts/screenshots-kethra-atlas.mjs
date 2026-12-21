@@ -5,7 +5,7 @@ import { join } from 'node:path';
 // Exercise the exact ZIP and replacement image shipped with the M10 acceptance checklist.
 export async function kethraAtlasScreenshots({ launch, quit, shot, check, worldsDir }) {
   const dir = join(worldsDir, 'kethra-atlas');
-  execFileSync('unzip', ['-q', 'docs/abnahme/kethra-reach.zip', '-d', dir]);
+  execFileSync('unzip', ['-q', 'docs/abnahme/kethra-reach-m10.zip', '-d', dir]);
   const world = { name: 'Kethra Reach', path: join(dir, 'Kethra Reach') };
   const profile = join(dir, 'profile');
   mkdirSync(profile);

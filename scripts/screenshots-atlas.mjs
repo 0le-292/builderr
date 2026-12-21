@@ -6,7 +6,7 @@ import { join } from 'node:path';
 export async function atlasScreenshots({ launch, quit, shot, check, worldsDir }) {
   for (const theme of ['graphite', 'paper', 'chalk']) {
     const dir = join(worldsDir, 'atlas-' + theme);
-    execFileSync('unzip', ['-q', 'docs/abnahme/kethra-reach.zip', '-d', dir]);
+    execFileSync('unzip', ['-q', 'docs/abnahme/kethra-reach-m10.zip', '-d', dir]);
     const world = { name: 'Kethra Reach', path: join(dir, 'Kethra Reach') };
     const profile = join(dir, 'profile');
     mkdirSync(profile);
