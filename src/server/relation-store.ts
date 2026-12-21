@@ -5,12 +5,12 @@
 
 import { randomUUID } from 'node:crypto';
 import {
-  type CanonStatus,
   BASE_TYPES,
   CERTAINTIES,
   LIMITS,
   PARENTAGES,
   type BaseType,
+  type CanonStatus,
   type Certainty,
   type Connection,
   type ConnectionEntry,

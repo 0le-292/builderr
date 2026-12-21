@@ -142,8 +142,8 @@ export function renderWorld(db: WorldDb, world: WorldInfo, timestamp: string): M
   files.set('README.md', ['# ' + escape(world.name), '', '- ' + en.worldForm.presentLabel + ': ' + escape(formatWorldDateWithEra(world.present, world.eraSuffix)),
     '- ' + en.worldForm.eraSuffixLabel + ': ' + escape(world.eraSuffix), '- ' + labels.calendar, '- ' + labels.updated + ': ' + timestamp, '',
     ...types.map(t => '- ' + escape(names.get(t.id)!) + ': ' + active.filter(e => e.typeId === t.id).length),
-    ...(world.canonStatusEnabled ? ['- ' + en.canonStatus.label + ': ' + CANON_STATUSES.map(status =>
-      en.canonStatus[status] + ' ' + active.filter(e => e.canonStatus === status).length).join(' · '), '', labels.canonStatusNotice] : []),
+    ...(world.canonStatusEnabled ? ['- ' + en.canonStatus.label + ': ' + CANON_STATUSES.map(canonStatus =>
+      en.canonStatus[canonStatus] + ' ' + active.filter(e => e.canonStatus === canonStatus).length).join(' · '), '', labels.canonStatusNotice] : []),
     ''].join('\n'));
   return { name: world.name, folder: stem(world), files };
 }

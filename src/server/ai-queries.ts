@@ -61,10 +61,10 @@ export function queryWorld(db: WorldDb, world: WorldInfo, author: string, args: 
   };
 
   if (args.tool === 'search_entries') {
-    const wanted = args.canon_status;
-    if (wanted !== undefined && !world.canonStatusEnabled) return problem('This world does not use Canon Status.');
-    if (wanted !== undefined && !CANON_STATUSES.some(status => status === wanted)) {
-      return problem('Unknown canon_status. Use idea, draft, canon or discarded.');
+    const wantedCanonStatus = CANON_STATUSES.find(canonStatus => canonStatus === args.canon_status);
+    if (args.canon_status !== undefined && !world.canonStatusEnabled) return problem('This world does not use Canon Status.');
+    if (args.canon_status !== undefined && !wantedCanonStatus) {
+      return problem(`Unknown canon_status. Use ${CANON_STATUSES.join(', ')}.`);
     }
     // The normal search index includes Mentions of trashed Entries. Match against the visible text.
     const affected = new Set((db.prepare(`
@@ -72,9 +72,8 @@ export function queryWorld(db: WorldDb, world: WorldInfo, author: string, args: 
       WHERE target.trashed_at IS NOT NULL
     `).all() as Array<{ entry_id: string }>).map(row => row.entry_id));
     const { hits } = searchWorld(db, author, args.query ?? '', (id, plain) =>
-      affected.has(id) ? textOf(entries.get(id)) : plain);
-    return answer(hits.filter(({ entry }) => wanted === undefined || entry.canonStatus === wanted)
-      .slice(0, 50).map(({ entry, alias, field, excerpt }) => ({
+      affected.has(id) ? textOf(entries.get(id)) : plain, wantedCanonStatus);
+    return answer(hits.slice(0, 50).map(({ entry, alias, field, excerpt }) => ({
       ...summary(entry), alias, field, excerpt: excerpt ?? textOf(entries.get(entry.id)).slice(0, 160),
     })));
   }
@@ -98,7 +97,7 @@ export function queryWorld(db: WorldDb, world: WorldInfo, author: string, args: 
       name: world.name, present: date(world.present), eraSuffix: world.eraSuffix,
       entryTypes: types.map(({ id }) => ({ id, name: names.get(id), count: counts.get(id) ?? 0 })),
       canonStatuses: world.canonStatusEnabled
-        ? Object.fromEntries(CANON_STATUSES.map(status => [status, active.filter(e => e.canonStatus === status).length]))
+        ? Object.fromEntries(CANON_STATUSES.map(canonStatus => [canonStatus, active.filter(e => e.canonStatus === canonStatus).length]))
         : undefined,
       relationGroups: catalog.groups.map(g => g.name ?? builtinName('relation-group', g.key)),
     });

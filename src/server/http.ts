@@ -90,9 +90,9 @@ export function asUpdateInput(b: Record<string, unknown> | null): UpdateWorldInp
     patch.canonStatusEnabled = b.canonStatusEnabled;
   }
   if (b.newEntryCanonStatus !== undefined) {
-    const status = NEW_ENTRY_CANON_STATUSES.find((value) => value === b.newEntryCanonStatus);
-    if (!status) return null;
-    patch.newEntryCanonStatus = status;
+    const canonStatus = NEW_ENTRY_CANON_STATUSES.find((value) => value === b.newEntryCanonStatus);
+    if (!canonStatus) return null;
+    patch.newEntryCanonStatus = canonStatus;
   }
   return patch;
 }

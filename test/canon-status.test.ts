@@ -281,6 +281,12 @@ describe('Discarded Entries in the views', () => {
     const w = await discardedWorld();
     const { s } = w;
     await settings(s, { canonStatusEnabled: false });
+    // Status changes made while the system was on no longer show in "Recently edited".
+    expect((await get(s, '/dashboard/recently-edited')).rows.every((r: { kinds: string[] }) => !r.kinds.includes('canon_status'))).toBe(true);
+    expect((await get(s, '/dashboard/needs-work')).rows.map((r: { entryName: string }) => r.entryName)).toEqual(expect.arrayContaining(['Wreck', 'Cult']));
+    const overview = await get(s, `/entries/${w.system.id}/place-overview`);
+    expect(overview.inside.flatMap((g: { places: Array<{ entry: { name: string } }> }) => g.places.map((p) => p.entry.name)).sort())
+      .toEqual(['Kethra IV', 'Wreck']);
     expect(names((await get(s, `/entries/${w.ilya.id}/network`)).entries)).toEqual(['Ghost', 'Ilya', 'Lost Battle', 'Orla']);
     expect(names((await get(s, `/entries/${w.ilya.id}/family-tree`)).entries)).toEqual(['Ghost', 'Ilya', 'Orla']);
     expect(names(await get(s, '/place-tree'))).toEqual(['Kethra IV', 'Kethra System', 'Wreck']);
@@ -345,5 +351,17 @@ describe('AI Access', () => {
     ]);
     expect(all).not.toMatch(/canonStatus/);
     expect((await s.call('GET', `${s.base}/ai-access?tool=search_entries&query=Kethra&canon_status=idea`)).body.isError).toBe(true);
+  });
+
+  it('filters the search by Canon Status before it cuts the list', async () => {
+    const s = await worldServer();
+    const db = s.worlds.db(s.world.id);
+    const author = db.prepare('SELECT id FROM author_list LIMIT 1').get()!.id as string;
+    const insert = db.prepare(`INSERT INTO entry (id, type_id, name, created_at, created_by, updated_at, updated_by, canon_status)
+      VALUES (?, 'character', ?, ?, ?, ?, ?, ?)`);
+    // More hits than the search keeps (SEARCH_LIMIT), the only Idea among the last of them.
+    for (let i = 0; i < 230; i++) insert.run(`e${i}`, `Kethra Pilot ${String(i).padStart(3, '0')}`, at, author, at, author, i === 229 ? 'idea' : 'canon');
+    const found = JSON.parse((await s.call('GET', `${s.base}/ai-access?tool=search_entries&query=Kethra&canon_status=idea`)).body.text);
+    expect(found.map((e: { name: string }) => e.name)).toEqual(['Kethra Pilot 229']);
   });
 });

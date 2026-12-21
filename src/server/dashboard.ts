@@ -36,6 +36,8 @@ export function recentlyEdited(db: WorldDb, after?: DashboardCursor): DashboardP
     JOIN entry e ON e.id = c.entry_id
     JOIN author_list a ON a.id = c.author_id
     WHERE e.trashed_at IS NULL AND c.kind NOT IN ('settings', 'trash', 'delete_forever')
+      -- Canon Status changes stay hidden while the World does not use Canon Status (spec M12).
+      AND (c.kind <> 'canon_status' OR (SELECT canon_status_enabled FROM world WHERE singleton = 1) = 1)
     ORDER BY c.changed_at DESC, c.id DESC
   `).iterate() as Iterable<Change>;
 

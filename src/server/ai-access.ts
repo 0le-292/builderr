@@ -14,7 +14,7 @@ const string = z.string().trim().min(1).max(512);
 const date = string.describe('World date, e.g. 50214, 3.50214 or 12.3.50214.');
 const tools = {
   world_overview: ['Show the open world, present, era suffix, entry type counts and relation groups. '
-    + 'If the world uses Canon Status, every entry has canonStatus: idea, draft, canon or discarded (rejected, kept for reference).', {}],
+    + 'If the world uses Canon Status, every entry has canonStatus: idea, draft, canon or discarded (dropped, kept for reference, not part of the world).', {}],
   search_entries: ['Search names, aliases, text and fields. Returns up to 50 matches.', {
     query: string,
     canon_status: z.enum(CANON_STATUSES).optional().describe('Only entries with this Canon Status. Only if the world uses Canon Status.'),

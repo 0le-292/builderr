@@ -5,6 +5,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { inflateRawSync } from 'node:zlib';
 import { expect, it, vi } from 'vitest';
 import { markdown, renderWorld, slug } from '../src/server/mirror-markdown';
+import { MIGRATIONS } from '../src/server/db/migrations';
 import { openWorldDb } from '../src/server/db/world-db';
 import { openServerDb } from '../src/server/standalone/db';
 import { MirrorSchedule, scheduleMirror } from '../src/server/standalone/world-mirror';
@@ -312,4 +313,23 @@ it('counts entries with matching ID prefixes separately, including a rename', as
   expect(git.messages.at(-1)).toContain('Test: 0 changed, 2 added, 0 removed');
   await run('renamed');
   expect(git.messages.at(-1)).toContain('Test: 1 changed, 0 added, 0 removed');
+});
+
+it('leaves World files it does not mirror untouched, and brings a mirrored one up to date first (M12)', async () => {
+  const git = github();
+  const { dir, path } = kethra();
+  const version = () => {
+    const db = new DatabaseSync(path, { readOnly: true });
+    try { return (db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version; } finally { db.close(); }
+  };
+  const before = version();
+  expect(before).toBeLessThan(MIGRATIONS.length);
+  const lines: string[] = [];
+  await scheduleMirror(dir, {}, s => lines.push(s), git.request)();
+  expect(lines.join(' ')).toContain('Kethra Reach · ' + id);
+  expect(version()).toBe(before);
+
+  await scheduleMirror(dir, env, s => lines.push(s), git.request)();
+  expect(version()).toBe(MIGRATIONS.length);
+  expect([...git.files.values()].some(file => file.includes('canon_status: "canon"'))).toBe(true);
 });

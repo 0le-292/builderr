@@ -63,7 +63,7 @@
     "image": "Image",
     "yes": "yes",
     "no": "no",
-    "canonStatusNotice": "canon_status in each file: only canon is decided. idea and draft are undecided, discarded was rejected and is kept for reference only."
+    "canonStatusNotice": "canon_status in each file: only canon is decided and part of the world. idea and draft are undecided, discarded was dropped and is kept for reference only."
   },
   "serverCli": {
     "mirrorOff": "World Mirror off. Set MIRROR_REPO, MIRROR_TOKEN and MIRROR_WORLDS to enable it.",

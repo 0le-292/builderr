@@ -78,16 +78,20 @@ export function scheduleMirror(dataDir: string, env: NodeJS.ProcessEnv, write: (
       if (!startup && !listed) continue;
       const path = join(dataDir, WORLDS_DIR_NAME, folder);
       try {
-        upgrade(join(path, WORLD_FILE_NAME));
+        // Only Worlds it mirrors are brought up to date; every other World file stays as it is until opened.
+        if (enabled && listed) upgrade(join(path, WORLD_FILE_NAME));
         read(join(path, WORLD_FILE_NAME), db => {
           supportedSchemaVersion(db);
-          const world = readWorldInfo(db, path);
-          if (world.id !== id || !/^[\w-]+$/.test(id)) throw new Error();
+          // Columns every World file since migration 13 has, so the status line works on older files too.
+          const head = db.prepare('SELECT id, name, allow_ai_access FROM world WHERE singleton = 1')
+            .get() as { id: string; name: string; allow_ai_access: number } | undefined;
+          if (!head || head.id !== id || !/^[\w-]+$/.test(id)) throw new Error();
           if (startup) {
-            const status = !listed || !enabled ? log.unlisted : world.allowAiAccess ? log.mirrored : log.aiOff;
-            print([world.name, id, status].join(' · '));
+            const status = !listed || !enabled ? log.unlisted : head.allow_ai_access === 1 ? log.mirrored : log.aiOff;
+            print([head.name, id, status].join(' · '));
           }
           if (!enabled || !listed) return;
+          const world = readWorldInfo(db, path);
           if (!world.allowAiAccess) {
             versions.push([id, false]);
           } else if (output) {
