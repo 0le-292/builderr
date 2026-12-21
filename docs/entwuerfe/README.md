@@ -28,6 +28,34 @@ Zu jedem Entwurf gibt es ein 1440 px breites Bild. Die älteren Entwürfe sind i
 
 Die `*.dc.html` stammen aus der Design-Fläche. Die Seiten ab M4.1 lassen sich direkt im Browser öffnen und verwenden die Bausteine aus `design/system/` und die Stile des Programms. Die Bilder zeigen die Beispielzustände für die Freigabe.
 
+## M12.0 Canon Status
+
+Vorschläge für [#228](https://github.com/0le-292/builderr/issues/228) nach der [Spec](../specs/m12-canon-status.md). Die Seiten teilen sich [Beispieldaten und Bausteine](m12.js) sowie [Stile](m12.css). Alle Bilder sind mit der Standardhöhe von `scripts/draft-shot.mjs` aufgenommen.
+
+| Bild | Quelle | Ansicht |
+|---|---|---|
+| [entry](m12-entry.png) | [HTML](m12-entry.html) | Ilya Corrin mit Draft, gemischter Seitenleiste und grauer Connection zu Mira |
+| [menu](m12-menu.png) | [HTML](m12-menu.html) | Auswahl am Namen mit allen vier Werten |
+| [plain](m12-plain.png) | [HTML](m12-plain.html) | Listenabzeichen aus, Draft am Namen und Discarded bei der Connection bleiben |
+| [filter](m12-filter.png) | [HTML](m12-filter.html) | Seitenleiste auf Idea und Draft gefiltert |
+| [search](m12-search.png) | [HTML](m12-search.html) | Suche nach Corrin |
+| [switcher](m12-switcher.png) | [HTML](m12-switcher.html) | Quick Switcher mit Treffern für Corrin |
+| [world](m12-world.png) | [HTML](m12-world.html) | Weltweite Einstellung und Startwert Draft |
+| [appearance](m12-appearance.png) | [HTML](m12-appearance.html) | Persönliche Listenoptionen unter Appearance |
+| [dashboard](m12-dashboard.png) | [HTML](m12-dashboard.html) | Not canon yet nach letzter Änderung und Canon Status unter Recently edited |
+| [dashboard-customize](m12-dashboard-customize.png) | [HTML](m12-dashboard-customize.html) | Not canon yet in Customize |
+| [entry-paper](m12-entry-paper.png) | [HTML](m12-entry-paper.html) | Paper mit gemischter Seitenleiste und Connections |
+| [menu-paper](m12-menu-paper.png) | [HTML](m12-menu-paper.html) | Paper mit offener Auswahl |
+| [plain-paper](m12-plain-paper.png) | [HTML](m12-plain-paper.html) | Paper ohne Abzeichen in der Seitenleiste |
+| [themes](m12-themes.png) | [HTML](m12-themes.html) | Alle vier Abzeichen und Listen in den sechs Themes |
+
+### Neue Muster
+
+- Das Abzeichen mit Pfeil am Namen öffnet eine Einfachauswahl. Der Haken zeigt den aktuellen Wert. In Listen entfällt der Pfeil und Canon bleibt ohne Abzeichen. Die Schrift benennt den Wert auch ohne Farbe. Die vier Farbvariablen im Entwurf verwenden Brass, Lapis, Verdigris und gedämpfte Schrift aus dem Design System.
+- Der Filter unter Atlas zeigt die Auswahl in der Seitenleiste. Mehrere Häkchen sind möglich. Im Beispiel bleiben Harlan und Ilya sichtbar.
+- Die persönlichen Listenoptionen stehen unter „Lists“. Ohne Abzeichen bleibt Mira grau. Ihre Connection behält das Abzeichen gemäß Spec. Die durchgezogene Linie zeigt weiterhin die Gewissheit der Verbindung.
+- „Not canon yet“ folgt auf „Recently edited“. Im Beispiel steht Ilya vor Harlan, weil ihr Eintrag zuletzt geändert wurde.
+
 ## M10.0 Atlas
 
 [Issue #112](https://github.com/0le-292/builderr/issues/112) · [Spec, User Stories 1–22](../specs/m10-atlas.md) · [ADR 0009](../adr/0009-maps-gehoeren-zu-places-marker-sind-keine-verbindungen.md)
