@@ -3,7 +3,7 @@
 // Every search word must appear somewhere (name, an Alias, a Field or the text), as a whole
 // word or part of one; case and accents do not matter. Entries in the Trash are left out.
 
-import { SEARCH_LIMIT, SEARCH_MIN_TEXT_CHARS, type EntrySummary, type SearchHit, type SearchResult } from '../shared/api';
+import { SEARCH_LIMIT, SEARCH_MIN_TEXT_CHARS, type CanonStatus, type EntrySummary, type SearchHit, type SearchResult } from '../shared/api';
 import { fold, matchRange } from '../shared/find-entries';
 import type { WorldDb } from './db/world-db';
 
@@ -12,6 +12,7 @@ interface Row {
   type_id: string;
   updated_at: string;
   favorite: number;
+  canon_status: CanonStatus;
   name: string;
   aliases: string;
   fields: string;
@@ -26,23 +27,27 @@ const CANDIDATES = SEARCH_LIMIT * 5;
 
 export function searchWorld(
   db: WorldDb, authorId: string, query: string, projectText?: (id: string, plain: string) => string,
+  /** Only Entries with this Canon Status (AI Access, M12). Applied before the list is cut. */
+  canonStatus?: CanonStatus,
 ): SearchResult {
   const words = searchWords(query);
   if (words.length === 0) return { query, hits: [], more: false, textSearched: false };
   const long = words.filter((w) => [...w].length >= SEARCH_MIN_TEXT_CHARS);
   const short = words.filter((w) => !long.includes(w));
   const textSearched = long.length > 0;
+  const onlyStatus = canonStatus === undefined ? '' : 'AND e.canon_status = ?';
+  const statusArgs = canonStatus === undefined ? [] : [canonStatus];
 
   // With a long word the index does the work. Only short words: names and Aliases of all Entries.
   const rows = (
     textSearched
       ? db
           .prepare(
-            `${SELECT} WHERE entry_search MATCH ? AND e.trashed_at IS NULL
+            `${SELECT} WHERE entry_search MATCH ? AND e.trashed_at IS NULL ${onlyStatus}
              ORDER BY bm25(entry_search, 10.0, 5.0, 3.0, 1.0) LIMIT ${CANDIDATES}`,
           )
-          .all(authorId, long.map(phrase).join(' AND '))
-      : db.prepare(`${SELECT} WHERE e.trashed_at IS NULL`).all(authorId)
+          .all(authorId, long.map(phrase).join(' AND '), ...statusArgs)
+      : db.prepare(`${SELECT} WHERE e.trashed_at IS NULL ${onlyStatus}`).all(authorId, ...statusArgs)
   ) as unknown as Row[];
 
   const hits: Array<{ hit: SearchHit; tier: number; order: number }> = [];
@@ -76,7 +81,7 @@ export function searchWorld(
 }
 
 const SELECT = `
-  SELECT e.id, e.type_id, e.updated_at, s.name, s.aliases, s.fields, s.plain,
+  SELECT e.id, e.type_id, e.updated_at, e.canon_status, s.name, s.aliases, s.fields, s.plain,
          EXISTS (SELECT 1 FROM favorite f WHERE f.entry_id = e.id AND f.author = ?) AS favorite
   FROM entry_search s
   JOIN search_key k ON k.doc = s.rowid
@@ -142,5 +147,6 @@ function summary(r: Row): EntrySummary {
     aliases: r.aliases ? r.aliases.split('\n') : [],
     updatedAt: r.updated_at,
     favorite: r.favorite === 1,
+    canonStatus: r.canon_status,
   };
 }

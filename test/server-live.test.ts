@@ -496,3 +496,25 @@ describe('Maps and Markers on a Server World (M10.1)', () => {
     expect(await heard(() => p.tarin.call('GET', '/maps'))).toEqual([]);
   });
 });
+
+describe('Canon Status on a Server World (M12.1)', () => {
+  it('takes the Edit Lock and tells the other program', async () => {
+    const p = await twoPrograms();
+    const path = `/entries/${p.entry.id}/canon-status`;
+    let before = p.tarin.events.length;
+    expect((await p.mara.call('PUT', path, { canonStatus: 'canon' })).body).toMatchObject({ canonStatus: 'canon', updatedBy: 'Mara' });
+    await settle();
+    expect(p.tarin.events.slice(before)).toContainEqual({ type: 'changed', scopes: ['entry'], entryId: p.entry.id });
+
+    // Mara holds the Edit Lock now; Tarin cannot change the Canon Status meanwhile.
+    const refused = await p.tarin.call('PUT', path, { canonStatus: 'discarded' });
+    expect(refused.status).toBe(409);
+    expect(refused.body.error).toEqual({ code: 'entry_locked', writerName: 'Mara' });
+
+    before = p.mara.events.length;
+    await p.tarin.call('PATCH', '', { canonStatusEnabled: false, newEntryCanonStatus: 'idea' });
+    await settle();
+    expect(p.mara.events.slice(before)).toEqual([{ type: 'changed', scopes: ['world'], entryId: null }]);
+    expect((await p.mara.call('GET', '')).body).toMatchObject({ canonStatusEnabled: false, newEntryCanonStatus: 'idea' });
+  });
+});

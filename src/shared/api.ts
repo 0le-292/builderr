@@ -27,6 +27,10 @@ export interface WorldInfo {
   /** Text after a World Date, e.g. "GZ" in "50214 GZ". May be empty. */
   eraSuffix: string;
   allowAiAccess: boolean;
+  /** "Use Canon Status": off hides every Canon Status, but keeps the stored values. */
+  canonStatusEnabled: boolean;
+  /** Canon Status of a new Entry while the system is on. Never Discarded. */
+  newEntryCanonStatus: NewEntryCanonStatus;
   /** Where the story currently stands, given as a year, month or day. */
   present: WorldDate;
   /** Absolute path of the world folder. */
@@ -81,6 +85,21 @@ export interface UpdateWorldInput {
   eraSuffix?: string;
   allowAiAccess?: boolean;
   present?: string;
+  canonStatusEnabled?: boolean;
+  newEntryCanonStatus?: NewEntryCanonStatus;
+}
+
+// --- Canon Status (M12) -----------------------------------------------------------
+
+/** How far the Authors have decided on an Entry. Not to be confused with Certainty (spec M12). */
+export const CANON_STATUSES = ['idea', 'draft', 'canon', 'discarded'] as const;
+export type CanonStatus = (typeof CANON_STATUSES)[number];
+/** "New entries start as": a new Entry is never Discarded. */
+export const NEW_ENTRY_CANON_STATUSES = ['idea', 'draft', 'canon'] as const;
+export type NewEntryCanonStatus = (typeof NEW_ENTRY_CANON_STATUSES)[number];
+
+export interface SetCanonStatusInput {
+  canonStatus: CanonStatus;
 }
 
 // --- Entries (M1.2) ------------------------------------------------------------
@@ -228,6 +247,8 @@ export interface EntrySummary {
   updatedAt: string;
   /** Marked with the star by the Author of this installation. */
   favorite: boolean;
+  /** Stored also while the World does not use Canon Status; the interface then hides it. */
+  canonStatus: CanonStatus;
   entryImageId?: string | null;
 }
 
@@ -277,6 +298,7 @@ export interface TrashedEntry {
   name: string;
   trashedAt: string;
   trashedBy: string;
+  canonStatus: CanonStatus;
 }
 
 /** An Entry a text points to, as a Mention shows it. */
@@ -442,6 +464,8 @@ export interface RelationInfo {
 export interface ConnectionEntry {
   id: string;
   name: string;
+  /** Set in Connections and "Mentioned in" on the entry page, so Discarded Entries can show grey (M12). */
+  canonStatus?: CanonStatus;
 }
 
 /** The Place Tree is sent as a flat list of parent links, alphabetically by name. */
@@ -877,6 +901,8 @@ export const ERROR_CODES = [
   'entry_locked',
   'entry_changed_offline',
   'entry_trashed',
+  // Canon Status (M12).
+  'canon_status_disabled',
   'no_connection',
   'internal',
 ] as const;

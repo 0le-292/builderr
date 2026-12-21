@@ -6,6 +6,7 @@ import {
 import type { WorldDate } from '../shared/calendar';
 import { compareRelationStarts, relationAppliesAtPresent, relationHasEnded } from '../shared/relations';
 import en from '../renderer/src/i18n/en.json';
+import { notDiscarded } from './canon-status';
 import { optionalTimeSpanFromRow, type TimeSpanRow } from './db/time-span-columns';
 import type { WorldDb } from './db/world-db';
 import { TemplateStore } from './template-store';
@@ -34,13 +35,13 @@ export function structure(db: WorldDb, present: WorldDate, entryId: string, view
   const relations = (db.prepare(`
     SELECT r.*, r.source_id AS sourceId, r.target_id AS targetId, rt.key AS kind
     FROM relation r JOIN relation_type rt ON rt.id = r.type_id
-    JOIN entry s ON s.id = r.source_id AND s.trashed_at IS NULL
+    JOIN entry s ON s.id = r.source_id AND s.trashed_at IS NULL AND (s.id = $center OR ${notDiscarded('s')})
     JOIN entry_type st ON st.id = s.type_id AND st.base_type IN ('state', 'organization')
-    JOIN entry t ON t.id = r.target_id AND t.trashed_at IS NULL
+    JOIN entry t ON t.id = r.target_id AND t.trashed_at IS NULL AND (t.id = $center OR ${notDiscarded('t')})
     JOIN entry_type tt ON tt.id = t.type_id AND tt.base_type IN ('state', 'organization')
-    WHERE rt.key IN ('part-of', 'vassal-of') AND (? = 0 OR r.certainty = 'confirmed')
+    WHERE rt.key IN ('part-of', 'vassal-of') AND ($hideUncertain = 0 OR r.certainty = 'confirmed')
     ORDER BY r.created_at, r.id
-  `).all(Number(view.hideUncertain)) as unknown as Array<TimeSpanRow & Omit<StructureLine, 'ended'>>)
+  `).all({ center: entryId, hideUncertain: Number(view.hideUncertain) }) as unknown as Array<TimeSpanRow & Omit<StructureLine, 'ended'>>)
     .map((row): StructureLine => ({
       id: row.id, sourceId: row.sourceId, targetId: row.targetId, kind: row.kind, certainty: row.certainty,
       ended: relationHasEnded(optionalTimeSpanFromRow(row), present),
@@ -187,7 +188,7 @@ function readDetails(db: WorldDb, ids: string, leadersOnly: boolean, hideUncerta
       WHERE $leadersOnly = 0 AND r.source_id IN wanted AND rt.key IN ('controls', 'produces')
     )
     SELECT related.*, e.name, e.type_id AS typeId, t.base_type AS baseType
-    FROM related JOIN entry e ON e.id = related.entryId AND e.trashed_at IS NULL
+    FROM related JOIN entry e ON e.id = related.entryId AND e.trashed_at IS NULL AND ${notDiscarded('e')}
     JOIN entry_type t ON t.id = e.type_id
     WHERE ($hideUncertain = 0 OR related.certainty = 'confirmed')
       AND (kind IN ('controls', 'produces') OR t.base_type = 'character')

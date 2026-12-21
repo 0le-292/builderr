@@ -788,4 +788,37 @@ export const MIGRATIONS: ReadonlyArray<(db: WorldDb) => void> = [
       ALTER TABLE change_log_with_map RENAME TO change_log;
     `);
   },
+  // 15: Canon Status (M12). Existing Entries were written as canon, new ones start where the World says.
+  // The Change Log learns the kind 'canon_status' and keeps the value before and after it.
+  (db) => {
+    db.exec(`
+      ALTER TABLE entry ADD COLUMN canon_status TEXT NOT NULL DEFAULT 'canon'
+        CHECK (canon_status IN ('idea', 'draft', 'canon', 'discarded'));
+      ALTER TABLE world ADD COLUMN canon_status_enabled INTEGER NOT NULL DEFAULT 1 CHECK (canon_status_enabled IN (0, 1));
+      ALTER TABLE world ADD COLUMN new_entry_canon_status TEXT NOT NULL DEFAULT 'draft'
+        CHECK (new_entry_canon_status IN ('idea', 'draft', 'canon'));
+
+      -- SQLite cannot change a CHECK: rebuild change_log with every row and its id.
+      CREATE TABLE change_log_with_canon_status (
+        id INTEGER PRIMARY KEY,
+        changed_at TEXT NOT NULL,
+        author_id TEXT NOT NULL REFERENCES author_list(id) ON UPDATE CASCADE,
+        -- Keep the Entry's ID even after Delete Forever.
+        entry_id TEXT,
+        kind TEXT NOT NULL CHECK (kind IN (
+          'text', 'field', 'alias', 'image', 'relation', 'trash', 'restore',
+          'delete_forever', 'settings', 'create', 'rename', 'map', 'canon_status'
+        )),
+        revision_id INTEGER REFERENCES entry_revision(id) ON DELETE SET NULL,
+        -- Only for 'canon_status': the Canon Status before and after the change.
+        old_value TEXT,
+        new_value TEXT,
+        UNIQUE (revision_id, kind)
+      ) STRICT;
+      INSERT INTO change_log_with_canon_status (id, changed_at, author_id, entry_id, kind, revision_id)
+        SELECT id, changed_at, author_id, entry_id, kind, revision_id FROM change_log;
+      DROP TABLE change_log;
+      ALTER TABLE change_log_with_canon_status RENAME TO change_log;
+    `);
+  },
 ];

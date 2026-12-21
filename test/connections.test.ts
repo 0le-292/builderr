@@ -81,7 +81,7 @@ describe('Connections on the entry page', () => {
     for (const [child, sibling] of [[kira, sena], [sena, kira]]) {
       const family = (await s.view(child.id)).groups.find((group) => group.label === 'Family');
       expect(family?.sections.find((section) => section.label === 'Sibling of')?.connections).toEqual([
-        { kind: 'sibling', entry: { id: sibling.id, name: sibling.name }, half: false },
+        { kind: 'sibling', entry: { id: sibling.id, name: sibling.name, canonStatus: 'draft' }, half: false },
       ]);
     }
   });
@@ -140,13 +140,13 @@ describe('Connections on the entry page', () => {
     };
     await save(saga.id, [mention, mention]);
     await save(archive.id, [mention]);
-    expect((await s.view(kira.id)).mentionedIn).toEqual([{ id: archive.id, name: 'Archive' }, { id: saga.id, name: 'Saga' }]);
+    expect((await s.view(kira.id)).mentionedIn).toEqual([{ id: archive.id, name: 'Archive', canonStatus: 'draft' }, { id: saga.id, name: 'Saga', canonStatus: 'draft' }]);
 
     await s.call('POST', `${s.entryPath(archive.id)}/trash`);
-    expect((await s.view(kira.id)).mentionedIn).toEqual([{ id: saga.id, name: 'Saga' }]);
+    expect((await s.view(kira.id)).mentionedIn).toEqual([{ id: saga.id, name: 'Saga', canonStatus: 'draft' }]);
     await s.call('POST', `${s.entryPath(archive.id)}/restore`);
     expect((await s.view(kira.id)).mentionedIn).toHaveLength(2);
     await save(saga.id, []);
-    expect((await s.view(kira.id)).mentionedIn).toEqual([{ id: archive.id, name: 'Archive' }]);
+    expect((await s.view(kira.id)).mentionedIn).toEqual([{ id: archive.id, name: 'Archive', canonStatus: 'draft' }]);
   });
 });

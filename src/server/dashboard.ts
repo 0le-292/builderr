@@ -1,6 +1,7 @@
 import type {
-  ActivityCalendar, CalendarMonths, DashboardCounts, DashboardPage, NeedsWork, RecentlyEdited,
+  ActivityCalendar, CalendarMonths, DashboardCounts, DashboardPage, NeedsWork, NotCanonYet, RecentlyEdited,
 } from '../shared/dashboard';
+import { canonStatusEnabled, notDiscarded } from './canon-status';
 import type { WorldDb } from './db/world-db';
 
 const PAGE_SIZE = 20;
@@ -35,6 +36,8 @@ export function recentlyEdited(db: WorldDb, after?: DashboardCursor): DashboardP
     JOIN entry e ON e.id = c.entry_id
     JOIN author_list a ON a.id = c.author_id
     WHERE e.trashed_at IS NULL AND c.kind NOT IN ('settings', 'trash', 'delete_forever')
+      -- Canon Status changes stay hidden while the World does not use Canon Status (spec M12).
+      AND (c.kind <> 'canon_status' OR (SELECT canon_status_enabled FROM world WHERE singleton = 1) = 1)
     ORDER BY c.changed_at DESC, c.id DESC
   `).iterate() as Iterable<Change>;
 
@@ -127,7 +130,7 @@ export function dashboardCounts(db: WorldDb): DashboardCounts {
   return db.prepare(`
     WITH active_entries AS (
       SELECT e.id, t.base_type FROM entry e JOIN entry_type t ON t.id = e.type_id
-      WHERE e.trashed_at IS NULL
+      WHERE e.trashed_at IS NULL AND ${notDiscarded('e')}
     )
     SELECT
       (SELECT count(*) FROM active_entries) AS entries,
@@ -157,7 +160,7 @@ export function needsWork(db: WorldDb, after?: DashboardCursor): DashboardPage<N
       JOIN entry_type t ON t.id = e.type_id
       LEFT JOIN entry_text x ON x.entry_id = e.id
       LEFT JOIN last_edits c ON c.entry_id = e.id
-      WHERE e.trashed_at IS NULL
+      WHERE e.trashed_at IS NULL AND ${notDiscarded('e')}
     )
     SELECT * FROM candidates WHERE (noText OR notConnected)
       AND (? IS NULL OR (updatedAt, entryId) < (?, ?))
@@ -169,4 +172,17 @@ export function needsWork(db: WorldDb, after?: DashboardCursor): DashboardPage<N
     if (notConnected) reasons.push('not_connected');
     return { ...entry, reasons };
   }), ({ updatedAt, entryId }) => `${updatedAt}/${entryId}`);
+}
+
+/** "Not canon yet" (M12): Ideas and Drafts, the most recently edited first. Empty while the World does not use Canon Status. */
+export function notCanonYet(db: WorldDb, after?: DashboardCursor): DashboardPage<NotCanonYet> {
+  if (!canonStatusEnabled(db)) return { rows: [], nextCursor: null };
+  const rows = db.prepare(`
+    SELECT e.id AS entryId, e.name AS entryName, e.type_id AS typeId, e.canon_status AS canonStatus, e.updated_at AS updatedAt
+    FROM entry e
+    WHERE e.trashed_at IS NULL AND e.canon_status IN ('idea', 'draft')
+      AND (? IS NULL OR (e.updated_at, e.id) < (?, ?))
+    ORDER BY e.updated_at DESC, e.id DESC LIMIT ?
+  `).all(after?.time ?? null, after?.time ?? null, after?.id ?? null, PAGE_SIZE + 1) as unknown as NotCanonYet[];
+  return page(rows, ({ updatedAt, entryId }) => `${updatedAt}/${entryId}`);
 }
