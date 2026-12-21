@@ -28,7 +28,6 @@
 .wb-rel-item:has(.dim) .wb-type-icon, .switcher .dim .wb-type-icon { color: var(--ink-muted) !important; }
 
 /* Keep the control on the last line of the title, even when the name wraps. */
-.entry-page { position: relative; }
 .wb-entry-title { overflow-wrap: anywhere; }
 .picker {
   anchor-name: --status-picker;
@@ -39,9 +38,11 @@
 }
 .choices { width: var(--width-field-label); border: var(--line-width) solid var(--line-strong); }
 .entry-page > .choices {
+  position: fixed;
   position-anchor: --status-picker;
+  position-try-fallbacks: flip-block;
   top: calc(anchor(bottom) + var(--space-1));
-  left: min(anchor(left), 100% - var(--width-field-label));
+  left: min(anchor(left), 100% - var(--width-field-label) - var(--space-4));
 }
 .choices > .text-label { display: block; padding: var(--space-2); }
 .choices .wb-icon, .filter > .text-label { margin-inline-start: auto; }
