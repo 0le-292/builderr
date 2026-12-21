@@ -6,7 +6,7 @@ import type { ConnectionState } from '../api/connection';
 import { hasUnsavedText } from '../editor/saver';
 import { whenSaved } from '../editor/text-saves';
 import { formatRelative, t } from '../i18n/i18n';
-import { isDiscarded, ListCanonBadge, useCanonLists } from '../ui/CanonStatus';
+import { isDiscarded, ListCanonBadge, listCanonDescription, useCanonLists } from '../ui/CanonStatus';
 import { Button, Checkbox, Icon, TypeIcon, useDismiss } from '../ui/components';
 import { ActivityCalendarPanel } from './DashboardCalendar';
 import { DashboardStatus, useDashboardData, useDashboardLive, useDashboardPages } from './dashboard-data';
@@ -128,7 +128,7 @@ function DashboardEntryLink({ id, name, type, status, onOpen }: {
   const canonLists = useCanonLists();
   return (
     <button className="wb-entry-link dashboard-entry-link" aria-label={name}
-      aria-description={status && canonLists?.showCanonStatusInLists && status !== 'canon' ? t(`canonStatus.${status}`) : undefined}
+      aria-description={listCanonDescription(status, canonLists)}
       data-discarded={isDiscarded(!!canonLists, status) || undefined} type="button" data-entry-id={id} onClick={() => onOpen(id)}>
       {type && <TypeIcon type={type.baseType} />}
       <span className="wb-entry-link-name">{name}</span>

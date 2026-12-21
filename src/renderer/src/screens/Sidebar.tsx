@@ -5,7 +5,7 @@ import { useId, useMemo, useRef, useState } from 'react';
 import { CANON_STATUSES, type CanonStatus, type EntrySummary, type EntryTypeInfo, type PlaceTreeEntry, type WorldInfo } from '../../../shared/api';
 import type { SyncStatus } from '../api/connection';
 import { t, typeLabel } from '../i18n/i18n';
-import { CanonBadge, isDiscarded, ListCanonBadge, useCanonLists } from '../ui/CanonStatus';
+import { CanonBadge, isDiscarded, ListCanonBadge, listCanonDescription, useCanonLists } from '../ui/CanonStatus';
 import { Button, Icon, TypeIcon, useDismiss, useScrollingClass } from '../ui/components';
 
 interface Props {
@@ -110,6 +110,8 @@ export function Sidebar(p: Props) {
                   className={`wb-side-row wb-side-fav${e.id === p.selectedId ? ' is-selected' : ''}`}
                   data-discarded={isDiscarded(!!canonLists, e.canonStatus) || undefined}
                   aria-current={e.id === p.selectedId ? 'page' : undefined}
+                  aria-label={e.name}
+                  aria-description={listCanonDescription(e.canonStatus, canonLists)}
                   data-entry-id={e.id}
                   onClick={() => p.onOpenEntry(e.id)}
                 >
@@ -158,6 +160,8 @@ export function Sidebar(p: Props) {
                     className={`wb-side-row wb-side-entry${e.id === p.selectedId ? ' is-selected' : ''}`}
                     data-discarded={isDiscarded(!!canonLists, e.canonStatus) || undefined}
                     aria-current={e.id === p.selectedId ? 'page' : undefined}
+                    aria-label={e.name}
+                    aria-description={listCanonDescription(e.canonStatus, canonLists)}
                     data-entry-id={e.id}
                     onClick={() => p.onOpenEntry(e.id)}
                   >
@@ -226,6 +230,8 @@ function PlaceBranches(props: PlaceBranchesProps) {
                   type="button"
                   className="wb-side-row wb-side-entry place-branch-entry"
                   aria-current={selected ? 'page' : undefined}
+                  aria-label={place.name}
+                  aria-description={listCanonDescription(entry?.canonStatus, canonLists)}
                   data-entry-id={place.id}
                   data-discarded={isDiscarded(!!canonLists, entry?.canonStatus) || undefined}
                   onClick={() => onOpenEntry(place.id)}

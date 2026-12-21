@@ -14,6 +14,10 @@ export function CanonBadge({ status }: { status: CanonStatus }) {
   return <span className="canon-badge text-caption" data-canon-status={status}>{t(`canonStatus.${status}`)}</span>;
 }
 
+export function listCanonDescription(status: CanonStatus | undefined, lists: ListPreferences | null) {
+  return status && status !== 'canon' && lists?.showCanonStatusInLists ? t(`canonStatus.${status}`) : undefined;
+}
+
 export function ListCanonBadge({ status, lists }: { status: CanonStatus; lists: ListPreferences | null }) {
   return lists?.showCanonStatusInLists && status !== 'canon' ? <CanonBadge status={status} /> : null;
 }
