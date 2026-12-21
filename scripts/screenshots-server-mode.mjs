@@ -686,8 +686,14 @@ async function inlineImageClipboard({ page, app, button, dialog, check, shot, sw
 
 export async function proposeFamilyRename(page, newName = 'Ilya Corran') {
   await page.locator('.entry-title-button').click();
-  await page.locator('.entry-title-input').fill(newName);
-  await page.keyboard.press('Enter');
+  const input = page.locator('.entry-title-input');
+  await input.focus();
+  await page.waitForFunction(() => {
+    const title = document.querySelector('.entry-title-input');
+    return title && title === document.activeElement && title.selectionStart === 0 && title.selectionEnd === title.value.length;
+  });
+  await input.fill(newName);
+  await input.press('Enter');
   const dialog = page.getByRole('dialog', { name: 'Also rename family members?' });
   await dialog.waitFor();
   return dialog;
