@@ -1,6 +1,7 @@
 import { EditorContent, useEditor } from '@tiptap/react';
 import { useEffect, useRef, useState } from 'react';
 import type { EntryDetail, EntrySummary, EntryTypeInfo, TrashedEntry } from '../../../shared/api';
+import { CanonBadge, isDiscarded, ListCanonBadge, listCanonDescription, useCanonLists, visibleInLists } from '../ui/CanonStatus';
 import { api, codeOf } from '../api/client';
 import { editorExtensions } from '../editor/extensions';
 import { openWebLink } from '../editor/LinkCard';
@@ -28,6 +29,8 @@ interface TrashPageProps extends TrashActions {
 }
 
 export function TrashPage({ entries, types, loadError, actionError, onRetry, onOpen, onEmpty, ...actions }: TrashPageProps) {
+  const canonLists = useCanonLists();
+  const visible = entries && visibleInLists(entries, canonLists);
   return (
     <section className="shell-page trash-page" aria-busy={!entries && !loadError}>
       <header className="trash-header">
@@ -41,7 +44,8 @@ export function TrashPage({ entries, types, loadError, actionError, onRetry, onO
       {loadError && <TrashError message={loadError} onRetry={onRetry} />}
       {actionError && <p className="trash-error text-ui" role="alert">{actionError}</p>}
       {entries?.length === 0 && <p className="trash-empty text-ui">{t('trash.empty')}</p>}
-      {!!entries?.length && (
+      {visible?.length !== entries?.length && <p className="trash-empty text-ui">{t('trash.hidden')}</p>}
+      {!!visible?.length && (
         <table className="trash-items text-ui">
           <thead>
             <tr>
@@ -52,15 +56,18 @@ export function TrashPage({ entries, types, loadError, actionError, onRetry, onO
             </tr>
           </thead>
           <tbody>
-            {entries.map((entry) => {
+            {visible.map((entry) => {
               const type = types.get(entry.typeId);
               const deleted = new Date(entry.trashedAt);
               return (
                 <tr key={entry.id}>
                   <td>
-                    <button type="button" className="trash-entry-link wb-entry-link" onClick={() => onOpen(entry.id)}>
+                    <button type="button" className="trash-entry-link wb-entry-link" aria-label={entry.name}
+                      aria-description={listCanonDescription(entry.canonStatus, canonLists)}
+                      data-discarded={isDiscarded(canonLists, entry.canonStatus) || undefined} onClick={() => onOpen(entry.id)}>
                       {type && <TypeIcon type={type.baseType} size={14} />}
                       <span className="wb-entry-link-name">{entry.name}</span>
+                      <ListCanonBadge status={entry.canonStatus} lists={canonLists} />
                     </button>
                   </td>
                   <td><time dateTime={entry.trashedAt} title={deleted.toLocaleString(t('app.locale'))}>{formatRelative(entry.trashedAt)}</time></td>
@@ -108,6 +115,7 @@ interface TrashedEntryPageProps extends TrashActions {
 }
 
 export function TrashedEntryPage({ worldId, clipboardSourceId, entry, entries, types, error, onOpenEntry, ...actions }: TrashedEntryPageProps) {
+  const canonLists = useCanonLists();
   const [detail, setDetail] = useState<EntryDetail | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [retry, setRetry] = useState(0);
@@ -126,7 +134,7 @@ export function TrashedEntryPage({ worldId, clipboardSourceId, entry, entries, t
     <article className="entry-page no-panel" aria-busy={!detail && !loadError}>
       <header className="wb-entry-head">
         <div className="wb-entry-head-top">{type && <TypeTag type={type.baseType} label={typeLabel(type)} />}</div>
-        <h1 className="wb-entry-title text-entry-title">{entry.name}</h1>
+        <h1 className="wb-entry-title text-entry-title" aria-label={entry.name}>{entry.name}{canonLists && <> <CanonBadge status={entry.canonStatus} /></>}</h1>
       </header>
       <div className="trash-read-status">
         <span className="text-label"><Icon name="trash" />{t('trash.readOnly')}</span>

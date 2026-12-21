@@ -7,6 +7,7 @@ import type { EntryTypeInfo, SearchHit, SearchResult } from '../../../shared/api
 import { SEARCH_LIMIT } from '../../../shared/api';
 import { api } from '../api/client';
 import { t, typeLabel } from '../i18n/i18n';
+import { isDiscarded, ListCanonBadge, useCanonLists } from '../ui/CanonStatus';
 import { Icon, Marked, TypeIcon } from '../ui/components';
 
 /** Wait this long after the last key before asking the server. */
@@ -15,16 +16,19 @@ const TYPING_PAUSE_MS = 150;
 interface Props {
   worldId: string;
   query: string;
+  revision: number;
   types: EntryTypeInfo[];
   /** Changes of the search words; the World remembers them while the author looks at a hit. */
   onQuery: (query: string) => void;
   onOpen: (id: string) => void;
 }
 
-export function SearchPage({ worldId, query, types, onQuery, onOpen }: Props) {
-  const [result, setResult] = useState<SearchResult | null>(null);
+export function SearchPage({ worldId, query, revision, types, onQuery, onOpen }: Props) {
+  const [result, setResult] = useState<{ data: SearchResult; hideDiscarded: boolean } | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const q = query.trim();
+  const canonLists = useCanonLists();
+  const hideDiscarded = canonLists?.discardedEntriesInLists === 'hidden';
 
   useEffect(() => {
     inputRef.current?.focus();
@@ -36,18 +40,18 @@ export function SearchPage({ worldId, query, types, onQuery, onOpen }: Props) {
     let current = true;
     const timer = window.setTimeout(() => {
       api
-        .search(worldId, q)
-        .then((r) => current && setResult(r))
+        .search(worldId, q, hideDiscarded)
+        .then((data) => current && setResult({ data, hideDiscarded }))
         .catch(() => current && setResult(null));
     }, TYPING_PAUSE_MS);
     return () => {
       current = false;
       window.clearTimeout(timer);
     };
-  }, [worldId, q]);
+  }, [worldId, q, revision, hideDiscarded]);
 
   // Only show what belongs to the words currently in the field.
-  const shown = result && result.query === q ? result : null;
+  const shown = result?.data.query === q && result.hideDiscarded === hideDiscarded ? result.data : null;
   const groups = useMemo(() => {
     if (!shown) return [];
     const byType = new Map<string, SearchHit[]>();
@@ -94,9 +98,11 @@ export function SearchPage({ worldId, query, types, onQuery, onOpen }: Props) {
           <ul className="search-hits">
             {hits.map((hit) => (
               <li key={hit.entry.id}>
-                <button type="button" className="search-hit" data-entry-id={hit.entry.id} onClick={() => onOpen(hit.entry.id)}>
-                  <span className="search-hit-name text-ui-strong">
-                    <Marked text={hit.entry.name} words={words} />
+                <button type="button" className="search-hit" data-entry-id={hit.entry.id}
+                  data-discarded={isDiscarded(canonLists, hit.entry.canonStatus) || undefined} onClick={() => onOpen(hit.entry.id)}>
+                  <span>
+                    <span className="search-hit-name text-ui-strong"><Marked text={hit.entry.name} words={words} /></span>
+                    <ListCanonBadge status={hit.entry.canonStatus} lists={canonLists} />
                   </span>
                   {hit.alias && (
                     <span className="search-hit-alias text-caption">

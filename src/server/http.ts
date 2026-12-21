@@ -46,6 +46,7 @@ const STATUS: Partial<Record<ErrorCode, ContentfulStatusCode>> = {
   entry_trashed: 409,
   // Canon Status (M12): someone turned the system off meanwhile.
   canon_status_disabled: 409,
+  canon_status_changed: 409,
 };
 
 export function onError(err: Error, c: Context) {

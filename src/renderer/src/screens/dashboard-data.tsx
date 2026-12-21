@@ -27,10 +27,7 @@ export function useDashboardLive(worldId: string, remote: boolean) {
       )) schedule();
       previous = current;
     });
-    const stopChanges = onLiveChange((event) => {
-      // World settings alone do not contribute to any Dashboard section.
-      if (event.scopes.some((scope) => scope !== 'world')) schedule();
-    });
+    const stopChanges = onLiveChange(() => schedule());
     return () => {
       clearTimeout(timer);
       stopConnection();

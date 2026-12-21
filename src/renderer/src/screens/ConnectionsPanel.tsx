@@ -25,6 +25,7 @@ import { api, ApiError, codeOf } from '../api/client';
 import { EntrySuggestionList, suggestEntries, type EntryChoice, type KeyHandler } from '../editor/SuggestionMenus';
 import { errorText, relationLabel, t } from '../i18n/i18n';
 import { formatTimeBoundary, formatTimeSpan } from '../i18n/time-span';
+import { useCanonLists } from '../ui/CanonStatus';
 import { Button, CertaintyLine, Checkbox, Dialog, Icon, Input } from '../ui/components';
 import { RelationEntryLink, RelationTimeSpan } from '../ui/RelationDetails';
 import { readTimeSpanDraft, timeSpanDraft, TimeSpanFields, type TimeSpanDraft } from '../ui/TimeSpanFields';
@@ -207,6 +208,7 @@ type AddProps = Pick<ConnectionContext, 'worldId' | 'worldTime' | 'entryId' | 't
 };
 
 export function AddConnectionDialog({ worldId, worldTime, entryId, baseType, types, entries, reference, onCreatedEntry, onChanged, onClose }: AddProps) {
+  const canonLists = useCanonLists();
   const [relationChoices, setRelationChoices] = useState<RelationChoice[] | null>(null);
   const [pickedRelation, setPickedRelation] = useState<RelationChoice | null>(null);
   const [query, setQuery] = useState('');
@@ -317,7 +319,7 @@ export function AddConnectionDialog({ worldId, worldTime, entryId, baseType, typ
   }
 
   const matchingRelations = relationChoices?.filter(({ label }) => fold(label).includes(fold(query.trim()))) ?? [];
-  const choices = relationChoice ? suggestEntries(entries.filter((e) => e.id !== entryId && allowedIds.has(e.typeId)), query) : [];
+  const choices = relationChoice ? suggestEntries(entries.filter((e) => e.id !== entryId && allowedIds.has(e.typeId)), query, canonLists) : [];
   const pick = (choice: EntryChoice) => {
     if (busy) return;
     if (choice.kind === 'entry') {
@@ -360,7 +362,7 @@ export function AddConnectionDialog({ worldId, worldTime, entryId, baseType, typ
         />
         {choosingEntry ? (
           relationChoice && <div className="connection-picker">
-            <EntrySuggestionList items={choices} query={query} command={pick} types={types} inDialog ref={list} />
+            <EntrySuggestionList items={choices} query={query} command={pick} types={types} canonLists={canonLists} inDialog ref={list} />
           </div>
         ) : (
           <div className="connection-type-list wb-scroll">

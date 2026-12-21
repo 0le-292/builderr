@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import type { EntrySummary, EntryTypeInfo, WorldInfo } from '../../../shared/api';
+import type { CanonStatus, EntrySummary, EntryTypeInfo, WorldInfo } from '../../../shared/api';
 import { DASHBOARD_SECTIONS, type DashboardPreferences } from '../../../shared/dashboard';
 import { api } from '../api/client';
 import type { ConnectionState } from '../api/connection';
 import { hasUnsavedText } from '../editor/saver';
 import { whenSaved } from '../editor/text-saves';
 import { formatRelative, t } from '../i18n/i18n';
+import { isDiscarded, ListCanonBadge, listCanonDescription, useCanonLists } from '../ui/CanonStatus';
 import { Button, Checkbox, Icon, TypeIcon, useDismiss } from '../ui/components';
 import { ActivityCalendarPanel } from './DashboardCalendar';
 import { DashboardStatus, useDashboardData, useDashboardLive, useDashboardPages } from './dashboard-data';
@@ -42,7 +43,9 @@ export function DashboardPage({ world, entries, types, onOpen, settings, editRev
   const { connection, revision: liveRevision } = useDashboardLive(world.id, remote);
   const revision = liveRevision + editRevision;
   const links = { types, onOpen };
-  const sections = DASHBOARD_SECTIONS.filter((section) => section !== 'whosHere' || remote);
+  const sections = DASHBOARD_SECTIONS.filter((section) => (
+    (section !== 'whosHere' || remote) && (section !== 'notCanonYet' || world.canonStatusEnabled)
+  ));
   const visible = (section: typeof sections[number]) => !preferences.hidden.includes(section);
   const showRecent = visible('recentlyEdited');
   const showCounts = visible('counts');
@@ -70,12 +73,13 @@ export function DashboardPage({ world, entries, types, onOpen, settings, editRev
           </div>
         )}
         <div className={`dashboard-board${showRecent && showSide ? ' has-two-columns' : ''}`}>
-          {showRecent && <RecentlyEditedPanel worldId={world.id} empty={entries.length === 0} revision={revision} {...links} />}
+          {showRecent && <RecentlyEditedPanel worldId={world.id} entries={entries} revision={revision} {...links} />}
           {showSide && <div className="dashboard-rail">
             {remote && visible('whosHere') && <WhosHerePanel worldId={world.id} connection={connection} entries={entries} {...links} />}
             {visible('needsWork') && <NeedsWorkPanel worldId={world.id} revision={revision} {...links} />}
           </div>}
         </div>
+        {world.canonStatusEnabled && visible('notCanonYet') && <NotCanonYetPanel worldId={world.id} revision={revision} {...links} />}
       </div>}
     </div>
   );
@@ -114,22 +118,27 @@ function Customize({ sections, preferences, onChange }: {
   );
 }
 
-function DashboardEntryLink({ id, name, type, onOpen }: {
+function DashboardEntryLink({ id, name, type, status, onOpen }: {
   id: string;
   name: string;
   type: EntryTypeInfo | undefined;
+  status?: CanonStatus;
   onOpen: EntryLinks['onOpen'];
 }) {
+  const canonLists = useCanonLists();
   return (
-    <button className="wb-entry-link dashboard-entry-link" type="button" data-entry-id={id} onClick={() => onOpen(id)}>
+    <button className="wb-entry-link dashboard-entry-link" aria-label={name}
+      aria-description={listCanonDescription(status, canonLists)}
+      data-discarded={isDiscarded(canonLists, status) || undefined} type="button" data-entry-id={id} onClick={() => onOpen(id)}>
       {type && <TypeIcon type={type.baseType} />}
       <span className="wb-entry-link-name">{name}</span>
+      {status && <ListCanonBadge status={status} lists={canonLists} />}
     </button>
   );
 }
 
 function DashboardList<T>({ section, result, empty, renderRows }: {
-  section: 'recentlyEdited' | 'needsWork';
+  section: 'recentlyEdited' | 'needsWork' | 'notCanonYet';
   result: ReturnType<typeof useDashboardPages<T>>;
   empty: string;
   renderRows: (rows: T[]) => ReactNode;
@@ -148,15 +157,16 @@ function DashboardList<T>({ section, result, empty, renderRows }: {
   );
 }
 
-function RecentlyEditedPanel({ worldId, empty, revision, types, onOpen }: EntryLinks & {
-  worldId: string; empty: boolean; revision: number;
+function RecentlyEditedPanel({ worldId, entries, revision, types, onOpen }: EntryLinks & {
+  worldId: string; entries: EntrySummary[]; revision: number;
 }) {
+  const statusById = new Map(entries.map((entry) => [entry.id, entry.canonStatus]));
   const load = useCallback((after?: string) => api.recentlyEdited(worldId, after), [worldId]);
   const result = useDashboardPages(load, revision);
   return <DashboardList
     section="recentlyEdited"
     result={result}
-    empty={t(empty ? 'dashboard.emptyWorld' : 'dashboard.emptyRecent')}
+    empty={t(entries.length === 0 ? 'dashboard.emptyWorld' : 'dashboard.emptyRecent')}
     renderRows={(rows) => {
       const occurrences = new Map<string, number>();
       return rows.map((row) => {
@@ -165,7 +175,8 @@ function RecentlyEditedPanel({ worldId, empty, revision, types, onOpen }: EntryL
         occurrences.set(key, occurrence);
         return (
           <li className="dashboard-row" key={`${key}:${occurrence}`}>
-            <DashboardEntryLink id={row.entryId} name={row.entryName} type={types.get(row.typeId)} onOpen={onOpen} />
+            <DashboardEntryLink id={row.entryId} name={row.entryName} type={types.get(row.typeId)}
+              status={statusById.get(row.entryId)} onOpen={onOpen} />
             <span className="dashboard-muted dashboard-row-meta text-label wb-number">{t('dashboard.recentMeta', {
               author: row.authorName,
               changes: row.kinds.map((kind) => t(`dashboard.changes.${kind}`)).join(t('app.listSeparator')),
@@ -175,6 +186,23 @@ function RecentlyEditedPanel({ worldId, empty, revision, types, onOpen }: EntryL
         );
       });
     }}
+  />;
+}
+
+function NotCanonYetPanel({ worldId, revision, types, onOpen }: EntryLinks & { worldId: string; revision: number }) {
+  const load = useCallback((after?: string) => api.notCanonYet(worldId, after), [worldId]);
+  const result = useDashboardPages(load, revision);
+  return <DashboardList
+    section="notCanonYet"
+    result={result}
+    empty={t('dashboard.emptyNotCanonYet')}
+    renderRows={(rows) => rows.map((row) => (
+      <li className="dashboard-row" key={row.entryId}>
+        <DashboardEntryLink id={row.entryId} name={row.entryName} type={types.get(row.typeId)}
+          status={row.canonStatus} onOpen={onOpen} />
+        <span className="dashboard-muted dashboard-row-meta text-label wb-number">{formatRelative(row.updatedAt)}</span>
+      </li>
+    ))}
   />;
 }
 

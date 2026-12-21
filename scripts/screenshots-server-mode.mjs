@@ -54,7 +54,7 @@ export async function serverModeScreenshots({ launch, quit, shot, check, worldsD
   mkdirSync(userData);
   writeFileSync(join(userData, 'settings.json'), JSON.stringify({ authorName: 'Mara' }));
   const unpacked = join(worldsDir, 'server-mode-worlds');
-  const archive = fileURLToPath(new URL('../docs/abnahme/kethra-reach.zip', import.meta.url));
+  const archive = fileURLToPath(new URL('../docs/abnahme/kethra-reach-m10.zip', import.meta.url));
   execFileSync('unzip', ['-q', archive, '-d', unpacked]);
   const worldFolder = join(unpacked, 'Kethra Reach');
   const server = await launchServer(join(worldsDir, 'standalone-server'));
@@ -686,8 +686,9 @@ async function inlineImageClipboard({ page, app, button, dialog, check, shot, sw
 
 export async function proposeFamilyRename(page, newName = 'Ilya Corran') {
   await page.locator('.entry-title-button').click();
-  await page.locator('.entry-title-input').fill(newName);
-  await page.keyboard.press('Enter');
+  const input = page.locator('.entry-title-input');
+  await input.fill(newName);
+  await input.press('Enter');
   const dialog = page.getByRole('dialog', { name: 'Also rename family members?' });
   await dialog.waitFor();
   return dialog;

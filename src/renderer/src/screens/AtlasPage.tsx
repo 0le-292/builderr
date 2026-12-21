@@ -8,6 +8,7 @@ import { api, codeOf } from '../api/client';
 import { firstMap, mapPath, markerGroups, markerHasEnded, notOnMapYet } from '../atlas/layout';
 import { useAtlasViewport } from '../atlas/viewport';
 import { errorText, optionLabel, t, typeLabel } from '../i18n/i18n';
+import { isDiscarded, useCanonLists } from '../ui/CanonStatus';
 import { Button, Dialog, Icon, MenuItem, TypeIcon, TypeTag, useMenu, useScrollingClass } from '../ui/components';
 import { requestContextMenu } from '../ui/ContextMenu';
 import { QuickSwitcher } from './QuickSwitcher';
@@ -47,7 +48,7 @@ export function AtlasPage(props: Props) {
   const emptyRef = useScrollingClass<HTMLDivElement>(!!data && !data.map);
   useEffect(() => {
     let active = true;
-    void api.maps(world.id).then(async maps => {
+    void api.maps(world.id, placeId).then(async maps => {
       if (!active) return;
       maps.sort((a, b) => a.placeName.localeCompare(b.placeName, t('app.locale')));
       const map = placeId && maps.some(m => m.placeId === placeId)
@@ -133,6 +134,7 @@ export function AtlasPage(props: Props) {
     </div>
   </section>;
   const map = data.map;
+  const hiddenMarkers = confirmation ? confirmation.totalMarkerCount - confirmation.markers.length : 0;
   const name = map?.placeName ?? props.entries.find(entry => entry.id === placeId)?.name;
   const status = savingImage ? <div role="status" className="text-ui">{t('images.adding')}</div>
     : editError && !confirmation ? <div className="atlas-error text-ui" role="alert">{editError}</div> : null;
@@ -190,12 +192,13 @@ export function AtlasPage(props: Props) {
         <Button variant="danger" type="submit" disabled={disabled}>{t('atlas.removeMap')}</Button>
       </>}>
       <p>{t('atlas.removeMapBody', { place: confirmation.placeName, world: world.name })}</p>
+      {hiddenMarkers > 0 && <p>{t(hiddenMarkers === 1 ? 'atlas.removeMapHiddenOne' : 'atlas.removeMapHidden', { count: hiddenMarkers })}</p>}
       {editError && <p className="atlas-error" role="alert">{editError}</p>}
     </Dialog>, document.body)}
   </>;
 }
 
-/** Counts the Markers the Author sees. Markers of Entries in the Trash go too, Undo brings them back. */
+/** Counts the Markers the Author sees. Those of Discarded Entries and Entries in the Trash go too; the dialog names them apart. */
 const removeMapTitle = (count: number) =>
   count === 0 ? 'atlas.removeMapTitleNone' : count === 1 ? 'atlas.removeMapTitleOne' : 'atlas.removeMapTitle';
 
@@ -262,6 +265,7 @@ interface AtlasProps extends Pick<Props, 'world' | 'entries' | 'types' | 'tree' 
 
 function Atlas({ world, entries, types, tree, map, maps, revision, offline, highlight, onOpen, onMap, onChange,
   mapActionsDisabled, confirming, status, onReplace, onAskRemove }: AtlasProps) {
+  const canonLists = useCanonLists();
   const { placeId } = map;
   const size = mapVersionSize(map.image.width, map.image.height);
   const view = useAtlasViewport(size.width, size.height);
@@ -482,7 +486,7 @@ function Atlas({ world, entries, types, tree, map, maps, revision, offline, high
         </>}
       </aside>}
     </div>
-    {search && <QuickSwitcher entries={entries} types={types} label={t('atlas.add')}
+    {search && <QuickSwitcher entries={entries.filter(entry => !isDiscarded(canonLists, entry.canonStatus))} types={types} label={t('atlas.add')}
       matchLimit={entries.length} enterHint={t('atlas.choose')} onClose={() => setSearch(false)}
       onOpen={id => {
         setSearch(false);

@@ -8,12 +8,12 @@ import { createHmac, randomBytes } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import type { AppState, CreateWorldInput, RecentWorld, WorldInfo } from '../shared/api';
-import { APPEARANCE_TOGGLES, storedAccent, type AppearancePreferences } from '../shared/accent-colors';
+import { APPEARANCE_TOGGLES, DISCARDED_LIST_MODES, storedAccent, type AppearancePreferences } from '../shared/accent-colors';
 import { THEMES } from '../shared/design.generated';
 import { UUID_PATTERN } from '../shared/server-api';
 import { checkAuthorName } from '../shared/validation';
 import { AiAccess } from './ai-access';
-import { AppSettingsStore, validAiAccess, dashboardPreferences, placeTreeExpansion } from './app-settings';
+import { AppSettingsStore, validAiAccess, dashboardPreferences, placeTreeExpansion, storedCanonStatuses } from './app-settings';
 import type { AppUpdates } from './app-updates';
 import { localWritingAuthor } from './author-list';
 import { asUpdateInput, fail, onError, readJson } from './http';
@@ -131,6 +131,11 @@ export function createApp(options: ServerOptions) {
       patch.theme = theme;
     }
     if ('accent' in body) patch.accent = storedAccent(body.accent);
+    if ('discardedEntriesInLists' in body) {
+      const mode = DISCARDED_LIST_MODES.find((value) => value === body.discardedEntriesInLists);
+      if (!mode) return fail(c, 'invalid_input');
+      patch.discardedEntriesInLists = mode;
+    }
     for (const key of APPEARANCE_TOGGLES) {
       if (!(key in body)) continue;
       const value = body[key];
@@ -176,7 +181,11 @@ export function createApp(options: ServerOptions) {
       ? settings.get().layout.expandedPlaceTree
       : placeTreeExpansion(body.expandedPlaceTree);
     if (!expandedPlaceTree) return fail(c, 'invalid_input');
-    settings.setLayout({ sidebarOpen: body.sidebarOpen, panelOpen: body.panelOpen, expandedPlaceTree });
+    const canonStatuses = body.sidebarCanonStatuses === undefined
+      ? settings.get().layout.sidebarCanonStatuses
+      : storedCanonStatuses(body.sidebarCanonStatuses);
+    if (body.sidebarCanonStatuses !== undefined && canonStatuses === undefined) return fail(c, 'invalid_input');
+    settings.setLayout({ sidebarOpen: body.sidebarOpen, panelOpen: body.panelOpen, expandedPlaceTree, sidebarCanonStatuses: canonStatuses });
     return c.json(appState());
   });
 

@@ -6,6 +6,7 @@ import { useEffect, useMemo, useState } from 'react';
 import type { EntrySummary, EntryTypeInfo } from '../../../shared/api';
 import { findEntries } from '../../../shared/find-entries';
 import { t, typeLabel } from '../i18n/i18n';
+import { isDiscarded, ListCanonBadge, useCanonLists, visibleInLists } from '../ui/CanonStatus';
 import { Icon, Keys, Marked, TypeIcon, useScrollingClass } from '../ui/components';
 
 const SHOWN = 8;
@@ -29,17 +30,19 @@ export function QuickSwitcher({
   const [query, setQuery] = useState('');
   const [active, setActive] = useState(0);
   const q = query.trim();
+  const canonLists = useCanonLists();
 
   const rows = useMemo<Row[]>(() => {
+    const visible = visibleInLists(entries, canonLists);
     const matches = q
-      ? findEntries(entries, q, matchLimit)
-      : [...entries]
+      ? findEntries(visible, q, matchLimit)
+      : [...visible]
           .sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : -1))
           .slice(0, SHOWN)
           .map((entry) => ({ entry, alias: null }));
     const found: Row[] = matches.map((m) => ({ kind: 'entry', entry: m.entry, alias: m.alias }));
     return q && onSearchTexts ? [...found, { kind: 'texts' }] : found;
-  }, [entries, matchLimit, onSearchTexts, q]);
+  }, [entries, matchLimit, onSearchTexts, q, canonLists]);
 
   const listRef = useScrollingClass<HTMLUListElement>(rows.some(row => row.kind === 'entry'));
 
@@ -52,7 +55,7 @@ export function QuickSwitcher({
     };
   }, [before]);
 
-  useEffect(() => setActive(0), [q]);
+  useEffect(() => setActive(0), [q, rows.length]);
   useEffect(() => {
     listRef.current?.querySelector('.is-active')?.scrollIntoView({ block: 'nearest' });
   }, [active]);
@@ -117,6 +120,7 @@ export function QuickSwitcher({
                     aria-selected={i === active}
                     className={`wb-suggest-item${i === active ? ' is-active' : ''}`}
                     data-entry-id={r.entry.id}
+                    data-discarded={isDiscarded(canonLists, r.entry.canonStatus) || undefined}
                     onMouseEnter={() => setActive(i)}
                     onMouseDown={(e) => {
                       e.preventDefault();
@@ -128,6 +132,7 @@ export function QuickSwitcher({
                     <span className="wb-suggest-name">
                       <Marked text={r.entry.name} words={r.alias ? [] : words} />
                     </span>
+                    <ListCanonBadge status={r.entry.canonStatus} lists={canonLists} />
                     {r.alias && (
                       <span className="wb-suggest-alias text-caption">
                         <Marked text={r.alias} words={words} />

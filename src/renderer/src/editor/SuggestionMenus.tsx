@@ -7,6 +7,7 @@ import type { SuggestionProps } from '@tiptap/suggestion';
 import type { EntrySummary, EntryTypeInfo } from '../../../shared/api';
 import { findEntries, fold, matchRange } from '../../../shared/find-entries';
 import { t, typeLabel } from '../i18n/i18n';
+import { isDiscarded, ListCanonBadge, type CanonListPreferences } from '../ui/CanonStatus';
 import { Icon, Keys, TypeIcon } from '../ui/components';
 import type { IconName } from '../ui/icons';
 import { useEditorWorld } from './world';
@@ -65,11 +66,15 @@ export type EntryChoice = { kind: 'entry'; entry: EntrySummary; alias: string | 
 export const CLOSE_BRACKETS = ']]';
 
 /** Shared name/Alias search and create row for Mention and Relation pickers. */
-export function suggestEntries(list: EntrySummary[], query: string): EntryChoice[] {
+export function suggestEntries(list: EntrySummary[], query: string, canonLists?: CanonListPreferences | null): EntryChoice[] {
   const name = query.trim();
-  const found = name
-    ? findEntries(list, name)
-    : [...list].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, 8).map((entry) => ({ entry, alias: null }));
+  const match = (entries: EntrySummary[], limit: number) => name
+    ? findEntries(entries, name, limit)
+    : [...entries].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, limit).map((entry) => ({ entry, alias: null }));
+  const found = match(canonLists ? list.filter((entry) => !isDiscarded(canonLists, entry.canonStatus)) : list, 8);
+  if (canonLists?.discardedEntriesInLists === 'dimmed' && found.length < 8) {
+    found.push(...match(list.filter((entry) => isDiscarded(canonLists, entry.canonStatus)), 8 - found.length));
+  }
   const choices: EntryChoice[] = found.map((match) => ({ kind: 'entry', ...match }));
   if (name && !list.some((e) => fold(e.name) === fold(name))) choices.push({ kind: 'create', name });
   return choices;
@@ -79,7 +84,7 @@ export const EntrySuggestList = forwardRef<KeyHandler, SuggestionProps<EntryChoi
   { items, query, command },
   ref,
 ) {
-  const { types } = useEditorWorld();
+  const { types, canonLists } = useEditorWorld();
   const brackets = query.endsWith(CLOSE_BRACKETS);
   return (
     <EntrySuggestionList
@@ -88,6 +93,7 @@ export const EntrySuggestList = forwardRef<KeyHandler, SuggestionProps<EntryChoi
       query={brackets ? query.slice(0, -CLOSE_BRACKETS.length) : query}
       command={command}
       types={types}
+      canonLists={canonLists}
       accept={brackets}
     />
   );
@@ -100,11 +106,12 @@ interface EntrySuggestionProps {
   types: Map<string, EntryTypeInfo>;
   /** In the editor, typing the closing brackets chooses the active row. */
   accept?: boolean;
+  canonLists?: CanonListPreferences | null;
   inDialog?: boolean;
 }
 
 export const EntrySuggestionList = forwardRef<KeyHandler, EntrySuggestionProps>(function EntrySuggestionList(
-  { items, query, command, types, accept, inDialog },
+  { items, query, command, types, accept, inDialog, canonLists },
   ref,
 ) {
   const { active, setActive, onKeyDown } = useListKeys(items.length, (i) => items[i] && command(items[i]), query);
@@ -125,11 +132,13 @@ export const EntrySuggestionList = forwardRef<KeyHandler, EntrySuggestionProps>(
           {entries.map(({ c, i }) => {
             const type = types.get(c.entry.typeId);
             return (
-              <Option key={c.entry.id} active={i === active} onHover={() => setActive(i)} onPick={() => command(c)} className="wb-suggest-item">
+              <Option key={c.entry.id} active={i === active} onHover={() => setActive(i)} onPick={() => command(c)} className="wb-suggest-item"
+                discarded={isDiscarded(canonLists, c.entry.canonStatus)}>
                 {type && <TypeIcon type={type.baseType} />}
                 <span className="wb-suggest-name">
                   <Highlight text={c.entry.name} query={c.alias ? '' : query} />
                 </span>
+                <ListCanonBadge status={c.entry.canonStatus} lists={canonLists ?? null} />
                 {c.alias && (
                   <span className="wb-suggest-alias text-caption">
                     <Highlight text={c.alias} query={query} />
@@ -166,15 +175,17 @@ interface OptionProps {
   onPick: () => void;
   className: string;
   as?: 'li' | 'div';
+  discarded?: boolean;
   children: ReactNode;
 }
 
-function Option({ active, onHover, onPick, className, as = 'li', children }: OptionProps) {
+function Option({ active, onHover, onPick, className, as = 'li', children, discarded }: OptionProps) {
   const Tag = as;
   return (
     <Tag
       role="option"
       aria-selected={active}
+      data-discarded={discarded || undefined}
       className={`${className}${active ? ' is-active' : ''}`}
       onMouseEnter={onHover}
       // mousedown, not click: the editor must not lose its selection first.

@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 
 export async function appearanceScreenshots({ launch, quit, shot, check, openSettings, worldsDir }) {
   const extracted = join(worldsDir, 'appearance');
-  const archive = fileURLToPath(new URL('../docs/abnahme/kethra-reach.zip', import.meta.url));
+  const archive = fileURLToPath(new URL('../docs/abnahme/kethra-reach-m10.zip', import.meta.url));
   execFileSync('unzip', ['-q', archive, '-d', extracted]);
   const world = { name: 'Kethra Reach', path: join(extracted, 'Kethra Reach') };
   const profile = join(extracted, 'profile');

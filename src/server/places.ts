@@ -13,16 +13,25 @@ const names = new Intl.Collator(en.app.locale, { sensitivity: 'base', numeric: t
 
 type PlaceRelationRow = TimeSpanRow & { id: string; sourceId: string; targetId: string };
 
+interface PlaceTreeOptions {
+  /** The Place a page is about: shown even when Discarded. */
+  keep?: string;
+  /** For the sidebar, which hides or dims Discarded Places itself. */
+  includeDiscarded?: boolean;
+}
+
 /**
- * Every Place with its current parent. Discarded Places stay out (M12), except `keep`, the Place a page is about.
- * Places inside a Discarded Place move up to the top.
+ * Every Place with its current parent. Discarded Places stay out (M12); Places inside one move up to the
+ * next Place that is shown, or to the top.
  */
-export function placeTree(db: WorldDb, present: WorldDate, keep: string | null = null): PlaceTreeEntry[] {
-  const places = db.prepare(`
-    SELECT e.id, e.name, NULL AS parentId
+export function placeTree(db: WorldDb, present: WorldDate, { keep, includeDiscarded = false }: PlaceTreeOptions = {}): PlaceTreeEntry[] {
+  const rows = db.prepare(`
+    SELECT e.id, e.name, (? OR e.id = ? OR ${notDiscarded('e')}) AS shown
     FROM entry e JOIN entry_type t ON t.id = e.type_id
-    WHERE e.trashed_at IS NULL AND t.base_type = 'place' AND (e.id = ? OR ${notDiscarded('e')})
-  `).all(keep) as unknown as PlaceTreeEntry[];
+    WHERE e.trashed_at IS NULL AND t.base_type = 'place'
+  `).all(Number(includeDiscarded), keep ?? null) as unknown as Array<{ id: string; name: string; shown: number }>;
+  const shownIds = new Set(rows.filter((row) => row.shown).map((row) => row.id));
+  const places: PlaceTreeEntry[] = rows.map(({ id, name }) => ({ id, name, parentId: null }));
   places.sort((a, b) => names.compare(a.name, b.name) || a.id.localeCompare(b.id));
   const byId = new Map(places.map((place) => [place.id, place]));
   const locations = db.prepare(`
@@ -62,7 +71,13 @@ export function placeTree(db: WorldDb, present: WorldDate, keep: string | null =
     }
     for (const id of path) visited.add(id);
   }
-  return places;
+
+  const parents = new Map(places.map((place) => [place.id, place.parentId]));
+  const shown = places.filter((place) => shownIds.has(place.id));
+  for (const place of shown) {
+    while (place.parentId && !shownIds.has(place.parentId)) place.parentId = parents.get(place.parentId) ?? null;
+  }
+  return shown;
 }
 
 export function atlasPlaceTree(db: WorldDb, present: WorldDate) {
@@ -76,7 +91,7 @@ export function atlasPlaceTree(db: WorldDb, present: WorldDate) {
 }
 
 export function placeOverview(db: WorldDb, present: WorldDate, entryId: string): PlaceOverviewData {
-  const places = placeTree(db, present, entryId);
+  const places = placeTree(db, present, { keep: entryId });
   const byId = new Map(places.map((place) => [place.id, place]));
   const root = byId.get(entryId);
   if (!root) throw new WorldError('entry_not_found');

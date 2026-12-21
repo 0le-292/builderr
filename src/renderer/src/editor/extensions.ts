@@ -140,8 +140,20 @@ function mentionTrigger(world: RefObject<EditorWorld>, char: '@' | '[['): Mentio
       if (match && char === '@' && /\s/.test(match.query) && findEntries(candidates(), match.query, 1).length === 0) return null;
       return match;
     },
-    items: ({ query }) =>
-      suggestEntries(candidates(), query.endsWith(CLOSE_BRACKETS) ? query.slice(0, -CLOSE_BRACKETS.length) : query),
+    items: ({ query }) => {
+      const list = candidates();
+      const { canonLists } = world.current;
+      const closing = char === '[[' && query.endsWith(CLOSE_BRACKETS);
+      const name = closing ? query.slice(0, -CLOSE_BRACKETS.length) : query;
+      // Closing brackets must not link a partial match just because an exact hit was demoted or hidden.
+      if (closing && canonLists) {
+        const [best] = findEntries(list, name, 1);
+        if (best?.entry.canonStatus === 'discarded' && fold(best.alias ?? best.entry.name) === fold(name.trim())) {
+          return canonLists.discardedEntriesInLists === 'hidden' ? [] : [{ kind: 'entry', ...best }];
+        }
+      }
+      return suggestEntries(list, name, canonLists);
+    },
     command: ({ editor, range, props }) => {
       if (props.kind === 'entry') return insertMention(editor, range, props.entry.id, char);
       // A new Entry needs a type: the "New entry" dialog asks for it. The typed text stays until then.

@@ -18,6 +18,8 @@
     "removeMapTitleOne": "Remove map and its 1 marker?",
     "removeMapTitleNone": "Remove map?",
     "removeMapBody": "This removes the map from {place}. The entries stay in {world}. You can undo this.",
+    "removeMapHidden": "This also removes {count} hidden markers of discarded or trashed entries.",
+    "removeMapHiddenOne": "This also removes 1 hidden marker of a discarded or trashed entry.",
     "removeMapChanged": "The map has changed. Open Remove map again to review what will be removed",
     "mapRemoved": "Removed map of {name}",
     "open": "Open",
@@ -50,7 +52,17 @@
     "idea": "Idea",
     "draft": "Draft",
     "canon": "Canon",
-    "discarded": "Discarded"
+    "discarded": "Discarded",
+    "current": "Canon Status: {status}",
+    "use": "Use Canon Status",
+    "worldHint": "When off, Canon Status is hidden for everyone. Existing values are kept and new entries start as Canon.",
+    "newEntries": "New entries start as",
+    "all": "All",
+    "none": "None",
+    "filter": "Filter by Canon Status",
+    "selectedCount": "{count} of {total}",
+    "resetFilter": "Reset filter",
+    "changed": "Canon Status changed to {status}"
   },
   "mirror": {
     "notice": "Read only. Builderr is the source of truth.",
@@ -181,7 +193,8 @@
     "emptyMany": "Permanently delete all {count} entries in the trash and their relations?",
     "irreversible": "This cannot be undone.",
     "cancel": "Cancel",
-    "retry": "Retry"
+    "retry": "Retry",
+    "hidden": "Some entries are hidden by Appearance"
   },
   "titleBar": {
     "label": "Title bar",
@@ -207,7 +220,8 @@
       "activityCalendar": "Activity calendar",
       "counts": "World statistics",
       "whosHere": "Who’s here",
-      "needsWork": "Needs work"
+      "needsWork": "Needs work",
+      "notCanonYet": "Not canon yet"
     },
     "emptyWorld": "This world has no entries yet",
     "emptyRecent": "No edits to show yet",
@@ -249,7 +263,8 @@
       "monday": "Mon",
       "wednesday": "Wed",
       "friday": "Fri"
-    }
+    },
+    "emptyNotCanonYet": "No ideas or drafts yet"
   },
   "appearance": {
     "title": "Appearance",
@@ -282,8 +297,12 @@
     "toggles": {
       "coloredTypeIcons": "Colored type icons",
       "underlineEntryNames": "Underline entry names",
-      "dashboardSectionFrames": "Frames around sections"
-    }
+      "dashboardSectionFrames": "Frames around sections",
+      "showCanonStatusInLists": "Show Canon Status in lists"
+    },
+    "discardedEntries": "Discarded entries in lists",
+    "dimmed": "Dimmed",
+    "hidden": "Hidden"
   },
   "updates": {
     "title": "Updates",
@@ -703,7 +722,8 @@
     "entry_changed_offline": "Someone else changed this entry meanwhile. Your text was saved as a revision.",
     "entry_trashed": "This entry was moved to the Trash meanwhile. Your text was kept as a revision.",
     "canon_status_disabled": "This world no longer uses Canon Status.",
-    "no_connection": "This needs a connection to the server."
+    "no_connection": "This needs a connection to the server.",
+    "canon_status_changed": "The Canon Status changed in the meantime. Reopen the entry and try again."
   },
   "fields": {
     "gender": "Gender",

@@ -74,7 +74,7 @@ Danach: Codex-Review über `m12`, Abschluss-Review durch Claude, Abnahme durch d
 - **Neuer Eintrag**: Ist das System an, bekommt er `newEntryCanonStatus`. Ist es aus, bekommt er `canon`. Das gilt für jeden Weg, einen Eintrag anzulegen (Dialog, Vorschlagsliste im Editor, Family-Tree- und Strukturansichten).
 - **Ändern**: eigene Route für den Canon Status eines Entry. Braucht Schreibrecht und den Edit Lock des Eintrags wie andere Änderungen, setzt „zuletzt geändert von“, schreibt einen Change-Log-Eintrag `canon_status` mit altem und neuem Wert, geht über die Live Connection an alle verbundenen Programme und lässt sich per Undo zurücknehmen. Bei ausgeschaltetem System lehnt der Server die Änderung ab.
 - **Welt-Settings**: „Use Canon Status“ und „New entries start as“ darf ändern, wer die übrigen Welt-Einstellungen ändern darf. Änderung erscheint als `settings` im Change Log.
-- **Schnittstellen-Nummer** steigt von 7 auf 8, weil sich Entries und Welt-Einstellungen ändern.
+- **Schnittstellen-Nummer** steigt von 7 auf 8, weil sich Entries und Welt-Einstellungen ändern. **Nachtrag aus dem Abschluss-Review (21.12.2026):** mit der Oberfläche steigt sie auf 9. M12.1 kam mit PR #233 vorab nach `main`, Version 0.5.62 trägt deshalb schon die 8, zeigt den Canon Status aber nirgends an. Ohne neue Nummer ließe sich ein solches Programm weiter mit dem fertigen Server verbinden und würde neue Entries unbemerkt als Draft anlegen.
 
 ### Wo Discarded fehlt (M12.1)
 

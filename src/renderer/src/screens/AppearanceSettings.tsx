@@ -1,5 +1,5 @@
 import { useId, useState, type CSSProperties } from 'react';
-import { APPEARANCE_TOGGLES, accentColors, accentHex, parseAccentHex, type Accent, type AppearancePreferences } from '../../../shared/accent-colors';
+import { APPEARANCE_TOGGLES, DISCARDED_LIST_MODES, accentColors, accentHex, parseAccentHex, type Accent, type AppearancePreferences } from '../../../shared/accent-colors';
 import { ACCENT_CHOICES, THEMES, THEME_PREVIEW } from '../../../shared/design.generated';
 import { t } from '../i18n/i18n';
 import { Button, Checkbox, Icon, Input } from '../ui/components';
@@ -7,10 +7,11 @@ import { SettingsRow } from '../ui/SettingsRow';
 
 interface Props {
   appearance: AppearancePreferences;
+  canonStatusEnabled: boolean;
   onSave: (patch: Partial<AppearancePreferences>) => Promise<void>;
 }
 
-export function AppearanceSettings({ appearance, onSave }: Props) {
+export function AppearanceSettings({ appearance, canonStatusEnabled, onSave }: Props) {
   const { theme, accent } = appearance;
   const [editingCustom, setEditingCustom] = useState(false);
   const [hexDraft, setHexDraft] = useState<string | null>(null);
@@ -143,10 +144,23 @@ export function AppearanceSettings({ appearance, onSave }: Props) {
         )}
       </SettingsRow>
       <div className="appearance-toggles">
-        {APPEARANCE_TOGGLES.map((key) => (
+        {APPEARANCE_TOGGLES.filter((key) => key !== 'showCanonStatusInLists').map((key) => (
           <SettingsRow key={key} label={t(`appearance.toggleGroups.${key}`)}>
-            <Checkbox label={t(`appearance.toggles.${key}`)} checked={appearance[key]}
-              onChange={(checked) => void save({ [key]: checked })} />
+            <div className="appearance-toggle-stack">
+              <Checkbox label={t(`appearance.toggles.${key}`)} checked={appearance[key]}
+                onChange={(checked) => void save({ [key]: checked })} />
+              {key === 'underlineEntryNames' && canonStatusEnabled && <>
+                <Checkbox label={t('appearance.toggles.showCanonStatusInLists')} checked={appearance.showCanonStatusInLists}
+                  onChange={(showCanonStatusInLists) => void save({ showCanonStatusInLists })} />
+                <div className="canon-list-mode text-ui" role="group" aria-label={t('appearance.discardedEntries')}>
+                  <span>{t('appearance.discardedEntries')}</span>
+                  {DISCARDED_LIST_MODES.map((mode) => (
+                    <Button key={mode} size="sm" aria-pressed={appearance.discardedEntriesInLists === mode}
+                      onClick={() => void save({ discardedEntriesInLists: mode })}>{t(`appearance.${mode}`)}</Button>
+                  ))}
+                </div>
+              </>}
+            </div>
           </SettingsRow>
         ))}
       </div>

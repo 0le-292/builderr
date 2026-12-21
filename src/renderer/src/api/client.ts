@@ -11,6 +11,7 @@ import type {
   ApiErrorBody,
   ApiErrorDetails,
   AppState,
+  CanonStatus,
   CreateEntryInput,
   CreateWorldInput,
   EntryConnections,
@@ -52,7 +53,7 @@ import type {
   WorldTypes,
 } from '../../../shared/api';
 import type {
-  ActivityCalendar, CalendarMonths, DashboardCounts, DashboardPage, DashboardPreferences, NeedsWork, RecentlyEdited,
+  ActivityCalendar, CalendarMonths, DashboardCounts, DashboardPage, DashboardPreferences, NeedsWork, NotCanonYet, RecentlyEdited,
 } from '../../../shared/dashboard';
 import type { FamilyMember, FamilyRename, FamilyRenameResult } from '../../../shared/family-name';
 import type { TimeSpan } from '../../../shared/time-span';
@@ -149,6 +150,8 @@ export const api = {
   setDashboard: (dashboard: DashboardPreferences) => call<AppState>('PUT', '/api/app/dashboard', dashboard),
   recentlyEdited: (world: string, after = '') =>
     call<DashboardPage<RecentlyEdited>>('GET', `/api/worlds/${world}/dashboard/recently-edited${after ? `?after=${encodeURIComponent(after)}` : ''}`),
+  notCanonYet: (world: string, after = '') =>
+    call<DashboardPage<NotCanonYet>>('GET', `/api/worlds/${world}/dashboard/not-canon-yet${after ? `?after=${encodeURIComponent(after)}` : ''}`),
   activityCalendar: (world: string, months: CalendarMonths) => {
     const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
     const query = new URLSearchParams({ months: String(months), timeZone });
@@ -170,10 +173,13 @@ export const api = {
 
   types: (world: string) => call<WorldTypes>('GET', `/api/worlds/${world}/types`),
   entries: (world: string) => call<EntrySummary[]>('GET', `/api/worlds/${world}/entries`),
-  placeTree: (world: string) => call<PlaceTreeEntry[]>('GET', `/api/worlds/${world}/place-tree`),
+  placeTree: (world: string, includeDiscarded = false) => call<PlaceTreeEntry[]>('GET', `/api/worlds/${world}/place-tree${includeDiscarded ? '?includeDiscarded=1' : ''}`),
   placeOverview: (world: string, id: string) => call<PlaceOverviewData>('GET', `/api/worlds/${world}/entries/${id}/place-overview`),
-  search: (world: string, query: string) => call<SearchResult>('GET', `/api/worlds/${world}/search?q=${encodeURIComponent(query)}`),
+  search: (world: string, query: string, hideDiscarded: boolean) =>
+    call<SearchResult>('GET', `/api/worlds/${world}/search?q=${encodeURIComponent(query)}${hideDiscarded ? '&hideDiscarded=1' : ''}`),
   entry: (world: string, id: string) => call<EntryDetail>('GET', `/api/worlds/${world}/entries/${id}`),
+  setCanonStatus: (world: string, id: string, canonStatus: CanonStatus, expected: CanonStatus) =>
+    call<EntryDetail>('PUT', `/api/worlds/${world}/entries/${id}/canon-status`, { canonStatus, expected }),
   uploadImage: async (world: string, file: File) => {
     if (file.size > IMAGE_MAX_BYTES) throw new ApiError('image_too_large');
     return call<ImageFile>('POST', `/api/worlds/${world}/images?name=${encodeURIComponent(file.name)}`, file);
@@ -266,8 +272,9 @@ export const api = {
     call<EntryConnections>('GET', `/api/worlds/${world}/entries/${entry}/connections`),
   addReference: (world: string, entry: string, field: string, input: NewReferenceInput) =>
     call<RelationInfo>('POST', `/api/worlds/${world}/entries/${entry}/fields/${field}/references`, input),
-  network: (world: string, entry: string, mentions: boolean) =>
-    call<EntryNeighborhood>('GET', `/api/worlds/${world}/entries/${entry}/network${mentions ? '?mentions=1' : ''}`),
+  /** `root`: the Entry whose Network is shown, `entry` is unfolded in it. */
+  network: (world: string, root: string, entry: string, mentions: boolean) =>
+    call<EntryNeighborhood>('GET', `/api/worlds/${world}/entries/${entry}/network?root=${root}${mentions ? '&mentions=1' : ''}`),
   /** The Timeline (M3.2), with what to mark for `highlight` when given. */
   timeline: (world: string, highlight: string | null) =>
     call<Timeline>('GET', `/api/worlds/${world}/timeline${highlight ? `?highlight=${encodeURIComponent(highlight)}` : ''}`),
@@ -281,7 +288,9 @@ export const api = {
   restoreRelation: (world: string, relation: RelationInfo) => call<RelationInfo>('POST', `/api/worlds/${world}/relations/restore`, { relation }),
 
   // Maps and Markers (M10.1). Markers take no Edit Lock; Add map, Replace image and Remove map do.
-  maps: (world: string) => call<MapSummary[]>('GET', `/api/worlds/${world}/maps`),
+  /** `keep`: a Place whose Map is listed even when the Place is Discarded. */
+  maps: (world: string, keep: string | null = null) =>
+    call<MapSummary[]>('GET', `/api/worlds/${world}/maps${keep ? `?keep=${keep}` : ''}`),
   map: (world: string, place: string) => call<MapDetail>('GET', `/api/worlds/${world}/maps/${place}`),
   /** Up to 8192 px, for zoom levels from about 100 % screen size (spec M10). */
   mapImageUrl: (world: string, id: string) => `${base}/api/worlds/${world}/images/${encodeURIComponent(id)}?map=1`,

@@ -70,6 +70,8 @@ export interface LayoutPrefs {
   panelOpen: boolean;
   /** The Places group ('place') and the IDs of expanded Places. */
   expandedPlaceTree: string[];
+  /** Null follows Appearance. An explicit selection can include Discarded in the sidebar. */
+  sidebarCanonStatuses?: CanonStatus[] | null;
 }
 
 export interface CreateWorldInput {
@@ -97,10 +99,6 @@ export type CanonStatus = (typeof CANON_STATUSES)[number];
 /** "New entries start as": a new Entry is never Discarded. */
 export const NEW_ENTRY_CANON_STATUSES = ['idea', 'draft', 'canon'] as const;
 export type NewEntryCanonStatus = (typeof NEW_ENTRY_CANON_STATUSES)[number];
-
-export interface SetCanonStatusInput {
-  canonStatus: CanonStatus;
-}
 
 // --- Entries (M1.2) ------------------------------------------------------------
 
@@ -902,6 +900,7 @@ export const ERROR_CODES = [
   'entry_changed_offline',
   'entry_trashed',
   // Canon Status (M12).
+  'canon_status_changed',
   'canon_status_disabled',
   'no_connection',
   'internal',

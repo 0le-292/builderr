@@ -107,6 +107,18 @@ describe('Changing the Canon Status', () => {
       .toMatchObject({ entryId: ilya.id, authorName: 'Tarin', kinds: ['canon_status'] });
   });
 
+  it('rejects stale changes and Undo without overwriting the current Canon Status', async () => {
+    const s = await worldServer();
+    const ilya = await s.create('Ilya');
+    const route = `${s.base}/entries/${ilya.id}/canon-status`;
+    await setStatus(s, ilya.id, 'idea');
+    const result = await s.call('PUT', route, { canonStatus: 'draft', expected: 'canon' });
+    expect(result.status).toBe(409);
+    expect(result.body.error.code).toBe('canon_status_changed');
+    expect((await s.call('GET', `${s.base}/entries/${ilya.id}`)).body.canonStatus).toBe('idea');
+    expect((await s.call('PUT', route, { canonStatus: 'canon', expected: 'idea' })).body.canonStatus).toBe('canon');
+  });
+
   it('accepts only the four values, and only for Entries outside the Trash', async () => {
     const s = await worldServer();
     const ilya = await s.create('Ilya');
@@ -213,6 +225,8 @@ describe('Discarded Entries in the views', () => {
 
     expect(names((await get(s, `/entries/${w.ilya.id}/family-tree`)).entries)).toEqual(['Ilya', 'Orla']);
     expect(names(await get(s, '/place-tree'))).toEqual(['Kethra IV', 'Kethra System']);
+    const sidebar = await get(s, '/place-tree?includeDiscarded=1');
+    expect(sidebar).toContainEqual(expect.objectContaining({ id: w.wreck.id, parentId: w.system.id }));
     const overview = await get(s, `/entries/${w.system.id}/place-overview`);
     expect(overview.inside.flatMap((g: { places: Array<{ entry: { name: string } }> }) => g.places.map((p) => p.entry.name))).toEqual(['Kethra IV']);
     expect(names((await get(s, `/entries/${w.empire.id}/structure`)).entries)).toEqual(['Empire', 'Guild']);
@@ -253,8 +267,36 @@ describe('Discarded Entries in the views', () => {
     expect(names((await get(s, `/maps/${w.system.id}`)).markers.map((m: { entryName: string }) => ({ name: m.entryName })))).toEqual(['Kethra IV']);
     expect(await get(s, '/maps')).toEqual([expect.objectContaining({ placeName: 'Kethra System', markerCount: 1 })]);
     expect((await get(s, `/entries/${w.ghost.id}/markers`))).toEqual([]);
-    // The Map of a Discarded Place still opens from its page.
+    // The Map of a Discarded Place still opens from its page: the list the page asks for includes it.
     expect((await get(s, `/maps/${w.wreck.id}`)).placeName).toBe('Wreck');
+    expect((await get(s, `/maps?keep=${w.wreck.id}`)).map((m: { placeName: string }) => m.placeName)).toEqual(['Kethra System', 'Wreck']);
+  });
+
+  it('are folded in a Network that had them unfolded before, but stay in their own', async () => {
+    const w = await discardedWorld();
+    const { s } = w;
+    // Ilya's Network was left with Ghost unfolded; then Ghost became Discarded.
+    const unfolded = await s.call('GET', `${s.base}/entries/${w.ghost.id}/network?root=${w.ilya.id}`);
+    expect(unfolded.status).toBe(404);
+    expect(unfolded.body.error.code).toBe('entry_not_found');
+    // Ghost's own Network keeps Ghost, also around an unfolded neighbor.
+    expect(names((await get(s, `/entries/${w.ilya.id}/network?root=${w.ghost.id}`)).entries)).toEqual(['Ghost', 'Ilya', 'Orla']);
+    await settings(s, { canonStatusEnabled: false });
+    expect(names((await get(s, `/entries/${w.ghost.id}/network?root=${w.ilya.id}`)).entries)).toEqual(['Ghost', 'Ilya']);
+  });
+
+  it('pass the Places inside them on to the next Place that is shown', async () => {
+    const w = await discardedWorld();
+    const { s } = w;
+    const catalog = (await s.call('GET', `${s.base}/relation-types`)).body as { types: Array<{ id: string; key: string }> };
+    const typeId = catalog.types.find((t) => t.key === 'located-in')!.id;
+    const dock = await s.create('Dock', 'place');
+    expect((await s.call('POST', `${s.base}/relations`, { typeId, sourceId: dock.id, targetId: w.wreck.id })).status).toBe(201);
+    expect(await get(s, '/place-tree')).toContainEqual(expect.objectContaining({ id: dock.id, parentId: w.system.id }));
+    const inside = async (id: string) => (await get(s, `/entries/${id}/place-overview`)).inside
+      .flatMap((g: { places: Array<{ entry: { name: string }; parent: { name: string } }> }) => g.places.map((p) => [p.entry.name, p.parent.name]));
+    expect((await inside(w.system.id)).sort()).toEqual([['Dock', 'Kethra System'], ['Kethra IV', 'Kethra System']]);
+    expect(await inside(w.wreck.id)).toEqual([['Dock', 'Wreck']]);
   });
 
   it('are left out of Needs Work and the counts, and "Not canon yet" lists Ideas and Drafts', async () => {

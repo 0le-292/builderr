@@ -249,7 +249,7 @@ function LoadedNetwork({ worldId, rootId, types, memory, revision, onOpenEntry }
       const key = partKey(id, filter.mentions, revision);
       if (requested.current.has(key)) continue;
       requested.current.add(key);
-      api.network(worldId, id, filter.mentions).then(
+      api.network(worldId, rootId, id, filter.mentions).then(
         (part) => {
           if (!alive.current) return;
           setParts((current) => {
@@ -260,7 +260,7 @@ function LoadedNetwork({ worldId, rootId, types, memory, revision, onOpenEntry }
         (err) => {
           requested.current.delete(key);
           if (!alive.current) return;
-          // An unfolded neighbor that went to the Trash meanwhile is simply folded again.
+          // An unfolded neighbor that went to the Trash or was Discarded meanwhile is simply folded again.
           if (id !== rootId && codeOf(err) === 'entry_not_found') setUnfolded((list) => list.filter((x) => x !== id));
           else setError(errorText(codeOf(err)));
         },
