@@ -231,7 +231,8 @@ describe('Change Log', () => {
       [null, 'create'], [entry.id, 'create'], [target.id, 'create'], [entry.id, 'rename'], [entry.id, 'alias'],
       [entry.id, 'field'], [entry.id, 'text'], [entry.id, 'image'], [entry.id, 'image'], [entry.id, 'relation'],
       [target.id, 'relation'], [entry.id, 'trash'], [entry.id, 'restore'], [null, 'settings'], [null, 'settings'],
-      [entry.id, 'trash'], [entry.id, 'delete_forever'],
+      // The Relation goes with the Entry: a row for the one that stays.
+      [entry.id, 'trash'], [target.id, 'relation'], [entry.id, 'delete_forever'],
     ]);
     expect(logs.every((row) => row.author_id === actor && Number.isFinite(Date.parse(String(row.changed_at))))).toBe(true);
     expect(db.prepare('SELECT id FROM entry_revision WHERE entry_id = ?').all(entry.id)).toEqual([]);

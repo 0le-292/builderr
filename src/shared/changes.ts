@@ -21,17 +21,21 @@ export interface LoggedRelationType {
 }
 export type LoggedRelation = Pick<RelationInfo, 'certainty' | 'role' | 'parentage' | 'timeSpan'>;
 
-/** What the World file keeps as JSON in `change_log.details`. Never change the meaning of a stored part. */
+/**
+ * What the World file keeps as JSON in `change_log.details`. Never change the meaning of a stored part.
+ * `indirect`: a Field changed along with something else, not on the Entry's page: its option was deleted in the
+ * settings, or the Entry came back from the Trash. That can happen while another Author writes in the Entry.
+ */
 export type StoredChangeDetails =
   | { type: 'name'; old: string; new: string }
   | { type: 'aliases'; old: string[]; new: string[] }
   /** Lifespan, Existence or Event date. Null: Undated. */
   | { type: 'time'; time: EntryTimeRules['title']; old: TimeSpan | null; new: TimeSpan | null }
   /** Null: empty. */
-  | { type: 'field_value'; field: LoggedField; old: LoggedFieldValue | null; new: LoggedFieldValue | null }
+  | { type: 'field_value'; field: LoggedField; old: LoggedFieldValue | null; new: LoggedFieldValue | null; indirect?: true }
   | { type: 'field_added'; field: LoggedField }
   /** An Extra Field got another name or unit. */
-  | { type: 'field_changed'; old: LoggedField; new: LoggedField }
+  | { type: 'field_changed'; old: LoggedField; new: LoggedField; indirect?: true }
   /** `old` is its last value. */
   | { type: 'field_deleted'; field: LoggedField; old: LoggedFieldValue | null }
   /** `old` null: added. `new` null: deleted. `entry` is the other end. */
@@ -49,7 +53,10 @@ export interface RevisionSummary {
   savedAt: string;
   /** False: "Not applied". The server only rescued it, it never was the Entry's text. */
   applied: boolean;
-  /** The Entry's text right now. */
+  /**
+   * The last applied one, so the Entry's text right now. Only a last name that a Delete Forever
+   * before M11 put into the text can be missing here, until the next Restore.
+   */
   current: boolean;
   /** Set when Restore made this Revision. */
   restoredFrom: { id: number; savedAt: string } | null;

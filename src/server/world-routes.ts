@@ -47,7 +47,7 @@ import { EntryViewStore } from './entry-views';
 import { familyMembers, renameFamily, type FamilySession } from './family-name';
 import { asFamilyTreeView, familyTree } from './family-tree';
 import { fail, readJson } from './http';
-import { linkSuggestion, notLinked, unlink } from './link-suggestions';
+import { linkWord, notLinked, unlinkWord } from './link-suggestions';
 import { ensureMapVersion, readImageFile, saveImageFile, type ImageVariant } from './image-files';
 import { MapStore } from './map-store';
 import { neighborhood } from './network';
@@ -99,10 +99,10 @@ export function worldContentRoutes({ worlds, authorId, views, familySession }: W
   };
 
   /** Every change to types, Templates or lists answers with the complete new state. */
-  const typesAfter = (c: Context, change: (t: TemplateStore) => unknown, status: 200 | 201 = 200) =>
-    changeWorldSettings(c, (db) => {
+  const typesAfter = (c: Context, change: (t: TemplateStore, authorId: string) => unknown, status: 200 | 201 = 200) =>
+    changeWorldSettings(c, (db, author) => {
       const store = new TemplateStore(db);
-      change(store);
+      change(store, author);
       return c.json(store.all(), status);
     });
 
@@ -216,12 +216,12 @@ export function worldContentRoutes({ worlds, authorId, views, familySession }: W
   app.post('/api/worlds/:id/entries/:entryId/link', async (c) => {
     const body = await readJson(c);
     if (typeof body?.targetId !== 'string' || typeof body.text !== 'string' || !body.text) return fail(c, 'invalid_input');
-    return c.json(linkSuggestion(worlds.db(c.req.param('id')), authorId(c), c.req.param('entryId'), body.targetId, body.text));
+    return c.json(linkWord(worlds.db(c.req.param('id')), authorId(c), c.req.param('entryId'), body.targetId, body.text));
   });
   app.post('/api/worlds/:id/entries/:entryId/unlink', async (c) => {
     const undo = asLinkUndo(await readJson(c));
     if (!undo) return fail(c, 'invalid_input');
-    return c.json(unlink(worlds.db(c.req.param('id')), authorId(c), c.req.param('entryId'), undo));
+    return c.json(unlinkWord(worlds.db(c.req.param('id')), authorId(c), c.req.param('entryId'), undo));
   });
   const ignoredPath = '/api/worlds/:id/entries/:entryId/ignored-link-suggestions';
   app.put(ignoredPath, async (c) => {
@@ -368,7 +368,7 @@ export function worldContentRoutes({ worlds, authorId, views, familySession }: W
     return typesAfter(c, (t) => t.renameOption(c.req.param('listId'), c.req.param('optionId'), body.name as string));
   });
   app.delete('/api/worlds/:id/lists/:listId/options/:optionId', (c) =>
-    typesAfter(c, (t) => t.deleteOption(c.req.param('listId'), c.req.param('optionId'))),
+    typesAfter(c, (t, author) => t.deleteOption(c.req.param('listId'), c.req.param('optionId'), author)),
   );
   app.put('/api/worlds/:id/lists/:listId/order', async (c) => {
     const ids = asIdList(await readJson(c));

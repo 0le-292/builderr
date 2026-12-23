@@ -16,6 +16,7 @@ import {
   type ExtraReferenceField,
   type FieldDef,
   type FieldKind,
+  type FieldValue,
   type NewFieldInput,
   type NewTypeInput,
   type RelationEnd,
@@ -23,8 +24,10 @@ import {
   type WorldTypes,
 } from '../shared/api';
 import { builtinName } from '../shared/builtin-names';
+import type { LoggedField, LoggedFieldValue, StoredChangeDetails } from '../shared/changes';
 import en from '../renderer/src/i18n/en.json';
 import { checkLabel, checkUnit, relationOtherTypes, sameName } from '../shared/validation';
+import { editEntry } from './change-log';
 import { transaction } from './db/transaction';
 import type { WorldDb } from './db/world-db';
 import { relationTypeRules } from './relation-store';
@@ -47,6 +50,11 @@ export interface FieldRow {
 }
 
 export const FIELD_COLUMNS = 'id, type_id, entry_id, key, name, kind, list_id, multiple, unit, relation_type_id, direction, position';
+
+/** A Field for the Change Log, with its name at that time. */
+export function loggedField({ id, key, name, kind, unit }: FieldRow): LoggedField {
+  return { id, key, name, kind, unit };
+}
 
 export function fieldDef(r: FieldRow): FieldDef {
   return {
@@ -171,6 +179,12 @@ export class TemplateStore {
   /** The options of one list, in order. */
   options(listId: string): ChoiceOption[] {
     return this.db.prepare('SELECT id, key, name FROM choice_option WHERE list_id = ? ORDER BY position').all(listId) as unknown as ChoiceOption[];
+  }
+
+  /** A Field value for the Change Log: chosen options with their names, in list order. */
+  loggedValue(field: FieldRow, value: FieldValue | null): LoggedFieldValue | null {
+    if (!Array.isArray(value)) return value;
+    return this.options(field.list_id!).filter((option) => value.includes(option.id));
   }
 
   optionIds(listId: string | null): Set<string> {
@@ -333,17 +347,24 @@ export class TemplateStore {
     this.db.prepare('UPDATE choice_option SET name = ? WHERE id = ? AND name IS NOT ?').run(trimmed, optionId, trimmed);
   }
 
-  /** Deletes an option. Entries that had it chosen simply lose it. */
-  deleteOption(listId: string, optionId: string): void {
+  /** Deletes an option. Entries that had it chosen lose it, which counts as an edit of each. */
+  deleteOption(listId: string, optionId: string, authorId: string): void {
     this.option(listId, optionId);
     transaction(this.db, () => {
       const rows = this.db
         .prepare('SELECT v.entry_id, v.field_id, v.value FROM field_value v JOIN field f ON f.id = v.field_id WHERE f.list_id = ?')
         .all(listId) as unknown as Array<{ entry_id: string; field_id: string; value: string }>;
       for (const r of rows) {
-        const ids = (JSON.parse(r.value) as string[]).filter((x) => x !== optionId);
+        const before = JSON.parse(r.value) as string[];
+        if (!before.includes(optionId)) continue;
+        const ids = before.filter((x) => x !== optionId);
         if (ids.length === 0) this.db.prepare('DELETE FROM field_value WHERE entry_id = ? AND field_id = ?').run(r.entry_id, r.field_id);
         else this.db.prepare('UPDATE field_value SET value = ? WHERE entry_id = ? AND field_id = ?').run(JSON.stringify(ids), r.entry_id, r.field_id);
+        const field = this.field(r.field_id);
+        editEntry(this.db, authorId, r.entry_id, [{
+          type: 'field_value', field: loggedField(field),
+          old: this.loggedValue(field, before), new: ids.length === 0 ? null : this.loggedValue(field, ids), indirect: true,
+        }]);
       }
       this.db.prepare('DELETE FROM choice_option WHERE id = ?').run(optionId);
     });
@@ -442,8 +463,9 @@ export class TemplateStore {
     for (const { extra, options } of joining) this.moveExtraIntoTemplate(extra, target.id, options);
   }
 
-  /** Reconcile an Entry's Extra Fields with the current Template, inside the restore transaction. */
-  reconcileRestoredFields(entry: EntryDetail, extras: FieldRow[]): void {
+  /** Reconcile an Entry's Extra Fields with the current Template, inside the restore transaction. Returns the ones that got another name. */
+  reconcileRestoredFields(entry: EntryDetail, extras: FieldRow[]): StoredChangeDetails[] {
+    const renamed: StoredChangeDetails[] = [];
     const template = this.template(entry.typeId);
     const label = (field: FieldRow) => field.name ?? builtinName('field', field.key) ?? '';
     const names = new Map([...template, ...extras].map((field) => [field.id, label(field)]));
@@ -470,7 +492,9 @@ export class TemplateStore {
       } while ([...names.values()].some((taken) => sameName(taken, restoredName)));
       this.db.prepare('UPDATE field SET name = ? WHERE id = ?').run(restoredName, extra.id);
       names.set(extra.id, restoredName);
+      renamed.push({ type: 'field_changed', old: loggedField(extra), new: loggedField({ ...extra, name: restoredName }), indirect: true });
     }
+    return renamed;
   }
 
   /** Null if incompatible, undefined if no choice option IDs need to change. */

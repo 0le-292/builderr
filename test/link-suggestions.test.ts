@@ -127,11 +127,11 @@ describe('where it looks', () => {
     expect(found(doc({ type: 'inlineImage', attrs: { imageId: 'i', size: 'small', caption: 'Kael Varos' } }), [varos])).toEqual([]);
   });
 
-  it('leaves out hidden names, but not longer names that contain them', () => {
+  it('leaves out ignored names, but not longer names that contain them', () => {
     const entries = [varos, corrin];
-    const [hidden] = find('Kael', entries);
-    expect(found('Kael, Kaels, Kael Varos', entries, { ignored: hidden!.names })).toEqual(['Kael Varos → Kael Varos']);
-    // Hiding a long name must not bring up a shorter one inside it.
+    const [kael] = find('Kael', entries);
+    expect(found('Kael, Kaels, Kael Varos', entries, { ignored: kael!.names })).toEqual(['Kael Varos → Kael Varos']);
+    // An ignored long name must not bring up a shorter one inside it.
     const places = [entry('Kethra', 'place'), entry('Kethra System', 'place')];
     expect(found('Kethra System', places, { ignored: find('Kethra System', places)[0]!.names })).toEqual([]);
     // Spelled differently, it is still the same name.
@@ -284,7 +284,7 @@ describe('"Not linked": texts that name an Entry', () => {
 
   it('finds names in every script, as the editor does', async () => {
     const s = await world();
-    for (const name of ['Андрей', '카엘라', 'Αθήνα', 'Nguyễn', 'Łódź', 'Zoë']) {
+    for (const name of ['Андрей', '카엘라', 'Αθήνα', 'Nguyễn', 'Łódź', 'Zoë', 'Ǿrsted', 'Ǽgir', 'Ærø', 'Ǯon']) {
       const target = await s.create(name, 'place');
       await s.write(s.letter.id, p(txt(`Back to ${name}.`)));
       expect(await s.notLinked(target.id), name).toMatchObject([{ text: name }]);
@@ -371,7 +371,7 @@ describe('linking a place in another text', () => {
 });
 
 describe('"Don\'t suggest in this entry"', () => {
-  it('hides the name in both directions for every Author, is no change of the Entry, and can be undone and reset', async () => {
+  it('ignores the name in both directions for every Author, is no change of the Entry, and can be undone and reset', async () => {
     const s = await world();
     const before = s.stored();
     expect((await s.ignore(s.chapter.id, ['Kael'])).body.ignoredLinkSuggestions).toEqual(['Kael']);

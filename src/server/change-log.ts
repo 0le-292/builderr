@@ -1,3 +1,4 @@
+import type { CanonStatus } from '../shared/api';
 import type { ChangeKind } from '../shared/change-log';
 import type { StoredChangeDetails } from '../shared/changes';
 import { transaction } from './db/transaction';
@@ -41,13 +42,11 @@ export function editEntry(
 }
 
 /** The Canon Status (M12) keeps its value before and after in columns of its own. Also counts as an edit of the Entry. */
-export function editEntryValue(
-  db: WorldDb, authorId: string, entryId: string, kind: ChangeKind, oldValue: string, newValue: string,
-): void {
+export function editCanonStatus(db: WorldDb, authorId: string, entryId: string, oldValue: CanonStatus, newValue: CanonStatus): void {
   const at = now();
   markEdited(db, authorId, entryId, at);
-  db.prepare(`INSERT INTO change_log (changed_at, author_id, entry_id, kind, old_value, new_value) VALUES (?, ?, ?, ?, ?, ?)`)
-    .run(at, authorId, entryId, kind, oldValue, newValue);
+  db.prepare(`INSERT INTO change_log (changed_at, author_id, entry_id, kind, old_value, new_value) VALUES (?, ?, ?, 'canon_status', ?, ?)`)
+    .run(at, authorId, entryId, oldValue, newValue);
 }
 
 function markEdited(db: WorldDb, authorId: string, entryId: string, at: string): void {

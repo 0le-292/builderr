@@ -198,6 +198,42 @@ describe('Old and new values', () => {
       { type: 'field_value', field: inKg, old: null, new: 80 },
     ]);
   });
+
+  it('a deleted option: every Entry that had it keeps a row with the old value', async () => {
+    const s = await worldServer('Mara');
+    const [navy, guild, crew] = [await s.create('Kethran Navy', 'organization'), await s.create('Guild', 'organization'), await s.create('Crew', 'organization')];
+    const option = (key: string) => ({ id: `organization-category.${key}`, key, name: null });
+    const [military, government] = [option('military'), option('government')];
+    const choose = (id: string, ...options: Array<{ id: string }>) =>
+      s.call('PUT', `${s.base}/entries/${id}/fields/organization.categories`, { value: options.map((o) => o.id) });
+    await choose(navy.id, military, government);
+    await choose(guild.id, military);
+    await choose(crew.id, government);
+    const untouched = await changesOf(s, crew.id);
+    await s.switchAuthor('Jonas');
+    await s.call('DELETE', `${s.base}/lists/organization-category/options/${military.id}`);
+    const field = { id: 'organization.categories', key: 'categories', name: null, kind: 'choice', unit: '' };
+    const row = (old: unknown, after: unknown) => ({ kind: 'field', authorName: 'Jonas', details: { type: 'field_value', field, old, new: after, indirect: true } });
+    expect((await changesOf(s, navy.id))[0]).toMatchObject(row([government, military], [government]));
+    expect((await changesOf(s, guild.id))[0]).toMatchObject(row([military], null));
+    expect(await changesOf(s, crew.id)).toEqual(untouched);
+    expect((await s.call('GET', `${s.base}/entries/${guild.id}`)).body).toMatchObject({ updatedBy: 'Jonas', values: {} });
+  });
+
+  it('an Extra Field that gets another name when its Entry comes back from the Trash', async () => {
+    const s = await worldServer();
+    const kael = await s.create('Kael');
+    const path = `${s.base}/entries/${kael.id}`;
+    const rank = (await s.call('POST', `${path}/fields`, { name: 'Rank', kind: 'text', onAllOfType: false })).body.entry.extraFields[0];
+    await s.call('POST', `${path}/trash`);
+    await s.call('POST', `${s.base}/types/character/fields`, { name: 'Rank', kind: 'number' });
+    await s.call('POST', `${path}/restore`);
+    const before = { id: rank.id, key: null, name: 'Rank', kind: 'text', unit: '' };
+    expect((await changesOf(s, kael.id)).slice(0, 2)).toMatchObject([
+      { kind: 'field', details: { type: 'field_changed', old: before, new: { ...before, name: 'Rank (restored)' }, indirect: true } },
+      { kind: 'restore' },
+    ]);
+  });
 });
 
 describe('Old and new values of Relations', () => {
@@ -248,6 +284,25 @@ describe('Old and new values of Relations', () => {
     await s.call('DELETE', `${s.base}/trash/${mira.id}`);
     const seen = { relationType: { id: owes.id, key: null, name: 'owes', side: 'forward' }, entry: { id: mira.id, name: 'Mira' } };
     expect(await newest(s, kael.id, 2)).toMatchObject([{ ...seen, old: plain, new: null }, { ...seen, old: null, new: plain }]);
+  });
+
+  it('one that goes with a Delete Forever has a row at the Entry that stays', async () => {
+    const s = await worldServer('Mara');
+    const [port, sun, moon] = [await s.create('Port Vale', 'place'), await s.create('Sun', 'place'), await s.create('Moon', 'place')];
+    await s.call('POST', `${s.base}/relations`, { typeId: 'located-in', sourceId: port.id, targetId: sun.id });
+    await s.call('POST', `${s.base}/relations`, { typeId: 'located-in', sourceId: moon.id, targetId: sun.id });
+    for (const { id } of [sun, moon]) await s.call('POST', `${s.base}/entries/${id}/trash`);
+    await s.switchAuthor('Jonas');
+    expect((await s.call('DELETE', `${s.base}/trash`)).status).toBe(200);
+    const [gone, ...rest] = await changesOf(s, port.id);
+    expect(gone).toMatchObject({
+      kind: 'relation', authorName: 'Jonas', details: { relationType: { side: 'forward' }, entry: { id: sun.id, name: 'Sun' }, old: plain, new: null },
+    });
+    expect(rest.map((change) => change.kind)).toEqual(['relation', 'create']);
+    expect((await s.call('GET', `${s.base}/entries/${port.id}`)).body.updatedBy).toBe('Jonas');
+    // Deleted together: nobody is left to read a row.
+    const { n } = s.worlds.db(s.world.id).prepare("SELECT count(*) AS n FROM change_log WHERE entry_id IN (?, ?) AND details LIKE '%\"new\":null%'").get(sun.id, moon.id) as { n: number };
+    expect(n).toBe(0);
   });
 });
 

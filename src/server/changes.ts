@@ -10,6 +10,7 @@ import { USES_CANON_STATUS } from './canon-status';
 import type { WorldDb } from './db/world-db';
 import { mentionedEntries } from './entry-store';
 import { page, type PageCursor } from './paging';
+import { lastAppliedRevision } from './revisions';
 import { WorldError } from './world-store';
 
 const PAGE_SIZE = 50;
@@ -20,7 +21,7 @@ const ROW_ID = /^(log|revision)-(\d{1,15})$/;
 const REVISION_COLUMNS = `
   r.id AS revisionId, r.started_at AS startedAt, r.saved_at AS savedAt, r.applied, r.restored_from AS restoredFromId,
   (SELECT saved_at FROM entry_revision WHERE id = r.restored_from) AS restoredFromSavedAt,
-  r.applied = 1 AND r.id = (SELECT max(id) FROM entry_revision WHERE entry_id = r.entry_id AND applied = 1) AS current`;
+  r.applied = 1 AND r.id = ${lastAppliedRevision('r.entry_id')} AS current`;
 
 interface RevisionRow {
   revisionId: number;
@@ -99,7 +100,7 @@ function detailsOf({ kind, details, oldValue, newValue }: ChangeRow): ChangeDeta
 export function entryRevision(db: WorldDb, entryId: string, revisionId: number): EntryRevision {
   const row = db.prepare(`
     SELECT ${REVISION_COLUMNS}, r.doc, r.author AS authorId, a.name AS authorName,
-           (SELECT max(id) FROM entry_revision WHERE entry_id = r.entry_id AND applied = 1 AND id < r.id) AS previousId
+           ${lastAppliedRevision('r.entry_id', 'r.id')} AS previousId
     FROM entry_revision r JOIN author_list a ON a.id = r.author WHERE r.entry_id = ? AND r.id = ?
   `).get(entryId, revisionId) as unknown as (RevisionRow & Pick<EntryRevision, 'authorId' | 'authorName' | 'previousId'> & { doc: string }) | undefined;
   if (!row) throw new WorldError('revision_not_found');

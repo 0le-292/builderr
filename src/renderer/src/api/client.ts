@@ -227,10 +227,10 @@ export const api = {
   // Link Suggestions (M11)
   /** Texts that name this Entry without a Mention. */
   notLinked: (world: string, id: string) => call<NotLinkedText[]>('GET', `/api/worlds/${world}/entries/${id}/not-linked`),
-  /** Links the first place in the text of `textEntry` where `text` can mean `target`. Leaves no Edit Lock behind. */
-  linkSuggestion: (world: string, textEntry: string, target: string, text: string) =>
-    call<LinkedText>('POST', `/api/worlds/${world}/entries/${textEntry}/link`, { targetId: target, text }),
-  undoLink: (world: string, textEntry: string, undo: LinkUndo) =>
+  /** Links the first place in the text of `textEntry` where `word` can mean `target`. Leaves no Edit Lock behind. */
+  linkWord: (world: string, textEntry: string, target: string, word: string) =>
+    call<LinkedText>('POST', `/api/worlds/${world}/entries/${textEntry}/link`, { targetId: target, text: word }),
+  unlinkWord: (world: string, textEntry: string, undo: LinkUndo) =>
     call<EntryDetail>('POST', `/api/worlds/${world}/entries/${textEntry}/unlink`, undo),
   /** "Don't suggest in this entry" (`names` of the Link Suggestion). Undo: the same with `ignored` false. */
   ignoreLinkSuggestions: (world: string, id: string, names: string[], ignored: boolean) =>

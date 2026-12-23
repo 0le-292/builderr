@@ -45,7 +45,7 @@ export function notLinked(db: WorldDb, authorId: string, entryId: string): NotLi
 }
 
 /** Links the first place in the text of `entryId` where `word` can mean the target. Counts as saving that text. */
-export function linkSuggestion(db: WorldDb, authorId: string, entryId: string, targetId: string, word: string): LinkedText {
+export function linkWord(db: WorldDb, authorId: string, entryId: string, targetId: string, word: string): LinkedText {
   const store = new EntryStore(db, authorId);
   const { text, ignoredLinkSuggestions: ignored } = store.get(entryId);
   const suggestion = text && findLinkSuggestions(text, worldLinkNames(db, store), { entryId, ignored })
@@ -55,8 +55,8 @@ export function linkSuggestion(db: WorldDb, authorId: string, entryId: string, t
   return { entry: store.setText(entryId, doc), undo };
 }
 
-/** Undo of linkSuggestion: only that Mention becomes text again, whatever else changed after it. */
-export function unlink(db: WorldDb, authorId: string, entryId: string, undo: LinkUndo): EntryDetail {
+/** Undo of linkWord: only that Mention becomes text again, whatever else changed after it. */
+export function unlinkWord(db: WorldDb, authorId: string, entryId: string, undo: LinkUndo): EntryDetail {
   const store = new EntryStore(db, authorId);
   const { text } = store.get(entryId);
   const doc = text && unlinkInText(text, undo);
@@ -71,10 +71,11 @@ function worldLinkNames(db: WorldDb, store: EntryStore): LinkNames {
 
 /**
  * Texts that can hold one of these words, for the search index; the exact check comes after. Null when the index
- * cannot tell: it needs some length, and folds accents of other scripts differently. Then every text is checked.
+ * cannot tell: it needs some length, and folds accents of other scripts and on Æ, Ø and Ʒ (as in Ǿ) differently.
+ * Then every text is checked.
  */
 function searchQuery(words: readonly string[]): string | null {
-  if (words.some((word) => [...word].length < SEARCH_MIN_TEXT_CHARS || !/^[\p{Script=Latin}\p{N}]+$/u.test(word))) return null;
+  if (words.some((word) => [...word].length < SEARCH_MIN_TEXT_CHARS || !/^[\p{Script=Latin}\p{N}]+$/u.test(word) || /[ÆØƷ]/iu.test(word))) return null;
   return `plain : (${words.map((word) => `"${word}"`).join(' OR ')})`;
 }
 

@@ -19,7 +19,7 @@ import {
   type UpdateEntryInput,
   type UpdateFieldInput,
 } from '../shared/api';
-import type { LoggedField, LoggedFieldValue, RestoredText } from '../shared/changes';
+import type { RestoredText } from '../shared/changes';
 import { linkNameForm } from '../shared/link-suggestions';
 import { EMPTY_TEXT, inlineImageIds, mentionIds, plainText, withDeletedNames, withoutNamesAsMentionText, type TextDoc } from '../shared/text';
 import { entryTimeRules, readTimeSpan, type TimeSpan } from '../shared/time-span';
@@ -27,11 +27,13 @@ import { checkAliases, checkEntryName, normalizeFieldValue } from '../shared/val
 import { TIME_SPAN_COLUMNS, timeSpanFromRow, timeSpanValues, type TimeSpanRow } from './db/time-span-columns';
 import { transaction } from './db/transaction';
 import type { WorldDb } from './db/world-db';
-import { FIELD_COLUMNS, checkUniqueReference, fieldDef, sameFieldName, TemplateStore, type FieldRow } from './template-store';
+import { FIELD_COLUMNS, checkUniqueReference, fieldDef, loggedField, sameFieldName, TemplateStore, type FieldRow } from './template-store';
 import { requireImageFile } from './image-files';
-import { editEntry, editEntryValue, now, recordChange, type LoggedChange } from './change-log';
+import { editCanonStatus, editEntry, now, recordChange, type LoggedChange } from './change-log';
 import { canonStatusEnabled } from './canon-status';
 import { nextPosition } from './positions';
+import { RelationStore } from './relation-store';
+import { lastAppliedRevision } from './revisions';
 import { WorldError } from './world-store';
 
 interface EntryRow {
@@ -186,7 +188,7 @@ export class EntryStore {
       if (expected !== undefined && current.canonStatus !== expected) throw new WorldError('canon_status_changed');
       if (current.canonStatus === canonStatus) return current;
       this.db.prepare('UPDATE entry SET canon_status = ? WHERE id = ?').run(canonStatus, id);
-      editEntryValue(this.db, this.authorId, id, 'canon_status', current.canonStatus, canonStatus);
+      editCanonStatus(this.db, this.authorId, id, current.canonStatus, canonStatus);
       return this.get(id);
     });
   }
@@ -207,9 +209,10 @@ export class EntryStore {
     return transaction(this.db, () => {
       const entry = this.get(id);
       if (entry.trashedAt === null) return entry;
-      this.templates.reconcileRestoredFields(entry, this.extraFields(id));
+      const renamed = this.templates.reconcileRestoredFields(entry, this.extraFields(id));
       this.db.prepare('UPDATE entry SET trashed_at = NULL, trashed_by = NULL WHERE id = ?').run(id);
       recordChange(this.db, this.authorId, 'restore', id);
+      for (const change of renamed) recordChange(this.db, this.authorId, change, id);
       return this.get(id);
     });
   }
@@ -233,7 +236,8 @@ export class EntryStore {
   /**
    * Delete Forever: removes an Entry in the Trash with its Field values, Extra Fields,
    * Aliases, time, Favorites, Revisions, all its Relations, its Map with the Markers on it and
-   * its Markers on other Maps. The Places of those Maps get no 'map' row: 'delete_forever' says it. Cannot be undone.
+   * its Markers on other Maps. The Entries at the other end of its Relations count as edited. The Places
+   * of those Maps get no 'map' row: 'delete_forever' says it. Cannot be undone.
    */
   deleteForever(id: string): void {
     transaction(this.db, () => {
@@ -263,6 +267,7 @@ export class EntryStore {
     const remove = this.db.prepare('DELETE FROM entry WHERE id = ?');
     const gone = new Set(ids);
     const names = new Map(ids.map((id) => [id, this.nameOf(id) ?? '']));
+    new RelationStore(this.db, this.authorId).deleteWithEntries(gone);
     for (const id of ids) {
       // Mentions in other texts keep the last name (Entries deleted along with it are skipped).
       this.rewriteTextsMentioning(id, (doc) => withDeletedNames(doc, names), gone);
@@ -428,13 +433,14 @@ export class EntryStore {
 
   /**
    * Writer Name of the last other Author who changed the text, Fields, Aliases, name or
-   * Entry Image after `since` (an `updatedAt` the app saw), or null. Relations do not count.
+   * Entry Image after `since` (an `updatedAt` the app saw), or null. Relations do not count, nor do
+   * Fields that changed indirectly: no Edit Lock holds these back, so they would refuse a text being written.
    */
   changedByOthersSince(id: string, since: string): string | null {
     const row = this.db.prepare(`
       SELECT a.name FROM change_log c JOIN author_list a ON a.id = c.author_id
       WHERE c.entry_id = ? AND c.changed_at > ? AND c.author_id <> ?
-        AND c.kind IN ('text', 'field', 'alias', 'image', 'rename')
+        AND c.kind IN ('text', 'field', 'alias', 'image', 'rename') AND coalesce(c.details ->> '$.indirect', 0) = 0
       ORDER BY c.changed_at DESC, c.id DESC LIMIT 1`).get(id, since, this.authorId) as { name: string } | undefined;
     return row?.name ?? null;
   }
@@ -468,7 +474,7 @@ export class EntryStore {
    */
   private ensureRevisionOfCurrentText(id: string): number {
     const json = this.currentText(id) ?? JSON.stringify(EMPTY_TEXT);
-    const last = this.db.prepare('SELECT id, doc, author, saved_at FROM entry_revision WHERE entry_id = ? AND applied = 1 ORDER BY id DESC LIMIT 1')
+    const last = this.db.prepare(`SELECT id, doc, author, saved_at FROM entry_revision WHERE id = ${lastAppliedRevision('?')}`)
       .get(id) as { id: number; doc: string; author: string; saved_at: string } | undefined;
     if (last?.doc === json) return last.id;
     const row = this.db.prepare(`
@@ -512,7 +518,7 @@ export class EntryStore {
           .prepare('INSERT INTO field_value (entry_id, field_id, value) VALUES (?, ?, ?) ON CONFLICT DO UPDATE SET value = excluded.value')
           .run(id, fieldId, JSON.stringify(result.value));
       editEntry(this.db, this.authorId, id, [
-        { type: 'field_value', field: loggedField(field), old: this.loggedValue(field, before), new: this.loggedValue(field, result.value) },
+        { type: 'field_value', field: loggedField(field), old: this.templates.loggedValue(field, before), new: this.templates.loggedValue(field, result.value) },
       ]);
     });
     return this.get(id);
@@ -562,7 +568,7 @@ export class EntryStore {
     const field = this.extraFieldOf(entry, fieldId);
     transaction(this.db, () => {
       // Read before the options go with the Field.
-      const old = this.loggedValue(field, entry.values[fieldId] ?? null);
+      const old = this.templates.loggedValue(field, entry.values[fieldId] ?? null);
       this.db.prepare('DELETE FROM field WHERE id = ?').run(field.id);
       this.templates.dropListIfUnused(field.list_id);
       editEntry(this.db, this.authorId, id, [{ type: 'field_deleted', field: loggedField(field), old }]);
@@ -592,12 +598,6 @@ export class EntryStore {
     return this.db.prepare(`SELECT ${FIELD_COLUMNS} FROM field WHERE entry_id = ? ORDER BY position`).all(id) as unknown as FieldRow[];
   }
 
-  /** A Field value for the Change Log: chosen options with their names, in list order. */
-  private loggedValue(field: FieldRow, value: FieldValue | null): LoggedFieldValue | null {
-    if (!Array.isArray(value)) return value;
-    return this.templates.options(field.list_id!).filter((option) => value.includes(option.id));
-  }
-
   /** Template Fields of the Entry's type and its Extra Fields. */
   private visibleFields(entry: EntryDetail): FieldRow[] {
     return [...this.templates.template(entry.typeId), ...this.extraFields(entry.id)];
@@ -622,11 +622,6 @@ export function mentionedEntries(db: WorldDb, ids: readonly string[]): Mentioned
     .prepare('SELECT id, type_id, name, trashed_at FROM entry WHERE id IN (SELECT value FROM json_each(?)) ORDER BY name')
     .all(JSON.stringify(ids)) as unknown as Array<{ id: string; type_id: string; name: string; trashed_at: string | null }>;
   return rows.map((r) => ({ id: r.id, typeId: r.type_id, name: r.name, trashed: r.trashed_at !== null }));
-}
-
-/** A Field for the Change Log, with its name at that time. */
-function loggedField({ id, key, name, kind, unit }: FieldRow): LoggedField {
-  return { id, key, name, kind, unit };
 }
 
 /** The text as the World file keeps it. Refuses one that is too long. */

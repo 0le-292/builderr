@@ -2,6 +2,7 @@
 // the app; these wrap them with Edit Locks and tell other programs what changed.
 
 import { Hono, type Context, type MiddlewareHandler } from 'hono';
+import type { ErrorCode } from '../../shared/api';
 import { checkTextDoc } from '../../shared/text';
 import { CLIENT_HEADER, UUID_PATTERN, type Account, type LiveScope, type LockHolder } from '../../shared/server-api';
 import { EntryStore } from '../entry-store';
@@ -48,6 +49,8 @@ function scopesOf(method: string, suffix: string): { scopes: LiveScope[]; entryI
   if (/^\/(?:relations|relation-types|relation-groups)/.test(suffix) || /\/references$/.test(suffix)) {
     return { scopes: ['relations'], entryId: entry };
   }
+  // Every Entry that had the option loses it.
+  if (method === 'DELETE' && /^\/lists\/[^/]+\/options\//.test(suffix)) return { scopes: ['types', 'entry'], entryId: null };
   if (/^\/(?:types|fields|lists)/.test(suffix)) return { scopes: ['types'], entryId: null };
   // A new Field "on all of this type" or a promoted one also changes the Template.
   if (/\/fields(?:\/[^/]+\/promote)?$/.test(suffix) && method === 'POST') return { scopes: ['entry', 'types'], entryId: entry };
@@ -119,9 +122,14 @@ export function liveRoutes(live: LiveHub, worlds: WorldStore) {
     if (!text) return fail(c, 'invalid_input');
     const holder = holderOf(c);
     const store = new EntryStore(worlds.db(id), holder.accountId);
+    /** Refuses the text, but keeps it as a Revision. */
+    const rescued = (error: { code: ErrorCode; writerName?: string }) => {
+      const revisionId = store.saveRevision(entryId, text);
+      return c.json({ error: { ...error, savedAsRevision: true, revisionId } }, 409);
+    };
     // Someone moved the Entry to the Trash while this was on its way.
     if (store.get(entryId).trashedAt) {
-      return c.json({ error: { code: 'entry_trashed', savedAsRevision: true, revisionId: store.saveRevision(entryId, text) } }, 409);
+      return rescued({ code: 'entry_trashed' });
     }
     const current = live.holder(id, entryId);
     // Also checked while holding the lock: it may have been taken after `base` was seen.
@@ -130,7 +138,7 @@ export function liveRoutes(live: LiveHub, worlds: WorldStore) {
       : base !== null && store.changedByOthersSince(entryId, base);
     if (conflict) {
       const details = typeof conflict === 'string' ? { code: 'entry_changed_offline' as const, writerName: conflict } : conflict;
-      return c.json({ error: { ...details, savedAsRevision: true, revisionId: store.saveRevision(entryId, text) } }, 409);
+      return rescued(details);
     }
     const saved = store.setText(entryId, text);
     live.claim(id, entryId, holder);

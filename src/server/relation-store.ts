@@ -390,13 +390,21 @@ export class RelationStore {
     this.removeRows(type, conflicts);
   }
 
-  private removeRows(type: TypeRow, rows: readonly RelationRow[]): void {
+  private removeRows(type: TypeRow, rows: readonly RelationRow[], gone?: ReadonlySet<string>): void {
     const remove = this.db.prepare('DELETE FROM relation WHERE id = ?');
     for (const row of rows) {
       remove.run(row.id);
-      const { id, source_id: sourceId, target_id: targetId, certainty, role, parentage } = row;
-      this.logRelation(type, { id, sourceId, targetId, certainty, role, parentage, timeSpan: optionalTimeSpanFromRow(row) }, null);
+      this.logRelation(type, relationState(row), null, gone);
     }
+  }
+
+  /** Delete Forever of these Entries, before they go: deletes their Relations, so the Entries that stay know about it. */
+  deleteWithEntries(ids: ReadonlySet<string>): void {
+    const rows = this.db.prepare(`
+      WITH gone AS (SELECT value AS id FROM json_each(?))
+      SELECT * FROM relation WHERE source_id IN (SELECT id FROM gone) OR target_id IN (SELECT id FROM gone) ORDER BY created_at, id
+    `).all(JSON.stringify([...ids])) as unknown as RelationRow[];
+    for (const row of rows) this.removeRows(this.typeRow(row.type_id), [row], ids);
   }
 
   private relation(id: string): RelationInfo {
@@ -456,14 +464,15 @@ export class RelationStore {
 
   /**
    * Counts as an edit of both Entries. Each gets a row in the Change Log that reads from its side.
-   * `before` null: added. `after` null: deleted.
+   * `before` null: added. `after` null: deleted. Entries in `gone` are about to be deleted themselves and get none.
    */
-  private logRelation(type: TypeRow, before: RelationState, after: null): void;
+  private logRelation(type: TypeRow, before: RelationState, after: null, gone?: ReadonlySet<string>): void;
   private logRelation(type: TypeRow, before: RelationState | null, after: RelationState): void;
-  private logRelation(type: TypeRow, before: RelationState | null, after: RelationState | null): void {
+  private logRelation(type: TypeRow, before: RelationState | null, after: RelationState | null, gone?: ReadonlySet<string>): void {
     const { id, sourceId, targetId } = (after ?? before)!;
     const t = now();
     for (const [entryId, otherId, end] of [[sourceId, targetId, 'source'], [targetId, sourceId, 'target']] as const) {
+      if (gone?.has(entryId)) continue;
       const side = type.directed ? relationSide(end) : 'forward';
       editEntry(this.db, this.authorId, entryId, [{
         type: 'relation',
@@ -789,16 +798,22 @@ function rulesOf(r: TypeRow): TypeRules {
   };
 }
 
-function relationInfo(r: AuthoredRelationRow): RelationInfo {
+function relationState(r: RelationRow): RelationState {
   return {
     id: r.id,
-    typeId: r.type_id,
     sourceId: r.source_id,
     targetId: r.target_id,
     certainty: r.certainty,
     role: r.role,
     parentage: r.parentage,
     timeSpan: optionalTimeSpanFromRow(r),
+  };
+}
+
+function relationInfo(r: AuthoredRelationRow): RelationInfo {
+  return {
+    ...relationState(r),
+    typeId: r.type_id,
     createdAt: r.created_at,
     createdBy: r.creator_name,
     createdById: r.created_by,

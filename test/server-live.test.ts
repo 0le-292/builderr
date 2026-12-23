@@ -614,7 +614,21 @@ describe('Changes and Link Suggestions on a Server World (M11.3)', () => {
     expect(p.holder()).toBe(p.mara.clientId);
   });
 
-  it('hiding a name needs no Edit Lock and reaches the other program', async () => {
+  it('deleting an option in the settings never stands against a text someone is writing', async () => {
+    const p = await twoPrograms();
+    const path = `/entries/${p.entry.id}`;
+    await p.mara.call('PUT', `${path}/fields/place.place-kind`, { value: ['place-kind.planet'] });
+    await p.mara.call('DELETE', `${path}/lock`);
+    const base = (await p.tarin.call('PUT', `${path}/text`, { text: text('Tarin writes.') })).body.updatedAt;
+    const before = p.tarin.events.length;
+    expect((await p.mara.call('DELETE', '/lists/place-kind/options/place-kind.planet')).status).toBe(200);
+    await settle();
+    expect(p.tarin.events.slice(before)).toContainEqual({ type: 'changed', scopes: ['types', 'entry'], entryId: null });
+    expect((await p.tarin.call('GET', path)).body).toMatchObject({ values: {}, updatedBy: 'Mara' });
+    expect(await p.tarin.call('PUT', `${path}/text`, { text: text('Tarin writes on.'), base })).toMatchObject({ status: 200, body: { text: text('Tarin writes on.') } });
+  });
+
+  it('ignoring a name needs no Edit Lock and reaches the other program', async () => {
     const p = await withChapter();
     await p.tarin.call('PUT', `${p.path}/lock`);
     expect(await p.heardByTarin(async () => {
