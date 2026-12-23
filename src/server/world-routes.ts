@@ -34,7 +34,8 @@ import {
 } from '../shared/api';
 import { CALENDAR_MONTHS, DASHBOARD_DEFAULTS } from '../shared/dashboard';
 import { isMarkerPosition, type RemovedMap, type StoredMarker } from '../shared/maps';
-import { checkTextDoc } from '../shared/text';
+import { linkNameForm, type LinkUndo } from '../shared/link-suggestions';
+import { checkTextDoc, type TextNode } from '../shared/text';
 import { readTimeSpan, type TimeSpan } from '../shared/time-span';
 import { queryWorld } from './ai-queries';
 import { changeSettings } from './change-log';
@@ -46,6 +47,7 @@ import { EntryViewStore } from './entry-views';
 import { familyMembers, renameFamily, type FamilySession } from './family-name';
 import { asFamilyTreeView, familyTree } from './family-tree';
 import { fail, readJson } from './http';
+import { linkSuggestion, notLinked, unlink } from './link-suggestions';
 import { ensureMapVersion, readImageFile, saveImageFile, type ImageVariant } from './image-files';
 import { MapStore } from './map-store';
 import { neighborhood } from './network';
@@ -215,6 +217,30 @@ export function worldContentRoutes({ worlds, authorId, views, familySession }: W
   };
   app.get(revisionPath, (c) => c.json(entryRevision(worlds.db(c.req.param('id')), c.req.param('entryId'), revisionId(c))));
   app.post(`${revisionPath}/restore`, (c) => c.json(entries(c).restoreRevision(c.req.param('entryId'), revisionId(c))));
+
+  // --- Link Suggestions (M11) ----------------------------------------------------------
+  /** Texts that name this Entry without a Mention. */
+  app.get('/api/worlds/:id/entries/:entryId/not-linked', (c) => c.json(notLinked(worlds.db(c.req.param('id')), authorId(c), c.req.param('entryId'))));
+  /** Links the first place in the text of `entryId` where `text` can mean `targetId`. */
+  app.post('/api/worlds/:id/entries/:entryId/link', async (c) => {
+    const body = await readJson(c);
+    if (typeof body?.targetId !== 'string' || typeof body.text !== 'string' || !body.text) return fail(c, 'invalid_input');
+    return c.json(linkSuggestion(worlds.db(c.req.param('id')), authorId(c), c.req.param('entryId'), body.targetId, body.text));
+  });
+  app.post('/api/worlds/:id/entries/:entryId/unlink', async (c) => {
+    const undo = asLinkUndo(await readJson(c));
+    if (!undo) return fail(c, 'invalid_input');
+    return c.json(unlink(worlds.db(c.req.param('id')), authorId(c), c.req.param('entryId'), undo));
+  });
+  const ignoredPath = '/api/worlds/:id/entries/:entryId/ignored-link-suggestions';
+  app.put(ignoredPath, async (c) => {
+    const body = await readJson(c);
+    const names: unknown = body?.names;
+    if (!Array.isArray(names) || names.length === 0 || names.length > LIMITS.aliasesMax || !names.every(isLinkName)
+      || typeof body?.ignored !== 'boolean') return fail(c, 'invalid_input');
+    return c.json(entries(c).ignoreLinkSuggestions(c.req.param('entryId'), names, body.ignored));
+  });
+  app.delete(ignoredPath, (c) => c.json(entries(c).resetIgnoredLinkSuggestions(c.req.param('entryId'))));
 
   const familyPath = '/api/worlds/:id/entries/:entryId/family-name';
   app.get(familyPath, (c) => c.json(familyMembers(worlds.db(c.req.param('id')), c.req.param('entryId'))));
@@ -550,6 +576,19 @@ export function worldContentRoutes({ worlds, authorId, views, familySession }: W
   app.delete('/api/worlds/:id/relations/:relationId', (c) => c.json(relations(c).delete(c.req.param('relationId'))));
 
   return app;
+}
+
+function isLinkName(value: unknown): value is string {
+  return typeof value === 'string' && value.length <= LIMITS.nameMaxLength && linkNameForm(value) !== '';
+}
+
+/** What linking answered, sent back for Undo: the replaced word can only be text. */
+function asLinkUndo(b: Record<string, unknown> | null): LinkUndo | null {
+  if (typeof b?.targetId !== 'string' || !Number.isSafeInteger(b.from) || (b.from as number) < 0) return null;
+  if (!Array.isArray(b.replaced) || b.replaced.length === 0 || !checkTextDoc({ type: 'doc', content: b.replaced })) return null;
+  const replaced = b.replaced as TextNode[];
+  if (!replaced.every((node) => node.type === 'text' && node.text)) return null;
+  return { targetId: b.targetId, from: b.from as number, replaced };
 }
 
 /** A Marker as the server handed it out before, sent back for Undo. */

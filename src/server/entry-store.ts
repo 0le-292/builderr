@@ -20,6 +20,7 @@ import {
   type UpdateFieldInput,
 } from '../shared/api';
 import type { LoggedField, LoggedFieldValue, RestoredText } from '../shared/changes';
+import { linkNameForm } from '../shared/link-suggestions';
 import { EMPTY_TEXT, inlineImageIds, mentionIds, plainText, withDeletedNames, withoutNamesAsMentionText, type TextDoc } from '../shared/text';
 import { entryTimeRules, readTimeSpan, type TimeSpan } from '../shared/time-span';
 import { checkAliases, checkEntryName, normalizeFieldValue } from '../shared/validation';
@@ -109,6 +110,8 @@ export class EntryStore {
       mentioned: mentionedEntries(this.db, (this.db.prepare('SELECT target_id FROM mention WHERE entry_id = ?').all(id) as Array<{ target_id: string }>)
         .map((mention) => mention.target_id)),
       timeSpan: time ? timeSpanFromRow(time) : null,
+      ignoredLinkSuggestions: (this.db.prepare('SELECT name FROM ignored_link_suggestion WHERE entry_id = ? ORDER BY name').all(id) as Array<{ name: string }>)
+        .map((ignored) => ignored.name),
     };
   }
 
@@ -288,6 +291,30 @@ export class EntryStore {
     } else {
       this.db.prepare('DELETE FROM favorite WHERE author = ? AND entry_id = ?').run(this.authorId, id);
     }
+    return this.get(id);
+  }
+
+  /**
+   * "Don't suggest in this entry" and its Undo. Holds for every Author, but is no change of
+   * the Entry: neither the Change Log nor "last edited by" knows about it.
+   */
+  ignoreLinkSuggestions(id: string, names: readonly string[], ignored: boolean): EntryDetail {
+    this.getActive(id);
+    const add = this.db.prepare('INSERT OR IGNORE INTO ignored_link_suggestion (entry_id, name, ignored_by, ignored_at) VALUES (?, ?, ?, ?)');
+    const remove = this.db.prepare('DELETE FROM ignored_link_suggestion WHERE entry_id = ? AND name = ?');
+    transaction(this.db, () => {
+      for (const name of names.map(linkNameForm)) {
+        if (ignored) add.run(id, name, this.authorId, now());
+        else remove.run(id, name);
+      }
+    });
+    return this.get(id);
+  }
+
+  /** "Reset ignored suggestions". */
+  resetIgnoredLinkSuggestions(id: string): EntryDetail {
+    this.getActive(id);
+    this.db.prepare('DELETE FROM ignored_link_suggestion WHERE entry_id = ?').run(id);
     return this.get(id);
   }
 

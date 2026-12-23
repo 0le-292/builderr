@@ -271,6 +271,8 @@ export interface EntryDetail extends EntrySummary {
   mentioned: MentionedEntry[];
   /** Lifespan, Existence or Event date. Null for an Undated Entry. */
   timeSpan: TimeSpan | null;
+  /** Names hidden with "Don't suggest in this entry", for every Author (M11). Pass them to findLinkSuggestions. */
+  ignoredLinkSuggestions: string[];
 }
 
 export const IMAGE_MEDIA_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'] as const;
@@ -847,6 +849,8 @@ const ERROR_CODES = [
   'too_many_options',
   'entry_text_too_long',
   'revision_not_found',
+  // Link Suggestions (M11): the word or the Mention is not in its place anymore.
+  'link_suggestion_gone',
   'date_invalid',
   'date_out_of_range',
   'time_span_end_before_start',
