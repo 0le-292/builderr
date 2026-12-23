@@ -396,10 +396,14 @@ export class EntryStore {
   }
 
   private keepRevision(id: string, json: string, t: string): number {
+    // A Revision from `saveRevision` never was the Entry's text, so the Change Log does not know it.
+    // It is the only copy of that text: writing on must not replace it.
     const last = this.db
-      .prepare('SELECT id, author, saved_at FROM entry_revision WHERE entry_id = ? ORDER BY id DESC LIMIT 1')
-      .get(id) as { id: number; author: string; saved_at: string } | undefined;
-    const sameSession = last && last.author === this.authorId && Date.parse(t) - Date.parse(last.saved_at) < REVISION_SESSION_MS;
+      .prepare(`SELECT id, author, saved_at, EXISTS (SELECT 1 FROM change_log WHERE revision_id = entry_revision.id) AS applied
+                FROM entry_revision WHERE entry_id = ? ORDER BY id DESC LIMIT 1`)
+      .get(id) as { id: number; author: string; saved_at: string; applied: number } | undefined;
+    const sameSession = last && last.applied === 1 && last.author === this.authorId
+      && Date.parse(t) - Date.parse(last.saved_at) < REVISION_SESSION_MS;
     if (sameSession) {
       this.db.prepare('UPDATE entry_revision SET doc = ?, saved_at = ? WHERE id = ?').run(json, t, last.id);
       return last.id;
