@@ -9,7 +9,7 @@ const canonBadge = canonStatus => h('span', {
 }, canonStatus);
 
 function courier() {
-  return h('span', { className: 'custom', title: 'Ilya Corrin' }, link('The Courier'));
+  return h('span', { title: 'Ilya Corrin' }, link('The Courier'));
 }
 
 function Marks() {
@@ -31,17 +31,16 @@ function Marks() {
 const contextMenu = (...items) => h('span', { className: 'menu context-menu wb-scroll', role: 'menu' }, ...items);
 const separator = () => h('span', { className: 'menu-sep', role: 'separator' });
 
+// No item starts highlighted: Enter must never link a name on its own.
 function Popup() {
-  const target = (name, canonStatus, active = false) => h('button', {
-    className: 'menu-item text-ui' + (active ? ' is-active' : ''), role: 'menuitem'
-  },
+  const target = (name, canonStatus) => h('button', { className: 'menu-item text-ui', role: 'menuitem' },
     h(W.TypeTag, { type: 'character', label: 'Character', variant: 'icon' }),
     el('span', 'menu-item-label', 'Link to ' + name), canonStatus && canonBadge(canonStatus));
   return el('main', 'popup',
     el('h2', 'text-prose-h2', 'The night crossing'),
     prose(courier(), ' had the passenger list.', h('br'), 'At dusk, ', el('span', 'anchor',
       el('span', 'link-suggestion active', 'Ka', el('span', 'caret'), 'el'),
-      contextMenu(target('Kael Corrin', null, true), target('Kael Varos', 'Draft'),
+      contextMenu(target('Kael Corrin'), target('Kael Varos', 'Draft'),
         separator(), h(MenuItem, { label: "Don't suggest in this entry" }))),
       ' waited for the last shuttle.'));
 }
@@ -67,9 +66,9 @@ function MentionText() {
       h(MenuItem, { icon: 'star-filled', label: 'Remove from favorites' }),
       separator(),
       h(MenuItem, { icon: 'trash', label: 'Move to trash' }))),
-    sample(el('div', 'menu change-input text-ui',
-      h(W.Input, { label: 'Ilya Corrin', defaultValue: 'The Courier', maxLength: 200 }),
-      row(h(W.Button, { variant: 'ghost', size: 'sm' }, 'Cancel'),
+    sample(el('div', 'link-card link-card-form',
+      h(W.Input, { size: 'sm', label: 'Text for Ilya Corrin', defaultValue: 'The Courier', maxLength: 200 }),
+      el('div', 'link-card-actions', h(W.Button, { variant: 'ghost', size: 'sm' }, 'Cancel'),
         h(W.Button, { variant: 'primary', size: 'sm' }, 'Save')))));
 }
 
@@ -157,7 +156,7 @@ function changePage({ current, selected, baseline }, ...paragraphs) {
     writingSession({ author: 'Tarin', date: '8 Dec, 10:25' }, el('div', 'change', 'Field changed'))
   ];
 
-  return el('main', 'changes text-ui wb-number',
+  return el('div', 'changes text-ui wb-number',
     el('header', 'row', el('h1', 'text-title', 'Changes'), link('Ilya Corrin')),
     el('div', 'columns',
       el('div', 'change-list', ...changeList, h(W.Button, { size: 'sm' }, 'Load older changes')),
@@ -171,7 +170,7 @@ function changePage({ current, selected, baseline }, ...paragraphs) {
 const added = content => el('ins', '', content);
 const removed = content => el('del', '', content);
 
-function Changes() {
+function textChanges() {
   return changePage({ current: maraEdit, selected: tarinEdit, baseline: original },
     el('p', '', 'Ilya Corrin flew the ', removed('first'), ' ', added('last civilian'),
       ' shuttle out of ', link('Port Vale', 'place'), ' before the blockade.'),
@@ -181,7 +180,7 @@ function Changes() {
       ' found the list under the pilot’s seat. ', added('His name was on it twice.')));
 }
 
-function Revisions() {
+function rescuedText() {
   return changePage({ current: restored, selected: rescued, baseline: restored },
     el('p', '', 'Ilya Corrin flew the ', removed('first'), ' ', added('last'),
       ' shuttle out of ', link('Port Vale', 'place'), ' before the blockade.'),
@@ -191,29 +190,44 @@ function Revisions() {
       added('Someone had drawn a line through the other four names.')));
 }
 
-function Sidebars() {
+function worldSidebar({ showFavorites = true, canon = true, types = sections, selected, footer }) {
   const pages = [['dashboard', 'Dashboard'], ['timeline', 'Timeline'], ['map', 'Atlas']];
-  const favorites = canon => ({ label: 'Favorites', items: [
-    { type: 'character', name: h(Fragment, null, 'Ilya Corrin', canon && canonBadge('Draft')), selected: true },
+  const favorites = { label: 'Favorites', items: [
+    { type: 'character', name: h(Fragment, null, 'Ilya Corrin', canon && canonBadge('Draft')), selected },
     { type: 'place', name: 'Kethra IV' }
-  ] });
-  function panel(label, showFavorites, canon) {
-    return el('section', 'sidebar-sample',
-      el('h2', 'text-section', label),
-      el('div', 'm5-sidebar text-ui',
-        el('div', 'world-pages',
-          el('nav', 'wb-side-favorites', ...pages.map(([name, text]) =>
-            el('div', 'wb-side-row', el('span', 'wb-side-icon', h(DraftIcon, { name })), text))),
-          canon && el('div', 'canon-filter',
-            el('div', 'wb-side-row',
-              el('span', 'wb-side-icon', h(DraftIcon, { name: 'filter' })), 'Canon Status',
-              el('span', 'canon-filter-summary text-label', 'All'), h(W.Icon, { name: 'chevron-down' })))),
-        h(W.Sidebar, { favorites: showFavorites && favorites(canon), sections: sections.slice(0, 5) })));
-  }
+  ] };
+  return el('div', 'm5-sidebar text-ui',
+    el('div', 'world-pages',
+      el('nav', 'wb-side-favorites', ...pages.map(([name, text]) =>
+        el('div', 'wb-side-row', el('span', 'wb-side-icon', h(DraftIcon, { name })), text))),
+      canon && el('div', 'canon-filter',
+        el('div', 'wb-side-row',
+          el('span', 'wb-side-icon', h(DraftIcon, { name: 'filter' })), 'Canon Status',
+          el('span', 'canon-filter-summary text-label', 'All'), h(W.Icon, { name: 'chevron-down' })))),
+    h(W.Sidebar, { favorites: showFavorites && favorites, sections: types }),
+    footer);
+}
+
+function appWindow(page) {
+  return el('div', 'm5-window', h(TitleBar),
+    el('div', 'shell',
+      worldSidebar({ footer: el('span', 'm5-sidebar-author m5-muted text-caption', 'Writing as Mara') }),
+      el('main', 'shell-main', el('div', 'entry-page', page))));
+}
+
+const Changes = () => appWindow(textChanges());
+const Revisions = () => appWindow(rescuedText());
+const ChangesDetail = () => el('main', '', textChanges());
+const RevisionsDetail = () => el('main', '', rescuedText());
+
+function Sidebars() {
+  const panel = (label, options) => el('section', 'sidebar-sample',
+    el('h2', 'text-section', label),
+    worldSidebar({ types: sections.slice(0, 5), selected: true, ...options }));
   return el('div', 'sidebars',
-    panel('With favorites', true, true),
-    panel('Without favorites', false, true),
-    panel('Canon Status off', true, false));
+    panel('With favorites'),
+    panel('Without favorites', { showFavorites: false }),
+    panel('Canon Status off', { canon: false }));
 }
 
 function AppearanceToggles() {
@@ -222,6 +236,9 @@ function AppearanceToggles() {
       el('span', 'settings-row-label text-label', label),
       el('div', 'settings-row-value', el('div', 'appearance-toggle-stack', ...controls)));
   }
+  // Each choice wears its own marking, so the names need no explanation.
+  const style = (label, variant, selected = false) =>
+    h(W.Button, { size: 'sm', className: variant, 'aria-pressed': selected }, linkSuggestion(label));
   return el('main', 'settings-general preferences',
     el('section', 'settings-section',
       el('h2', 'text-section', 'Appearance'),
@@ -232,5 +249,9 @@ function AppearanceToggles() {
             h(W.Button, { size: 'sm', 'aria-pressed': true }, 'Dimmed'),
             h(W.Button, { size: 'sm', 'aria-pressed': false }, 'Hidden'))),
         setting('Dashboard', checkbox('Frames around sections')),
-        setting('Editor', checkbox('Link suggestions')))));
+        setting('Editor', checkbox('Link suggestions'),
+          el('div', 'canon-list-mode text-ui', 'Suggestion style',
+            style('Muted dots', 'neutral', true),
+            style('Accent dots', 'accent'),
+            style('Shaded dots', 'shaded'))))));
 }
