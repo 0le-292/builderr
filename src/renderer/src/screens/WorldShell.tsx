@@ -227,7 +227,8 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
       if (has('entry')) setEditRevision((n) => n + 1);
       if (has('world')) void api.world(world.id).then(onWorld).catch(() => undefined);
       setConnectionsRevision((n) => n + 1);
-      if (all || (selectedRef.current && entryIds.has(selectedRef.current))) setLiveRevision((n) => n + 1);
+      // No id: several Entries changed at once, like those that lose a deleted option.
+      if (all || (selectedRef.current && entryIds.has(selectedRef.current)) || (has('entry') && entryIds.has(null))) setLiveRevision((n) => n + 1);
       scopes.clear();
       entryIds.clear();
       everything = false;
@@ -724,7 +725,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
     }
   };
 
-  const linkSuggestions: LinkSuggestionActions = {
+  const linkSuggestionActions: LinkSuggestionActions = {
     busy: linkSuggestionBusy || undoBusy,
     onLink: ({ entry, text }) => void changeLinkSuggestion(entry.id, async () => {
       if (!selected || !await saveEntryText(world.id, entry.id)) {
@@ -1219,8 +1220,8 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
               readOnly={readOnly}
               worldTime={world}
               entryId={selected.id}
-              linkSuggestions={linkSuggestions}
-              suggestionStyle={appearance.linkSuggestions && !writing ? appearance.suggestionStyle : null}
+              linkSuggestionActions={linkSuggestionActions}
+              linkSuggestionStyle={appearance.linkSuggestions && !writing ? appearance.linkSuggestionStyle : null}
               entryMenu={entryMenu}
               type={typeById.get(selected.typeId)}
               catalog={catalog}

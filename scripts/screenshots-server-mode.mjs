@@ -927,4 +927,79 @@ async function liveScreenshots({ page, app, shot, check, button, dialog, openEnt
   await page.locator('.atlas-sheet').waitFor({ state: 'hidden' });
   await asTarin('DELETE', lockPath);
   check(true, 'Atlas receives image replacement, marker creation, move, removal and Map removal live');
+
+  await writingOnAfterReconnect({ page, check, openEntry, asTarin, editable });
+}
+
+/** Mara has an Entry open without typing. What Tarin changes there must not turn her next words into a rescued Revision. */
+async function writingOnAfterReconnect({ page, check, openEntry, asTarin, editable }) {
+  const { id } = (await asTarin('GET', '/entries')).body.find((entry) => entry.name === 'Ilya Corrin');
+  const entryPath = `/entries/${id}`;
+  const stored = async () => (await asTarin('GET', entryPath)).body;
+  await openEntry('Ilya Corrin');
+  await editable().waitFor();
+
+  const whileOffline = async (change) => {
+    await page.route('**/live', (route) => route.abort());
+    // Any answer like this ends the live connection. Waiting for the next ping would take half a minute.
+    await page.route('**/favorite', (route) => route.fulfill({
+      status: 400, contentType: 'application/json', body: JSON.stringify({ error: { code: 'server_unreachable' } }),
+    }), { times: 1 });
+    await page.locator('.wb-entry-head-actions [aria-pressed]').click();
+    await page.locator('.sync-line.is-offline').waitFor();
+    await change();
+    await asTarin('DELETE', `${entryPath}/lock`);
+    await page.unroute('**/live');
+    await page.locator('.sync-line.is-saved').waitFor();
+  };
+  const write = async (after, words) => {
+    await editable().locator('p', { hasText: after }).click();
+    await page.keyboard.press('End');
+    await page.keyboard.type(words);
+    for (let attempt = 0; attempt < 50 && !JSON.stringify((await stored()).text).includes(words); attempt++) {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    return JSON.stringify((await stored()).text).includes(words) && await page.locator('.live-notice').count() === 0;
+  };
+
+  await whileOffline(async () => {
+    const { text, updatedAt } = await stored();
+    const added = { type: 'paragraph', content: [{ type: 'text', text: 'Tarin wrote this meanwhile.' }] };
+    const saved = await asTarin('PUT', `${entryPath}/text`, { text: { type: 'doc', content: [...(text?.content ?? []), added] }, base: updatedAt });
+    check(saved.status === 200, 'Tarin changes the text while Mara is offline without typing');
+  });
+  await editable().getByText('Tarin wrote this meanwhile.').waitFor();
+  check(await write('Tarin wrote this meanwhile.', ' Mara goes on.'), 'after the reconnect Mara writes on in the newer text');
+
+  await page.evaluate(() => document.activeElement?.blur());
+  await page.locator('.sync-line.is-saved').waitFor();
+  await asTarin('POST', `${entryPath}/take-over`);
+  await asTarin('DELETE', `${entryPath}/lock`);
+  await editable().waitFor();
+  await whileOffline(async () => {
+    check((await asTarin('PATCH', entryPath, { aliases: ['The Quartermaster'] })).status === 200, 'Tarin only adds an Alias while Mara is offline');
+  });
+  await page.getByText('The Quartermaster').first().waitFor();
+  check(await write('Tarin wrote this meanwhile.', ' And on.'), 'a change next to the text does not refuse it either');
+  await page.evaluate(() => document.activeElement?.blur());
+  await page.locator('.sync-line.is-saved').waitFor();
+
+  // Deleting an option in the settings names no Entry: the open page still has to drop it.
+  const { fields, lists } = (await asTarin('GET', '/types')).body;
+  const port = (await asTarin('GET', '/entries')).body.find((entry) => entry.name === 'Port Vale');
+  const portPath = `/entries/${port.id}`;
+  await openEntry('Port Vale');
+  const field = fields.find((candidate) => candidate.typeId === port.typeId && candidate.kind === 'choice');
+  const known = new Set(lists.find((list) => list.id === field.listId).options.map((option) => option.id));
+  const after = (await asTarin('POST', `/lists/${field.listId}/options`, { name: 'Short-lived' })).body;
+  const option = after.lists.find((list) => list.id === field.listId).options.find((candidate) => !known.has(candidate.id));
+    const chosen = await asTarin('PUT', `${portPath}/fields/${field.id}`, { value: [option.id] });
+  check(chosen.status === 200, 'Tarin chooses an option for the open Entry');
+  await asTarin('DELETE', `${portPath}/lock`);
+  await page.getByText('Short-lived').first().waitFor();
+  const reloaded = page.waitForResponse(async (response) => response.request().method() === 'GET'
+    && new URL(response.url()).pathname.endsWith(portPath) && !(field.id in (await response.json()).values));
+  check((await asTarin('DELETE', `/lists/${field.listId}/options/${option.id}`)).status === 200, 'and deletes it in the settings');
+  await reloaded;
+  check(true, 'the open page loads the Entry without the deleted option');
 }

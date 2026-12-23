@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import type { EntryDetail } from '../src/shared/api';
 import { CLIENT_HEADER, LOCK_TIMEOUT_MS } from '../src/shared/server-api';
 import { LiveHub } from '../src/server/standalone/live';
-import { hasUnsavedEntryText, onTextConflict, textSaveFor, attachTextSave, detachTextSave, type TextConflict, type TextSaveDeps } from '../src/renderer/src/editor/text-saves';
+import { hasUnsavedEntryText, onTextConflict, seenWithSameText, textSaveFor, attachTextSave, detachTextSave, type TextConflict, type TextSaveDeps } from '../src/renderer/src/editor/text-saves';
 import type { TextDoc } from '../src/shared/text';
 import { standaloneServer } from './server-helpers';
 
@@ -119,5 +119,65 @@ describe('text after "changed while offline" (#65)', () => {
     expect(textSaveFor(p.world.id, p.entry, p.deps)).toBe(save);
     await save.saver.close();
     detachTextSave(p.world.id, p.entry.id, save);
+  });
+
+  /** Tarin has the Entry open without typing, loses the connection, and Mara changes it meanwhile. */
+  async function changedWhileAway(change: (p: Awaited<ReturnType<typeof setup>>) => Promise<{ status: number }>) {
+    const p = await setup();
+    const conflicts: TextConflict[] = [];
+    const stopListening = onTextConflict((c) => conflicts.push(c));
+    const open = textSaveFor(p.world.id, p.entry, p.deps);
+    attachTextSave(p.world.id, p.entry.id, open);
+    open.saver.open();
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    expect((await change(p)).status).toBe(200);
+    await p.asMara('DELETE', `/entries/${p.entry.id}/lock`);
+    const shown = (await p.asTarin('GET', `/entries/${p.entry.id}`)).body as EntryDetail;
+    const storedText = async () => (await p.asTarin('GET', `/entries/${p.entry.id}`)).body.text;
+    return { p, open, shown, conflicts, storedText, done: stopListening };
+  }
+
+  it('writes on after a reconnect that brought another text', async () => {
+    const { p, open, shown, conflicts, storedText, done } = await changedWhileAway(
+      ({ asMara, entry }) => asMara('PUT', `/entries/${entry.id}/text`, { text: text('Mara was here.') }));
+    // React renders the new editor before the old one goes away.
+    const next = textSaveFor(p.world.id, shown, p.deps);
+    expect(next).not.toBe(open);
+    await open.saver.close();
+    detachTextSave(p.world.id, p.entry.id, open);
+    attachTextSave(p.world.id, p.entry.id, next);
+    next.saver.open();
+    next.saver.changed(text('Mara was here. Tarin too.'));
+    await next.saver.flush();
+    expect(conflicts).toEqual([]);
+    expect(await storedText()).toEqual(text('Mara was here. Tarin too.'));
+    await next.saver.close();
+    detachTextSave(p.world.id, p.entry.id, next);
+    done();
+  });
+
+  it('writes on in the same editor after a reconnect that only brought another name', async () => {
+    const { p, open, shown, conflicts, storedText, done } = await changedWhileAway(
+      ({ asMara, entry }) => asMara('PATCH', `/entries/${entry.id}`, { name: 'Kethra V' }));
+    seenWithSameText(p.world.id, shown);
+    open.saver.changed(text('Tarin writes on.'));
+    await open.saver.flush();
+    expect(conflicts).toEqual([]);
+    expect(await storedText()).toEqual(text('Tarin writes on.'));
+    await open.saver.close();
+    detachTextSave(p.world.id, p.entry.id, open);
+    done();
+  });
+
+  it('still rescues what was typed before the other text was shown', async () => {
+    const { p, open, shown, conflicts, storedText, done } = await changedWhileAway(
+      ({ asMara, entry }) => asMara('PUT', `/entries/${entry.id}/text`, { text: text('Mara was here.') }));
+    open.saver.changed(text('Typed without knowing.'));
+    expect(textSaveFor(p.world.id, shown, p.deps)).toBe(open);
+    await open.saver.close();
+    detachTextSave(p.world.id, p.entry.id, open);
+    expect(conflicts.map((c) => c.code)).toEqual(['entry_changed_offline']);
+    expect(await storedText()).toEqual(text('Mara was here.'));
+    done();
   });
 });

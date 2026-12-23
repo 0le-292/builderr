@@ -7,9 +7,9 @@ export type Accent = { kind: 'theme' } | { kind: 'choice'; id: (typeof ACCENT_CH
 export const DISCARDED_LIST_MODES = ['dimmed', 'hidden'] as const;
 export type DiscardedListMode = (typeof DISCARDED_LIST_MODES)[number];
 
-export const SUGGESTION_STYLES = ['muted', 'accent', 'shaded'] as const;
-export type SuggestionStyle = (typeof SUGGESTION_STYLES)[number];
-export const DEFAULT_SUGGESTION_STYLE: SuggestionStyle = 'muted';
+export const LINK_SUGGESTION_STYLES = ['muted', 'accent', 'shaded'] as const;
+export type LinkSuggestionStyle = (typeof LINK_SUGGESTION_STYLES)[number];
+export const DEFAULT_LINK_SUGGESTION_STYLE: LinkSuggestionStyle = 'muted';
 
 export interface AppearancePreferences {
   theme: ThemeId;
@@ -19,7 +19,7 @@ export interface AppearancePreferences {
   dashboardSectionFrames: boolean;
   showCanonStatusInLists: boolean;
   linkSuggestions: boolean;
-  suggestionStyle: SuggestionStyle;
+  linkSuggestionStyle: LinkSuggestionStyle;
   discardedEntriesInLists: DiscardedListMode;
 }
 

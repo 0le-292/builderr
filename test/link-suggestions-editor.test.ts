@@ -128,4 +128,11 @@ describe('a Mention', () => {
       expect(editor.state.doc.firstChild!.child(1).attrs).toMatchObject({ id: 'varos', label: alias });
     }
   });
+
+  it('pasted from another program with a text the server refuses shows the name instead', () => {
+    const { parseHTML } = open(doc(p())).extensionManager.attributes.find(({ type, name }) => type === 'mention' && name === 'label')!.attribute;
+    const pasted = (label: string | null) => parseHTML!({ getAttribute: (name: string) => (name === 'data-label' ? label : null) } as never);
+    expect([null, '', ' ', 'Two\nlines', 'x'.repeat(201)].map(pasted)).toEqual(Array(5).fill(null));
+    expect(pasted('the Baron')).toBe('the Baron');
+  });
 });

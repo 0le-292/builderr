@@ -94,26 +94,26 @@ describe('installation appearance settings', () => {
     const { call, appDataDir } = testServer();
     const route = '/api/app/appearance';
     expect((await call('PATCH', route, { theme: 'ink' })).body)
-      .toEqual({ theme: 'ink', accent: DEFAULT_ACCENT, ...DEFAULT_APPEARANCE_TOGGLES, discardedEntriesInLists: DEFAULT_DISCARDED_LIST_MODE, suggestionStyle: 'muted' });
+      .toEqual({ theme: 'ink', accent: DEFAULT_ACCENT, ...DEFAULT_APPEARANCE_TOGGLES, discardedEntriesInLists: DEFAULT_DISCARDED_LIST_MODE, linkSuggestionStyle: 'muted' });
     expect((await call('PATCH', route, { accent: { kind: 'custom', hex: '#ABCDEF' } })).body)
-      .toEqual({ theme: 'ink', accent: { kind: 'custom', hex: '#abcdef' }, ...DEFAULT_APPEARANCE_TOGGLES, discardedEntriesInLists: DEFAULT_DISCARDED_LIST_MODE, suggestionStyle: 'muted' });
+      .toEqual({ theme: 'ink', accent: { kind: 'custom', hex: '#abcdef' }, ...DEFAULT_APPEARANCE_TOGGLES, discardedEntriesInLists: DEFAULT_DISCARDED_LIST_MODE, linkSuggestionStyle: 'muted' });
     expect((await call('PATCH', route, { theme: 'unknown' })).status).toBe(400);
     const restarted = testServer(appDataDir);
     expect((await restarted.call('GET', '/api/app')).body)
       .toMatchObject({ theme: 'ink', accent: { kind: 'custom', hex: '#abcdef' } });
     expect((await restarted.call('PATCH', route, { accent: { kind: 'custom', hex: 'red' } })).body)
-      .toEqual({ theme: 'ink', accent: DEFAULT_ACCENT, ...DEFAULT_APPEARANCE_TOGGLES, discardedEntriesInLists: DEFAULT_DISCARDED_LIST_MODE, suggestionStyle: 'muted' });
+      .toEqual({ theme: 'ink', accent: DEFAULT_ACCENT, ...DEFAULT_APPEARANCE_TOGGLES, discardedEntriesInLists: DEFAULT_DISCARDED_LIST_MODE, linkSuggestionStyle: 'muted' });
   });
 
   it('keeps Link Suggestions and their style per installation, even when turned off', async () => {
     const { call, appDataDir } = testServer();
     const route = '/api/app/appearance';
-    expect((await call('GET', '/api/app')).body).toMatchObject({ linkSuggestions: true, suggestionStyle: 'muted' });
-    const saved = { linkSuggestions: false, suggestionStyle: 'shaded' };
+    expect((await call('GET', '/api/app')).body).toMatchObject({ linkSuggestions: true, linkSuggestionStyle: 'muted' });
+    const saved = { linkSuggestions: false, linkSuggestionStyle: 'shaded' };
     expect((await call('PATCH', route, saved)).body).toMatchObject(saved);
-    expect((await call('PATCH', route, { linkSuggestions: true, suggestionStyle: 'other' })).status).toBe(400);
+    expect((await call('PATCH', route, { linkSuggestions: true, linkSuggestionStyle: 'other' })).status).toBe(400);
     expect((await testServer(appDataDir).call('GET', '/api/app')).body).toMatchObject(saved);
-    expect((await testServer().call('GET', '/api/app')).body).toMatchObject({ linkSuggestions: true, suggestionStyle: 'muted' });
+    expect((await testServer().call('GET', '/api/app')).body).toMatchObject({ linkSuggestions: true, linkSuggestionStyle: 'muted' });
   });
 
   it('saves each appearance switch independently and rejects invalid values without applying the patch', async () => {

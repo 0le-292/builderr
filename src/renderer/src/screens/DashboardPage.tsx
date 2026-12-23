@@ -3,13 +3,14 @@ import type { CanonStatus, EntrySummary, EntryTypeInfo, WorldInfo } from '../../
 import { DASHBOARD_SECTIONS, type DashboardPreferences } from '../../../shared/dashboard';
 import { api } from '../api/client';
 import type { ConnectionState } from '../api/connection';
+import { useLoaded, usePages } from '../api/pages';
 import { hasUnsavedText } from '../editor/saver';
 import { whenSaved } from '../editor/text-saves';
 import { formatRelative, t } from '../i18n/i18n';
 import { isDiscarded, ListCanonBadge, listCanonDescription, useCanonLists } from '../ui/CanonStatus';
 import { Button, Checkbox, Icon, TypeIcon, useDismiss } from '../ui/components';
 import { ActivityCalendarPanel } from './DashboardCalendar';
-import { DashboardStatus, useDashboardData, useDashboardLive, useDashboardPages } from './dashboard-data';
+import { DashboardStatus, useDashboardLive } from './dashboard-data';
 
 export interface DashboardSettings {
   preferences: DashboardPreferences;
@@ -139,7 +140,7 @@ function DashboardEntryLink({ id, name, type, status, onOpen }: {
 
 function DashboardList<T>({ section, result, empty, renderRows }: {
   section: 'recentlyEdited' | 'needsWork' | 'notCanonYet';
-  result: ReturnType<typeof useDashboardPages<T>>;
+  result: ReturnType<typeof usePages<T>>;
   empty: string;
   renderRows: (rows: T[]) => ReactNode;
 }) {
@@ -162,7 +163,7 @@ function RecentlyEditedPanel({ worldId, entries, revision, types, onOpen }: Entr
 }) {
   const statusById = new Map(entries.map((entry) => [entry.id, entry.canonStatus]));
   const load = useCallback((after?: string) => api.recentlyEdited(worldId, after), [worldId]);
-  const result = useDashboardPages(load, revision);
+  const result = usePages(load, revision);
   return <DashboardList
     section="recentlyEdited"
     result={result}
@@ -191,7 +192,7 @@ function RecentlyEditedPanel({ worldId, entries, revision, types, onOpen }: Entr
 
 function NotCanonYetPanel({ worldId, revision, types, onOpen }: EntryLinks & { worldId: string; revision: number }) {
   const load = useCallback((after?: string) => api.notCanonYet(worldId, after), [worldId]);
-  const result = useDashboardPages(load, revision);
+  const result = usePages(load, revision);
   return <DashboardList
     section="notCanonYet"
     result={result}
@@ -208,7 +209,7 @@ function NotCanonYetPanel({ worldId, revision, types, onOpen }: EntryLinks & { w
 
 function CountsPanel({ worldId, revision }: { worldId: string; revision: number }) {
   const load = useCallback(() => api.dashboardCounts(worldId), [worldId]);
-  const { data, error } = useDashboardData(load, revision);
+  const { data, error } = useLoaded(load, revision);
   return (
     <section className="dashboard-counts" aria-label={t('dashboard.sections.counts')}>
       {data && <dl className="dashboard-stats">
@@ -261,7 +262,7 @@ function WhosHerePanel({ worldId, connection, entries, types, onOpen }: EntryLin
 
 function NeedsWorkPanel({ worldId, revision, types, onOpen }: EntryLinks & { worldId: string; revision: number }) {
   const load = useCallback((after?: string) => api.needsWork(worldId, after), [worldId]);
-  const result = useDashboardPages(load, revision);
+  const result = usePages(load, revision);
   return <DashboardList
     section="needsWork"
     result={result}

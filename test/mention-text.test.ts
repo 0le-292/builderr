@@ -1,7 +1,7 @@
 // M11.3 Mention Text: a Mention may show a word of its own instead of the Entry's name.
 import { describe, expect, it } from 'vitest';
 import { renderWorld } from '../src/server/mirror-markdown';
-import { checkTextDoc, type TextDoc, type TextNode } from '../src/shared/text';
+import { checkTextDoc, ownMentionText, type TextDoc, type TextNode } from '../src/shared/text';
 import { worldServer } from './helpers';
 
 const p = (...content: TextNode[]): TextNode => ({ type: 'paragraph', content });
@@ -33,6 +33,12 @@ describe('Mention Text', () => {
     const check = (label: unknown) => checkTextDoc(doc(p(at('kael', label)))) !== null;
     expect([null, undefined, 'B', 'Baron', 'x'.repeat(200)].map(check)).toEqual([true, true, true, true, true]);
     expect(['', '  ', 'x'.repeat(201), 'Two\nlines', 'Two\u2028lines', 5, ['Baron']].map(check)).toEqual(Array(7).fill(false));
+  });
+
+  it('has no spaces around it, and is none when it equals the name', () => {
+    const own = (text: string | null) => ownMentionText(text, 'Kael Varos');
+    expect([' Baron ', 'Baron', 'Kael Varos', 'Kael Varos ', ' ', null].map(own)).toEqual(['Baron', 'Baron', null, null, null, null]);
+    expect(ownMentionText('Baron', null)).toBe('Baron');
   });
 
   it('is refused by the server without changing the stored text', async () => {

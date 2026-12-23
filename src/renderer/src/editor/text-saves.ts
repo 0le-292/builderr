@@ -68,11 +68,23 @@ export async function saveEntryText(worldId: string, entryId: string): Promise<b
   return !saver?.unsaved;
 }
 
-/** The session for this Entry's text: the one still holding unsaved text, or a new one. */
+/**
+ * The page shows a newer state of the Entry with the same text, so its editor stays. What is written
+ * from now on knows that state. Text typed before keeps its `base`: the server decides about it.
+ */
+export function seenWithSameText(worldId: string, entry: Pick<EntryDetail, 'id' | 'updatedAt'>): void {
+  const save = textSaves.get(saveKey(worldId, entry.id));
+  if (save && !save.saver.unsaved && save.base < entry.updatedAt) save.base = entry.updatedAt;
+}
+
+/**
+ * The session for this Entry's text: the one still holding unsaved text, or a new one. Also a new one when the
+ * editor shows a newer text: React asks for it before the old editor and its session with the outdated `base` go away.
+ */
 export function textSaveFor(worldId: string, entry: Pick<EntryDetail, 'id' | 'updatedAt'>, deps: TextSaveDeps): TextSave {
   const key = saveKey(worldId, entry.id);
   const existing = textSaves.get(key);
-  if (existing) return existing;
+  if (existing && (existing.saver.unsaved || existing.base >= entry.updatedAt)) return existing;
   const save: TextSave = {
     base: entry.updatedAt,
     stale: false,

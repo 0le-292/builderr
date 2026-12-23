@@ -36,7 +36,7 @@ interface Options {
 
 export function editorExtensions({ world, entryName, worldId, clipboardSourceId, chooseImage, onImageError }: Options) {
   // Shared by plain-text and HTML clipboard output. The default HTML includes the trigger.
-  const mentionLabel = ({ attrs }: Pick<TextNode, 'attrs'>) =>
+  const shownText = ({ attrs }: Pick<TextNode, 'attrs'>) =>
     shownMention({ type: MENTION_NODE, attrs }, (id) => nameFor(world.current, id)) ?? '';
   return [
     StarterKit.configure({
@@ -69,8 +69,17 @@ export function editorExtensions({ world, entryName, worldId, clipboardSourceId,
       addNodeView: () => ReactNodeViewRenderer(MentionView, { as: 'span' }),
       // The last name of an Entry deleted forever (set by the server). Kept, or the next save would drop it.
       addAttributes() {
+        const attributes = this.parent?.() ?? {};
         return {
-          ...this.parent?.(),
+          ...attributes,
+          // Pasted from another program: a text the server refuses would keep the whole Entry from being saved.
+          [MENTION_TEXT]: {
+            ...attributes[MENTION_TEXT],
+            parseHTML: (el: HTMLElement) => {
+              const text = el.getAttribute('data-label');
+              return isMentionText(text) ? text : null;
+            },
+          },
           [MENTION_DELETED_NAME]: {
             default: null,
             parseHTML: (el: HTMLElement) => el.getAttribute('data-deleted-name'),
@@ -81,8 +90,8 @@ export function editorExtensions({ world, entryName, worldId, clipboardSourceId,
       },
     }).configure({
       // Copy the displayed word, without the trigger character.
-      renderText: ({ node }) => mentionLabel(node),
-      renderHTML: ({ node, options }) => ['span', options.HTMLAttributes, mentionLabel(node)],
+      renderText: ({ node }) => shownText(node),
+      renderHTML: ({ node, options }) => ['span', options.HTMLAttributes, shownText(node)],
       // Our list items are richer than the extension's default ({ id, label }); the command handles them.
       suggestions: [mentionTrigger(world, '[['), mentionTrigger(world, '@')] as unknown as MentionOptions['suggestions'],
     }),
