@@ -2,10 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { DashboardPage } from '../../../shared/dashboard';
 import { codeOf } from '../api/client';
 import { connectionState, subscribeToConnection } from '../api/connection';
-import { onLiveChange } from '../api/live';
+import { LIVE_RELOAD_MS, onLiveChange } from '../api/live';
 import { errorText, t } from '../i18n/i18n';
-
-const LIVE_RELOAD_MS = 1000;
 
 export function useDashboardLive(worldId: string, remote: boolean) {
   const [live, setLive] = useState(() => ({ connection: connectionState(), revision: 0 }));

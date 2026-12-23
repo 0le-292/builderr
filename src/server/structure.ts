@@ -1,6 +1,6 @@
 import {
   STRUCTURE_MAX_DEPTH,
-  type BaseType, type Certainty, type ChoiceOption, type ConnectionEntry, type NetworkEntry,
+  type BaseType, type Certainty, type ConnectionEntry, type NetworkEntry,
   type StructureData, type StructureDetailRelation, type StructureDetails, type StructureLine, type StructureView,
 } from '../shared/api';
 import type { WorldDate } from '../shared/calendar';
@@ -79,7 +79,7 @@ export function structure(db: WorldDb, present: WorldDate, entryId: string, view
     FROM entry e LEFT JOIN entry_time_span span ON span.entry_id = e.id
     WHERE e.id IN (SELECT value FROM json_each(?))
   `).all(ids) as unknown as Array<TimeSpanRow & NetworkEntry>;
-  const categories = readCategories(db, ids);
+  const categories = new TemplateStore(db).chosenFrom('organization-category', 'categories').chosen;
   const leaders = new Map<string, Map<string, NetworkEntry>>();
   for (const row of readDetails(db, ids, true, view.hideUncertain)) {
     if (!relationAppliesAtPresent(optionalTimeSpanFromRow(row), present)) continue;
@@ -146,28 +146,6 @@ function assignLevels(levels: Map<string, number>, lines: StructureLine[], root:
   }
   const center = levels.get(root)!;
   for (const [id, level] of levels) levels.set(id, level - center);
-}
-
-function readCategories(db: WorldDb, ids: string) {
-  const list = new TemplateStore(db).lists().find(({ builtin }) => builtin === 'organization-category');
-  const categories = new Map<string, ChoiceOption[]>();
-  if (!list) return categories;
-  const options = new Map(list.options.map((option) => [option.id, option]));
-  const rows = db.prepare(`
-    SELECT v.entry_id AS entryId, v.value
-    FROM field f JOIN field_value v ON v.field_id = f.id
-    WHERE f.list_id = ? AND v.entry_id IN (SELECT value FROM json_each(?))
-    ORDER BY (f.key = 'categories') DESC, (f.type_id IS NOT NULL) DESC, f.position, f.id
-  `).all(list.id, ids) as unknown as Array<{ entryId: string; value: string }>;
-  for (const { entryId, value } of rows) {
-    const chosen = categories.get(entryId) ?? [];
-    for (const id of JSON.parse(value) as string[]) {
-      const option = options.get(id);
-      if (option && !chosen.includes(option)) chosen.push(option);
-    }
-    categories.set(entryId, chosen);
-  }
-  return categories;
 }
 
 type DetailRow = TimeSpanRow & {

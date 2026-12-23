@@ -72,7 +72,7 @@ export const InlineImage = Node.create<ImageOptions>({
         },
         props: {
           decorations: (state) => imageWidgets.getState(state),
-          handlePaste(view, event, slice) {
+          handlePaste(_view, event, slice) {
             const sources = pastedImageSources(event.clipboardData, slice, options.clipboardSourceId);
             if (sources.size) {
               void pasteCopiedImages(editor, options, slice, sources);

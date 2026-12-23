@@ -7,6 +7,7 @@ import { basename, dirname, join, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { builtinNames } from '../../shared/builtin-names';
 import { MIGRATIONS } from './migrations';
+import { transaction } from './transaction';
 
 export const WORLD_FILE_NAME = 'world.sqlite';
 
@@ -111,24 +112,19 @@ function backupBeforeMigration(file: string, version: number): void {
  * they changed. That happens on the first open after migration 6 and after an update of
  * the app that renamed one of them. Otherwise it only compares and writes nothing.
  */
-export function syncBuiltinNames(db: WorldDb): void {
+function syncBuiltinNames(db: WorldDb): void {
   const wanted = builtinNames();
   const stored = db.prepare('SELECT kind, key, name FROM builtin_name').all() as unknown as typeof wanted;
   const have = new Map(stored.map((r) => [`${r.kind}\u0000${r.key}`, r.name]));
   if (have.size === wanted.length && wanted.every((w) => have.get(`${w.kind}\u0000${w.key}`) === w.name)) return;
-  db.exec('BEGIN');
-  try {
+  transaction(db, () => {
     db.exec('DELETE FROM builtin_name');
     const insert = db.prepare('INSERT INTO builtin_name (kind, key, name) VALUES (?, ?, ?)');
     for (const w of wanted) insert.run(w.kind, w.key, w.name);
     db.exec(`UPDATE entry_search SET fields = coalesce((SELECT t.text FROM entry_fields_text t
                                                         JOIN search_key k ON k.entry_id = t.entry_id
                                                         WHERE k.doc = entry_search.rowid), '')`);
-    db.exec('COMMIT');
-  } catch (err) {
-    db.exec('ROLLBACK');
-    throw err;
-  }
+  });
 }
 
 export class NotAWorldError extends Error {

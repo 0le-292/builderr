@@ -1,13 +1,13 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { STRUCTURE_DEFAULT_VIEW, STRUCTURE_MAX_DEPTH, type EntryTypeInfo, type StructureEntry, type WorldInfo } from '../../../shared/api';
 import { isUncertainBoundary } from '../../../shared/time-span';
 import { api } from '../api/client';
 import { useDiagramView } from '../api/diagram-view';
 import { optionLabel, t, typeLabel } from '../i18n/i18n';
 import { formatTimeSpan } from '../i18n/time-span';
-import { layoutStructure, structureMeasures, type StructureLabelSize } from '../structure/layout';
+import { layoutStructure, structureMeasures } from '../structure/layout';
 import { Button, Toggle, TypeIcon, TypeTag, useScrollingClass } from '../ui/components';
-import { DepthControl, DiagramLegend, DiagramStage, useDiagramViewport } from '../ui/DiagramControls';
+import { DepthControl, DiagramLegend, DiagramStage, useDiagramViewport, useLabelSizes } from '../ui/DiagramControls';
 import type { DiagramViewport } from '../ui/diagram-zoom';
 import { StructurePanel } from './StructurePanel';
 
@@ -36,7 +36,7 @@ export function StructurePage({ world, root, types, revision, memory, onOpenEntr
   const stage = useRef<HTMLDivElement>(null);
   const canvas = useScrollingClass<HTMLDivElement>();
   const [size] = useState(() => structureMeasures(getComputedStyle(document.documentElement)));
-  const [labelSizes, setLabelSizes] = useState<ReadonlyMap<string, StructureLabelSize>>(() => new Map());
+  const labelSizes = useLabelSizes(stage, data);
   const drawing = useMemo(() => data && layoutStructure(data, size, labelSizes), [data, size, labelSizes]);
   const ended = useMemo(() => new Set(data?.entries.filter((entry) => entry.ended).map(({ id }) => id)), [data]);
   const selectedEntry = data?.entries.find(({ id }) => id === selected);
@@ -45,25 +45,6 @@ export function StructurePage({ world, root, types, revision, memory, onOpenEntr
   useEffect(() => {
     if (selected && data && !selectedEntry) setSelected(null);
   }, [data, selected, selectedEntry]);
-
-  useLayoutEffect(() => {
-    if (!stage.current) return;
-    const labels = stage.current.querySelectorAll<HTMLElement>('.structure-line-label');
-    const measure = () => {
-      const current = new Map([...labels].map((label) => {
-        const { width, height } = label.getBoundingClientRect();
-        return [label.dataset.relationId!, { width: Math.ceil(width / label.currentCSSZoom), height: Math.ceil(height / label.currentCSSZoom) }];
-      }));
-      setLabelSizes((previous) => previous.size === current.size && [...current].every(([id, { width, height }]) => {
-        const known = previous.get(id);
-        return known?.width === width && known.height === height;
-      }) ? previous : current);
-    };
-    measure();
-    const observer = new ResizeObserver(measure);
-    for (const label of labels) observer.observe(label);
-    return () => observer.disconnect();
-  }, [data]);
 
   const { dragging, handlers } = useDiagramViewport({
     canvas, stage, center: drawing?.center, cardHeight: size.height,
@@ -135,7 +116,7 @@ export function StructurePage({ world, root, types, revision, memory, onOpenEntr
                 ].filter(Boolean);
                 if (!labels.length) return null;
                 const active = [sourceId, targetId].some((entryId) => entryId === hovered || entryId === focused);
-                return <span key={id} data-relation-id={id} className={`family-line-label structure-line-label text-caption is-${certainty}${labelBeside ? ' is-beside' : ''}${active ? ' is-active' : ''}`}
+                return <span key={id} data-line-caption={id} className={`family-line-label structure-line-label text-caption is-${certainty}${labelBeside ? ' is-beside' : ''}${active ? ' is-active' : ''}`}
                   style={{ left: label.x, top: label.y }}>{labels.join(t('network.detailsSeparator'))}</span>;
               })}
               {data.entries.map((entry) => {

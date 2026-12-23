@@ -71,7 +71,7 @@ export interface LayoutPrefs {
   /** The Places group ('place') and the IDs of expanded Places. */
   expandedPlaceTree: string[];
   /** Null follows Appearance. An explicit selection can include Discarded in the sidebar. */
-  sidebarCanonStatuses?: CanonStatus[] | null;
+  sidebarCanonStatuses: CanonStatus[] | null;
 }
 
 export interface CreateWorldInput {
@@ -174,8 +174,7 @@ export interface ExtraReferenceField {
 }
 
 /** Choice lists that belong to the World as a whole and have their own place in the settings. */
-export const BUILTIN_LISTS = ['place-kind', 'organization-category'] as const;
-export type BuiltinList = (typeof BUILTIN_LISTS)[number];
+export type BuiltinList = 'place-kind' | 'organization-category';
 
 export interface ChoiceOption {
   id: string;
@@ -805,7 +804,7 @@ export interface UpdateRelationInput {
  * Every error the server can report. The interface turns the code into text
  * from the language file; the server never sends interface text.
  */
-export const ERROR_CODES = [
+const ERROR_CODES = [
   'invalid_input',
   'name_required',
   'name_too_long',
@@ -834,7 +833,6 @@ export const ERROR_CODES = [
   'type_in_use',
   'type_not_own',
   'field_not_found',
-  'field_kind_unknown',
   'field_name_duplicate',
   'field_name_conflict',
   'field_reference_duplicate',

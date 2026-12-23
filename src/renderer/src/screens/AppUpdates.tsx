@@ -196,8 +196,8 @@ function UpdateSuccess({ update, onClose }: { update: AppUpdate; onClose: () => 
   // The GitHub feed contains rendered release notes. Extract text in an inert template.
   const template = document.createElement('template');
   template.innerHTML = update.notes;
-  const items = [...template.content.querySelectorAll('li')].map((item) => item.textContent?.trim()).filter(Boolean);
-  const text = template.content.textContent?.trim();
+  const items = [...template.content.querySelectorAll('li')].map((item) => item.textContent.trim()).filter(Boolean);
+  const text = template.content.textContent.trim();
   return (
     <Dialog title={t('updates.success')} onClose={onClose} onSubmit={onClose}
       actions={<Button variant="primary" type="submit">{t('updates.close')}</Button>}>

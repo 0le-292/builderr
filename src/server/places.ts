@@ -1,4 +1,4 @@
-import type { BaseType, Certainty, PlaceOverviewData, PlaceOverviewRelation, PlaceTreeEntry } from '../shared/api';
+import type { BaseType, Certainty, ChoiceOption, PlaceOverviewData, PlaceOverviewRelation, PlaceTreeEntry } from '../shared/api';
 import type { WorldDate } from '../shared/calendar';
 import { compareCurrentSingleTarget, compareRelationStarts, relationAppliesAtPresent, relationHasEnded } from '../shared/relations';
 import type { TimeSpan } from '../shared/time-span';
@@ -72,22 +72,18 @@ export function placeTree(db: WorldDb, present: WorldDate, { keep, includeDiscar
     for (const id of path) visited.add(id);
   }
 
-  const parents = new Map(places.map((place) => [place.id, place.parentId]));
+  // Only shown Places change here, so a hidden one still names its own parent.
   const shown = places.filter((place) => shownIds.has(place.id));
   for (const place of shown) {
-    while (place.parentId && !shownIds.has(place.parentId)) place.parentId = parents.get(place.parentId) ?? null;
+    while (place.parentId && !shownIds.has(place.parentId)) place.parentId = byId.get(place.parentId)!.parentId;
   }
   return shown;
 }
 
 export function atlasPlaceTree(db: WorldDb, present: WorldDate) {
   const places = placeTree(db, present);
-  const { values, kinds } = placeKinds(db);
-  for (const place of places) {
-    const id = values.get(place.id);
-    if (id) place.kind = kinds.get(id);
-  }
-  return places;
+  const { kindOf } = placeKinds(db);
+  return places.map((place) => ({ ...place, kind: kindOf(place.id) }));
 }
 
 export function placeOverview(db: WorldDb, present: WorldDate, entryId: string): PlaceOverviewData {
@@ -160,41 +156,25 @@ export function placeOverview(db: WorldDb, present: WorldDate, entryId: string):
   return { inside, lifeForms, controlledBy };
 }
 
+/** The Place Kinds in their order, and the kind of each Place. */
 function placeKinds(db: WorldDb) {
-  const list = new TemplateStore(db).lists().find((list) => list.builtin === 'place-kind');
-  const kinds = new Map((list?.options ?? []).map((kind) => [kind.id, kind]));
-  const values = new Map<string, string>();
-  if (list) {
-    const rows = db.prepare(`
-      SELECT v.entry_id AS entryId, v.value
-      FROM field f JOIN field_value v ON v.field_id = f.id
-      WHERE f.list_id = ?
-      ORDER BY (f.key = 'place-kind') DESC, (f.type_id IS NOT NULL) DESC, f.position, f.id
-    `).all(list.id) as unknown as Array<{ entryId: string; value: string }>;
-    for (const { entryId, value } of rows) {
-      if (values.has(entryId)) continue;
-      const chosen: string[] = JSON.parse(value);
-      const kindId = chosen.find((id) => kinds.has(id));
-      if (kindId) values.set(entryId, kindId);
-    }
-  }
-
-  return { kinds, values };
+  const { options, chosen } = new TemplateStore(db).chosenFrom('place-kind', 'place-kind');
+  return { kinds: options, kindOf: (placeId: string) => chosen.get(placeId)?.[0] };
 }
 
 function insideGroups(db: WorldDb, places: PlaceTreeEntry[], byId: ReadonlyMap<string, PlaceTreeEntry>): PlaceOverviewData['inside'] {
   if (places.length === 0) return [];
-  const { kinds, values } = placeKinds(db);
-  const groups = new Map<string | null, PlaceOverviewData['inside'][number]['places']>();
+  const { kinds, kindOf } = placeKinds(db);
+  const groups = new Map<ChoiceOption | null, PlaceOverviewData['inside'][number]['places']>();
   for (const { id, name, parentId } of places) {
     const parent = byId.get(parentId!)!;
-    const kind = values.get(id) ?? null;
+    const kind = kindOf(id) ?? null;
     const items = groups.get(kind) ?? [];
     items.push({ entry: { id, name }, parent: { id: parent.id, name: parent.name } });
     groups.set(kind, items);
   }
-  return [...kinds.keys(), null].flatMap((id) => {
-    const places = groups.get(id);
-    return places ? [{ kind: id === null ? null : kinds.get(id)!, places }] : [];
+  return [...kinds, null].flatMap((kind) => {
+    const places = groups.get(kind);
+    return places ? [{ kind, places }] : [];
   });
 }

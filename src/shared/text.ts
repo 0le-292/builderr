@@ -3,8 +3,6 @@
 // point to; the name is looked up whenever the text is shown or searched.
 // Used by the server (authoritative) and the interface.
 
-import { LIMITS } from './api';
-
 /** One node of the editor's JSON (TipTap/ProseMirror). Only the parts we read are typed. */
 export interface TextNode {
   type: string;
@@ -74,15 +72,6 @@ function isNode(value: unknown, depth: number): value is TextNode {
     for (const child of n.content) if (!isNode(child, depth + 1)) return false;
   }
   return true;
-}
-
-/** Size of the stored JSON. The server refuses texts above LIMITS.textMaxChars. */
-export function textSize(doc: TextDoc): number {
-  return JSON.stringify(doc).length;
-}
-
-export function isTextTooLong(doc: TextDoc): boolean {
-  return textSize(doc) > LIMITS.textMaxChars;
 }
 
 /** Every Entry the text mentions, each once, in order of first appearance. */

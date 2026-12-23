@@ -208,7 +208,7 @@ export class ConnectedServers {
     headers.set(CLIENT_HEADER, this.clientId);
     const body = method === 'GET' || method === 'HEAD' ? undefined : c.req.raw.body ?? undefined;
     const response = await this.request(server.address, path + query,
-      { method, headers, body, signal: c.req.raw.signal, ...(body ? { duplex: 'half' } : {}) } as RequestInit, token);
+      { method, headers, body, signal: c.req.raw.signal, ...(body ? { duplex: 'half' } : {}) }, token);
     if (!suffix && method === 'PATCH' && response.ok) {
       await response.body?.cancel();
       return c.json(await this.open(serverId, worldId));

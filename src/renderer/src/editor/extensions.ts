@@ -91,7 +91,7 @@ export function editorExtensions({ world, entryName, worldId, clipboardSourceId,
  * same, but only on selected text or inside a link (like Notion); otherwise the key is
  * left to the window, where it opens the Quick Switcher.
  */
-export const WebLink = Link.extend<LinkOptions, { request: (() => void) | null }>({
+const WebLink = Link.extend<LinkOptions, { request: (() => void) | null }>({
   inclusive: () => false,
   addStorage: () => ({ request: null }),
   addKeyboardShortcuts() {
@@ -273,7 +273,7 @@ function popup<I, S>(Component: ComponentType<SuggestionProps<I, S> & RefAttribu
     return {
       onStart: (props: SuggestionProps<I, S>) => {
         renderer = new ReactRenderer<KeyHandler, SuggestionProps<I, S>>(Component, { props, editor: props.editor });
-        unmount = props.mount(renderer.element as HTMLElement);
+        unmount = props.mount(renderer.element);
       },
       onUpdate: (props: SuggestionProps<I, S>) => renderer?.updateProps(props),
       onKeyDown: ({ event }: { event: KeyboardEvent }) => renderer?.ref?.onKeyDown(event) ?? false,

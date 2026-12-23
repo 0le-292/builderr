@@ -10,24 +10,27 @@ export function notOnMapYet(tree: PlaceTreeEntry[], placeId: string, markers: Pi
   return tree.filter(place => place.parentId === placeId && !marked.has(place.id));
 }
 
-function pathToRoot(parents: Map<string, string | null>, id: string) {
-  const path: string[] = [];
-  for (let current: string | null = id; current; current = parents.get(current) ?? null) path.push(current);
-  return path;
+/** Finds the way from a Place up to the top of the Place Tree. */
+function pathsToRoot(tree: PlaceTreeEntry[]) {
+  const parents = new Map(tree.map(place => [place.id, place.parentId]));
+  return (id: string) => {
+    const path: string[] = [];
+    for (let current: string | null = id; current; current = parents.get(current) ?? null) path.push(current);
+    return path;
+  };
 }
 
 export function mapPath(tree: PlaceTreeEntry[], maps: MapSummary[], id: string) {
-  const parents = new Map(tree.map(place => [place.id, place.parentId]));
   const byId = new Map(maps.map(map => [map.placeId, map]));
-  return pathToRoot(parents, id).reverse().flatMap(current => byId.get(current) ?? []);
+  return pathsToRoot(tree)(id).reverse().flatMap(current => byId.get(current) ?? []);
 }
 
 export function firstMap(maps: MapSummary[], tree: PlaceTreeEntry[]) {
-  const parents = new Map(tree.map(place => [place.id, place.parentId]));
+  const pathToRoot = pathsToRoot(tree);
   let first: string | null = null;
   let shortest = Infinity;
   for (const map of maps) {
-    const length = pathToRoot(parents, map.placeId).length;
+    const length = pathToRoot(map.placeId).length;
     if (length < shortest) {
       first = map.placeId;
       shortest = length;
@@ -37,11 +40,11 @@ export function firstMap(maps: MapSummary[], tree: PlaceTreeEntry[]) {
 }
 
 export function markerToShow(markers: EntryMarker[], tree: PlaceTreeEntry[]): EntryMarker | undefined {
-  const parents = new Map(tree.map(place => [place.id, place.parentId]));
+  const pathToRoot = pathsToRoot(tree);
   let best: EntryMarker | undefined;
   let deepest = 0;
   for (const marker of markers) {
-    const depth = pathToRoot(parents, marker.mapPlaceId).length;
+    const depth = pathToRoot(marker.mapPlaceId).length;
     if (!best || depth > deepest || (depth === deepest && marker.updatedAt > best.updatedAt)) {
       best = marker;
       deepest = depth;

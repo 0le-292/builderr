@@ -86,7 +86,7 @@ export class NavHistory {
   }
 }
 
-export function samePlace(a: Place, b: Place): boolean {
+function samePlace(a: Place, b: Place): boolean {
   if (a.kind !== b.kind) return false;
   if (a.kind === 'atlas') return a.id === (b as typeof a).id && a.highlight === (b as typeof a).highlight;
   if (a.kind === 'entry' || a.kind === 'trashed-entry' || a.kind === 'network' || a.kind === 'family-tree' || a.kind === 'structure') return a.id === (b as typeof a).id;

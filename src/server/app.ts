@@ -13,7 +13,7 @@ import { THEMES } from '../shared/design.generated';
 import { UUID_PATTERN } from '../shared/server-api';
 import { checkAuthorName } from '../shared/validation';
 import { AiAccess } from './ai-access';
-import { AppSettingsStore, validAiAccess, dashboardPreferences, placeTreeExpansion, storedCanonStatuses } from './app-settings';
+import { AppSettingsStore, asLayout, dashboardPreferences, validAiAccess } from './app-settings';
 import type { AppUpdates } from './app-updates';
 import { localWritingAuthor } from './author-list';
 import { asUpdateInput, fail, onError, readJson } from './http';
@@ -175,17 +175,9 @@ export function createApp(options: ServerOptions) {
   });
 
   app.put('/api/app/layout', async (c) => {
-    const body = await readJson(c);
-    if (typeof body?.sidebarOpen !== 'boolean' || typeof body?.panelOpen !== 'boolean') return fail(c, 'invalid_input');
-    const expandedPlaceTree = body.expandedPlaceTree === undefined
-      ? settings.get().layout.expandedPlaceTree
-      : placeTreeExpansion(body.expandedPlaceTree);
-    if (!expandedPlaceTree) return fail(c, 'invalid_input');
-    const canonStatuses = body.sidebarCanonStatuses === undefined
-      ? settings.get().layout.sidebarCanonStatuses
-      : storedCanonStatuses(body.sidebarCanonStatuses);
-    if (body.sidebarCanonStatuses !== undefined && canonStatuses === undefined) return fail(c, 'invalid_input');
-    settings.setLayout({ sidebarOpen: body.sidebarOpen, panelOpen: body.panelOpen, expandedPlaceTree, sidebarCanonStatuses: canonStatuses });
+    const layout = asLayout(await readJson(c));
+    if (!layout) return fail(c, 'invalid_input');
+    settings.setLayout(layout);
     return c.json(appState());
   });
 

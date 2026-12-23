@@ -13,20 +13,17 @@ export function relationOtherTypes(
   return type.directed && type.targetTypes.includes(baseType) ? type.sourceTypes : null;
 }
 
-export function checkWorldName(name: string): ErrorCode | null {
-  const trimmed = name.trim();
-  if (trimmed.length === 0) return 'name_required';
-  if (trimmed.length > LIMITS.nameMaxLength) return 'name_too_long';
-  if (worldFolderName(trimmed) === '') return 'name_required';
-  return null;
+function checkName(name: string, maxLength: number): ErrorCode | null {
+  const { length } = name.trim();
+  if (length === 0) return 'name_required';
+  return length > maxLength ? 'name_too_long' : null;
 }
 
-export function checkAuthorName(name: string): ErrorCode | null {
-  const trimmed = name.trim();
-  if (trimmed.length === 0) return 'name_required';
-  if (trimmed.length > LIMITS.authorNameMaxLength) return 'name_too_long';
-  return null;
+export function checkWorldName(name: string): ErrorCode | null {
+  return checkName(name, LIMITS.nameMaxLength) ?? (worldFolderName(name) === '' ? 'name_required' : null);
 }
+
+export const checkAuthorName = (name: string) => checkName(name, LIMITS.authorNameMaxLength);
 
 export function checkEraSuffix(suffix: string): ErrorCode | null {
   const trimmed = suffix.trim();
@@ -55,12 +52,7 @@ export function worldFolderName(name: string): string {
   return folder;
 }
 
-export function checkEntryName(name: string): ErrorCode | null {
-  const trimmed = name.trim();
-  if (trimmed.length === 0) return 'name_required';
-  if (trimmed.length > LIMITS.nameMaxLength) return 'name_too_long';
-  return null;
-}
+export const checkEntryName = (name: string) => checkName(name, LIMITS.nameMaxLength);
 
 /** Compares names the way an author reads them: "Ilya" and "ilya " are the same. */
 export function sameName(a: string, b: string): boolean {
@@ -84,12 +76,7 @@ export function checkAliases(entryName: string, aliases: string[]): ErrorCode | 
 }
 
 /** Names of own types, Fields and options. */
-export function checkLabel(name: string): ErrorCode | null {
-  const trimmed = name.trim();
-  if (trimmed.length === 0) return 'name_required';
-  if (trimmed.length > LIMITS.labelMaxLength) return 'name_too_long';
-  return null;
-}
+export const checkLabel = (name: string) => checkName(name, LIMITS.labelMaxLength);
 
 export function checkUnit(unit: string): ErrorCode | null {
   return unit.trim().length > LIMITS.unitMaxLength ? 'unit_too_long' : null;
@@ -121,12 +108,6 @@ export function readNumber(text: string): { value: number } | { error: NumberPro
   return { value: n === 0 ? 0 : n };
 }
 
-/** Same as readNumber, null when it is not accepted. */
-export function parseNumber(text: string): number | null {
-  const r = readNumber(text);
-  return 'value' in r ? r.value : null;
-}
-
 /**
  * Checks a value for a Field and brings it into its stored form. `null` means
  * "empty": the value is removed. `optionIds` are the options of the Field's list.
@@ -153,7 +134,7 @@ export function normalizeFieldValue(
       return typeof value === 'boolean' ? { value } : { error: 'field_value_invalid' };
     case 'choice': {
       if (!Array.isArray(value) || !value.every((v) => typeof v === 'string')) return { error: 'field_value_invalid' };
-      const ids = [...new Set(value as string[])];
+      const ids = [...new Set(value)];
       if (!def.multiple && ids.length > 1) return { error: 'field_value_invalid' };
       if (ids.some((id) => !optionIds.has(id))) return { error: 'option_not_found' };
       return { value: ids.length === 0 ? null : ids };

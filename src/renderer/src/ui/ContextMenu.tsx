@@ -27,9 +27,6 @@ export interface MenuAction {
 }
 export type MenuEntry = MenuAction | 'separator';
 
-/** What is known about a right-click: where it was and what the text there allows. */
-export type { ContextInfo };
-
 type Build = (info: ContextInfo) => MenuEntry[];
 
 const requests = new WeakMap<Event, Build>();
@@ -57,7 +54,7 @@ function isEditable(target: EventTarget | null): boolean {
 }
 
 /** Cut, Copy, Paste and Select all, after the spelling suggestions if the word under the mouse is misspelled. */
-export function textMenu(info: ContextInfo): MenuEntry[] {
+function textMenu(info: ContextInfo): MenuEntry[] {
   const items: MenuEntry[] = [];
   if (info.misspelledWord) {
     if (info.suggestions.length === 0) items.push({ label: t('contextMenu.noSuggestions'), disabled: true, onSelect: () => undefined });

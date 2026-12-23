@@ -4,8 +4,6 @@
 
 import type { EntryNeighborhood, NetworkFilter, NetworkLine, NetworkEntry, NetworkRelationLine } from '../../../shared/api';
 
-export type { NetworkFilter };
-
 export interface VisibleNetwork {
   entries: NetworkEntry[];
   lines: NetworkLine[];
@@ -50,45 +48,25 @@ export function visibleNetwork(
   }
   const shown = [...relations.values(), ...mentions];
 
-  const neighbors = new Map<string, string[]>();
-  for (const l of shown) {
-    neighbors.set(l.sourceId, [...(neighbors.get(l.sourceId) ?? []), l.targetId]);
-    neighbors.set(l.targetId, [...(neighbors.get(l.targetId) ?? []), l.sourceId]);
-  }
-  const reached = new Set<string>(entries.has(rootId) ? [rootId] : []);
-  const queue = [...reached];
-  while (queue.length > 0) {
-    for (const next of neighbors.get(queue.shift()!) ?? []) {
-      if (entries.has(next) && !reached.has(next)) {
-        reached.add(next);
-        queue.push(next);
-      }
-    }
-  }
-
+  const reached = stepsFromRoot(rootId, shown);
   return {
     entries: [...entries.values()].filter((e) => reached.has(e.id)),
-    lines: shown.filter((l) => reached.has(l.sourceId) && reached.has(l.targetId)),
+    // A line that reaches one end reaches the other.
+    lines: shown.filter((l) => reached.has(l.sourceId)),
   };
 }
 
-/** Steps from the start Entry to every shown Entry, over the shown lines. */
-export function stepsFromRoot(rootId: string, network: VisibleNetwork): Map<string, number> {
+/** Steps from the start Entry to every Entry that can be reached over `lines`. */
+function stepsFromRoot(rootId: string, lines: readonly NetworkLine[]): Map<string, number> {
   const neighbors = new Map<string, string[]>();
-  for (const l of network.lines) {
-    neighbors.set(l.sourceId, [...(neighbors.get(l.sourceId) ?? []), l.targetId]);
-    neighbors.set(l.targetId, [...(neighbors.get(l.targetId) ?? []), l.sourceId]);
+  const link = (from: string, to: string) => neighbors.set(from, [...(neighbors.get(from) ?? []), to]);
+  for (const l of lines) {
+    link(l.sourceId, l.targetId);
+    link(l.targetId, l.sourceId);
   }
-  const steps = new Map<string, number>(network.entries.some((e) => e.id === rootId) ? [[rootId, 0]] : []);
-  const queue = [...steps.keys()];
-  while (queue.length > 0) {
-    const id = queue.shift()!;
-    for (const next of neighbors.get(id) ?? []) {
-      if (!steps.has(next)) {
-        steps.set(next, steps.get(id)! + 1);
-        queue.push(next);
-      }
-    }
+  const steps = new Map([[rootId, 0]]);
+  for (const [id, n] of steps) {
+    for (const next of neighbors.get(id) ?? []) if (!steps.has(next)) steps.set(next, n + 1);
   }
   return steps;
 }
@@ -99,7 +77,7 @@ export function stepsFromRoot(rootId: string, network: VisibleNetwork): Map<stri
  * do not count.
  */
 export function shownLevel(rootId: string, unfolded: readonly string[], network: VisibleNetwork): number {
-  const steps = stepsFromRoot(rootId, network);
+  const steps = stepsFromRoot(rootId, network.lines);
   return 1 + Math.max(0, ...unfolded.map((id) => steps.get(id) ?? 0));
 }
 
@@ -111,7 +89,7 @@ export function unfoldLevel(unfolded: readonly string[], network: VisibleNetwork
 
 /** "−": folds the unfolded Entries farthest from the start Entry. The start Entry stays unfolded. */
 export function foldLevel(rootId: string, unfolded: readonly string[], network: VisibleNetwork): string[] {
-  const steps = stepsFromRoot(rootId, network);
+  const steps = stepsFromRoot(rootId, network.lines);
   const farthest = Math.max(0, ...unfolded.map((id) => steps.get(id) ?? 0));
   if (farthest === 0) return [...unfolded];
   return unfolded.filter((id) => id === rootId || steps.get(id) !== farthest);

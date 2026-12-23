@@ -6,9 +6,7 @@
 import { randomUUID } from 'node:crypto';
 import {
   BASE_TYPES,
-  CERTAINTIES,
   LIMITS,
-  PARENTAGES,
   type BaseType,
   type CanonStatus,
   type Certainty,
@@ -42,6 +40,7 @@ import { TIME_SPAN_COLUMNS, optionalTimeSpanFromRow, timeSpanValues, type TimeSp
 import { transaction } from './db/transaction';
 import type { WorldDb } from './db/world-db';
 import { editEntry, now } from './change-log';
+import { nextPosition, reorder } from './positions';
 import { WorldError } from './world-store';
 
 interface GroupRow {
@@ -71,9 +70,9 @@ interface RelationRow extends TimeSpanRow {
   type_id: string;
   source_id: string;
   target_id: string;
-  certainty: string;
+  certainty: Certainty;
   role: string;
-  parentage: string | null;
+  parentage: Parentage | null;
   created_at: string;
   created_by: string;
   updated_at: string;
@@ -342,13 +341,14 @@ export class RelationStore {
     return transaction(this.db, () => {
       const type = this.typeRow(input.typeId);
       const rules = rulesOf(type);
-      const source = this.activeEntry(input.sourceId);
-      const target = this.activeEntry(input.targetId);
-      if (source.id === target.id) throw new WorldError('relation_self');
-      if (!rules.sourceTypes.includes(source.baseType) || !rules.targetTypes.includes(target.baseType))
+      const sourceType = this.activeBaseType(input.sourceId);
+      const targetType = this.activeBaseType(input.targetId);
+      if (input.sourceId === input.targetId) throw new WorldError('relation_self');
+      if (!rules.sourceTypes.includes(sourceType) || !rules.targetTypes.includes(targetType))
         throw new WorldError('relation_type_not_allowed');
       // Two-way: the smaller id is the source, so A-B and B-A are the same Relation.
-      const [sourceId, targetId] = !rules.directed && target.id < source.id ? [target.id, source.id] : [source.id, target.id];
+      const [sourceId, targetId] = !rules.directed && input.targetId < input.sourceId
+        ? [input.targetId, input.sourceId] : [input.sourceId, input.targetId];
       const certainty = input.certainty ?? 'confirmed';
       const role = this.checkRole(input.role ?? '');
       const parentage = this.checkParentage(type, input.parentage);
@@ -414,12 +414,12 @@ export class RelationStore {
     return { id: r.id, typeId: r.type_id, sourceId: r.source_id, sourceName: name(r.source_id), targetId: r.target_id, targetName: name(r.target_id) };
   }
 
-  private activeEntry(id: string): { id: string; name: string; baseType: BaseType } {
+  private activeBaseType(id: string): BaseType {
     const row = this.db
-      .prepare('SELECT e.id, e.name, t.base_type FROM entry e JOIN entry_type t ON t.id = e.type_id WHERE e.id = ? AND e.trashed_at IS NULL')
-      .get(id) as { id: string; name: string; base_type: BaseType } | undefined;
+      .prepare('SELECT t.base_type FROM entry e JOIN entry_type t ON t.id = e.type_id WHERE e.id = ? AND e.trashed_at IS NULL')
+      .get(id) as { base_type: BaseType } | undefined;
     if (!row) throw new WorldError('entry_not_found');
-    return { id: row.id, name: row.name, baseType: row.base_type };
+    return row.base_type;
   }
 
   private checkRole(role: string): string {
@@ -458,7 +458,7 @@ export class RelationStore {
 
   createGroup(input: NewRelationGroupInput): void {
     const name = this.checkGroupName(input.name, null);
-    const position = this.next('SELECT MAX(position) AS m FROM relation_group');
+    const position = nextPosition(this.db, 'SELECT MAX(position) AS m FROM relation_group');
     this.db.prepare('INSERT INTO relation_group (id, key, name, position) VALUES (?, NULL, ?, ?)').run(randomUUID(), name, position);
   }
 
@@ -479,14 +479,14 @@ export class RelationStore {
 
   /** New order of all groups. `ids` must name every group exactly once. */
   reorderGroups(ids: string[]): void {
-    this.reorder('relation_group', this.groupRows().map((g) => g.id), ids);
+    reorder(this.db, 'relation_group', this.groupRows().map((g) => g.id), ids);
   }
 
   /** New order of the types in one group. `ids` must name every type of the group exactly once. */
   reorderTypes(groupId: string, ids: string[]): void {
     this.groupRow(groupId);
     const current = this.db.prepare('SELECT id FROM relation_type WHERE group_id = ?').all(groupId) as unknown as Array<{ id: string }>;
-    this.reorder('relation_type', current.map((r) => r.id), ids);
+    reorder(this.db, 'relation_type', current.map((r) => r.id), ids);
   }
 
   createType(input: NewRelationTypeInput): void {
@@ -501,7 +501,7 @@ export class RelationStore {
       noCycles: input.noCycles ?? false,
       singleTarget: input.singleTarget ?? false,
     });
-    const position = this.next('SELECT MAX(position) AS m FROM relation_type WHERE group_id = ?', input.groupId);
+    const position = nextPosition(this.db, 'SELECT MAX(position) AS m FROM relation_type WHERE group_id = ?', input.groupId);
     this.db
       .prepare(
         `INSERT INTO relation_type (id, key, group_id, position, directed, forward_name, backward_name,
@@ -551,7 +551,7 @@ export class RelationStore {
     if (patch.groupId !== undefined && patch.groupId !== row.group_id) {
       this.groupRow(patch.groupId);
       groupId = patch.groupId;
-      position = this.next('SELECT MAX(position) AS m FROM relation_type WHERE group_id = ?', groupId);
+      position = nextPosition(this.db, 'SELECT MAX(position) AS m FROM relation_type WHERE group_id = ?', groupId);
     }
     const conflicts = this.violations(id, next);
     const narrowed = current.sourceTypes.some((type) => !next.sourceTypes.includes(type))
@@ -706,20 +706,6 @@ export class RelationStore {
     return trimmed;
   }
 
-  private reorder(table: 'relation_group' | 'relation_type', current: string[], ids: string[]): void {
-    const same = ids.length === current.length && new Set(ids).size === ids.length && ids.every((id) => current.includes(id));
-    if (!same) throw new WorldError('invalid_input');
-    transaction(this.db, () => {
-      const update = this.db.prepare(`UPDATE ${table} SET position = ? WHERE id = ? AND position <> ?`);
-      ids.forEach((id, i) => update.run(i, id, i));
-    });
-  }
-
-  private next(sql: string, ...params: string[]): number {
-    const row = this.db.prepare(sql).get(...params) as { m: number | null };
-    return (row.m ?? -1) + 1;
-  }
-
   private typeRow(id: string): TypeRow {
     return relationTypeRow(this.db, id);
   }
@@ -765,8 +751,9 @@ function typeInfo(r: TypeRow, relationCount: number, fieldCount: number): Relati
 function rulesOf(r: TypeRow): TypeRules {
   return {
     directed: r.directed === 1,
-    sourceTypes: baseTypeList(JSON.parse(r.source_types) as string[]),
-    targetTypes: baseTypeList(JSON.parse(r.target_types) as string[]),
+    // Stored in their fixed order (checkTypeState).
+    sourceTypes: JSON.parse(r.source_types) as BaseType[],
+    targetTypes: JSON.parse(r.target_types) as BaseType[],
     noCycles: r.no_cycles === 1,
     singleTarget: r.single_target === 1,
   };
@@ -778,9 +765,9 @@ function relationInfo(r: AuthoredRelationRow): RelationInfo {
     typeId: r.type_id,
     sourceId: r.source_id,
     targetId: r.target_id,
-    certainty: r.certainty as Certainty,
+    certainty: r.certainty,
     role: r.role,
-    parentage: r.parentage as Parentage | null,
+    parentage: r.parentage,
     timeSpan: optionalTimeSpanFromRow(r),
     createdAt: r.created_at,
     createdBy: r.creator_name,
@@ -817,7 +804,7 @@ function referenceConnections(values: RelationConnection[], present: WorldDate, 
   return { current, others: [...earlier, ...future.sort(byStart)] };
 }
 
-/** Base Types in their fixed order, each once. Unknown names are dropped. */
-function baseTypeList(list: readonly string[]): BaseType[] {
+/** Base Types in their fixed order, each once. */
+function baseTypeList(list: readonly BaseType[]): BaseType[] {
   return BASE_TYPES.filter((b) => list.includes(b));
 }

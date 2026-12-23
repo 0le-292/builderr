@@ -39,7 +39,7 @@ export interface AxisTick {
 const MONTH_STEPS = [1, 3, 6] as const;
 const MILLION = 1_000_000;
 
-/** Year steps 1, 2, 5, 10, 20, 50 … for the given zoom; 0 when months fit. */
+/** The smallest of the year steps 1, 2, 5, 10, 20, 50 … that leaves `gap` pixels at this zoom. */
 function yearStep(ppy: number, gap: number): number {
   const wanted = gap / ppy;
   for (let magnitude = 1; ; magnitude *= 10) {
@@ -75,7 +75,7 @@ export function axisTicks(view: TimelineView, width: number, gap: number): AxisT
 }
 
 /** The finest zoom: one month is about 60 pixels wide. */
-export const MAX_PPY = 720;
+const MAX_PPY = 720;
 /** Zoomed out fully, the track still shows at least this many years. */
 const MIN_SHOWN_YEARS = 1000;
 /** Fit all leaves this share of the track free, half on each side. */

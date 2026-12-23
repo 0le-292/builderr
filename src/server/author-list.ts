@@ -39,7 +39,7 @@ export function accountWritingAuthor(account: { id: string; writerName: string }
 }
 
 /** Attach an installation to a World, claiming its old name if the migration supplied one. */
-export function registerLocalAuthor(db: WorldDb, author: LocalAuthor): void {
+function registerLocalAuthor(db: WorldDb, author: LocalAuthor): void {
   transaction(db, () => {
     const byId = db.prepare('SELECT name FROM author_list WHERE id = ?').get(author.id) as { name: string } | undefined;
     if (byId) {
@@ -84,8 +84,8 @@ export function assignAuthors(
       }
       temporary.set(id, target);
     }
+    for (const target of assignments.values()) accountWritingAuthor(target).register(db);
     for (const [source, target] of temporary) {
-      accountWritingAuthor(target).register(db);
       db.prepare(`INSERT INTO favorite (author, entry_id, created_at)
         SELECT ?, entry_id, created_at FROM favorite WHERE author = ?
         ON CONFLICT (author, entry_id) DO UPDATE SET created_at = min(favorite.created_at, excluded.created_at)`).run(target.id, source);
@@ -100,6 +100,5 @@ export function assignAuthors(
       }
       db.prepare('DELETE FROM author_list WHERE id = ?').run(source);
     }
-    for (const target of assignments.values()) accountWritingAuthor(target).register(db);
   });
 }

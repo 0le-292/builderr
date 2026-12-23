@@ -12,7 +12,8 @@ import { Button, Icon, TypeIcon, useDismiss, useScrollingClass } from '../ui/com
 interface Props {
   world: WorldInfo;
   authorName: string;
-  types: EntryTypeInfo[];
+  /** In sidebar order. */
+  types: ReadonlyMap<string, EntryTypeInfo>;
   entries: EntrySummary[];
   canonStatuses: CanonStatus[] | null;
   onCanonStatuses: (statuses: CanonStatus[] | null) => void;
@@ -36,7 +37,6 @@ interface Props {
 
 export function Sidebar(p: Props) {
   const sectionsRef = useScrollingClass<HTMLDivElement>();
-  const typeById = useMemo(() => new Map(p.types.map((ty) => [ty.id, ty])), [p.types]);
   const collator = useMemo(() => new Intl.Collator(t('app.locale'), { sensitivity: 'base', numeric: true }), []);
   const canonLists = useCanonLists();
   const discardedMode = canonLists?.discardedEntriesInLists ?? 'dimmed';
@@ -102,7 +102,7 @@ export function Sidebar(p: Props) {
               <span className="wb-side-label text-label">{t('sidebar.favorites')}</span>
             </div>
             {favorites.map((e) => {
-              const type = typeById.get(e.typeId);
+              const type = p.types.get(e.typeId);
               return (
                 <button
                   type="button"
@@ -123,7 +123,7 @@ export function Sidebar(p: Props) {
           </div>
         )}
 
-        {p.types.map((type) => {
+        {[...p.types.values()].map((type) => {
           const isPlaceTree = type.id === 'place';
           const items = isPlaceTree ? [] : sorted.filter((e) => e.typeId === type.id);
           const count = isPlaceTree ? p.placeTree.filter((entry) => visibleById.has(entry.id)).length : items.length;

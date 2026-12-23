@@ -5,17 +5,19 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { CanonStatus, EntryConnections, EntryDetail, EntrySummary, EntryTypeInfo, RelationInfo, WorldTime, WorldTypes } from '../../../shared/api';
 import { isStructureType } from '../../../shared/api';
-import { changesFamilyName, type FamilyRenameResult } from '../../../shared/family-name';
+import { changesFamilyName } from '../../../shared/family-name';
 import type { FamilyProposal } from './FamilyRenameDialog';
 import { entryBaseTypes } from '../../../shared/find-entries';
 import { entryTimeRules } from '../../../shared/time-span';
 import { api, codeOf } from '../api/client';
 import { connectionState, holdsLock, otherHolder, useConnection } from '../api/connection';
 import { assumeLock, onLockChange } from '../api/live';
-import { EntryEditor, hasUnsavedEntryText, whenSaved } from '../editor/EntryEditor';
+import { EntryEditor } from '../editor/EntryEditor';
+import { hasUnsavedEntryText, whenSaved } from '../editor/text-saves';
 import { errorText, formatRelative, t, typeLabel } from '../i18n/i18n';
 import { CanonStatusPicker, useCanonLists } from '../ui/CanonStatus';
-import { Button, Icon, Input, TypeTag, useDismiss } from '../ui/components';
+import { Button, MenuItem, TypeTag, useMenu } from '../ui/components';
+import { focusLastInput, TextRows } from '../ui/TextRows';
 import { ConnectionsPanel } from './ConnectionsPanel';
 import { EntryImagePanel, type EntryImageActions } from './EntryImagePanel';
 import { EntryTimePanel } from './EntryTimePanel';
@@ -36,7 +38,6 @@ interface Props {
   types: Map<string, EntryTypeInfo>;
   panelOpen: boolean;
   imageActions: EntryImageActions;
-  imageEdit?: Pick<EntryDetail, 'updatedAt' | 'updatedBy'>;
   connectionsRevision: number;
   onConnectionsChanged: () => void;
   onConnectionRemoved: (relation: RelationInfo, name: string) => void;
@@ -53,8 +54,7 @@ interface Props {
   onCreateEntry: (name: string) => Promise<EntrySummary | null>;
   onChanged: (entry: EntryDetail) => void;
   onFamilyRename: (proposal: FamilyProposal) => void;
-  nameEdit?: FamilyRenameResult['changed'][number];
-  canonEdit?: Pick<EntryDetail, 'canonStatus' | 'updatedAt' | 'updatedBy'>;
+  outsideEdit?: OutsideEdit;
   canonBusy: boolean;
   onCanonStatus: (entry: EntryDetail, status: CanonStatus) => Promise<void>;
   /** A change on the page also changed a Template (e.g. "show on all"). */
@@ -69,9 +69,13 @@ interface Props {
   onDismissRevision?: () => void;
 }
 
+/** A change to the open Entry made outside its page: a right-click, the image, Canon Status, the family dialog or an Undo. */
+export type OutsideEdit = Pick<EntryDetail, 'id' | 'updatedAt' | 'updatedBy'>
+  & Partial<Pick<EntryDetail, 'name' | 'favorite' | 'entryImageId' | 'canonStatus'>>;
+
 export function EntryPage(props: Props) {
   const { worldId, readOnly, entryId, type, catalog, entries, types, panelOpen, onOpenEntry, onNetwork, onFamilyTree, onStructure, onTimeline, onCreateEntry, onChanged, onTypes, onTrash, onMissing } = props;
-  const { connectionsRevision, onConnectionsChanged, onConnectionRemoved, canonEdit } = props;
+  const { connectionsRevision, onConnectionsChanged, onConnectionRemoved, outsideEdit } = props;
   const canonLists = useCanonLists();
   const [canonError, setCanonError] = useState<string | null>(null);
   const [entry, setEntry] = useState<EntryDetail | null>(null);
@@ -127,7 +131,6 @@ export function EntryPage(props: Props) {
       }).catch(() => undefined);
     }, 0);
   }, [worldId, entryId]);
-  const [menuOpen, setMenuOpen] = useState(false);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -146,22 +149,10 @@ export function EntryPage(props: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [worldId, entryId]);
 
-  // The star can also change from a right-click elsewhere (sidebar, search): follow the list.
-  const listedEntry = entries.find((e) => e.id === entryId);
-  const listedFavorite = listedEntry?.favorite;
+  // Taken over without replacing the editor.
   useEffect(() => {
-    if (listedFavorite !== undefined) setEntry((e) => (e && e.favorite !== listedFavorite ? { ...e, favorite: listedFavorite } : e));
-  }, [listedFavorite]);
-
-  // The family dialog and Undo can change the open Entry without replacing its editor.
-  const nameEdit = props.nameEdit;
-  useEffect(() => {
-    if (nameEdit) setEntry((e) => e && e.updatedAt <= nameEdit.updatedAt ? { ...e, ...nameEdit } : e);
-  }, [nameEdit]);
-
-  useEffect(() => {
-    if (canonEdit) setEntry((e) => e && e.updatedAt <= canonEdit.updatedAt ? { ...e, ...canonEdit } : e);
-  }, [canonEdit]);
+    if (outsideEdit) setEntry((e) => e && e.updatedAt <= outsideEdit.updatedAt ? { ...e, ...outsideEdit } : e);
+  }, [outsideEdit]);
 
   const [connections, setConnections] = useState<EntryConnections | null>(null);
   const [connectionsError, setConnectionsError] = useState<string | null>(null);
@@ -250,9 +241,7 @@ export function EntryPage(props: Props) {
     setCopied(true);
   };
 
-  const connectionEdit = connections && connections.updatedAt > entry.updatedAt ? connections : entry;
-  const lastEdit = props.imageEdit && props.imageEdit.updatedAt >= connectionEdit.updatedAt ? props.imageEdit : connectionEdit;
-  const imageId = listedEntry ? listedEntry.entryImageId ?? null : entry.entryImageId;
+  const lastEdit = connections && connections.updatedAt > entry.updatedAt ? connections : entry;
   const timeRules = entryTimeRules(type?.baseType);
   const favLabel = entry.favorite ? t('entry.favoriteRemove') : t('entry.favoriteAdd');
   const connectionContext = {
@@ -302,8 +291,6 @@ export function EntryPage(props: Props) {
               {favLabel}
             </Button>
             <MoreMenu
-              open={menuOpen}
-              onToggle={setMenuOpen}
               renameDisabled={fieldsBlocked}
               trashDisabled={offline}
               onRename={() => setRenaming(true)}
@@ -361,7 +348,7 @@ export function EntryPage(props: Props) {
           />}
         </div>
         {panelOpen && (
-          <EntryImagePanel worldId={worldId} entryName={entry.name} imageId={imageId}
+          <EntryImagePanel worldId={worldId} entryName={entry.name} imageId={entry.entryImageId}
             actions={fieldsBlocked ? { ...props.imageActions, disabled: true } : props.imageActions} readOnly={readOnly}>
             {timeRules && (
               <EntryTimePanel worldId={worldId} worldTime={props.worldTime} entry={entry} rules={timeRules} onSaved={apply} readOnly={readOnly || fieldsBlocked} />
@@ -505,17 +492,10 @@ function AliasLine({ worldId, entry, onSaved }: AliasProps) {
   const [error, setError] = useState<string | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
 
-  const focusLast = () =>
-    requestAnimationFrame(() => {
-      const inputs = listRef.current?.querySelectorAll('input');
-      inputs?.[inputs.length - 1]?.focus();
-    });
-
   const start = () => {
-    const list = entry.aliases.length > 0 ? [...entry.aliases] : [''];
-    setDrafts(list);
+    setDrafts(entry.aliases.length > 0 ? entry.aliases : ['']);
     setError(null);
-    focusLast();
+    focusLastInput(listRef);
   };
 
   const save = async () => {
@@ -560,24 +540,16 @@ function AliasLine({ worldId, entry, onSaved }: AliasProps) {
       }}
     >
       <span className="wb-field-label text-label">{t('entry.aliasesLabel')}</span>
-      {drafts.map((a, i) => (
-        <div className="alias-row" key={i}>
-          <Input
-            size="sm"
-            className="form-grow"
-            value={a}
-            placeholder={t('entry.aliasPlaceholder')}
-            aria-label={t('entry.aliasesLabel')}
-            onChange={(e) => {
-              setDrafts(drafts.map((d, j) => (j === i ? e.target.value : d)));
-              setError(null);
-            }}
-          />
-          <Button variant="ghost" size="sm" iconOnly icon="x" onClick={() => setDrafts(drafts.filter((_, j) => j !== i))}>
-            {t('entry.removeAlias', { name: a || t('entry.aliasPlaceholder') })}
-          </Button>
-        </div>
-      ))}
+      <TextRows
+        values={drafts}
+        label={t('entry.aliasesLabel')}
+        placeholder={t('entry.aliasPlaceholder')}
+        removeLabel={(name) => t('entry.removeAlias', { name })}
+        onChange={(next) => {
+          setDrafts(next);
+          setError(null);
+        }}
+      />
       {error && <p className="wb-field-error-text text-caption">{error}</p>}
       <div className="alias-actions">
         <Button
@@ -586,7 +558,7 @@ function AliasLine({ worldId, entry, onSaved }: AliasProps) {
           icon="plus"
           onClick={() => {
             setDrafts([...drafts, '']);
-            focusLast();
+            focusLastInput(listRef);
           }}
         >
           {t('entry.addAlias')}
@@ -606,37 +578,24 @@ function AliasLine({ worldId, entry, onSaved }: AliasProps) {
 // --- More actions ---------------------------------------------------------------------
 
 interface MoreProps {
-  open: boolean;
-  onToggle: (open: boolean) => void;
-  renameDisabled?: boolean;
-  trashDisabled?: boolean;
+  renameDisabled: boolean;
+  trashDisabled: boolean;
   onRename: () => void;
   onTrash: () => void;
 }
 
-function MoreMenu({ open, onToggle, renameDisabled, trashDisabled, onRename, onTrash }: MoreProps) {
-  const ref = useRef<HTMLDivElement>(null);
-  useDismiss(ref, open, () => onToggle(false));
-  const pick = (action: () => void) => () => {
-    onToggle(false);
-    action();
-  };
+function MoreMenu({ renameDisabled, trashDisabled, onRename, onTrash }: MoreProps) {
+  const { open, setOpen, ref, pick } = useMenu();
   return (
     <div className="menu-anchor" ref={ref}>
-      <Button variant="ghost" size="sm" iconOnly icon="more" aria-haspopup="menu" aria-expanded={open} onClick={() => onToggle(!open)}>
+      <Button variant="ghost" size="sm" iconOnly icon="more" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>
         {t('entry.moreActions')}
       </Button>
       {open && (
         <div className="menu menu-end" role="menu">
-          <button type="button" role="menuitem" className="menu-item text-ui" disabled={renameDisabled} onClick={pick(onRename)}>
-            <Icon name="feather" />
-            {t('entry.rename')}
-          </button>
+          <MenuItem icon="feather" disabled={renameDisabled} onSelect={pick(onRename)}>{t('entry.rename')}</MenuItem>
           <div className="menu-sep" />
-          <button type="button" role="menuitem" className="menu-item text-ui" disabled={trashDisabled} onClick={pick(onTrash)}>
-            <Icon name="trash" />
-            {t('entry.moveToTrash')}
-          </button>
+          <MenuItem icon="trash" disabled={trashDisabled} onSelect={pick(onTrash)}>{t('entry.moveToTrash')}</MenuItem>
         </div>
       )}
     </div>

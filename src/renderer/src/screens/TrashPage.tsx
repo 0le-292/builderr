@@ -71,7 +71,7 @@ export function TrashPage({ entries, types, loadError, actionError, onRetry, onO
                     </button>
                   </td>
                   <td><time dateTime={entry.trashedAt} title={deleted.toLocaleString(t('app.locale'))}>{formatRelative(entry.trashedAt)}</time></td>
-                  <td>{entry.trashedBy || t('trash.unknownAuthor')}</td>
+                  <td>{entry.trashedBy}</td>
                   <td><EntryActions entry={entry} {...actions} /></td>
                 </tr>
               );

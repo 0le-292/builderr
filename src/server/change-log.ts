@@ -20,17 +20,22 @@ export function recordChange(
 export function editEntry(
   db: WorldDb, authorId: string, entryId: string, kinds: readonly ChangeKind[], at = now(), revisionId?: number,
 ): void {
-  db.prepare('UPDATE entry SET updated_at = ?, updated_by = ? WHERE id = ?').run(at, authorId, entryId);
+  markEdited(db, authorId, entryId, at);
   for (const kind of kinds) recordChange(db, authorId, kind, entryId, at, revisionId);
 }
 
 /** A change that keeps its value before and after, e.g. the Canon Status (M12). Also counts as an edit of the Entry. */
 export function editEntryValue(
-  db: WorldDb, authorId: string, entryId: string, kind: ChangeKind, oldValue: string, newValue: string, at = now(),
+  db: WorldDb, authorId: string, entryId: string, kind: ChangeKind, oldValue: string, newValue: string,
 ): void {
-  db.prepare('UPDATE entry SET updated_at = ?, updated_by = ? WHERE id = ?').run(at, authorId, entryId);
+  const at = now();
+  markEdited(db, authorId, entryId, at);
   db.prepare(`INSERT INTO change_log (changed_at, author_id, entry_id, kind, old_value, new_value) VALUES (?, ?, ?, ?, ?, ?)`)
     .run(at, authorId, entryId, kind, oldValue, newValue);
+}
+
+function markEdited(db: WorldDb, authorId: string, entryId: string, at: string): void {
+  db.prepare('UPDATE entry SET updated_at = ?, updated_by = ? WHERE id = ?').run(at, authorId, entryId);
 }
 
 /** Settings can update several tables. Log the operation once, if it wrote anything. */

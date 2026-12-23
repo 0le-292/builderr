@@ -110,7 +110,6 @@ export function QuickSwitcher({
           {entryRows.length > 0 && (
             <ul className="wb-suggest-items switcher-list wb-scroll" id="switcher-list" role="listbox" ref={listRef}>
               {entryRows.map(({ r, i }) => {
-                if (r.kind !== 'entry') return null;
                 const type = types.get(r.entry.typeId);
                 return (
                   <li

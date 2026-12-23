@@ -17,8 +17,8 @@ interface Props {
   worldId: string;
   query: string;
   revision: number;
-  types: EntryTypeInfo[];
-  /** Changes of the search words; the World remembers them while the author looks at a hit. */
+  types: ReadonlyMap<string, EntryTypeInfo>;
+  /** Changes of the search words. */
   onQuery: (query: string) => void;
   onOpen: (id: string) => void;
 }
@@ -58,9 +58,8 @@ export function SearchPage({ worldId, query, revision, types, onQuery, onOpen }:
     for (const hit of shown.hits) byType.set(hit.entry.typeId, [...(byType.get(hit.entry.typeId) ?? []), hit]);
     // Hits come best first, so a Map keeps the types in the order of their best hit:
     // "Kethra" shows the place called so before a character whose text mentions it.
-    const typeById = new Map(types.map((ty) => [ty.id, ty]));
     return [...byType].flatMap(([typeId, hits]) => {
-      const type = typeById.get(typeId);
+      const type = types.get(typeId);
       return type ? [{ type, hits }] : [];
     });
   }, [shown, types]);

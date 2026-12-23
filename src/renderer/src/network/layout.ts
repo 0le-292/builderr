@@ -45,14 +45,14 @@ const SPREAD = Math.PI * (3 - Math.sqrt(5));
 export class NetworkLayout {
   private bodies = new Map<string, Body>();
   private visible: string[] = [];
-  private lines: LayoutLine[] = [];
+  private lines: readonly LayoutLine[] = [];
   private alpha = 1;
   /** Set by `restore`: the next `update` only learns what is shown and moves nothing it already knows. */
   private restored = false;
   spacing: LayoutSpacing = DEFAULT_SPACING;
 
   /**
-   * The Entries and lines shown now; `radius` is half the width of an Entry's box. An Entry
+   * The Entries and the lines between them shown now; `radius` is half the width of an Entry's box. An Entry
    * seen for the first time is placed next to the one `anchorOf` names for it (the one that
    * was unfolded). Hidden Entries keep their place and come back there.
    */
@@ -79,13 +79,11 @@ export class NetworkLayout {
       added++;
     }
     const visible = entries.map((e) => e.id);
-    const shown = new Set(visible);
-    const shownLines = lines.filter(([a, b]) => shown.has(a) && shown.has(b));
     const first = this.restored;
     this.restored = false;
-    const changed = added > 0 || (!first && (!sameList(visible, this.visible) || !sameList(shownLines.map(String), this.lines.map(String))));
+    const changed = added > 0 || (!first && (!sameList(visible, this.visible) || !sameList(lines.map(String), this.lines.map(String))));
     this.visible = visible;
-    this.lines = shownLines;
+    this.lines = lines;
     if (first && !changed) return;
     // A put-back arrangement only makes room for newcomers instead of being shaken up.
     if (changed) this.alpha = Math.max(this.alpha, added > 0 && !first ? 0.8 : 0.3);

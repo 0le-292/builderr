@@ -146,8 +146,7 @@ async function start(): Promise<void> {
         await result.body?.cancel();
         return 'failed';
       }
-      await pipeline(Readable.fromWeb(result.body as Parameters<typeof Readable.fromWeb>[0]),
-        createWriteStream(temp, { flags: 'wx' }));
+      await pipeline(Readable.fromWeb(result.body), createWriteStream(temp, { flags: 'wx' }));
       await rename(temp, filePath);
       return true;
     } catch {

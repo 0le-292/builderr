@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, useState, type MouseEvent, type PointerEvent, 
 import { CERTAINTIES } from '../../../shared/api';
 import { t } from '../i18n/i18n';
 import { Button, CertaintyLine } from './components';
-import { zoomDiagramAt, type DiagramPoint, type DiagramViewport } from './diagram-zoom';
+import { zoomDiagramAt, type DiagramPoint, type DiagramViewport, type LabelSize } from './diagram-zoom';
 
 export function DepthControl({ label, less, more, depth, max, disabled, onChange }: {
   label: string;
@@ -45,6 +45,33 @@ export function DiagramStage({ stage, width, height, children }: {
       <div className="family-stage" ref={stage} style={{ width, height }}>{children}</div>
     </div>
   );
+}
+
+/**
+ * How large every line caption (`data-line-caption`) of the drawing really is, localized dates and
+ * certainty included, so the layout can make room for it. `data` is what the captions are drawn from.
+ */
+export function useLabelSizes(stage: RefObject<HTMLElement | null>, data: unknown): ReadonlyMap<string, LabelSize> {
+  const [sizes, setSizes] = useState<ReadonlyMap<string, LabelSize>>(() => new Map());
+  useLayoutEffect(() => {
+    if (!stage.current) return;
+    const captions = stage.current.querySelectorAll<HTMLElement>('[data-line-caption]');
+    const measure = () => {
+      const current = new Map([...captions].map((caption) => {
+        const { width, height } = caption.getBoundingClientRect();
+        return [caption.dataset.lineCaption!, { width: Math.ceil(width / caption.currentCSSZoom), height: Math.ceil(height / caption.currentCSSZoom) }];
+      }));
+      setSizes((previous) => previous.size === current.size && [...current].every(([id, { width, height }]) => {
+        const known = previous.get(id);
+        return known?.width === width && known.height === height;
+      }) ? previous : current);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    for (const caption of captions) observer.observe(caption);
+    return () => observer.disconnect();
+  }, [stage, data]);
+  return sizes;
 }
 
 export function useDiagramViewport({

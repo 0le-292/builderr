@@ -1,4 +1,5 @@
 import { referenceValue } from '../../../shared/time-span';
+import type { LabelSize } from '../ui/diagram-zoom';
 import type { Certainty, FamilyTree, FamilyTreePair, FamilyTreeParent, FamilyTreeSibling } from '../../../shared/api';
 
 type Point = { x: number; y: number };
@@ -43,7 +44,8 @@ const mean = (values: number[]) => values.reduce((sum, n) => sum + n, 0) / value
 const point = (x: number, y: number): Point => ({ x, y });
 const pairKey = (a: string, b: string) => a < b ? `${a}/${b}` : `${b}/${a}`;
 
-export function layoutTree(tree: FamilyTree, m: Measures, labelWidths: ReadonlyMap<string, number> = new Map()): TreeDrawing {
+export function layoutTree(tree: FamilyTree, m: Measures, labelSizes: ReadonlyMap<string, LabelSize> = new Map()): TreeDrawing {
+  const labelWidth = (id: string) => labelSizes.get(id)?.width ?? 0;
   const cards = new Map<string, Point>();
   const byRow = new Map<number, string[]>();
   const births = new Map<string, number>();
@@ -52,7 +54,7 @@ export function layoutTree(tree: FamilyTree, m: Measures, labelWidths: ReadonlyM
   for (const { id, sourceId, targetId } of tree.pairs) {
     const key = pairKey(sourceId, targetId);
     // The first Relation between adjacent partners owns the gap. Later ones route above the cards.
-    const width = labelWidths.get(id) ?? 0;
+    const width = labelWidth(id);
     if (!pairGaps.has(key)) pairGaps.set(key, width > m.pairGap ? width + 2 * m.insetX : m.pairGap);
   }
   const siblings = tree.lines.filter((line) => line.kind === 'sibling-of');
@@ -213,7 +215,7 @@ export function layoutTree(tree: FamilyTree, m: Measures, labelWidths: ReadonlyM
     const source = cards.get(sourceId)!;
     const target = cards.get(targetId)!;
     const midpoint = middle(source.x, target.x);
-    const halfLabel = (labelWidths.get(id) ?? 0) / 2;
+    const halfLabel = labelWidth(id) / 2;
     const labelSide = sameGeneration ? undefined : 'right';
     let points: Point[];
     let label: Point;
@@ -317,7 +319,7 @@ export function layoutTree(tree: FamilyTree, m: Measures, labelWidths: ReadonlyM
       const x = ports[i]!;
       const hasParentage = relation.parentage && relation.parentage !== 'biological';
       const labelBeside = hasParentage || Math.abs(x - branchX) < m.clearance * 2;
-      const width = labelWidths.get(relation.id) ?? 0;
+      const width = labelWidth(relation.id);
       const direction = Math.sign(x - branchX);
       const targetX = cards.get(relation.targetId)!.x;
       const blockedOnRight = [branchX, targetX].some((port) => port > x && port <= x + width + m.insetX);

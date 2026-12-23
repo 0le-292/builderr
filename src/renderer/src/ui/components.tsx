@@ -221,7 +221,12 @@ export function useMenu() {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   useDismiss(ref, open, () => setOpen(false));
-  return { open, setOpen, ref };
+  /** For a menu item: closes the menu, then does what the item stands for. */
+  const pick = (action: () => void) => () => {
+    setOpen(false);
+    action();
+  };
+  return { open, setOpen, ref, pick };
 }
 
 interface MenuItemProps {

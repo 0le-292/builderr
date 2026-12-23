@@ -118,10 +118,7 @@ function FieldRow({ worldId, entry, field, list, references, connectionContext, 
     }
   };
   const save = (v: FieldValue | null) => run(async () => onEntry(await api.setFieldValue(worldId, entry.id, field.id, v)));
-  const pick = (action: () => void) => () => {
-    menu.setOpen(false);
-    action();
-  };
+  const { pick } = menu;
 
   return (
     <div className={`wb-field-row field-row${extra ? ' is-extra' : ''}${isReference ? ' is-reference' : ''}`}>

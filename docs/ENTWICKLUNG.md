@@ -14,6 +14,7 @@ Kurzer Überblick für Coding-Agenten und Neugierige. Begriffe siehe [GLOSSARY.m
 | `src/server/entry-store.ts` | Einträge: anlegen, umbenennen, Zweitnamen, Feldwerte, Zusatzfelder, Papierkorb, Favoriten. |
 | `src/server/template-store.ts` | Eigene Typen, Vorlagen und Auswahllisten (ADR 0005). |
 | `src/server/relation-store.ts` | Beziehungsgruppen, Beziehungsarten und Verbindungen mit allen Regeln (M2.1, ADR 0005/0006). |
+| `src/server/positions.ts` | Reihenfolge in Listen: nächster freier Platz und Umsortieren, gemeinsam für Vorlagen und Beziehungsarten. |
 | `src/server/map-store.ts` | Maps und Markers (M10.1, ADR 0009): Map anlegen, Bild ersetzen, entfernen, Markers setzen, verschieben, entfernen, die Undo-Wege und das Lesen ohne Papierkorb. |
 | `src/server/network.ts` | Netz (M2.4): ein Eintrag, seine Nachbarn und alle Verbindungen zwischen ihnen, auf Wunsch mit Erwähnungen. Ohne Papierkorb. |
 | `src/server/search.ts` | Suche über Namen, Zweitnamen, Texte (M1.5) und Feldwerte (M1.6), mit Rangfolge und Ausschnitt. |
@@ -22,6 +23,7 @@ Kurzer Überblick für Coding-Agenten und Neugierige. Begriffe siehe [GLOSSARY.m
 | `src/renderer/src/ui/TimeSpanFields.tsx` | Gemeinsame Eingabe für Anfang und Ende eines Zeitraums. |
 | `src/renderer/src/i18n/time-span.ts` | Zeitangaben mit Datumsgenauigkeit und Ära-Kürzel ausgeben. Die Texte drumherum („c. …“, „between … and …“) kommen aus der Sprachdatei. Das Datum selbst steht bewusst immer in der Eingabeschreibweise (`T.M.JJJJ HH:MM`, `src/shared/calendar.ts`), damit ein angezeigtes Datum kopiert und wieder eingefügt werden kann, wie bei den Zahlen. Ein Ära-Kürzel darf deshalb nicht wie eine Uhrzeit aussehen (#52). |
 | `src/renderer/src/screens/RelationSettings.tsx` | Einstellungen „Relations“: Gruppen und Beziehungsarten pflegen (M2.1). |
+| `src/renderer/src/screens/settings-parts.tsx` | Gemeinsame Teile der Einstellungsseiten: Änderung speichern, Verschieben-Knöpfe, Eingabe für einen neuen Namen. |
 | `src/server/network-views.ts` | Gemerkter Zustand des Netzes je Start-Eintrag (Issue #53): eine JSON-Datei pro Welt im Programmordner, nicht in der Welt-Datei. |
 | `src/renderer/src/network/` | Netz (M2.4) ohne React: `graph.ts` (aufgeklappte Teile zusammenführen, Filter anwenden, Ebenen „+“/„−“), `layout.ts` (automatische Anordnung als kleine Kräfte-Simulation, Stand abgeben und zurücklegen). Beides mit schnellen Tests. |
 | `src/renderer/src/api/before-close.ts` | Sammelstelle für alles, was vor dem Schließen gespeichert werden muss (Editor-Text, Netz). |
@@ -39,7 +41,7 @@ Kurzer Überblick für Coding-Agenten und Neugierige. Begriffe siehe [GLOSSARY.m
 | `src/shared/maps.ts` | Typen für Maps und Markers, die Prüfung einer Marker-Lage (Anteil 0 bis 1) und die Größe der Map Version. |
 | `src/shared/time-span.ts` | Zeiträume, Bezugswerte und Bereiche. Prüft Anfang und Ende und berechnet das Alter. Enthält die Regeln für Zeitangaben je Grundtyp. |
 | `design/tokens.json` | Export aus dem Design System. `npm run tokens` macht daraus `styles/tokens.css`. |
-| `test/` | Schnelle Logik-Tests (unter 1 Sekunde). |
+| `test/` | Schnelle Logik-Tests (alle zusammen rund 1 Minute). |
 | `scripts/release-info.ts` | Versionsnummer und Release-Notiz für den Build auf GitHub (M5.0), mit schnellen Tests. |
 | `scripts/screenshots.mjs` | Startet das echte Programm in der Cloud, klickt alles durch und macht Screenshots. |
 

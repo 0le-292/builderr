@@ -161,12 +161,10 @@
     "cancel": "Cancel"
   },
   "worldSettings": {
-    "title": "World settings",
     "folderLabel": "Folder",
     "showFolder": "Show folder",
     "folderHint": "Renaming the world keeps its folder name",
-    "save": "Save changes",
-    "cancel": "Cancel"
+    "save": "Save changes"
   },
   "worldMenu": {
     "settings": "Settings",
@@ -179,7 +177,6 @@
     "entry": "Entry",
     "deleted": "Deleted",
     "deletedBy": "Deleted by",
-    "unknownAuthor": "Unknown",
     "actions": "Actions",
     "restore": "Restore",
     "deleteForever": "Delete forever",
@@ -552,7 +549,6 @@
     "writerName": "Writer Name",
     "account": "Server account",
     "nameHint": "Changes to your Writer Name appear wherever you have written on this server.",
-    "accountFor": "{address}",
     "temporarySession": "Secure storage is unavailable. You will need to sign in again after closing Builderr.",
     "saveName": "Save name",
     "signOut": "Sign out",
@@ -674,7 +670,6 @@
     "type_in_use": "This type still has entries, also in the trash. Move them to another type first",
     "type_not_own": "Base types cannot be renamed or deleted",
     "field_not_found": "This field does not exist anymore",
-    "field_kind_unknown": "Choose a kind",
     "field_name_duplicate": "A field with this name already exists here",
     "field_name_conflict": "Some entries already have a field with this name but a different kind or options: {entries}. Rename or remove those fields first",
     "field_reference_duplicate": "This entry already has a field for this relation type and direction",
@@ -835,8 +830,7 @@
     "editOptions": "Edit options",
     "moveUp": "Move {name} up",
     "moveDown": "Move {name} down",
-    "save": "Save",
-    "cancel": "Cancel"
+    "save": "Save"
   },
   "ai": {
     "title": "AI Access",

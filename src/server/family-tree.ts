@@ -57,15 +57,9 @@ function link(map: Map<string, Set<string>>, from: string, to: string) {
 
 function walk(root: string, links: Map<string, Set<string>>, depth = Infinity): Map<string, number> {
   const steps = new Map([[root, 0]]);
-  const queue = [root];
-  for (const id of queue) {
-    const n = steps.get(id)! + 1;
-    if (n > depth) continue;
-    for (const next of links.get(id) ?? []) {
-      if (steps.has(next)) continue;
-      steps.set(next, n);
-      queue.push(next);
-    }
+  for (const [id, n] of steps) {
+    if (n >= depth) continue;
+    for (const next of links.get(id) ?? []) if (!steps.has(next)) steps.set(next, n + 1);
   }
   return steps;
 }
