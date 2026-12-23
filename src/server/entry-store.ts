@@ -261,27 +261,31 @@ export class EntryStore {
   /** Deletes the Entries for good. The database removes everything that belongs to them (ON DELETE CASCADE). */
   private removeForever(ids: string[]): void {
     const remove = this.db.prepare('DELETE FROM entry WHERE id = ?');
+    const gone = new Set(ids);
     const names = new Map(ids.map((id) => [id, this.nameOf(id) ?? '']));
     for (const id of ids) {
       // Mentions in other texts keep the last name (Entries deleted along with it are skipped).
-      this.rewriteTextsMentioning(id, (doc) => withDeletedNames(doc, names), names);
+      this.rewriteTextsMentioning(id, (doc) => withDeletedNames(doc, names), gone);
       const extraFields = this.extraFields(id);
       remove.run(id);
       recordChange(this.db, this.authorId, 'delete_forever', id);
       // Choice lists belong to Fields, not Entries; an Extra Field's own list would be left behind.
       for (const field of extraFields) this.templates.dropListIfUnused(field.list_id);
     }
-    if (ids.length > 0) this.nameDeletedInRevisions(names);
+    if (ids.length > 0) this.keepLastNamesInRevisions(names);
   }
 
   /** Earlier texts keep the last names too, or Changes and Restore would only show "deleted entry". */
-  private nameDeletedInRevisions(names: ReadonlyMap<string, string>): void {
-    const rows = this.db.prepare(`SELECT id, doc FROM entry_revision WHERE instr(doc, '"type":"mention"') > 0`).all() as Array<{ id: number; doc: string }>;
-    const update = this.db.prepare('UPDATE entry_revision SET doc = ? WHERE id = ?');
+  private keepLastNamesInRevisions(names: ReadonlyMap<string, string>): void {
+    // One by one: all Revisions of a World together can be large.
+    const rows = this.db.prepare(`SELECT id, doc FROM entry_revision WHERE instr(doc, '"type":"mention"') > 0`).iterate() as Iterable<{ id: number; doc: string }>;
+    const changed: Array<[doc: string, id: number]> = [];
     for (const { id, doc } of rows) {
       const text = JSON.parse(doc) as TextDoc;
-      if (mentionIds(text).some((target) => names.has(target))) update.run(JSON.stringify(withDeletedNames(text, names)), id);
+      if (mentionIds(text).some((target) => names.has(target))) changed.push([JSON.stringify(withDeletedNames(text, names)), id]);
     }
+    const update = this.db.prepare('UPDATE entry_revision SET doc = ? WHERE id = ?');
+    for (const change of changed) update.run(...change);
   }
 
   setFavorite(id: string, favorite: boolean): EntryDetail {
@@ -362,22 +366,23 @@ export class EntryStore {
   }
 
   /**
-   * Makes the text of a Revision the Entry's text again. That is always a Revision of its own, also within
-   * a writing session, so the text it replaces stays. Undo restores `previousRevisionId` the same way.
+   * Makes the text of a Revision the Entry's text again, unless it is already. That is always a Revision of
+   * its own, also within a writing session, so the text it replaces stays. Undo restores `previousRevisionId`
+   * the same way.
    */
   restoreRevision(id: string, revisionId: number): RestoredText {
     return transaction(this.db, () => {
       this.getActive(id);
       const revision = this.db.prepare('SELECT doc FROM entry_revision WHERE id = ? AND entry_id = ?').get(revisionId, id) as { doc: string } | undefined;
       if (!revision) throw new WorldError('revision_not_found');
-      const previousRevisionId = this.revisionOfCurrentText(id);
+      const previousRevisionId = this.ensureRevisionOfCurrentText(id);
       this.writeText(id, JSON.parse(revision.doc) as TextDoc, revisionId);
       return { entry: this.get(id), previousRevisionId };
     });
   }
 
   private writeText(id: string, input: TextDoc, restoredFrom: number | null = null): void {
-    const doc = withoutNamesAsMentionText(input, (target) => this.nameOf(target));
+    const doc = this.withOwnMentionTexts(input);
     const json = storedText(doc);
     const before = this.currentText(id);
     if (before === json) return;
@@ -396,6 +401,10 @@ export class EntryStore {
     editEntry(this.db, this.authorId, id, imagesChanged ? ['text', 'image'] : ['text'], t, revisionId);
   }
 
+  private withOwnMentionTexts(doc: TextDoc): TextDoc {
+    return withoutNamesAsMentionText(doc, (target) => this.nameOf(target));
+  }
+
   /** The stored JSON, or null until something was written. */
   private currentText(id: string): string | null {
     const row = this.db.prepare('SELECT doc FROM entry_text WHERE entry_id = ?').get(id) as { doc: string } | undefined;
@@ -410,7 +419,7 @@ export class EntryStore {
   saveRevision(id: string, doc: TextDoc): number {
     // Also for an Entry in the Trash: it gets the text back when restored.
     this.get(id);
-    const json = storedText(doc);
+    const json = storedText(this.withOwnMentionTexts(doc));
     const t = now();
     const row = this.db.prepare('INSERT INTO entry_revision (entry_id, doc, author, started_at, saved_at, applied) VALUES (?, ?, ?, ?, ?, 0) RETURNING id')
       .get(id, json, this.authorId, t, t) as { id: number };
@@ -430,7 +439,8 @@ export class EntryStore {
     return row?.name ?? null;
   }
 
-  private nameOf(id: string): string | null {
+  /** The current name of an Entry, also in the Trash. Null after Delete Forever. */
+  nameOf(id: string): string | null {
     const row = this.db.prepare('SELECT name FROM entry WHERE id = ?').get(id) as { name: string } | undefined;
     return row?.name ?? null;
   }
@@ -440,7 +450,7 @@ export class EntryStore {
    * `change`, then stores it with a fresh search text. Not an edit of those Entries:
    * "last edited by" stays and no Revision is kept.
    */
-  private rewriteTextsMentioning(target: string, change: (doc: TextDoc) => TextDoc, skip: { has(id: string): boolean } = new Set()): void {
+  private rewriteTextsMentioning(target: string, change: (doc: TextDoc) => TextDoc, skip: ReadonlySet<string> = new Set()): void {
     const rows = this.db
       .prepare('SELECT t.entry_id, t.doc FROM entry_text t JOIN mention m ON m.entry_id = t.entry_id WHERE m.target_id = ?')
       .all(target) as unknown as Array<{ entry_id: string; doc: string }>;
@@ -456,7 +466,7 @@ export class EntryStore {
    * The Revision that holds the Entry's current text. Nearly always the last applied one. Added where that
    * one differs: the Entry never had a text, or a Delete Forever before M11 put a last name into the text only.
    */
-  private revisionOfCurrentText(id: string): number {
+  private ensureRevisionOfCurrentText(id: string): number {
     const json = this.currentText(id) ?? JSON.stringify(EMPTY_TEXT);
     const last = this.db.prepare('SELECT id, doc, author, saved_at FROM entry_revision WHERE entry_id = ? AND applied = 1 ORDER BY id DESC LIMIT 1')
       .get(id) as { id: number; doc: string; author: string; saved_at: string } | undefined;

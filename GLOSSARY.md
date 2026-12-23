@@ -117,7 +117,7 @@ Das Wort, das eine **Mention** statt des Namens zeigt, z. B. „Baron“ für Ka
 _Avoid_: Label, Linktext (das wäre der Text eines **Web Link**)
 
 **Link Suggestion** (Linkvorschlag):
-Eine Stelle im Text, an der ein Name, ein **Alias** oder der Vorname eines anderen **Entry** steht, ohne eine **Mention** zu sein. Wird im Text markiert und beim genannten **Entry** unter „Not linked“ gezählt. Ist nur ein Hinweis: Erst der Klick eines **Author** macht daraus eine **Mention**, nie das Programm von selbst. Lässt sich pro Name und **Entry** ausblenden und pro **Author** ganz abschalten.
+Eine Stelle im Text, an der ein Name, ein **Alias** oder der Vorname eines anderen **Entry** steht, ohne eine **Mention** zu sein. Wird im Text markiert und beim genannten **Entry** unter „Not linked“ gezählt. Ist nur ein Hinweis: Erst der Klick eines **Author** macht daraus eine **Mention**, nie das Programm von selbst. Lässt sich pro Name und **Entry** ausblenden (im Code `ignored`) und pro **Author** ganz abschalten. Verglichen wird ohne Akzente, aber mit Groß- und Kleinschreibung; die Vergleichsform eines Namens liefert im Code `linkNameForm`.
 _Avoid_: Unlinked Mention (eine **Mention** ist immer verlinkt), Auto-Link, Suggestion (allein, Verwechslung mit **Suggestion List**)
 
 **Web Link** (Weblink):

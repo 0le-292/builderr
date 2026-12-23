@@ -4,10 +4,11 @@
 
 import { SEARCH_MIN_TEXT_CHARS, type CanonStatus, type EntryDetail } from '../shared/api';
 import {
-  findLinkSuggestions, linkInText, linkNames, linkNamesOf, sliceBlock, textBlocks, unlinkInText,
+  findLinkSuggestions, linkInText, linkNames, linkWordsOf, unlinkInText,
   type LinkedText, type LinkNames, type LinkSuggestion, type LinkUndo, type NotLinkedText,
 } from '../shared/link-suggestions';
 import { MENTION_NODE, shownMention, type TextDoc, type TextNode } from '../shared/text';
+import { sliceBlock, textBlocks } from '../shared/text-positions';
 import { canonStatusEnabled, notDiscarded } from './canon-status';
 import type { WorldDb } from './db/world-db';
 import { EntryStore } from './entry-store';
@@ -23,10 +24,10 @@ export function notLinked(db: WorldDb, authorId: string, entryId: string): NotLi
   const store = new EntryStore(db, authorId);
   store.get(entryId);
   const names = worldLinkNames(db, store);
-  const own = linkNamesOf(names, entryId);
-  if (own.length === 0) return [];
+  const words = linkWordsOf(names, entryId);
+  if (words.length === 0) return [];
 
-  const query = searchQuery(own);
+  const query = searchQuery(words);
   const rows = db.prepare(`
     SELECT e.id, e.name, e.canon_status AS canonStatus, t.doc,
            (SELECT json_group_array(name) FROM ignored_link_suggestion WHERE entry_id = e.id) AS ignored
@@ -35,13 +36,11 @@ export function notLinked(db: WorldDb, authorId: string, entryId: string): NotLi
       ${query === null ? '' : `AND e.id IN (SELECT k.entry_id FROM entry_search s JOIN search_key k ON k.doc = s.rowid WHERE entry_search MATCH ?)`}
   `).all(entryId, ...(query === null ? [] : [query])) as unknown as Array<{ id: string; name: string; canonStatus: CanonStatus; doc: string; ignored: string }>;
 
-  const nameOf = db.prepare('SELECT name FROM entry WHERE id = ?');
-  const currentName = (id: string) => (nameOf.get(id) as { name: string } | undefined)?.name ?? null;
   return rows.flatMap(({ id, name, canonStatus, doc, ignored }) => {
     const text = JSON.parse(doc) as TextDoc;
     const first = findLinkSuggestions(text, names, { entryId: id, ignored: JSON.parse(ignored) as string[] })
       .find((suggestion) => suggestion.targetIds.includes(entryId));
-    return first ? [{ entry: { id, name, canonStatus }, text: first.text, names: first.names, ...around(text, first, currentName) }] : [];
+    return first ? [{ entry: { id, name, canonStatus }, text: first.text, names: first.names, ...around(text, first, (target) => store.nameOf(target)) }] : [];
   }).sort((a, b) => a.entry.name.localeCompare(b.entry.name) || a.entry.id.localeCompare(b.entry.id));
 }
 
@@ -71,12 +70,11 @@ function worldLinkNames(db: WorldDb, store: EntryStore): LinkNames {
 }
 
 /**
- * Texts that can hold one of the names, for the search index: the longest word of each is enough,
- * the exact check comes after. Null when a name is too short for the index; then every text is checked.
+ * Texts that can hold one of these words, for the search index; the exact check comes after. Null when the index
+ * cannot tell: it needs some length, and folds accents of other scripts differently. Then every text is checked.
  */
-function searchQuery(names: readonly string[]): string | null {
-  const words = names.map((name) => (name.match(/[\p{L}\p{N}]+/gu) ?? []).reduce((longest, word) => (word.length > longest.length ? word : longest), ''));
-  if (words.some((word) => [...word].length < SEARCH_MIN_TEXT_CHARS)) return null;
+function searchQuery(words: readonly string[]): string | null {
+  if (words.some((word) => [...word].length < SEARCH_MIN_TEXT_CHARS || !/^[\p{Script=Latin}\p{N}]+$/u.test(word))) return null;
   return `plain : (${words.map((word) => `"${word}"`).join(' OR ')})`;
 }
 

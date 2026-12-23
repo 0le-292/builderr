@@ -271,7 +271,7 @@ export interface EntryDetail extends EntrySummary {
   mentioned: MentionedEntry[];
   /** Lifespan, Existence or Event date. Null for an Undated Entry. */
   timeSpan: TimeSpan | null;
-  /** Names hidden with "Don't suggest in this entry", for every Author (M11). Pass them to findLinkSuggestions. */
+  /** Names ignored with "Don't suggest in this entry", for every Author (M11). Pass them to findLinkSuggestions. */
   ignoredLinkSuggestions: string[];
 }
 
@@ -959,6 +959,10 @@ export const LIMITS = {
   optionsMax: 200,
   /** Role of a Relation, e.g. "Commander". */
   roleMaxLength: 60,
+  /** The word a Mention shows instead of the name (M11). */
+  mentionTextMaxLength: 200,
+  /** Names one "Don't suggest in this entry" can ignore: a word rarely has more than one reading. */
+  ignoredNamesMax: 20,
   /**
    * Largest year (positive or negative) a World can use. A World Date is seconds
    * since year 0 (ADR 0003); JavaScript counts whole numbers exactly only up to

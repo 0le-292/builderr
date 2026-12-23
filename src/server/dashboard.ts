@@ -1,33 +1,15 @@
 import type {
-  ActivityCalendar, CalendarMonths, DashboardCounts, DashboardPage, NeedsWork, NotCanonYet, RecentlyEdited,
+  ActivityCalendar, CalendarMonths, DashboardCounts, NeedsWork, NotCanonYet, RecentlyEdited,
 } from '../shared/dashboard';
+import type { Page } from '../shared/paging';
 import { canonStatusEnabled, notDiscarded, USES_CANON_STATUS } from './canon-status';
 import type { WorldDb } from './db/world-db';
+import { page, type PageCursor } from './paging';
 
 const PAGE_SIZE = 20;
 const DAY_MS = 86_400_000;
 
-export interface DashboardCursor {
-  time: string;
-  id: string;
-}
-
-export function dashboardCursor(raw: string): DashboardCursor | null {
-  const [time, id, extra] = raw.split('/');
-  return time && id && extra === undefined && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/.test(time)
-    ? { time, id }
-    : null;
-}
-
-/** `rows` holds one more than fits on a page when there is a next one. */
-export function page<T>(rows: T[], cursor: (row: T) => string, size = PAGE_SIZE): DashboardPage<T> {
-  return {
-    nextCursor: rows.length > size ? cursor(rows[size - 1]!) : null,
-    rows: rows.slice(0, size),
-  };
-}
-
-export function recentlyEdited(db: WorldDb, after?: DashboardCursor): DashboardPage<RecentlyEdited> {
+export function recentlyEdited(db: WorldDb, after?: PageCursor): Page<RecentlyEdited> {
   type Group = RecentlyEdited & { logId: number };
   type Change = Omit<Group, 'kinds'> & { kind: RecentlyEdited['kinds'][number] };
   const changes = db.prepare(`
@@ -55,7 +37,7 @@ export function recentlyEdited(db: WorldDb, after?: DashboardCursor): DashboardP
     rows.push(previous);
     if (rows.length > PAGE_SIZE) break;
   }
-  const result = page(rows, ({ changedAt, logId }) => `${changedAt}/${logId}`);
+  const result = page(rows, ({ changedAt, logId }) => `${changedAt}/${logId}`, PAGE_SIZE);
   return { ...result, rows: result.rows.map(({ logId: _, ...row }) => row) };
 }
 
@@ -138,7 +120,7 @@ export function dashboardCounts(db: WorldDb): DashboardCounts {
   `).get() as unknown as DashboardCounts;
 }
 
-export function needsWork(db: WorldDb, after?: DashboardCursor): DashboardPage<NeedsWork> {
+export function needsWork(db: WorldDb, after?: PageCursor): Page<NeedsWork> {
   type Candidate = Omit<NeedsWork, 'reasons'> & { noText: number; notConnected: number };
   const rows = db.prepare(`
     WITH last_edits AS (
@@ -169,11 +151,11 @@ export function needsWork(db: WorldDb, after?: DashboardCursor): DashboardPage<N
     if (noText) reasons.push('no_text');
     if (notConnected) reasons.push('not_connected');
     return { ...entry, reasons };
-  }), ({ updatedAt, entryId }) => `${updatedAt}/${entryId}`);
+  }), ({ updatedAt, entryId }) => `${updatedAt}/${entryId}`, PAGE_SIZE);
 }
 
 /** "Not canon yet" (M12): Ideas and Drafts, the most recently edited first. Empty while the World does not use Canon Status. */
-export function notCanonYet(db: WorldDb, after?: DashboardCursor): DashboardPage<NotCanonYet> {
+export function notCanonYet(db: WorldDb, after?: PageCursor): Page<NotCanonYet> {
   if (!canonStatusEnabled(db)) return { rows: [], nextCursor: null };
   const rows = db.prepare(`
     SELECT e.id AS entryId, e.name AS entryName, e.type_id AS typeId, e.canon_status AS canonStatus, e.updated_at AS updatedAt
@@ -182,5 +164,5 @@ export function notCanonYet(db: WorldDb, after?: DashboardCursor): DashboardPage
       AND (? IS NULL OR (e.updated_at, e.id) < (?, ?))
     ORDER BY e.updated_at DESC, e.id DESC LIMIT ?
   `).all(after?.time ?? null, after?.time ?? null, after?.id ?? null, PAGE_SIZE + 1) as unknown as NotCanonYet[];
-  return page(rows, ({ updatedAt, entryId }) => `${updatedAt}/${entryId}`);
+  return page(rows, ({ updatedAt, entryId }) => `${updatedAt}/${entryId}`, PAGE_SIZE);
 }

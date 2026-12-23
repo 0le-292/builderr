@@ -3,7 +3,8 @@
 // open text, the server lists the texts that name an Entry ("Not linked"). Finding never changes a text.
 
 import type { ConnectionEntry, EntryDetail, EntrySummary, EntryTypeInfo } from './api';
-import { INLINE_IMAGE_NODE, MENTION_DELETED_NAME, MENTION_NODE, MENTION_TEXT, mentionTextOf, type TextDoc, type TextNode } from './text';
+import { isMentionText, MENTION_DELETED_NAME, MENTION_NODE, MENTION_TEXT, mentionTextOf, type TextDoc, type TextNode } from './text';
+import { joined, sliceBlock, textBlocks, withBlock } from './text-positions';
 
 const NAME_MIN_LENGTH = 2;
 const FIRST_NAME_MIN_LENGTH = 3;
@@ -16,7 +17,7 @@ export interface LinkSuggestion {
   to: number;
   /** The word as written, with a genitive ending. Becomes the Mention Text. */
   text: string;
-  /** What "Don't suggest in this entry" hides. Several only when the word reads as different names ("Varos": Varos, or of Varo). */
+  /** What "Don't suggest in this entry" ignores. Several only when the word reads as different names ("Varos": Varos, or of Varo). */
   names: string[];
   /** The Entries it can mean, in the order of the Suggestion List. */
   targetIds: string[];
@@ -41,20 +42,21 @@ export interface LinkedText {
 
 /**
  * The form in which names are compared: accents, the kind of apostrophe and the width of spaces do not
- * matter, the case does. Also how the World file keeps a hidden name (ignored_link_suggestion).
+ * matter, the case does. Also how the World file keeps an ignored name (ignored_link_suggestion).
  */
 export function linkNameForm(name: string): string {
   return comparable(name.trim()).form;
 }
 
-/** How a name came to stand for an Entry. The same order as in the Suggestion List: name, Alias, start of the name. */
-const enum Way { Name, Alias, FirstName }
+/** What a name is to an Entry, best first. The same order as in the Suggestion List: name, Alias, start of the name. */
+const RANK = { name: 0, alias: 1, firstName: 2 } as const;
+type Rank = (typeof RANK)[keyof typeof RANK];
 
 interface LinkName {
   form: string;
-  /** Entry id → best way. */
-  ways: Map<string, Way>;
-  /** Sorted once all names are known. */
+  /** Entry id → best rank. */
+  ranks: Map<string, Rank>;
+  /** By rank, set once all names are known. */
   targetIds: string[];
 }
 
@@ -92,61 +94,65 @@ export function linkNames(
     else result.spellings.set(key, [spelling]);
     result.wordCounts.set(first.word, Math.max(result.wordCounts.get(first.word) ?? 0, words.length));
   };
-  const add = (form: string, minLength: number, entryId: string, way: Way) => {
+  const add = (form: string, minLength: number, entryId: string, rank: Rank) => {
     if ([...form].length < minLength) return;
     let name = names.get(form);
     if (!name) {
-      name = { form, ways: new Map(), targetIds: [] };
+      name = { form, ranks: new Map(), targetIds: [] };
       names.set(form, name);
       addSpelling(form, name);
       // "the Courier" in the middle of a sentence. Only for several words: "Rose" is not "rose".
       const small = form.charAt(0).toLowerCase() + form.slice(1);
       if (small !== form && form.includes(' ')) addSpelling(small, name);
     }
-    const known = name.ways.get(entryId);
+    const known = name.ranks.get(entryId);
     if (known === undefined) result.byEntry.set(entryId, [...(result.byEntry.get(entryId) ?? []), name]);
-    name.ways.set(entryId, Math.min(known ?? way, way));
+    if (known === undefined || rank < known) name.ranks.set(entryId, rank);
   };
 
   for (const entry of entries) {
     if (canonStatusEnabled && entry.canonStatus === 'discarded') continue;
     entryNames.set(entry.id, entry.name);
     const form = linkNameForm(entry.name);
-    add(form, NAME_MIN_LENGTH, entry.id, Way.Name);
-    for (const alias of entry.aliases) add(linkNameForm(alias), NAME_MIN_LENGTH, entry.id, Way.Alias);
+    add(form, NAME_MIN_LENGTH, entry.id, RANK.name);
+    for (const alias of entry.aliases) add(linkNameForm(alias), NAME_MIN_LENGTH, entry.id, RANK.alias);
     if (types.get(entry.typeId)?.baseType !== 'character' || !form.includes(' ')) continue;
     const firstName = form.slice(0, form.indexOf(' ')).replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '');
-    if (!ARTICLES.has(firstName)) add(firstName, FIRST_NAME_MIN_LENGTH, entry.id, Way.FirstName);
+    if (!ARTICLES.has(firstName)) add(firstName, FIRST_NAME_MIN_LENGTH, entry.id, RANK.firstName);
   }
   for (const name of names.values()) {
-    name.targetIds = [...name.ways]
-      .sort(([a, wayA], [b, wayB]) => wayA - wayB || entryNames.get(a)!.localeCompare(entryNames.get(b)!))
+    name.targetIds = [...name.ranks]
+      .sort(([a, rankA], [b, rankB]) => rankA - rankB || entryNames.get(a)!.localeCompare(entryNames.get(b)!))
       .map(([id]) => id);
   }
   return result;
 }
 
-/** The names under which an Entry can be found, in the form of linkNameForm. Empty for Discarded ones. */
-export function linkNamesOf(names: LinkNames, entryId: string): string[] {
-  return (names.byEntry.get(entryId) ?? []).map((name) => name.form);
+/**
+ * The longest word of every name an Entry can be found by. A text without any of them cannot name it.
+ * Empty for Discarded Entries.
+ */
+export function linkWordsOf(names: LinkNames, entryId: string): string[] {
+  return (names.byEntry.get(entryId) ?? [])
+    .map(({ form }) => wordsOf(form).reduce((longest, { word }) => (word.length > longest.length ? word : longest), ''));
 }
 
 // --- Finding ------------------------------------------------------------------------------------
 
 /**
  * Every Link Suggestion in a text, from top to bottom. `entryId` is the Entry the text belongs to:
- * its own names are never suggested. `ignored`: the names hidden in this Entry.
+ * its own names are never suggested. `ignored`: its ignoredLinkSuggestions.
  */
 export function findLinkSuggestions(
   doc: TextDoc, names: LinkNames, { entryId, ignored }: { entryId: string; ignored: readonly string[] },
 ): LinkSuggestion[] {
-  const hidden = new Set(ignored);
+  const ignoredNames = new Set(ignored);
   return textBlocks(doc).flatMap(({ from, nodes }) => {
-    const { text, links } = blockText(nodes);
+    const { text, webLinks } = blockText(nodes);
     const result: LinkSuggestion[] = [];
-    for (const match of longest(matches(text, links, names))) {
-      // Only now: a hidden name or the own one still covers the shorter names inside it.
-      const shown = match.names.filter((name) => !hidden.has(name.form));
+    for (const match of longest(matches(text, webLinks, names))) {
+      // Only now: an ignored name or the own one still covers the shorter names inside it.
+      const shown = match.names.filter((name) => !ignoredNames.has(name.form));
       const targetIds = [...new Set(shown.flatMap((name) => name.targetIds))].filter((id) => id !== entryId);
       if (targetIds.length === 0) continue;
       result.push({
@@ -168,21 +174,26 @@ interface Match extends Range {
 
 const overlap = (a: Range, b: Range) => a.start < b.end && b.start < a.end;
 
-/** The longest name at every word of the text, outside its Web Links. They can still overlap. */
-function matches(text: string, links: readonly Range[], names: LinkNames): Match[] {
+/** Every name at every word of the text, outside its Web Links. They can overlap. */
+function matches(text: string, webLinks: readonly Range[], names: LinkNames): Match[] {
   const { form, origin } = comparable(text);
   const words = wordsOf(form);
   const result: Match[] = [];
   words.forEach(({ word, start }, i) => {
     const genitive = word.endsWith('s') && names.wordCounts.has(word.slice(0, -1)) ? 1 : 0;
     const wordCount = Math.max(names.wordCounts.get(word) ?? 0, genitive);
-    let best: Match | null = null;
-    const consider = (formStart: number, formEnd: number, name: LinkName) => {
-      const match: Match = { start: origin?.[formStart] ?? formStart, end: origin?.[formEnd] ?? formEnd, names: [name] };
-      if (links.some((link) => overlap(link, match))) return;
-      const longer = match.end - match.start - (best ? best.end - best.start : 0);
-      if (!best || longer > 0) best = match;
-      else if (longer === 0 && !best.names.includes(name)) best.names.push(name);
+    const found = new Map<string, Match>();
+    const add = (formStart: number, formEnd: number, name: LinkName) => {
+      const range: Range = { start: origin?.[formStart] ?? formStart, end: origin?.[formEnd] ?? formEnd };
+      const key = `${range.start}-${range.end}`;
+      const same = found.get(key);
+      if (same) {
+        if (!same.names.includes(name)) same.names.push(name);
+        return;
+      }
+      // Only what can be a Mention Text, or the linked text could not be saved anymore.
+      if (webLinks.some((webLink) => overlap(webLink, range)) || !isMentionText(text.slice(range.start, range.end))) return;
+      found.set(key, { ...range, names: [name] });
     };
     for (let count = 1; count <= wordCount && i + count <= words.length; count++) {
       const { end } = words[i + count - 1]!;
@@ -190,25 +201,35 @@ function matches(text: string, links: readonly Range[], names: LinkNames): Match
       for (const { before, after, name } of names.spellings.get(key) ?? []) {
         const from = start - before.length;
         if (from < 0 || !form.startsWith(before, from) || !form.startsWith(after, end)) continue;
-        consider(from, genitiveEnd(form, end + after.length), name);
+        const wordEnd = endOfWord(form, from, end + after.length);
+        if (wordEnd !== null) add(from, wordEnd, name);
       }
       // "Kaels": the ending is part of the last word.
       if (!key.endsWith('s')) continue;
       for (const { before, after, name } of names.spellings.get(key.slice(0, -1)) ?? []) {
         const from = start - before.length;
-        if (after === '' && from >= 0 && form.startsWith(before, from)) consider(from, end, name);
+        if (after === '' && from >= 0 && form.startsWith(before, from) && endOfWord(form, from, end) !== null) add(from, end, name);
       }
     }
-    if (best) result.push(best);
+    result.push(...found.values());
   });
   return result;
 }
 
-/** Where a word ends with "'s", or an apostrophe after an "s". */
-function genitiveEnd(form: string, end: number): number {
+/** A short verb after a name: "Kael'll come." */
+const SHORT_VERB = /^'(?:d|ll|re|ve)(?![\p{L}\p{N}])/u;
+
+/**
+ * Where a name that stands at `start` ends with its genitive ("'s", or an apostrophe after an "s").
+ * Null when an apostrophe joins it to a longer word: "Don't" is not Don, "O'Neil" not Neil.
+ */
+function endOfWord(form: string, start: number, end: number): number | null {
+  if (form[start - 1] === "'" && isWordAt(form, start - 2)) return null;
   if (form[end] !== "'") return end;
   if (form[end + 1] === 's' && !isWordAt(form, end + 2)) return end + 2;
-  return /s/i.test(form.charAt(end - 1)) && !isWordAt(form, end + 1) ? end + 1 : end;
+  if (isWordAt(form, end + 1)) return SHORT_VERB.test(form.slice(end, end + 4)) ? end : null;
+  // After "'Kael Varos" it is the closing quote.
+  return /s/i.test(form.charAt(end - 1)) && form[start - 1] !== "'" ? end + 1 : end;
 }
 
 /** Of overlapping matches only the longest, the first one if they are equally long. */
@@ -233,7 +254,7 @@ function longest(all: Match[]): Match[] {
 }
 
 const WORD = /[\p{L}\p{N}]+/gu;
-const isWordAt = (text: string, index: number) => index < text.length && /^[\p{L}\p{N}]/u.test(text.slice(index, index + 2));
+const isWordAt = (text: string, index: number) => index >= 0 && index < text.length && /^[\p{L}\p{N}]/u.test(text.slice(index, index + 2));
 
 function wordsOf(form: string): Array<Range & { word: string }> {
   const words: Array<Range & { word: string }> = [];
@@ -281,86 +302,19 @@ function comparable(text: string): { form: string; origin: number[] | null } {
   return { form, origin };
 }
 
-// --- Positions in the text ----------------------------------------------------------------------
-
-/** Nodes that take one position in the editor. Every other node except text takes one before and one after its content. */
-const LEAVES = new Set([MENTION_NODE, INLINE_IMAGE_NODE, 'hardBreak', 'horizontalRule']);
-const isInline = (node: TextNode) => node.type === 'text' || LEAVES.has(node.type);
-
-function sizeOf(node: TextNode): number {
-  if (node.type === 'text') return node.text?.length ?? 0;
-  return LEAVES.has(node.type) ? 1 : 2 + (node.content ?? []).reduce((size, child) => size + sizeOf(child), 0);
-}
-
-/** A paragraph or heading: what stands in it, and the position where that starts. */
-export interface TextBlock {
-  from: number;
-  nodes: TextNode[];
-}
-
-/** Every block with text in it, from top to bottom. */
-export function textBlocks(doc: TextDoc): TextBlock[] {
-  const blocks: TextBlock[] = [];
-  const visit = (content: TextNode[], start: number) => {
-    if (content.some((node) => node.type === 'text')) blocks.push({ from: start, nodes: content });
-    let position = start;
-    for (const node of content) {
-      if (!isInline(node) && node.content) visit(node.content, position + 1);
-      position += sizeOf(node);
-    }
-  };
-  visit(doc.content ?? [], 0);
-  return blocks;
-}
-
 /** Stands for a Mention or line break: belongs to no word and to no name. */
 const BARRIER = '\ufffc';
 
-/** The written text of a block, one character per position. `links`: the parts that are Web Links. */
-function blockText(nodes: readonly TextNode[]): { text: string; links: Range[] } {
+/** The written text of a block, one character per position. `webLinks`: the parts that are Web Links. */
+function blockText(nodes: readonly TextNode[]): { text: string; webLinks: Range[] } {
   let text = '';
-  const links: Range[] = [];
+  const webLinks: Range[] = [];
   for (const node of nodes) {
     const start = text.length;
     text += node.type === 'text' ? node.text ?? '' : BARRIER;
-    if (node.marks?.some((mark) => mark.type === 'link')) links.push({ start, end: text.length });
+    if (node.marks?.some((mark) => mark.type === 'link')) webLinks.push({ start, end: text.length });
   }
-  return { text, links };
-}
-
-/** The part of a block between two positions counted from its start. Text is cut where needed. */
-export function sliceBlock(nodes: readonly TextNode[], start: number, end: number): TextNode[] {
-  const result: TextNode[] = [];
-  let position = 0;
-  for (const node of nodes) {
-    const size = sizeOf(node);
-    const [from, to] = [Math.max(start - position, 0), Math.min(end - position, size)];
-    if (from < to) result.push(node.type === 'text' ? { ...node, text: node.text!.slice(from, to) } : node);
-    position += size;
-  }
-  return result;
-}
-
-/** The text with other content in the block around a position. Null when there is no such block. */
-function withBlock(doc: TextDoc, at: number, change: (nodes: TextNode[], offset: number) => TextNode[] | null): TextDoc | null {
-  const visit = (parent: TextNode, start: number): TextNode | null => {
-    const content = parent.content ?? [];
-    let position = start;
-    for (const [i, node] of content.entries()) {
-      const size = sizeOf(node);
-      if (at < position + size) {
-        if (isInline(node)) {
-          const changed = change(content, at - start);
-          return changed && { ...parent, content: changed };
-        }
-        const changed = at > position ? visit(node, position + 1) : null;
-        return changed && { ...parent, content: content.with(i, changed) };
-      }
-      position += size;
-    }
-    return null;
-  };
-  return visit(doc, 0) as TextDoc | null;
+  return { text, webLinks };
 }
 
 // --- Linking ------------------------------------------------------------------------------------
@@ -406,16 +360,4 @@ export function unlinkInText(doc: TextDoc, { targetId, from, replaced }: LinkUnd
     if (shown !== null && shown !== wordOf(replaced)) return null;
     return joined([...sliceBlock(nodes, 0, offset), ...replaced, ...sliceBlock(nodes, offset + 1, Infinity)]);
   });
-}
-
-/** Neighboring text with the same formatting is one node, as in the editor. */
-function joined(nodes: readonly TextNode[]): TextNode[] {
-  const result: TextNode[] = [];
-  for (const node of nodes) {
-    const last = result.at(-1);
-    if (last?.type === 'text' && node.type === 'text' && JSON.stringify(last.marks ?? []) === JSON.stringify(node.marks ?? [])) {
-      result[result.length - 1] = { ...last, text: wordOf([last, node]) };
-    } else result.push(node);
-  }
-  return result;
 }

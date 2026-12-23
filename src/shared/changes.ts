@@ -1,5 +1,5 @@
 // Changes of one Entry (M11, spec docs/specs/m11-2-linkvorschlaege-changes.md): what the Change Log
-// and the Revisions know about it. Every name is the one at the time of the change, so a line stays
+// and the Revisions know about it. Every name is the one at the time of the change, so a row stays
 // readable after the Field, option, Relation Type or other Entry was deleted. Things that came with
 // the World carry their key, so the interface can take the name from its language file.
 
@@ -55,7 +55,7 @@ export interface RevisionSummary {
   restoredFrom: { id: number; savedAt: string } | null;
 }
 
-/** One line in Changes. Neighboring lines of one Author within a Writing Session form a block (interface). */
+/** One row in Changes. Neighboring rows of one Author within a Writing Session form a block (interface). */
 export interface EntryChange {
   /** Unique within the Entry. */
   id: string;

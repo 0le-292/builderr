@@ -40,7 +40,7 @@ import { readTimeSpan, type TimeSpan } from '../shared/time-span';
 import { queryWorld } from './ai-queries';
 import { changeSettings } from './change-log';
 import { entryChanges, entryRevision } from './changes';
-import { activityCalendar, activityDateFormat, dashboardCounts, dashboardCursor, needsWork, notCanonYet, recentlyEdited } from './dashboard';
+import { activityCalendar, activityDateFormat, dashboardCounts, needsWork, notCanonYet, recentlyEdited } from './dashboard';
 import type { WorldDb } from './db/world-db';
 import { EntryStore } from './entry-store';
 import { EntryViewStore } from './entry-views';
@@ -52,6 +52,7 @@ import { ensureMapVersion, readImageFile, saveImageFile, type ImageVariant } fro
 import { MapStore } from './map-store';
 import { neighborhood } from './network';
 import { asNetworkView, NetworkViewStore } from './network-views';
+import { pageCursor } from './paging';
 import { placeOverview, atlasPlaceTree, placeTree } from './places';
 import { RelationStore } from './relation-store';
 import { searchWorld } from './search';
@@ -132,14 +133,16 @@ export function worldContentRoutes({ worlds, authorId, views, familySession }: W
   });
 
   const dashboardPath = '/api/worlds/:id/dashboard';
-  /** Where the next page starts. Undefined: from the beginning. Null: not a valid cursor. */
+  /** Where the next page starts. Undefined: from the beginning. */
   const pageAfter = (c: Context) => {
     const raw = c.req.query('after');
-    return raw === undefined ? undefined : dashboardCursor(raw);
+    const after = raw === undefined ? undefined : pageCursor(raw);
+    if (after === null) throw new WorldError('invalid_input');
+    return after;
   };
   app.get(`${dashboardPath}/recently-edited`, (c) => {
     const after = pageAfter(c);
-    if (after === null || (after && (!/^\d+$/.test(after.id) || !Number.isSafeInteger(Number(after.id))))) return fail(c, 'invalid_input');
+    if (after && (!/^\d+$/.test(after.id) || !Number.isSafeInteger(Number(after.id)))) return fail(c, 'invalid_input');
     return c.json(recentlyEdited(worlds.db(c.req.param('id')), after));
   });
   app.get(`${dashboardPath}/activity-calendar`, (c) => {
@@ -156,16 +159,8 @@ export function worldContentRoutes({ worlds, authorId, views, familySession }: W
     return c.json(activityCalendar(worlds.db(c.req.param('id')), months, localDate));
   });
   app.get(`${dashboardPath}/counts`, (c) => c.json(dashboardCounts(worlds.db(c.req.param('id')))));
-  app.get(`${dashboardPath}/needs-work`, (c) => {
-    const after = pageAfter(c);
-    if (after === null) return fail(c, 'invalid_input');
-    return c.json(needsWork(worlds.db(c.req.param('id')), after));
-  });
-  app.get(`${dashboardPath}/not-canon-yet`, (c) => {
-    const after = pageAfter(c);
-    if (after === null) return fail(c, 'invalid_input');
-    return c.json(notCanonYet(worlds.db(c.req.param('id')), after));
-  });
+  app.get(`${dashboardPath}/needs-work`, (c) => c.json(needsWork(worlds.db(c.req.param('id')), pageAfter(c))));
+  app.get(`${dashboardPath}/not-canon-yet`, (c) => c.json(notCanonYet(worlds.db(c.req.param('id')), pageAfter(c))));
 
   app.post('/api/worlds/:id/entries', async (c) => {
     const body = await readJson(c);
@@ -203,11 +198,7 @@ export function worldContentRoutes({ worlds, authorId, views, familySession }: W
 
   // --- Changes (M11) -----------------------------------------------------------------
   /** `?after=<nextCursor>` continues below the page before. */
-  app.get('/api/worlds/:id/entries/:entryId/changes', (c) => {
-    const after = pageAfter(c);
-    if (after === null) return fail(c, 'invalid_input');
-    return c.json(entryChanges(worlds.db(c.req.param('id')), c.req.param('entryId'), after));
-  });
+  app.get('/api/worlds/:id/entries/:entryId/changes', (c) => c.json(entryChanges(worlds.db(c.req.param('id')), c.req.param('entryId'), pageAfter(c))));
 
   const revisionPath = '/api/worlds/:id/entries/:entryId/revisions/:revisionId';
   const revisionId = (c: Context) => {
@@ -236,7 +227,7 @@ export function worldContentRoutes({ worlds, authorId, views, familySession }: W
   app.put(ignoredPath, async (c) => {
     const body = await readJson(c);
     const names: unknown = body?.names;
-    if (!Array.isArray(names) || names.length === 0 || names.length > LIMITS.aliasesMax || !names.every(isLinkName)
+    if (!Array.isArray(names) || names.length === 0 || names.length > LIMITS.ignoredNamesMax || !names.every(isLinkName)
       || typeof body?.ignored !== 'boolean') return fail(c, 'invalid_input');
     return c.json(entries(c).ignoreLinkSuggestions(c.req.param('entryId'), names, body.ignored));
   });

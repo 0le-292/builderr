@@ -81,21 +81,33 @@ describe('how a word must be written', () => {
   it('a genitive ending belongs to the word', () => {
     expect(found('Kaels ship, Kael\'s ship, Kael’s ship', [varos])).toEqual(['Kaels', 'Kael\'s', 'Kael’s'].map((word) => `${word} → Kael Varos`));
     expect(found('Kael Varos\' ship, Kael Varos’ ship', [varos])).toEqual(['Kael Varos\' → Kael Varos', 'Kael Varos’ → Kael Varos']);
-    expect(found('Kaelst, Kael\'st', [varos])).toEqual(['Kael → Kael Varos']);
+    expect(found('Kaelst, Kael\'st', [varos])).toEqual([]);
     // A name that already ends like another one's genitive: both can be meant, the exact one first.
     expect(found('Varos', [entry('Varo'), entry('Varos')])).toEqual(['Varos → Varos, Varo']);
+  });
+
+  it('an apostrophe can join a longer word: only a genitive or a short verb may follow it', () => {
+    expect(found('Don\'t, Don’t, O\'Don, Don\'Thal', [entry('Don Vale')])).toEqual([]);
+    expect(found('Don\'ll come. Don’d know.', [entry('Don Vale')])).toEqual(['Don → Don Vale', 'Don → Don Vale']);
+    // A closing quote is no genitive: the Mention would no longer be the plain name.
+    expect(found('\'Kael Varos\' and ‘Kael Varos’', [varos])).toEqual(['Kael Varos → Kael Varos', 'Kael Varos → Kael Varos']);
   });
 
   it('the longest name wins', () => {
     const places = [entry('Kethra', 'place'), entry('Kethra System', 'place'), entry('System Core', 'item')];
     expect(found('Kethra System and Kethra', places)).toEqual(['Kethra System → Kethra System', 'Kethra → Kethra']);
     expect(found('Kethra System Core', places)).toEqual(['Kethra System → Kethra System']);
+    // What the winner leaves over still counts.
+    expect(found('Kethra System Core Station', [...places, entry('System Core Station', 'place')]))
+      .toEqual(['Kethra → Kethra', 'System Core Station → System Core Station']);
   });
 
   it('names with punctuation, and spaces of any width', () => {
     expect(found('Tessaly’s Wake left Port-Vale (old).', [entry('Tessaly\'s Wake', 'item'), entry('Port-Vale (old)', 'place')]))
       .toEqual(['Tessaly’s Wake → Tessaly\'s Wake', 'Port-Vale (old) → Port-Vale (old)']);
     expect(found('Kael\u00a0Varos, Kael  Varos', [varos])).toEqual(['Kael\u00a0Varos → Kael Varos', 'Kael  Varos → Kael Varos']);
+    // Only what can be a Mention Text: one line, not too long. Otherwise the linked text could not be saved anymore.
+    for (const space of ['\n', '\u2028', ' '.repeat(210)]) expect(found(`Kael${space}Varos`, [varos])).toEqual(['Kael → Kael Varos']);
   });
 
   it('several Entries come in the order of the Suggestion List', () => {
@@ -268,6 +280,15 @@ describe('"Not linked": texts that name an Entry', () => {
     const s = await world();
     await s.write(s.letter.id, p(txt('Io was silent.')));
     expect(await s.notLinked(s.kael.id)).toMatchObject([{ text: 'Kaels' }, { text: 'Io', before: '', after: ' was silent.' }]);
+  });
+
+  it('finds names in every script, as the editor does', async () => {
+    const s = await world();
+    for (const name of ['Андрей', '카엘라', 'Αθήνα', 'Nguyễn', 'Łódź', 'Zoë']) {
+      const target = await s.create(name, 'place');
+      await s.write(s.letter.id, p(txt(`Back to ${name}.`)));
+      expect(await s.notLinked(target.id), name).toMatchObject([{ text: name }]);
+    }
   });
 
   it('leaves out texts in the Trash and of Discarded Entries, and has nothing for a Discarded Entry itself', async () => {

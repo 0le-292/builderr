@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { DashboardPage } from '../../../shared/dashboard';
+import type { Page } from '../../../shared/paging';
 import { codeOf } from '../api/client';
 import { connectionState, subscribeToConnection } from '../api/connection';
 import { LIVE_RELOAD_MS, onLiveChange } from '../api/live';
@@ -76,10 +76,10 @@ export function useDashboardData<T>(load: (revision: number, previous?: T) => Pr
   return result;
 }
 
-type LoadedPages<T> = DashboardPage<T> & { revision: number; pages: number; attempt: number };
+type LoadedPages<T> = Page<T> & { revision: number; pages: number; attempt: number };
 
 export function useDashboardPages<T>(
-  load: (after?: string) => Promise<DashboardPage<T>>,
+  load: (after?: string) => Promise<Page<T>>,
   revision: number,
 ) {
   const [{ pages, attempt }, setRequested] = useState({ pages: 1, attempt: 0 });

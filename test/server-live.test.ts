@@ -531,6 +531,19 @@ describe('Canon Status on a Server World (M12.1)', () => {
   });
 });
 
+describe('Mention Text in a rescued text (M11.3)', () => {
+  it('that equals the name is none there either, so a Restore after a rename shows the new name', async () => {
+    const p = await twoPrograms();
+    const chapter = (await p.tarin.call('POST', '/entries', { typeId: 'note', name: 'Chapter 1' })).body;
+    await p.tarin.call('PUT', `/entries/${chapter.id}/lock`);
+    const mention = { type: 'mention', attrs: { id: p.entry.id, label: 'Kethra IV', mentionSuggestionChar: '@' } };
+    const late = await p.mara.call('PUT', `/entries/${chapter.id}/text`, { text: { type: 'doc', content: [{ type: 'paragraph', content: [mention] }] } });
+    await p.tarin.call('PATCH', `/entries/${p.entry.id}`, { name: 'Kethra Prime' });
+    const restored = await p.tarin.call('POST', `/entries/${chapter.id}/revisions/${late.body.error.revisionId}/restore`);
+    expect(restored.body.entry.text.content[0].content[0].attrs.label).toBeNull();
+  });
+});
+
 describe('Changes and Link Suggestions on a Server World (M11.3)', () => {
   /** "Chapter 1" names Kethra IV without a Mention. Tarin wrote it and left the page. */
   async function withChapter() {

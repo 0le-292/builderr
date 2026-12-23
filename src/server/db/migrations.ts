@@ -822,7 +822,7 @@ export const MIGRATIONS: ReadonlyArray<(db: WorldDb) => void> = [
     `);
   },
   // 16: Changes and Link Suggestions (M11). The Change Log keeps old and new values, a Revision
-  // knows whether it ever was the Entry's text, and hidden Link Suggestions belong to the World.
+  // knows whether it ever was the Entry's text, and ignored Link Suggestions belong to the World.
   (db) => {
     db.exec(`
       -- JSON with the values before and after the change. NULL for older rows and kinds without values.

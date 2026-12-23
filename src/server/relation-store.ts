@@ -104,6 +104,9 @@ const RELATION_COLUMNS = ['id', 'type_id', 'source_id', 'target_id', 'certainty'
 const RELATION_AUTHORS = `JOIN author_list creator ON creator.id = r.created_by
   JOIN author_list editor ON editor.id = r.updated_by`;
 
+/** What the Change Log needs of a Relation. */
+type RelationState = LoggedRelation & Pick<RelationInfo, 'id' | 'sourceId' | 'targetId'>;
+
 /** A Relation Type as the rules need it. */
 interface TypeRules {
   directed: boolean;
@@ -289,13 +292,13 @@ export class RelationStore {
       const values = timeSpanValues(timeSpan);
       const spanChanged = !timeSpanValues(current.timeSpan).every((value, i) => value === values[i]);
       if (!spanChanged && certainty === current.certainty && role === current.role && parentage === current.parentage) return current;
-      if (spanChanged) this.checkOverlaps(type, current.sourceId, current.targetId, timeSpan, patch.replace, id);
+      if (spanChanged) this.resolveOverlaps(type, current.sourceId, current.targetId, timeSpan, patch.replace, id);
       this.db
         .prepare(`UPDATE relation SET certainty = ?, role = ?, parentage = ?, updated_at = ?, updated_by = ?,
           ${TIME_SPAN_COLUMNS.map((column) => `${column} = ?`).join(', ')} WHERE id = ?`)
         .run(certainty, role, parentage, now(), this.authorId, ...values, id);
       const changed = this.relation(id);
-      this.logRelation(type, changed, current, changed);
+      this.logRelation(type, current, changed);
       return changed;
     });
   }
@@ -305,7 +308,7 @@ export class RelationStore {
     const current = this.activeRelation(id);
     transaction(this.db, () => {
       this.db.prepare('DELETE FROM relation WHERE id = ?').run(id);
-      this.logRelation(this.typeRow(current.typeId), current, current, null);
+      this.logRelation(this.typeRow(current.typeId), current, null);
     });
     return current;
   }
@@ -356,20 +359,20 @@ export class RelationStore {
       const parentage = this.checkParentage(type, input.parentage);
       const timeSpan = input.timeSpan ?? null;
 
-      this.checkOverlaps(type, sourceId, targetId, timeSpan, input.replace);
+      this.resolveOverlaps(type, sourceId, targetId, timeSpan, input.replace);
       if (rules.noCycles && this.reaches(type.id, targetId, sourceId)) throw new WorldError('relation_cycle');
       const t = now();
       this.db
         .prepare(`INSERT INTO relation (${RELATION_COLUMNS.join(', ')}) VALUES (${RELATION_COLUMNS.map(() => '?').join(', ')})`)
         .run(origin.id, type.id, sourceId, targetId, certainty, role, parentage, origin.createdAt, origin.createdById, t, this.authorId, ...timeSpanValues(timeSpan));
       const created = this.relation(origin.id);
-      this.logRelation(type, created, null, created);
+      this.logRelation(type, null, created);
       return created;
     });
   }
 
   /** Checks the pair and single-target rules inside the same transaction as the write. With `replace`, deletes what is in the way. */
-  private checkOverlaps(type: TypeRow, sourceId: string, targetId: string, timeSpan: TimeSpan | null, replace?: boolean, exceptId?: string): void {
+  private resolveOverlaps(type: TypeRow, sourceId: string, targetId: string, timeSpan: TimeSpan | null, replace?: boolean, exceptId?: string): void {
     // Relations in the Trash count because they come back on restore.
     const rows = this.db.prepare('SELECT * FROM relation WHERE type_id = ? AND source_id = ? ORDER BY created_at, id')
       .all(type.id, sourceId) as unknown as RelationRow[];
@@ -391,7 +394,8 @@ export class RelationStore {
     const remove = this.db.prepare('DELETE FROM relation WHERE id = ?');
     for (const row of rows) {
       remove.run(row.id);
-      this.logRelation(type, { id: row.id, sourceId: row.source_id, targetId: row.target_id }, { ...row, timeSpan: optionalTimeSpanFromRow(row) }, null);
+      const { id, source_id: sourceId, target_id: targetId, certainty, role, parentage } = row;
+      this.logRelation(type, { id, sourceId, targetId, certainty, role, parentage, timeSpan: optionalTimeSpanFromRow(row) }, null);
     }
   }
 
@@ -450,10 +454,14 @@ export class RelationStore {
     return parentage ?? 'biological';
   }
 
-  /** Counts as an edit of both Entries. Each gets a row in the Change Log that reads from its side. */
-  private logRelation(
-    type: TypeRow, { id, sourceId, targetId }: Pick<RelationInfo, 'id' | 'sourceId' | 'targetId'>, before: LoggedRelation | null, after: LoggedRelation | null,
-  ): void {
+  /**
+   * Counts as an edit of both Entries. Each gets a row in the Change Log that reads from its side.
+   * `before` null: added. `after` null: deleted.
+   */
+  private logRelation(type: TypeRow, before: RelationState, after: null): void;
+  private logRelation(type: TypeRow, before: RelationState | null, after: RelationState): void;
+  private logRelation(type: TypeRow, before: RelationState | null, after: RelationState | null): void {
+    const { id, sourceId, targetId } = (after ?? before)!;
     const t = now();
     for (const [entryId, otherId, end] of [[sourceId, targetId, 'source'], [targetId, sourceId, 'target']] as const) {
       const side = type.directed ? relationSide(end) : 'forward';
@@ -799,7 +807,7 @@ function relationInfo(r: AuthoredRelationRow): RelationInfo {
   };
 }
 
-/** A Relation for the Change Log. Only these parts, whatever else the Relation carries. */
+/** Only the values, without the rest of the Relation. */
 function loggedRelation({ certainty, role, parentage, timeSpan }: LoggedRelation): LoggedRelation {
   return { certainty, role, parentage, timeSpan };
 }

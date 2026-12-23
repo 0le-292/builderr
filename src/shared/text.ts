@@ -4,6 +4,8 @@
 // Mention has a Mention Text of its own (M11).
 // Used by the server (authoritative) and the interface.
 
+import { LIMITS } from './api';
+
 /** One node of the editor's JSON (TipTap/ProseMirror). Only the parts we read are typed. */
 export interface TextNode {
   type: string;
@@ -46,7 +48,6 @@ export function deletedNameOf(node: Pick<TextNode, 'attrs'>): string | null {
 
 /** Attribute of a Mention with its Mention Text. Null or missing: it shows the Entry's current name. */
 export const MENTION_TEXT = 'label';
-const MENTION_TEXT_MAX_LENGTH = 200;
 
 /** The word a Mention shows instead of the Entry's name, or null. */
 export function mentionTextOf(node: Pick<TextNode, 'attrs'>): string | null {
@@ -54,9 +55,9 @@ export function mentionTextOf(node: Pick<TextNode, 'attrs'>): string | null {
   return typeof text === 'string' && text ? text : null;
 }
 
-/** One line with something in it, at most 200 characters. */
+/** One line with something in it, not longer than LIMITS allows. */
 export function isMentionText(value: unknown): value is string {
-  return typeof value === 'string' && value.trim() !== '' && value.length <= MENTION_TEXT_MAX_LENGTH && !/[\n\r\u2028\u2029]/.test(value);
+  return typeof value === 'string' && value.trim() !== '' && value.length <= LIMITS.mentionTextMaxLength && !/[\n\r\u2028\u2029]/.test(value);
 }
 
 /**

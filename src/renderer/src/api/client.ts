@@ -53,10 +53,11 @@ import type {
   WorldTypes,
 } from '../../../shared/api';
 import type {
-  ActivityCalendar, CalendarMonths, DashboardCounts, DashboardPage, DashboardPreferences, NeedsWork, NotCanonYet, RecentlyEdited,
+  ActivityCalendar, CalendarMonths, DashboardCounts, DashboardPreferences, NeedsWork, NotCanonYet, RecentlyEdited,
 } from '../../../shared/dashboard';
 import type { EntryChange, EntryRevision, RestoredText } from '../../../shared/changes';
 import type { LinkedText, LinkUndo, NotLinkedText } from '../../../shared/link-suggestions';
+import type { Page } from '../../../shared/paging';
 import type { FamilyMember, FamilyRename, FamilyRenameResult } from '../../../shared/family-name';
 import type { TimeSpan } from '../../../shared/time-span';
 import type { Account, AccountRef, AuthorAssignment, ConnectedServer, ServerListing, WorldMembers } from '../../../shared/server-api';
@@ -112,7 +113,7 @@ async function request(method: string, path: string, body?: unknown): Promise<Re
   return res;
 }
 
-/** Where the next page of a Dashboard list starts. */
+/** Where the next page of a list starts. */
 const afterQuery = (cursor?: string) => cursor ? `?after=${encodeURIComponent(cursor)}` : '';
 
 export const api = {
@@ -154,9 +155,9 @@ export const api = {
 
   setDashboard: (dashboard: DashboardPreferences) => call<AppState>('PUT', '/api/app/dashboard', dashboard),
   recentlyEdited: (world: string, after?: string) =>
-    call<DashboardPage<RecentlyEdited>>('GET', `/api/worlds/${world}/dashboard/recently-edited${afterQuery(after)}`),
+    call<Page<RecentlyEdited>>('GET', `/api/worlds/${world}/dashboard/recently-edited${afterQuery(after)}`),
   notCanonYet: (world: string, after?: string) =>
-    call<DashboardPage<NotCanonYet>>('GET', `/api/worlds/${world}/dashboard/not-canon-yet${afterQuery(after)}`),
+    call<Page<NotCanonYet>>('GET', `/api/worlds/${world}/dashboard/not-canon-yet${afterQuery(after)}`),
   activityCalendar: (world: string, months: CalendarMonths) => {
     const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
     const query = new URLSearchParams({ months: String(months), timeZone });
@@ -164,7 +165,7 @@ export const api = {
   },
   dashboardCounts: (world: string) => call<DashboardCounts>('GET', `/api/worlds/${world}/dashboard/counts`),
   needsWork: (world: string, after?: string) =>
-    call<DashboardPage<NeedsWork>>('GET', `/api/worlds/${world}/dashboard/needs-work${afterQuery(after)}`),
+    call<Page<NeedsWork>>('GET', `/api/worlds/${world}/dashboard/needs-work${afterQuery(after)}`),
 
   familyTree: (world: string, id: string) => call<FamilyTree>('GET', `/api/worlds/${world}/entries/${id}/family-tree`),
   setFamilyTree: (world: string, id: string, view: FamilyTreeView) =>
@@ -216,7 +217,7 @@ export const api = {
 
   // Changes (M11): the Change Log and the Revisions of one Entry, newest first
   changes: (world: string, id: string, after?: string) =>
-    call<DashboardPage<EntryChange>>('GET', `/api/worlds/${world}/entries/${id}/changes${afterQuery(after)}`),
+    call<Page<EntryChange>>('GET', `/api/worlds/${world}/entries/${id}/changes${afterQuery(after)}`),
   revision: (world: string, id: string, revision: number) =>
     call<EntryRevision>('GET', `/api/worlds/${world}/entries/${id}/revisions/${revision}`),
   /** Takes the Edit Lock like any other edit. Undo: restore the answer's `previousRevisionId`. */
