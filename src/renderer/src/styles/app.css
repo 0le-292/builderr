@@ -156,7 +156,9 @@ button.start-world-open:focus-visible { outline: 2px solid var(--focus-ring); ou
 
 /* ---------- Sidebar (additions to the Design System's .wb-sidebar) ---------- */
 .wb-sidebar-top .wb-side-row[aria-current="page"] { color: var(--ink); background: var(--surface-active); }
-.world-shell .wb-sidebar-top { gap: var(--space-1); }
+.world-shell .wb-sidebar-top { gap: var(--space-1); padding-bottom: var(--space-1); }
+.wb-world-pages { display: grid; gap: var(--space-1); }
+.wb-sidebar-top .canon-filter { margin-bottom: var(--space-2); }
 [data-muted-type-icons] .wb-sidebar .wb-side-head:not(:hover, :focus-visible, [aria-expanded="true"]) { --type-icon-override: var(--ink-muted); }
 .world-shell .wb-sidebar-foot { border-top: 0; }
 .wb-side-head.is-empty .wb-side-label, .wb-side-head.is-empty .wb-side-count { color: var(--ink-faint); }
@@ -1147,4 +1149,53 @@ body:has(.update-toast) .toast-stack { bottom: calc(2 * var(--space-6) + var(--s
 
 .appearance-toggle-stack { display: grid; gap: var(--space-2); }
 .appearance-toggle-stack > .check-field { display: flex; align-items: center; min-height: var(--size-control); }
-.wb-sidebar-top:has(.canon-filter) { padding-block-end: 0; }
+
+/* Changes: the list and the comparison scroll independently, even at minimum window width. */
+.changes {
+  display: flex; flex-direction: column; height: 100%; overflow-wrap: anywhere;
+  max-width: calc(var(--width-prose) + var(--width-popover) + var(--space-5));
+}
+.changes header, .changes .session-heading, .changes .comparison-heading, .change-values {
+  display: flex; align-items: center; gap: var(--space-2);
+}
+.changes header { gap: var(--space-4); margin-bottom: var(--space-5); }
+.changes .wb-entry-link { max-width: 100%; min-width: 0; padding: 0; border: 0; background: transparent; font: inherit; text-align: left; cursor: pointer; }
+.changes-columns {
+  display: grid; min-height: 0; grid-template-columns: clamp(var(--width-field-label), 38%, var(--width-popover)) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr); gap: var(--space-6);
+}
+.change-list, .comparison { min-width: 0; overflow: auto; }
+.change-list { border-right: var(--divider-width) solid var(--line); padding-right: var(--space-5); }
+.changes-muted, .comparison .unlinked-mention { color: var(--ink-muted); }
+.writing-session { margin-bottom: var(--space-4); }
+.writing-session + .writing-session { border-top: var(--divider-width) solid var(--line); padding-top: var(--space-3); }
+.session-heading { padding: 0 var(--space-2) var(--space-2); justify-content: space-between; flex-wrap: wrap; }
+.change { padding: var(--space-1) var(--space-2); }
+.change-values { flex-wrap: wrap; row-gap: 0; }
+.change-values > :first-child, .revision-origin { color: var(--ink-secondary); }
+.wb-btn.revision { width: 100%; padding-inline: var(--space-2); }
+.revision > span { display: flex; align-items: center; gap: var(--space-2); width: 100%; }
+.revision .wb-icon { margin-left: auto; color: var(--ink-muted); }
+.revision[aria-current="true"] { background: var(--surface-active); color: var(--ink); }
+.revision .unapplied {
+  padding: 0 var(--space-1); border: var(--line-width) solid var(--line-strong);
+  border-radius: var(--radius-sm); background: var(--surface-raised);
+}
+.revision-origin { padding-inline: var(--space-2); }
+.comparison { max-width: var(--width-prose); }
+.comparison-heading { justify-content: space-between; margin-bottom: var(--space-3); }
+.comparison .check-field { margin-bottom: var(--space-1); }
+.comparison .wb-prose { margin-top: var(--space-6); white-space: pre-wrap; }
+.comparison .wb-prose p:empty::after { content: '\a0'; }
+.comparison ins, .comparison ins .wb-entry-link .wb-entry-link-name {
+  color: var(--change-added);
+  text-decoration: underline currentColor calc(2 * var(--line-width));
+  text-underline-offset: var(--space-1);
+}
+.comparison del, .comparison del .wb-entry-link .wb-entry-link-name {
+  color: var(--change-removed);
+  text-decoration: line-through currentColor calc(2 * var(--line-width));
+}
+.comparison :is(ins, del) { border-radius: var(--radius-sm); box-decoration-break: clone; }
+.comparison ins { background: color-mix(in srgb, var(--change-added) 14%, transparent); }
+.comparison del { background: color-mix(in srgb, var(--change-removed) 14%, transparent); }

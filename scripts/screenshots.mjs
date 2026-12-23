@@ -1,3 +1,4 @@
+import { changesScreenshots } from './screenshots-changes.mjs';
 import { linkSuggestionScreenshots } from './screenshots-link-suggestions.mjs';
 import { canonStatusScreenshots } from './screenshots-canon-status.mjs';
 import { atlasScreenshots } from './screenshots-atlas.mjs';
@@ -101,20 +102,25 @@ const openSettings = async (page) => {
 };
 
 try {
+  const changesOnly = process.env.WB_CHANGES_SHOTS_ONLY;
   const linksOnly = process.env.WB_LINK_SUGGESTIONS_SHOTS_ONLY;
-  const canonOnly = process.env.WB_CANON_STATUS_SHOTS_ONLY || linksOnly;
+  const canonOnly = process.env.WB_CANON_STATUS_SHOTS_ONLY;
   const legacyOnly = process.env.WB_SERVER_MODE_SHOTS_ONLY || process.env.WB_APPEARANCE_SHOTS_ONLY || process.env.WB_ATLAS_SHOTS_ONLY;
-  if (!legacyOnly && !process.env.WB_CANON_STATUS_SHOTS_ONLY) await linkSuggestionScreenshots({ launch, quit, shot, check, openSettings, worldsDir });
-  if (!legacyOnly && !linksOnly) await canonStatusScreenshots({ launch, quit, shot, check, openSettings, worldsDir });
-  if (!canonOnly && !process.env.WB_SERVER_MODE_SHOTS_ONLY && !process.env.WB_APPEARANCE_SHOTS_ONLY) {
+  // Parts that can run alone.
+  const singlePart = changesOnly || linksOnly || canonOnly;
+  const everything = !legacyOnly && !singlePart;
+  if (changesOnly || everything) await changesScreenshots({ launch, quit, shot, check, openSettings, worldsDir });
+  if (linksOnly || everything) await linkSuggestionScreenshots({ launch, quit, shot, check, openSettings, worldsDir });
+  if (canonOnly || everything) await canonStatusScreenshots({ launch, quit, shot, check, openSettings, worldsDir });
+  if (!singlePart && !process.env.WB_SERVER_MODE_SHOTS_ONLY && !process.env.WB_APPEARANCE_SHOTS_ONLY) {
     await kethraAtlasScreenshots({ launch, quit, shot, check, worldsDir });
     await atlasScreenshots({ launch, quit, shot, check, worldsDir });
   }
-  if (!canonOnly && !process.env.WB_SERVER_MODE_SHOTS_ONLY && !process.env.WB_ATLAS_SHOTS_ONLY) {
+  if (!singlePart && !process.env.WB_SERVER_MODE_SHOTS_ONLY && !process.env.WB_ATLAS_SHOTS_ONLY) {
     await appearanceScreenshots({ launch, quit, shot, check, openSettings, worldsDir });
     if (!process.env.WB_APPEARANCE_SHOTS_ONLY) await previousScreenshots();
   }
-  if (!canonOnly && !process.env.WB_APPEARANCE_SHOTS_ONLY && !process.env.WB_ATLAS_SHOTS_ONLY) await serverModeScreenshots({ launch, quit, shot, check, worldsDir });
+  if (!singlePart && !process.env.WB_APPEARANCE_SHOTS_ONLY && !process.env.WB_ATLAS_SHOTS_ONLY) await serverModeScreenshots({ launch, quit, shot, check, worldsDir });
   console.log('all checks passed');
 } finally {
   rmSync(userData, { recursive: true, force: true });

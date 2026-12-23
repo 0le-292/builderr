@@ -56,6 +56,7 @@ interface Props {
   onStructure: () => void;
   /** "Show on timeline", for every Entry (#62). */
   onTimeline: () => void;
+  onChanges: (revisionId?: number) => void;
   /** "Create entry" in the suggestion list: asks for the type, resolves to the new Entry or null. */
   onCreateEntry: (name: string) => Promise<EntrySummary | null>;
   onChanged: (entry: EntryDetail) => void;
@@ -71,7 +72,7 @@ interface Props {
   /** Server World (M6.5): raised when another program changed this Entry. */
   liveRevision?: number;
   /** Text written offline that became a Revision because someone else changed the Entry. */
-  revisionNotice?: { writerName: string; text: string } | null;
+  revisionNotice?: { writerName: string; text: string; revisionId?: number } | null;
   onDismissRevision?: () => void;
 }
 
@@ -291,7 +292,7 @@ export function EntryPage(props: Props) {
             <Button variant="ghost" size="sm" icon="place" onClick={props.onShowOnMap}>
               {t('atlas.showOnMap')}
             </Button>
-            {!readOnly && <><Button
+            {!readOnly && <Button
               variant="ghost"
               size="sm"
               iconOnly
@@ -302,15 +303,17 @@ export function EntryPage(props: Props) {
               onClick={toggleFavorite}
             >
               {favLabel}
-            </Button>
+            </Button>}
             <MoreMenu
+              readOnly={readOnly}
+              onChanges={() => props.onChanges()}
               renameDisabled={fieldsBlocked}
               onReset={entry.ignoredLinkSuggestions.length ? props.linkSuggestions.onReset : undefined}
               resetDisabled={offline || props.linkSuggestions.busy}
               trashDisabled={offline}
               onRename={() => setRenaming(true)}
               onTrash={() => onTrash(entry)}
-            /></>}
+            />
           </div>
         </div>
 
@@ -334,11 +337,12 @@ export function EntryPage(props: Props) {
             action={<Button size="sm" className="live-take-over" disabled={offline} onClick={() => void takeOver()}>{t('live.takeOver')}</Button>}
           />
         )}
-        {!writer && props.revisionNotice && (
+        {props.revisionNotice && (
           <LiveNotice
             title={t('live.revisionTitle', { name: props.revisionNotice.writerName })}
             detail={t('live.revisionDetail')}
             action={<>
+              <Button size="sm" onClick={() => props.onChanges(props.revisionNotice?.revisionId)}>{t('changes.view')}</Button>
               <Button size="sm" onClick={() => void copyRevision()}>{copied ? t('live.copied') : t('live.copy')}</Button>
               <Button variant="ghost" size="sm" iconOnly icon="x" onClick={props.onDismissRevision}>{t('entry.dismiss')}</Button>
             </>}
@@ -599,6 +603,8 @@ function AliasLine({ worldId, entry, onSaved }: AliasProps) {
 // --- More actions ---------------------------------------------------------------------
 
 interface MoreProps {
+  readOnly?: boolean;
+  onChanges: () => void;
   onReset?: () => void;
   resetDisabled: boolean;
   renameDisabled: boolean;
@@ -607,7 +613,7 @@ interface MoreProps {
   onTrash: () => void;
 }
 
-function MoreMenu({ onReset, resetDisabled, renameDisabled, trashDisabled, onRename, onTrash }: MoreProps) {
+function MoreMenu({ readOnly, onChanges, onReset, resetDisabled, renameDisabled, trashDisabled, onRename, onTrash }: MoreProps) {
   const { open, setOpen, ref, pick } = useMenu();
   return (
     <div className="menu-anchor" ref={ref}>
@@ -616,10 +622,13 @@ function MoreMenu({ onReset, resetDisabled, renameDisabled, trashDisabled, onRen
       </Button>
       {open && (
         <div className="menu menu-end" role="menu">
-          <MenuItem icon="feather" disabled={renameDisabled} onSelect={pick(onRename)}>{t('entry.rename')}</MenuItem>
-          {onReset && <MenuItem icon="link" disabled={resetDisabled} onSelect={pick(onReset)}>{t('linkSuggestions.reset')}</MenuItem>}
-          <div className="menu-sep" />
-          <MenuItem icon="trash" disabled={trashDisabled} onSelect={pick(onTrash)}>{t('entry.moveToTrash')}</MenuItem>
+          {!readOnly && <MenuItem icon="feather" disabled={renameDisabled} onSelect={pick(onRename)}>{t('entry.rename')}</MenuItem>}
+          <MenuItem icon="list" onSelect={pick(onChanges)}>{t('changes.title')}</MenuItem>
+          {!readOnly && onReset && <MenuItem icon="link" disabled={resetDisabled} onSelect={pick(onReset)}>{t('linkSuggestions.reset')}</MenuItem>}
+          {!readOnly && <>
+            <div className="menu-sep" />
+            <MenuItem icon="trash" disabled={trashDisabled} onSelect={pick(onTrash)}>{t('entry.moveToTrash')}</MenuItem>
+          </>}
         </div>
       )}
     </div>

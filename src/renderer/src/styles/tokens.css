@@ -190,6 +190,8 @@
   --danger: #df7f78;
   --danger-soft: #442321;
   --on-danger: #1e1311;
+  --change-added: color-mix(in srgb, var(--accent-choice-verdigris) 75%, var(--ink));
+  --change-removed: var(--certainty-disputed);
   --shadow-popover: 0 8px 24px #00000059, 0 0 0 1px #00000033;
   --shadow-dialog: 0 24px 64px #00000080, 0 0 0 1px #00000040;
 }
@@ -269,6 +271,8 @@
   --danger: #df7f78;
   --danger-soft: #442321;
   --on-danger: #1e1311;
+  --change-added: color-mix(in srgb, var(--accent-choice-verdigris) 75%, var(--ink));
+  --change-removed: var(--certainty-disputed);
   --shadow-popover: 0 8px 24px #00000059, 0 0 0 1px #00000033;
   --shadow-dialog: 0 24px 64px #00000080, 0 0 0 1px #00000040;
 }
@@ -348,6 +352,8 @@
   --danger: #df7f78;
   --danger-soft: #442321;
   --on-danger: #1e1311;
+  --change-added: color-mix(in srgb, var(--accent-choice-verdigris) 75%, var(--ink));
+  --change-removed: var(--certainty-disputed);
   --shadow-popover: 0 8px 24px #00000059, 0 0 0 1px #00000033;
   --shadow-dialog: 0 24px 64px #00000080, 0 0 0 1px #00000040;
 }
@@ -427,6 +433,8 @@
   --danger: #df7f78;
   --danger-soft: #442321;
   --on-danger: #1e1311;
+  --change-added: color-mix(in srgb, var(--accent-choice-verdigris) 75%, var(--ink));
+  --change-removed: var(--certainty-disputed);
   --shadow-popover: 0 8px 24px #00000059, 0 0 0 1px #00000033;
   --shadow-dialog: 0 24px 64px #00000080, 0 0 0 1px #00000040;
 }
@@ -506,6 +514,8 @@
   --danger: #9b3733;
   --danger-soft: #f4dedb;
   --on-danger: #fff8f7;
+  --change-added: oklch(from var(--accent-choice-verdigris) 42% c h);
+  --change-removed: var(--certainty-disputed);
   --shadow-popover: 0 8px 24px #302c231f, 0 0 0 1px #302c231c;
   --shadow-dialog: 0 24px 64px #302c2333, 0 0 0 1px #302c2326;
 }
@@ -585,6 +595,8 @@
   --danger: #8c2f2d;
   --danger-soft: #ebd4d2;
   --on-danger: #fff8f7;
+  --change-added: oklch(from var(--accent-choice-verdigris) 42% c h);
+  --change-removed: var(--certainty-disputed);
   --shadow-popover: 0 8px 24px #302c231f, 0 0 0 1px #302c231c;
   --shadow-dialog: 0 24px 64px #302c2333, 0 0 0 1px #302c2326;
 }

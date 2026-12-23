@@ -5,7 +5,7 @@ import sharp from 'sharp';
 import { MIGRATIONS } from '../src/server/db/migrations';
 import { describe, expect, it } from 'vitest';
 import { AppSettingsStore } from '../src/server/app-settings';
-import { REVISION_SESSION_MS } from '../src/server/entry-store';
+import { REVISION_SESSION_MS } from '../src/shared/changes';
 import { TOKEN, tempDir, testServer, worldServer, writeLegacyWorld } from './helpers';
 
 const at = '2026-12-01T10:00:00.000Z';

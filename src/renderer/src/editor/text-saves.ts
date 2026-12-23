@@ -11,11 +11,12 @@ export interface TextConflict {
   entryId: string;
   code: 'entry_locked' | 'entry_changed_offline' | 'entry_trashed';
   writerName: string;
+  revisionId?: number;
   doc: TextDoc;
 }
 
 /** What a refused save says when the server kept the text as a Revision; null for any other error. */
-export type RevisionRefusal = Pick<TextConflict, 'code' | 'writerName'> | null;
+export type RevisionRefusal = Pick<TextConflict, 'code' | 'writerName' | 'revisionId'> | null;
 
 export interface TextSaveDeps {
   send: (doc: TextDoc, base: string | undefined) => Promise<EntryDetail>;

@@ -45,7 +45,7 @@ export function EntryEditor({ worldId, clipboardSourceId, entry, world, linkSugg
     revisionOf: (error) => {
       if (!(error instanceof ApiError) || !error.details.savedAsRevision) return null;
       const code = error.code === 'entry_changed_offline' || error.code === 'entry_trashed' ? error.code : 'entry_locked';
-      return { code, writerName: error.details.writerName ?? '' };
+      return { code, revisionId: error.details.revisionId, writerName: error.details.writerName ?? '' };
     },
     onEntryChanged,
   }));
