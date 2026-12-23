@@ -109,8 +109,16 @@ Kurzer Text an einer **Relation**, der sagt, was der **Entry** in dieser Beziehu
 _Avoid_: Position, Rang, Funktion
 
 **Mention** (Erwähnung):
-Ein Verweis auf einen **Entry** im Fließtext. Zählt als eigene, schwächere Form der Verbindung und erzeugt die Liste „mentioned in“.
+Ein Verweis auf einen **Entry** im Fließtext. Zählt als eigene, schwächere Form der Verbindung und erzeugt die Liste „mentioned in“. Zeigt den aktuellen Namen des **Entry** oder einen eigenen **Mention Text**.
 _Avoid_: Wikilink, Backlink
+
+**Mention Text** (Text einer Erwähnung):
+Das Wort, das eine **Mention** statt des Namens zeigt, z. B. „Baron“ für Kael Varos. Bleibt stehen, wenn der **Entry** umbenannt wird. Ohne **Mention Text** folgt die **Mention** jedem neuen Namen.
+_Avoid_: Label, Linktext (das wäre der Text eines **Web Link**)
+
+**Link Suggestion** (Linkvorschlag):
+Eine Stelle im Text, an der ein Name, ein **Alias** oder der Vorname eines anderen **Entry** steht, ohne eine **Mention** zu sein. Wird im Text markiert und beim genannten **Entry** unter „Not linked“ gezählt. Ist nur ein Hinweis: Erst der Klick eines **Author** macht daraus eine **Mention**, nie das Programm von selbst. Lässt sich pro Name und **Entry** ausblenden und pro **Author** ganz abschalten.
+_Avoid_: Unlinked Mention (eine **Mention** ist immer verlinkt), Auto-Link, Suggestion (allein, Verwechslung mit **Suggestion List**)
 
 **Web Link** (Weblink):
 Ein Verweis im Text auf eine Webseite, mit eigenem angezeigtem Text. Öffnet sich im normalen Browser. Ist keine **Mention** und keine **Relation**.
@@ -322,7 +330,7 @@ Die Seite, die Namen, **Aliases**, Feldwerte (Text- und Auswahlfelder) und den T
 _Avoid_: Filter, Volltextsuche (im Code)
 
 **History** (Verlauf):
-Die Folge der Seiten (**Entry**, **Dashboard**, **Search** mit ihren Suchwörtern, Einstellungen, **Trash**, **Network**, **Timeline**, **Family Tree** und **Structure**), die nacheinander geöffnet wurden. **Back** und **Forward** gehen darin zurück und vor, über die Knöpfe in der **Title Bar**, die Seitentasten der Maus oder das **Context Menu**. Gilt pro geöffneter **World** und beginnt beim Öffnen neu.
+Die Folge der Seiten (**Entry**, **Dashboard**, **Search** mit ihren Suchwörtern, Einstellungen, **Trash**, **Network**, **Timeline**, **Family Tree**, **Structure** und **Changes**), die nacheinander geöffnet wurden. **Back** und **Forward** gehen darin zurück und vor, über die Knöpfe in der **Title Bar**, die Seitentasten der Maus oder das **Context Menu**. Gilt pro geöffneter **World** und beginnt beim Öffnen neu.
 _Avoid_: Navigation Stack, Browserverlauf
 
 **Context Menu** (Rechtsklick-Menü):
@@ -459,12 +467,20 @@ Die dauerhafte Verbindung zwischen Programm und Server, solange eine **World** a
 _Avoid_: Socket, Sync
 
 **Change Log** (Änderungsprotokoll):
-Diese Liste hält für jede Änderung einer **World** fest, wer sie wann und gegebenenfalls an welchem **Entry** vorgenommen hat. Sie erfasst Anlegen, Umbenennen, Text, **Fields**, **Aliases**, Bilder, **Maps** und **Markers** (beim **Place**, dem die **Map** gehört), **Relations**, **Canon Status** (mit altem und neuem Wert), Verschieben in den **Trash**, Wiederherstellen, **Delete Forever** und Welt-Einstellungen. Sie ist die Grundlage für „zuletzt bearbeitet“ und den Aktivitätskalender.
+Diese Liste hält für jede Änderung einer **World** fest, wer sie wann und gegebenenfalls an welchem **Entry** vorgenommen hat. Sie erfasst Anlegen, Umbenennen, Text, **Fields**, **Aliases**, Bilder, **Maps** und **Markers** (beim **Place**, dem die **Map** gehört), **Relations**, **Canon Status**, Verschieben in den **Trash**, Wiederherstellen, **Delete Forever** und Welt-Einstellungen. Bei Namen, **Aliases**, **Fields**, Zeitangaben, **Relations** und **Canon Status** stehen der alte und der neue Wert dabei (vor M11 nur beim **Canon Status**). Sie ist die Grundlage für „zuletzt bearbeitet“, den Aktivitätskalender und **Changes**.
 _Avoid_: History (das ist der Verlauf der geöffneten Seiten), Audit-Log
 
 **Revision** (Fassung):
-Ein gespeicherter früherer Stand des Textes eines **Entry**. Entsteht still beim Speichern, eine pro **Writing Session**. Im **Server Mode** entsteht eine eigene **Revision** auch aus Text, der nie über fremden Text geschrieben werden darf: Text, der nach einem **Take Over** noch unterwegs war, ohne Verbindung geschrieben wurde, während jemand anderes den **Entry** geändert hat, oder ankam, nachdem der **Entry** in den **Trash** kam.
+Ein gespeicherter früherer Stand des Textes eines **Entry**. Entsteht still beim Speichern, eine pro **Writing Session**. Im **Server Mode** entsteht eine eigene **Revision** auch aus Text, der nie über fremden Text geschrieben werden darf: Text, der nach einem **Take Over** noch unterwegs war, ohne Verbindung geschrieben wurde, während jemand anderes den **Entry** geändert hat, oder ankam, nachdem der **Entry** in den **Trash** kam. Eine solche **Revision** ist **Not applied**.
 _Avoid_: Version, Snapshot, Backup
+
+**Not applied** (nicht übernommen):
+Kennzeichen einer **Revision**, die nie der Text des **Entry** war, weil der Server sie nur gerettet hat. Lässt sich in **Changes** lesen und wiederherstellen.
+_Avoid_: Konflikt, verworfen (Verwechslung mit **Discarded**)
+
+**Changes** (Änderungen):
+Seite eines **Entry** mit allem, was das **Change Log** und die **Revisions** über ihn wissen: wer wann was geändert hat, mit altem und neuem Wert, und bei Texten der Vergleich zweier Fassungen. „Restore“ macht einen früheren Text zum aktuellen und lässt den bisherigen als **Revision** stehen. Andere Werte lassen sich dort nur nachlesen.
+_Avoid_: History (das ist der Verlauf der geöffneten Seiten), Versions, Audit-Log
 
 **Writing Session** (Schreibsitzung):
 Zeit, in der ein **Author** an einem **Entry** schreibt, ohne mehr als 10 Minuten Pause. Alles, was er darin speichert, ergibt eine **Revision**.
