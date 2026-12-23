@@ -8,7 +8,7 @@ import { createHmac, randomBytes } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import type { AppState, CreateWorldInput, RecentWorld, WorldInfo } from '../shared/api';
-import { APPEARANCE_TOGGLES, DISCARDED_LIST_MODES, storedAccent, type AppearancePreferences } from '../shared/accent-colors';
+import { APPEARANCE_TOGGLES, DISCARDED_LIST_MODES, SUGGESTION_STYLES, storedAccent, type AppearancePreferences } from '../shared/accent-colors';
 import { THEMES } from '../shared/design.generated';
 import { UUID_PATTERN } from '../shared/server-api';
 import { checkAuthorName } from '../shared/validation';
@@ -135,6 +135,11 @@ export function createApp(options: ServerOptions) {
       const mode = DISCARDED_LIST_MODES.find((value) => value === body.discardedEntriesInLists);
       if (!mode) return fail(c, 'invalid_input');
       patch.discardedEntriesInLists = mode;
+    }
+    if ('suggestionStyle' in body) {
+      const style = SUGGESTION_STYLES.find((value) => value === body.suggestionStyle);
+      if (!style) return fail(c, 'invalid_input');
+      patch.suggestionStyle = style;
     }
     for (const key of APPEARANCE_TOGGLES) {
       if (!(key in body)) continue;

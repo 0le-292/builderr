@@ -1,4 +1,5 @@
 import { changesScreenshots } from './screenshots-changes.mjs';
+import { linkSuggestionScreenshots } from './screenshots-link-suggestions.mjs';
 import { canonStatusScreenshots } from './screenshots-canon-status.mjs';
 import { atlasScreenshots } from './screenshots-atlas.mjs';
 import { kethraAtlasScreenshots } from './screenshots-kethra-atlas.mjs';
@@ -102,19 +103,24 @@ const openSettings = async (page) => {
 
 try {
   const changesOnly = process.env.WB_CHANGES_SHOTS_ONLY;
-  const canonOnly = process.env.WB_CANON_STATUS_SHOTS_ONLY || changesOnly;
+  const linksOnly = process.env.WB_LINK_SUGGESTIONS_SHOTS_ONLY;
+  const canonOnly = process.env.WB_CANON_STATUS_SHOTS_ONLY;
   const legacyOnly = process.env.WB_SERVER_MODE_SHOTS_ONLY || process.env.WB_APPEARANCE_SHOTS_ONLY || process.env.WB_ATLAS_SHOTS_ONLY;
-  if (changesOnly || (!legacyOnly && !canonOnly)) await changesScreenshots({ launch, quit, shot, check, openSettings, worldsDir });
-  if (!legacyOnly && !changesOnly) await canonStatusScreenshots({ launch, quit, shot, check, openSettings, worldsDir });
-  if (!canonOnly && !process.env.WB_SERVER_MODE_SHOTS_ONLY && !process.env.WB_APPEARANCE_SHOTS_ONLY) {
+  // Parts that can run alone.
+  const singlePart = changesOnly || linksOnly || canonOnly;
+  const everything = !legacyOnly && !singlePart;
+  if (changesOnly || everything) await changesScreenshots({ launch, quit, shot, check, openSettings, worldsDir });
+  if (linksOnly || everything) await linkSuggestionScreenshots({ launch, quit, shot, check, openSettings, worldsDir });
+  if (canonOnly || everything) await canonStatusScreenshots({ launch, quit, shot, check, openSettings, worldsDir });
+  if (!singlePart && !process.env.WB_SERVER_MODE_SHOTS_ONLY && !process.env.WB_APPEARANCE_SHOTS_ONLY) {
     await kethraAtlasScreenshots({ launch, quit, shot, check, worldsDir });
     await atlasScreenshots({ launch, quit, shot, check, worldsDir });
   }
-  if (!canonOnly && !process.env.WB_SERVER_MODE_SHOTS_ONLY && !process.env.WB_ATLAS_SHOTS_ONLY) {
+  if (!singlePart && !process.env.WB_SERVER_MODE_SHOTS_ONLY && !process.env.WB_ATLAS_SHOTS_ONLY) {
     await appearanceScreenshots({ launch, quit, shot, check, openSettings, worldsDir });
     if (!process.env.WB_APPEARANCE_SHOTS_ONLY) await previousScreenshots();
   }
-  if (!canonOnly && !process.env.WB_APPEARANCE_SHOTS_ONLY && !process.env.WB_ATLAS_SHOTS_ONLY) await serverModeScreenshots({ launch, quit, shot, check, worldsDir });
+  if (!singlePart && !process.env.WB_APPEARANCE_SHOTS_ONLY && !process.env.WB_ATLAS_SHOTS_ONLY) await serverModeScreenshots({ launch, quit, shot, check, worldsDir });
   console.log('all checks passed');
 } finally {
   rmSync(userData, { recursive: true, force: true });
@@ -670,7 +676,9 @@ async function previousScreenshots() {
   await type('Home of @the ash');
   check((await page.locator('.wb-suggest-alias').first().textContent()) === 'The Ashen Pilot', 'aliases are found too');
   await page.keyboard.press('Enter');
-  await ed().locator('.mention', { hasText: 'Ilya Corrin' }).waitFor();
+  const pilot = ed().locator('.mention', { hasText: 'The Ashen Pilot' });
+  await pilot.waitFor();
+  check(await pilot.getAttribute('title') === 'Open Ilya Corrin', 'the Mention shows the Alias and names its Entry in the tooltip');
   await page.locator('.wb-side-fav', { hasText: 'Ilya Corrin' }).click();
   await ed().locator('.mention', { hasText: 'Kethra Prime' }).waitFor();
   check(true, 'renamed entry shows its new name in the mention');
@@ -793,8 +801,8 @@ async function previousScreenshots() {
   await page.getByRole('textbox', { name: 'Search', exact: true }).fill('ka');
   await page.getByText('Texts are searched from 3 letters on').waitFor();
   check(true, 'short words search names only and say so');
-  await page.getByRole('textbox', { name: 'Search', exact: true }).fill('corrin halcyon');
-  // Since M1.6 Kethra Prime is found: "Corrin" in its text, "Halcyon" in its field "Discovered by".
+  await page.getByRole('textbox', { name: 'Search', exact: true }).fill('ashen halcyon');
+  // Kethra Prime is found via "Ashen" in the Mention Text and "Halcyon" in its field "Discovered by".
   await page.locator('.search-hit-name', { hasText: 'Kethra Prime' }).waitFor();
   await page.getByRole('textbox', { name: 'Search', exact: true }).fill('corrin zephyr');
   await page.getByText('Nothing found for “corrin zephyr”.').waitFor();
@@ -931,7 +939,8 @@ async function previousScreenshots() {
   await ed().locator('.mention', { hasText: 'Kethran Navy' }).first().click({ button: 'right' });
   await menu.waitFor();
   check((await menu.locator('.menu-item-label').allTextContents()).join('|') ===
-    [...entryActions, 'Remove from favorites', 'Move to trash'].join('|'), 'a Mention gets the entry menu');
+    ['Open', 'Change text…', ...entryActions.slice(1), 'Remove from favorites', 'Move to trash'].join('|'),
+    'a Mention without custom text adds only Change text below Open');
   await item('Open').click();
   await titleIs('Kethran Navy');
 

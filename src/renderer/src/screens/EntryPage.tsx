@@ -12,6 +12,9 @@ import { entryTimeRules } from '../../../shared/time-span';
 import { api, codeOf } from '../api/client';
 import { connectionState, holdsLock, otherHolder, useConnection } from '../api/connection';
 import { assumeLock, onLockChange } from '../api/live';
+import type { SuggestionStyle } from '../../../shared/accent-colors';
+import type { MenuEntry } from '../ui/ContextMenu';
+import { NotLinked, type LinkSuggestionActions } from './NotLinked';
 import { EntryEditor } from '../editor/EntryEditor';
 import { hasUnsavedEntryText, whenSaved } from '../editor/text-saves';
 import { errorText, formatRelative, t, typeLabel } from '../i18n/i18n';
@@ -37,6 +40,9 @@ interface Props {
   entries: EntrySummary[];
   types: Map<string, EntryTypeInfo>;
   panelOpen: boolean;
+  suggestionStyle: SuggestionStyle | null;
+  linkSuggestions: LinkSuggestionActions;
+  entryMenu: (id: string, actions: MenuEntry[]) => MenuEntry[];
   imageActions: EntryImageActions;
   connectionsRevision: number;
   onConnectionsChanged: () => void;
@@ -117,9 +123,16 @@ export function EntryPage(props: Props) {
   }), [worldId, entryId]);
 
   useEffect(() => {
-    if (!props.liveRevision || holdsLock(entryId) || hasUnsavedEntryText(worldId, entryId)) return;
+    if (!props.liveRevision) return;
     let alive = true;
-    void api.entry(worldId, entryId).then((e) => { if (alive) showFromServer(e); }, () => undefined);
+    void api.entry(worldId, entryId).then((e) => {
+      if (!alive) return;
+      // The other Author may ignore a name even while we hold the Edit Lock.
+      // A completed Undo in the source Entry also refreshes its text, even with our own lock.
+      if (hasUnsavedEntryText(worldId, entryId) || (holdsLock(entryId) && entryRef.current && e.updatedAt <= entryRef.current.updatedAt)) {
+        setEntry((current) => current && { ...current, ignoredLinkSuggestions: e.ignoredLinkSuggestions });
+      } else showFromServer(e);
+    }, () => undefined);
     return () => { alive = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [props.liveRevision]);
@@ -295,6 +308,8 @@ export function EntryPage(props: Props) {
               readOnly={readOnly}
               onChanges={() => props.onChanges()}
               renameDisabled={fieldsBlocked}
+              onReset={entry.ignoredLinkSuggestions.length ? props.linkSuggestions.onReset : undefined}
+              resetDisabled={offline || props.linkSuggestions.busy}
               trashDisabled={offline}
               onRename={() => setRenaming(true)}
               onTrash={() => onTrash(entry)}
@@ -345,7 +360,11 @@ export function EntryPage(props: Props) {
             worldId={worldId}
             clipboardSourceId={props.clipboardSourceId}
             entry={entry}
-            world={{ entryId: entry.id, entries, mentioned: entry.mentioned, types, openEntry: onOpenEntry, createEntry: onCreateEntry, canonLists }}
+            world={{ entryId: entry.id, entries, mentioned: entry.mentioned, types, openEntry: onOpenEntry, createEntry: onCreateEntry, canonLists, entryMenu: props.entryMenu }}
+            linkSuggestions={{
+              style: props.suggestionStyle, ignored: entry.ignoredLinkSuggestions, ignoreDisabled: offline || props.linkSuggestions.busy,
+              onIgnore: ({ names, text }) => props.linkSuggestions.onIgnore({ entry, names, text }),
+            }}
             onSaved={setEntry}
             onEntryChanged={onChanged}
             onStale={reloadAfterRevision}
@@ -385,7 +404,9 @@ export function EntryPage(props: Props) {
               data={connections}
               error={connectionsError}
               onRetry={() => setRetry((n) => n + 1)}
-            />
+            >
+              {props.suggestionStyle && <NotLinked context={connectionContext} actions={props.linkSuggestions} revision={connectionsRevision} />}
+            </ConnectionsPanel>
           </EntryImagePanel>
         )}
       </div>
@@ -584,13 +605,15 @@ function AliasLine({ worldId, entry, onSaved }: AliasProps) {
 interface MoreProps {
   readOnly?: boolean;
   onChanges: () => void;
+  onReset?: () => void;
+  resetDisabled: boolean;
   renameDisabled: boolean;
   trashDisabled: boolean;
   onRename: () => void;
   onTrash: () => void;
 }
 
-function MoreMenu({ readOnly, onChanges, renameDisabled, trashDisabled, onRename, onTrash }: MoreProps) {
+function MoreMenu({ readOnly, onChanges, onReset, resetDisabled, renameDisabled, trashDisabled, onRename, onTrash }: MoreProps) {
   const { open, setOpen, ref, pick } = useMenu();
   return (
     <div className="menu-anchor" ref={ref}>
@@ -601,6 +624,7 @@ function MoreMenu({ readOnly, onChanges, renameDisabled, trashDisabled, onRename
         <div className="menu menu-end" role="menu">
           {!readOnly && <MenuItem icon="feather" disabled={renameDisabled} onSelect={pick(onRename)}>{t('entry.rename')}</MenuItem>}
           <MenuItem icon="list" onSelect={pick(onChanges)}>{t('changes.title')}</MenuItem>
+          {!readOnly && onReset && <MenuItem icon="link" disabled={resetDisabled} onSelect={pick(onReset)}>{t('linkSuggestions.reset')}</MenuItem>}
           {!readOnly && <>
             <div className="menu-sep" />
             <MenuItem icon="trash" disabled={trashDisabled} onSelect={pick(onTrash)}>{t('entry.moveToTrash')}</MenuItem>

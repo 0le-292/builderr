@@ -11,7 +11,7 @@
 // - The menu never takes the focus: the text keeps its cursor and selection, so Cut and
 //   Paste act exactly there. Arrow keys, Enter and Escape are caught while it is open.
 
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { ContextInfo, EditCommand } from '../../../preload/api';
 import { shortcutText, t } from '../i18n/i18n';
 import { Icon } from './components';
@@ -20,6 +20,8 @@ import type { IconName } from './icons';
 export interface MenuAction {
   label: string;
   icon?: IconName;
+  leading?: ReactNode;
+  trailing?: ReactNode;
   /** Shown on the right, e.g. the key that does the same. */
   hint?: string;
   disabled?: boolean;
@@ -54,7 +56,7 @@ function isEditable(target: EventTarget | null): boolean {
 }
 
 /** Cut, Copy, Paste and Select all, after the spelling suggestions if the word under the mouse is misspelled. */
-function textMenu(info: ContextInfo): MenuEntry[] {
+export function textMenu(info: ContextInfo): MenuEntry[] {
   const items: MenuEntry[] = [];
   if (info.misspelledWord) {
     if (info.suggestions.length === 0) items.push({ label: t('contextMenu.noSuggestions'), disabled: true, onSelect: () => undefined });
@@ -270,7 +272,9 @@ export function ContextMenuHost() {
             }}
           >
             {item.icon && <Icon name={item.icon} />}
+            {item.leading}
             <span className="menu-item-label">{item.label}</span>
+            {item.trailing}
             {item.hint && (
               <span className="menu-item-hint text-caption" aria-hidden="true">
                 {item.hint}

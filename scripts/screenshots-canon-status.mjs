@@ -285,8 +285,9 @@ export async function canonStatusScreenshots({ launch, quit, shot, check, openSe
     for (const _ of '@Mira') await page.keyboard.press('Backspace');
 
     await page.keyboard.type('[[Mira]]');
-    await editor.locator('.mention').first().getByText('Mira Corrin', { exact: true }).waitFor();
-    check(true, 'closing brackets select the exact Discarded alias before partial matches');
+    const mira = editor.locator('.mention').first();
+    await mira.getByText('Mira', { exact: true }).waitFor();
+    check(await mira.getAttribute('title') === 'Open Mira Corrin', 'closing brackets keep the exact Discarded alias and link to its Entry');
 
     const openTrash = async () => {
       await page.locator('.wb-world').click();
