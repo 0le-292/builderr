@@ -56,9 +56,10 @@ interface Props {
   data: EntryConnections | null;
   error: string | null;
   onRetry: () => void;
+  children?: React.ReactNode;
 }
 
-export function ConnectionsPanel({ data, error, onRetry, context }: Props) {
+export function ConnectionsPanel({ data, error, onRetry, context, children }: Props) {
   const { baseType, baseTypes, onOpenEntry } = context;
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState<{ label: string; name: string; relation: RelationInfo } | null>(null);
@@ -122,6 +123,7 @@ export function ConnectionsPanel({ data, error, onRetry, context }: Props) {
             )}
           </details>
         )}
+        {data && children}
       </section>
 
       {adding && baseType && <AddConnectionDialog {...context} baseType={baseType} onClose={closeAdd} />}

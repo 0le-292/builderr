@@ -14,7 +14,7 @@ import StarterKit from '@tiptap/starter-kit';
 import Suggestion, { findSuggestionMatch, type SuggestionOptions, type SuggestionProps } from '@tiptap/suggestion';
 import type { ComponentType, RefAttributes, RefObject } from 'react';
 import { findEntries, fold } from '../../../shared/find-entries';
-import { deletedNameOf, MENTION_DELETED_NAME, MENTION_NODE } from '../../../shared/text';
+import { deletedNameOf, isMentionText, mentionTextOf, MENTION_DELETED_NAME, MENTION_NODE, MENTION_TEXT } from '../../../shared/text';
 import { normalizeWebAddress } from '../../../shared/web-address';
 import { t, type TextKey } from '../i18n/i18n';
 import { InlineImage } from './inline-images';
@@ -35,6 +35,9 @@ interface Options {
 }
 
 export function editorExtensions({ world, entryName, worldId, clipboardSourceId, chooseImage, onImageError }: Options) {
+  // Shared by plain-text and HTML clipboard output. The default HTML includes the trigger.
+  const mentionLabel = (node: { attrs: Record<string, unknown> }) =>
+    mentionTextOf(node) ?? (nameFor(world.current, node.attrs.id) || deletedNameOf(node) || '');
   return [
     StarterKit.configure({
       // The Entry's name is the only first-level title; the text starts at level 2.
@@ -74,8 +77,9 @@ export function editorExtensions({ world, entryName, worldId, clipboardSourceId,
         };
       },
     }).configure({
-      // Plain text (copy, search) shows the current name, never the trigger character.
-      renderText: ({ node }) => nameFor(world.current, node.attrs.id) || (deletedNameOf(node) ?? ''),
+      // Copy the displayed word, without the trigger character.
+      renderText: ({ node }) => mentionLabel(node),
+      renderHTML: ({ node, options }) => ['span', options.HTMLAttributes, mentionLabel(node)],
       // Our list items are richer than the extension's default ({ id, label }); the command handles them.
       suggestions: [mentionTrigger(world, '[['), mentionTrigger(world, '@')] as unknown as MentionOptions['suggestions'],
     }),
@@ -155,7 +159,7 @@ function mentionTrigger(world: RefObject<EditorWorld>, char: '@' | '[['): Mentio
       return suggestEntries(list, name, canonLists);
     },
     command: ({ editor, range, props }) => {
-      if (props.kind === 'entry') return insertMention(editor, range, props.entry.id, char);
+      if (props.kind === 'entry') return insertMention(editor, range, props.entry.id, char, props.alias);
       // A new Entry needs a type: the "New entry" dialog asks for it. The typed text stays until then.
       void world.current.createEntry(props.name).then((created) => {
         if (created) insertMention(editor, range, created.id, char);
@@ -166,14 +170,14 @@ function mentionTrigger(world: RefObject<EditorWorld>, char: '@' | '[['): Mentio
   };
 }
 
-function insertMention(editor: Editor, range: Range, id: string, char: string): void {
+function insertMention(editor: Editor, range: Range, id: string, char: string, alias: string | null = null): void {
   // A space after the Mention, unless one follows already, so the author can keep typing.
   const after = editor.state.doc.textBetween(range.to, Math.min(range.to + 1, editor.state.doc.content.size), ' ');
   editor
     .chain()
     .focus()
     .insertContentAt(range, [
-      { type: MENTION_NODE, attrs: { id, mentionSuggestionChar: char } },
+      { type: MENTION_NODE, attrs: { id, [MENTION_TEXT]: isMentionText(alias) ? alias : null, mentionSuggestionChar: char } },
       ...(after === ' ' ? [] : [{ type: 'text', text: ' ' }]),
     ])
     .run();
