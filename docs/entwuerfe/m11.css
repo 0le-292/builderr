@@ -1,0 +1,118 @@
+/* Added and removed text keep their own colors, whatever accent the Author picked. */
+[data-theme] {
+  --change-added: color-mix(in srgb, var(--accent-choice-verdigris) 75%, var(--ink));
+  --change-removed: var(--certainty-disputed);
+}
+:is([data-theme="paper"], [data-theme="chalk"]) {
+  --change-added: oklch(from var(--accent-choice-verdigris) 42% c h);
+}
+
+/* The capture is always 1440 wide. Magnify each excerpt as a unit for phone review. */
+/* Prevent accidental hover states under the virtual mouse during capture. */
+.anchor .menu, .sidebars { pointer-events: none; }
+main { padding: var(--space-6); }
+.row, .lock { display: flex; align-items: center; gap: var(--space-2); }
+.subdued, .lock { color: var(--ink-muted); }
+main > section + section {
+  border-top: var(--divider-width) solid var(--line);
+  padding-top: var(--space-4);
+  margin-top: var(--space-5);
+}
+
+/* In all variants the words themselves keep the editor's normal ink. */
+.marks, .popup { zoom: 3; }
+.marks h2 { margin-bottom: var(--space-2); color: var(--ink-secondary); }
+.link-suggestion {
+  text-decoration: underline dotted var(--ink-muted) var(--line-width);
+  text-underline-offset: var(--space-1);
+  text-decoration-skip-ink: none;
+}
+.accent .link-suggestion, .link-suggestion.active { text-decoration-color: var(--accent-text); }
+.shaded .link-suggestion { background: color-mix(in srgb, var(--ink) 12%, transparent); border-radius: var(--radius-sm); }
+.spelling { text-decoration: underline wavy var(--danger) var(--line-width); }
+.caret { border-inline-start: var(--line-width) solid var(--ink); }
+.popup h2 { margin-bottom: var(--space-3); }
+.anchor { position: relative; white-space: nowrap; }
+.anchor .menu {
+  position: absolute;
+  top: calc(100% + var(--space-2));
+  width: max-content;
+  white-space: normal;
+}
+.anchor .menu-sep { display: block; }
+.menu-item .wb-type-icon .wb-icon { color: inherit; }
+.mention-text { zoom: 2.3; display: grid; grid-template-columns: 1fr var(--width-popover); gap: var(--space-6); }
+.anchor .link-card { white-space: normal; }
+.link-card-form .wb-input { border-color: var(--accent); }
+
+.not-linked { zoom: 3.5; max-width: var(--width-panel); margin-inline: auto; }
+.source { display: grid; justify-items: start; gap: var(--space-1); padding: var(--space-2); }
+.source + .source { margin-top: var(--space-2); }
+.excerpt { color: var(--ink-secondary); }
+.excerpt mark { color: var(--ink); background: var(--accent-soft); border-radius: var(--radius-sm); }
+.source .row { width: 100%; }
+.lock { margin-inline-start: auto; gap: var(--space-1); }
+
+/* Smallest window the app allows (src/main/index.ts), enlarged to the capture width. */
+.narrow { --window-width: 900px; }
+.m5-window { min-height: 100vh; }
+.narrow .m5-window { width: var(--window-width); min-height: calc(100vh / 1.6); zoom: 1.6; }
+.m5-window .shell-main { padding: 0; }
+.changes header { gap: var(--space-4); margin-bottom: var(--space-5); }
+.columns { display: grid; grid-template-columns: clamp(var(--width-field-label), 38%, var(--width-popover)) minmax(0, 1fr); gap: var(--space-6); }
+.change-list { min-width: 0; border-right: var(--divider-width) solid var(--line); padding-right: var(--space-5); }
+.writing-session { margin-bottom: var(--space-4); }
+.writing-session + .writing-session { border-top: var(--divider-width) solid var(--line); padding-top: var(--space-3); }
+.writing-session > .row { padding: 0 var(--space-2) var(--space-2); justify-content: space-between; }
+.change { padding: var(--space-1) var(--space-2); }
+.before, .origin { color: var(--ink-secondary); }
+.wb-btn.revision { width: 100%; padding-inline: var(--space-2); }
+.revision > span { display: flex; align-items: center; gap: var(--space-2); width: 100%; }
+.revision .wb-icon { margin-left: auto; color: var(--ink-muted); }
+.revision[aria-current="true"] { background: var(--surface-active); color: var(--ink); }
+.unapplied {
+  padding: 0 var(--space-1);
+  border: var(--line-width) solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface-raised);
+}
+.origin { padding-inline: var(--space-2); }
+.comparison { max-width: var(--width-prose); }
+.comparison > .row { justify-content: space-between; margin-bottom: var(--space-3); }
+.comparison .check-field { margin-bottom: var(--space-1); }
+.comparison .wb-prose { margin-top: var(--space-6); }
+/* An EntryLink is inline-flex. Its name needs the same marking as the surrounding change. */
+ins, ins .wb-entry-link .wb-entry-link-name {
+  color: var(--change-added);
+  text-decoration: underline currentColor calc(2 * var(--line-width));
+  text-underline-offset: var(--space-1);
+}
+del, del .wb-entry-link .wb-entry-link-name {
+  color: var(--change-removed);
+  text-decoration: line-through currentColor calc(2 * var(--line-width));
+}
+/* The tint keeps added text apart from Web Links, which are colored and underlined too. */
+ins, del { border-radius: var(--radius-sm); box-decoration-break: clone; }
+ins { background: color-mix(in srgb, var(--change-added) 14%, transparent); }
+del { background: color-mix(in srgb, var(--change-removed) 14%, transparent); }
+
+.sidebars { zoom: 1.65; display: flex; justify-content: center; gap: var(--space-6); }
+.sidebar-sample { width: var(--width-sidebar); display: flex; flex-direction: column; }
+.sidebar-sample h2 { padding: var(--space-3) var(--space-5); }
+.sidebar-sample .m5-sidebar { flex: 1; padding-bottom: var(--space-3); }
+.m5-sidebar .canon-badge { margin-left: var(--space-2); }
+.world-pages { display: grid; gap: var(--space-1); padding: var(--space-3) var(--space-3) var(--space-1); border-right: var(--divider-width) solid var(--line); }
+.world-pages .canon-filter { margin-bottom: var(--space-2); }
+.world-pages nav { display: grid; gap: var(--space-1); }
+.preferences { zoom: 2.2; }
+
+/* Same panes, stacked for the enlarged PNGs only. */
+.detail .changes { zoom: 3.5; }
+.detail .columns { grid-template-columns: 1fr; }
+.detail .change-list {
+  border-right: none;
+  padding-right: 0;
+  border-bottom: var(--divider-width) solid var(--line);
+  padding-bottom: var(--space-6);
+}
+.detail .sidebars { zoom: 4; flex-direction: column; align-items: center; gap: var(--space-2); }

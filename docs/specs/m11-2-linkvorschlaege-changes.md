@@ -47,6 +47,8 @@ Spec für den Rest von Meilenstein **M11 Schreib-Helfer** (GitHub-Meilenstein 14
 | 15 | Frühere Stände | Seite „Changes“ pro Entry im „…“-Menü. Keine Liste über die ganze Welt, dafür gibt es „Recently edited“. Kein Git im Hintergrund: Zusammenführen paralleler Stände ist wegen der Edit Lock nicht nötig. |
 | 16 | Gerettete Texte | Als „Not applied“ sichtbar, Konflikthinweis führt dorthin. |
 | 19 | Gegenrichtung | Eingeklappte Zeile „Not linked (n)“ unter „Mentioned in“, fehlt ohne Treffer. |
+| Entwürfe | Aussehen der Markierung | Graue Punkte als Standard, dazu Punkte in der Akzentfarbe und hinterlegtes Wort zur Auswahl in Appearance. |
+| Entwürfe | Mention mit eigenem Text | Sieht aus wie jede andere Mention, keine eigene Linie. |
 | 20–22 | Ablauf | Aufteilung siehe unten, alles in einem Stück und erst nach dem Mac-Check nach `main`. |
 
 ## Arbeitsweise
@@ -98,7 +100,7 @@ M11.3 geht nach der Regel „Speichern/Datenverlust“ an Claude. M11.4 und M11.
 - Prüfung am Server: eine Zeile, 1 bis 200 Zeichen, sonst abgelehnt. Gleicht der Text dem aktuellen Namen, wird `null` gespeichert, damit die Mention spätere Umbenennungen mitmacht.
 - Der Mention Text gilt überall, wo Text gezeigt oder gelesen wird: Editor, Lesen, Kopieren, Suche und Ausschnitte (`plainText`), World Mirror (`[Baron](…)`), AI Access. „Mentioned in“ und Network hängen an der Kennung und bleiben gleich.
 - Bei einem Entry im Trash oder nach Delete Forever bleibt der Mention Text stehen, sonst der letzte Name.
-- **Rechtsklick auf eine Mention:** „Change text…“ (kleines Eingabefeld an der Stelle) und „Use entry name“ (nur bei eigenem Text). Der Tooltip zeigt immer den Namen des Entry.
+- **Rechtsklick auf eine Mention:** „Change text…“ (kleines Eingabefeld an der Stelle) und „Use entry name“ (nur bei eigenem Text). Der Tooltip zeigt immer den Namen des Entry. Im Text sieht eine Mention mit eigenem Text aus wie jede andere.
 - **`@` und `[[`:** Hat die **Suggestion List** den Entry über einen Alias gefunden, wird der Alias zum Mention Text. Über den Namen gefunden, bleibt `label` leer.
 
 ### Treffer finden (M11.3)
@@ -124,31 +126,33 @@ Eine gemeinsame Funktion in `src/shared/` für beide Richtungen, ohne React und 
 ### Oberfläche Link Suggestions (M11.4, nach freigegebenem Entwurf)
 
 - **Markierung** als Dekoration im Editor, nie Teil des gespeicherten Texts. Dezente gepunktete Linie, klar anders als eine Mention (Icon, durchgezogene Linie) und als die Rechtschreibprüfung (rote Welle). Erscheint etwa 1 Sekunde nach dem letzten Tastendruck. Fehlt im **Writing Mode** und wenn der Text nur lesbar ist.
-- **Popup** beim Klick auf eine markierte Stelle: eine Zeile „Link to <Name>“ pro Ziel mit Typ-Icon (und Abzeichen nach Appearance), darunter „Don't suggest in this entry“. Der Cursor landet trotzdem im Wort. Klick daneben, `Esc` oder Weiterschreiben schließt nur das Popup. Dieselben Punkte stehen im Rechtsklick-Menü der Stelle, damit es auch ohne Maus geht.
+- **Popup** beim Klick auf eine markierte Stelle: eine Zeile „Link to <Name>“ pro Ziel mit Typ-Icon (und Abzeichen nach Appearance), darunter „Don't suggest in this entry“. Der Cursor landet trotzdem im Wort. Klick daneben, `Esc` oder Weiterschreiben schließt nur das Popup. **Nichts ist vorausgewählt:** Enter verlinkt nur, wenn vorher mit den Pfeiltasten ein Ziel gewählt wurde. Dieselben Punkte stehen im Rechtsklick-Menü der Stelle, damit es auch ohne Maus geht.
 - Verlinken ersetzt das Wort durch eine Mention mit dem geschriebenen Wort als Mention Text. `Ctrl+Z` nimmt es zurück. Es wird kein zusätzliches Leerzeichen eingefügt.
 - „Don't suggest in this entry“ zeigt eine Meldung mit Undo. „Reset ignored suggestions“ steht im „…“-Menü, nur wenn es etwas zurückzusetzen gibt.
 - **„Not linked (n)“** unter „Mentioned in“, eingeklappt, fehlt bei 0. Aufgeklappt pro Text: Name (öffnet den Entry), Ausschnitt mit markiertem Wort, „Link“, „Don't suggest“. Hält jemand anderes die Edit Lock, ist „Link“ gesperrt und nennt den Autor.
 - **Schalter „Link suggestions“** pro Autor in Appearance (Standard an), schaltet Markierungen und „Not linked“ zusammen. „Change text…“ bleibt davon unberührt.
+- **Auswahl „Suggestion style“** direkt darunter, ebenfalls pro Autor: „Muted dots“ (Standard), „Accent dots“, „Shaded dots“. Gespeichert wie „Discarded entries in lists“ in den Programm-Einstellungen, ohne Änderung an der Welt-Datei. Gesperrt, solange „Link suggestions“ aus ist.
 
 ### Oberfläche Changes (M11.5, nach freigegebenem Entwurf)
 
 - Eigene Seite im **History**, geöffnet über „Changes“ im „…“-Menü des Entry. Lesen darf jeder, der die Welt öffnen darf.
 - **Links die Liste**, neueste zuerst, seitenweise. Aufeinanderfolgende Änderungen desselben Autors innerhalb einer Writing Session bilden einen Block. Zeilen mit Werten zeigen „alt → neu“, ältere ohne Werte nur die Art („Field changed“).
-- **Rechts der Vergleich** bei Textfassungen: Standard gegen die Fassung davor, umschaltbar „Compare with current“. Wortweise, Hinzugefügtes und Entferntes farbig **und** unterstrichen bzw. durchgestrichen, damit es nicht nur an der Farbe hängt. Mentions zählen als Wort. Ändert sich nur die Formatierung oder ein Bild, steht das als Hinweis da.
+- **Rechts der Vergleich** bei Textfassungen: Standard gegen die Fassung davor, umschaltbar „Compare with current“. Wortweise, Hinzugefügtes und Entferntes farbig **und** unterstrichen bzw. durchgestrichen, damit es nicht nur an der Farbe hängt. Die beiden Farben sind eigene Design-Variablen und unabhängig von der Akzentfarbe. Mentions zählen als Wort. Ändert sich nur die Formatierung oder ein Bild, steht das als Hinweis da.
+- Liste und Vergleich stehen auch im kleinsten Fenster (900 Pixel breit) nebeneinander, die Liste wird dann schmaler.
 - **„Restore“** an jeder Textfassung außer der aktuellen, gesperrt bei fremder Edit Lock oder nur lesbarer Welt, danach Meldung mit Undo. Die neue Fassung nennt, woher sie stammt („Restored from 12 Dec, 18:40“).
 - **„Not applied“** als Abzeichen an geretteten Fassungen. Der Hinweis beim Konflikt (`entry_changed_offline`, `entry_locked`, `entry_trashed`) bekommt „View in Changes“, soweit der Entry geöffnet werden kann.
 - Canon-Status-Zeilen fehlen, wenn das System in der Welt aus ist (wie in „Recently edited“).
 
 ### Seitenleiste (M11.5)
 
-- Trennlinie unter „Atlas“, gleiche Linie und Abstände wie unter „Favorites“. Der Canon-Status-Filter steht direkt darunter, dann Favorites und die Entry Types. Ist der Canon Status aus, folgt nach der Linie direkt die Liste.
+- Trennlinie unter „Atlas“, gleiche Linie und Abstände wie unter „Favorites“. Der Canon-Status-Filter steht direkt darunter, dann mit etwas Abstand Favorites und die Entry Types. Ist der Canon Status aus, folgt nach der Linie direkt die Liste.
 - Ursache des fehlenden Abstands: `.wb-sidebar-top:has(.canon-filter) { padding-block-end: 0; }` in `app.css` (M12). Die Regel entfällt.
 
 ## Testing Decisions
 
 - **Schnelle Tests (M11.3):** Migration 16 auf einer gefüllten Welt aus M12 (Revisions vor dem Change Log gelten als angewendet, gerettete nicht), alle Zeilen und Texte unverändert; `details` für jede erfasste Art, auch nach dem Löschen des Fields oder Ziels lesbar; Mention Text speichern, prüfen, Umbenennen, Trash, Delete Forever (auch in Revisions), Suche, World Mirror, AI Access; Treffer mit Vorname, Genitiv, Groß/klein, längstem Treffer, Mehrdeutigkeit, Discarded, Ausblenden in beiden Richtungen, Tempo; Verlinken in fremdem Text mit Edit Lock und Undo; Restore innerhalb derselben Writing Session verliert keinen Text.
 - **Ausdrücklich testen: Ohne einen Klick ändert sich kein gespeicherter Text.** Öffnen, Markieren und Schließen eines Entry erzeugt weder Revision noch Change Log.
-- **Screenshots (M11.4, M11.5):** Markierung und Popup mit zwei Zielen, „Change text…“, „Not linked“ zu und auf, gesperrter „Link“, Schalter aus, Changes mit Werten, Vergleich, „Not applied“ und „Restored from“, Seitenleiste mit und ohne Favorites und mit ausgeschaltetem Canon Status, alles in Graphite und Paper.
+- **Screenshots (M11.4, M11.5):** Markierung und Popup mit zwei Zielen, „Change text…“, „Not linked“ zu und auf, gesperrter „Link“, Schalter aus, alle drei Markierungen, Changes mit Werten, Vergleich, „Not applied“ und „Restored from“, Seitenleiste mit und ohne Favorites und mit ausgeschaltetem Canon Status, alles in Graphite und Paper.
 - **Mac-Check (M11.6, „Builderr Test“ gegen den Test-Server):**
   1. Auf ein markiertes „Kael“ klicken und verlinken: Im Text steht weiter „Kael“.
   2. „Don't suggest in this entry“, Programm neu starten: Der Name bleibt unmarkiert.
