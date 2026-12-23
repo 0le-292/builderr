@@ -835,9 +835,11 @@ export const MIGRATIONS: ReadonlyArray<(db: WorldDb) => void> = [
       ALTER TABLE entry_revision ADD COLUMN restored_from INTEGER REFERENCES entry_revision(id) ON DELETE SET NULL;
       -- So far only the missing Change Log row told a rescued text. Revisions older than
       -- the Change Log (before M6) never had one, although they were the Entry's text.
+      -- One that is the Entry's text right now was applied, whatever the Change Log says.
       UPDATE entry_revision SET applied = 0
         WHERE NOT EXISTS (SELECT 1 FROM change_log c WHERE c.revision_id = entry_revision.id)
-          AND saved_at >= (SELECT min(changed_at) FROM change_log);
+          AND saved_at >= (SELECT min(changed_at) FROM change_log)
+          AND NOT EXISTS (SELECT 1 FROM entry_text t WHERE t.entry_id = entry_revision.entry_id AND t.doc = entry_revision.doc);
 
       -- "Don't suggest in this entry": for every Author. The name in the form linkNameForm() gives it.
       CREATE TABLE ignored_link_suggestion (

@@ -13,6 +13,7 @@ const text = (words: string) => ({ type: 'doc', content: [{ type: 'paragraph', c
 /**
  * A World file as M12 left it (version 15). "ilya" was written before the Change Log existed (M6),
  * "kira" afterwards on a server, which also rescued a text of Jonas that was never applied.
+ * "orla" has her current text without a row in the Change Log, as in the test world Kethra Reach.
  */
 function m12World(dir: string): string {
   const path = join(dir, 'm12');
@@ -25,6 +26,7 @@ function m12World(dir: string): string {
       VALUES (?, 'character', ?, ?, 'mara-id', ?, 'mara-id')`);
     entry.run('ilya', 'Ilya', '2026-12-01T10:00:00.000Z', '2026-12-02T10:00:00.000Z');
     entry.run('kira', 'Kira', '2026-12-09T10:00:00.000Z', '2026-12-09T12:00:00.000Z');
+    entry.run('orla', 'Orla', '2026-12-09T10:00:00.000Z', '2026-12-09T10:00:00.000Z');
     const revision = db.prepare('INSERT INTO entry_revision (id, entry_id, doc, author, started_at, saved_at) VALUES (?, ?, ?, ?, ?, ?)');
     const saved = (id: number, entryId: string, words: string, author: string, at: string) =>
       revision.run(id, entryId, JSON.stringify(text(words)), author, at, at);
@@ -33,9 +35,11 @@ function m12World(dir: string): string {
     saved(3, 'kira', 'A smuggler.', 'mara-id', '2026-12-09T11:00:00.000Z');
     saved(4, 'kira', 'Written offline.', 'jonas-id', '2026-12-09T11:30:00.000Z');
     saved(5, 'kira', 'A smuggler from Kethra.', 'mara-id', '2026-12-09T12:00:00.000Z');
+    saved(6, 'orla', 'A miner.', 'mara-id', '2026-12-10T10:00:00.000Z');
     const current = db.prepare('INSERT INTO entry_text (entry_id, doc, plain) VALUES (?, ?, ?)');
     current.run('ilya', JSON.stringify(text('A retired pilot.')), 'A retired pilot.');
     current.run('kira', JSON.stringify(text('A smuggler from Kethra.')), 'A smuggler from Kethra.');
+    current.run('orla', JSON.stringify(text('A miner.')), 'A miner.');
     const log = db.prepare(`INSERT INTO change_log (id, changed_at, author_id, entry_id, kind, revision_id, old_value, new_value)
       VALUES (?, ?, 'mara-id', ?, ?, ?, ?, ?)`);
     log.run(1, '2026-12-08T09:00:00.000Z', null, 'settings', null, null, null);
@@ -64,6 +68,7 @@ describe('World file (migration 16)', () => {
       { id: 3, applied: 1, restored_from: null },
       { id: 4, applied: 0, restored_from: null },
       { id: 5, applied: 1, restored_from: null },
+      { id: 6, applied: 1, restored_from: null },
     ]);
     expect(db.prepare('SELECT id, entry_id, doc, saved_at FROM entry_revision ORDER BY id').all()).toEqual([
       { id: 1, entry_id: 'ilya', doc: JSON.stringify(text('A pilot.')), saved_at: '2026-12-01T10:00:00.000Z' },
@@ -71,9 +76,10 @@ describe('World file (migration 16)', () => {
       { id: 3, entry_id: 'kira', doc: JSON.stringify(text('A smuggler.')), saved_at: '2026-12-09T11:00:00.000Z' },
       { id: 4, entry_id: 'kira', doc: JSON.stringify(text('Written offline.')), saved_at: '2026-12-09T11:30:00.000Z' },
       { id: 5, entry_id: 'kira', doc: JSON.stringify(text('A smuggler from Kethra.')), saved_at: '2026-12-09T12:00:00.000Z' },
+      { id: 6, entry_id: 'orla', doc: JSON.stringify(text('A miner.')), saved_at: '2026-12-10T10:00:00.000Z' },
     ]);
     expect(db.prepare('SELECT entry_id, plain FROM entry_text ORDER BY entry_id').all()).toEqual([
-      { entry_id: 'ilya', plain: 'A retired pilot.' }, { entry_id: 'kira', plain: 'A smuggler from Kethra.' },
+      { entry_id: 'ilya', plain: 'A retired pilot.' }, { entry_id: 'kira', plain: 'A smuggler from Kethra.' }, { entry_id: 'orla', plain: 'A miner.' },
     ]);
     expect(db.prepare('SELECT id, entry_id, kind, revision_id, old_value, new_value, details FROM change_log ORDER BY id').all()).toEqual([
       { id: 1, entry_id: null, kind: 'settings', revision_id: null, old_value: null, new_value: null, details: null },
@@ -95,7 +101,7 @@ describe('World file (migration 16)', () => {
     file.exec('DELETE FROM change_log');
     file.close();
     await s.call('POST', '/api/worlds/open', { path });
-    expect(s.worlds.db('m12').prepare('SELECT count(*) AS n FROM entry_revision WHERE applied = 1').get()).toEqual({ n: 5 });
+    expect(s.worlds.db('m12').prepare('SELECT count(*) AS n FROM entry_revision WHERE applied = 1').get()).toEqual({ n: 6 });
   });
 });
 

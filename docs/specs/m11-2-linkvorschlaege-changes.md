@@ -169,6 +169,13 @@ Eine gemeinsame Funktion in `src/shared/` für beide Richtungen, ohne React und 
 ## Further Notes
 
 - **Selbst ergänzt (Einspruch möglich):** Groß- und Kleinschreibung zählt; ein ausgeblendeter Name betrifft nur dieses Wort, nicht den Entry dahinter; „Not linked“ hat ebenfalls „Don't suggest“; der Schalter steht in Appearance; Delete Forever pflegt auch Revisions; die Schreibweise im Netz-Filter wird bei der neuen Schnittstellen-Nummer vereinheitlicht.
+- **Beim Bau von M11.3 ergänzt (Einspruch möglich):**
+  - „The“, „Der“, „Die“ und „Das“ zählen nie als Vorname. Sonst wäre durch einen Character „The Courier“ jedes „The“ am Satzanfang markiert.
+  - Der eigene Name und ein ausgeblendeter Name verdecken weiter die kürzeren darin: Im Text von Kael Varos wird in „Kael Varos“ nicht „Kael“ (Kael Corrin) markiert.
+  - Kann ein Wort zwei Namen meinen („Varos“: Varos oder Genitiv von Varo), blendet „Don't suggest in this entry“ beide aus.
+  - Weiterschreiben nach „Restore“ beginnt eine neue Revision, auch innerhalb der Writing Session. „Restored from“ stimmt dadurch immer.
+  - Migration 16: Eine Revision, die gerade der Text des Entry ist, gilt immer als angewendet.
+  - Undo nach „Link“ geht nur, solange die Mention noch an ihrer Stelle steht. Sonst meldet der Server, dass sich der Text geändert hat.
 - **Nach dem Merge nach `main`:** Beide Autoren müssen aktualisieren. Unterwegs heißt das: Mac-Build einmal von Hand neu laden.
 - **Testwelt:** In Kethra Reach haben bisher nur drei Entries Text. M11.6 braucht mehrere kurze Texte mit unverlinkten Namen, beiden Kaels, einem Alias, Genitiv und mehreren Fassungen.
 - #205 und #196 werden beim Abschluss von M11 geschlossen.
