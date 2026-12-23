@@ -43,11 +43,13 @@ async function seed(url) {
   await write(crossing,
     paragraph(mention(ilya, 'The Courier'), ' had the passenger list. At dusk, Kael waited for the last shuttle.'),
     paragraph('Kael watched ', mention(port), ' disappear into the mist. The Courier had promised to wait at Halcyon Gate, but Kael knew the Kethran Navy had closed the route to Kethra IV.'));
-  await write(port, paragraph('The watch let Kael Varos through before the gates closed.'));
+  // An Entry ending in a heading can trigger TipTap's automatic trailing paragraph.
+  await write(port, paragraph('The watch let Kael Varos through before the gates closed.'),
+    { type: 'heading', attrs: { level: 2 }, content: [{ type: 'text', text: 'Next stop at Halcyon Gate' }] });
   await write(ilya, paragraph('She found Kael’s name on the passenger list twice.'));
   await write(varos, paragraph('The last passenger to leave ', mention(port), ' before the blockade.'));
   await call('PUT', `/entries/${ilya}/lock`);
-  return { id, crossing, ilya, varos, login: { address: url, email, password }, call };
+  return { id, crossing, ilya, port, login: { address: url, email, password }, call };
 }
 
 export async function linkSuggestionScreenshots({ launch, quit, shot, check, openSettings, worldsDir }) {
@@ -58,7 +60,7 @@ export async function linkSuggestionScreenshots({ launch, quit, shot, check, ope
   const server = await launchServer(dir);
   let app;
   try {
-    const { id, crossing, ilya, login, call } = await seed(server.url);
+    const { id, crossing, ilya, port, login, call } = await seed(server.url);
     const launched = await launch({ userDataOverride: profile, testUpdates: true });
     app = launched.app;
     const { page } = launched;
@@ -93,7 +95,7 @@ export async function linkSuggestionScreenshots({ launch, quit, shot, check, ope
       const db = new DatabaseSync(join(dir, 'worlds', id, 'world.sqlite'), { readOnly: true });
       try {
         return JSON.stringify(['entry_text', 'entry_revision', 'change_log'].map((table) =>
-          db.prepare(`SELECT * FROM ${table} WHERE entry_id = ?`).all(crossing)));
+          db.prepare(`SELECT * FROM ${table} WHERE entry_id IN (?, ?) ORDER BY rowid`).all(crossing, port)));
       } finally { db.close(); }
     };
     await page.getByRole('heading', { name: 'My worlds', exact: true }).waitFor();
@@ -126,12 +128,16 @@ export async function linkSuggestionScreenshots({ launch, quit, shot, check, ope
     };
     let writes = 0;
     page.on('request', (request) => {
-      if (request.method() === 'PUT' && request.url().endsWith(`/entries/${crossing}/text`)) writes++;
+      if (request.method() === 'PUT' && request.url().endsWith('/text')) writes++;
     });
     const before = history();
     await open('The night crossing');
     await kael.waitFor();
     await page.waitForTimeout(1100);
+    await open('Port Vale');
+    await editor.locator('h2 .link-suggestion').waitFor();
+    await page.waitForTimeout(1100);
+    check(await editor.locator('h2:last-child').count() === 1, 'marking a final heading adds no trailing paragraph');
     await open('Kael Varos');
     await group.waitFor();
     check(writes === 0 && history() === before, 'opening, decorating and closing creates no save, Revision or Change Log row');

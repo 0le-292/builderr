@@ -1,4 +1,5 @@
 import { Extension, type Editor } from '@tiptap/core';
+import { skipTrailingNodeMeta } from '@tiptap/extensions';
 import { closeHistory } from '@tiptap/pm/history';
 import { Plugin, PluginKey } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
@@ -16,7 +17,12 @@ import type { EditorWorld } from './world';
 const marks = new PluginKey<DecorationSet>('linkSuggestions');
 const PAUSE_MS = 1000;
 
-// No document steps: neither the saver nor the undo history sees a mark.
+// Even a metadata-only transaction can make TipTap append a paragraph after a final
+// image or heading. Keep decoration changes out of the document and its undo history.
+function displayMarks(editor: Editor, set: DecorationSet) {
+  editor.view.dispatch(editor.state.tr.setMeta(marks, set).setMeta(skipTrailingNodeMeta, true));
+}
+
 // Discard all positions immediately on a text change, including undo and paste.
 export const LinkSuggestionMarks = Extension.create({
   name: 'linkSuggestions',
@@ -48,9 +54,8 @@ export function useLinkSuggestions(editor: Editor, world: EditorWorld, options: 
 
   useLayoutEffect(() => {
     setPopup(null);
-    const display = (set: DecorationSet) => editor.view.dispatch(editor.state.tr.setMeta(marks, set));
     if (!style || !editor.isEditable) {
-      display(DecorationSet.empty);
+      displayMarks(editor, DecorationSet.empty);
       return;
     }
     const names = linkNames(entries, types, { canonStatusEnabled });
@@ -58,7 +63,7 @@ export function useLinkSuggestions(editor: Editor, world: EditorWorld, options: 
     const refresh = () => {
       if (editor.isDestroyed || !editor.isEditable) return;
       const hits = findLinkSuggestions(editor.getJSON() as TextDoc, names, { entryId, ignored });
-      display(DecorationSet.create(editor.state.doc, hits.map((hit) => Decoration.inline(hit.from, hit.to, {
+      displayMarks(editor, DecorationSet.create(editor.state.doc, hits.map((hit) => Decoration.inline(hit.from, hit.to, {
         class: `link-suggestion ${style}`, 'data-link-from': String(hit.from),
       }, { hit }))));
     };
@@ -152,11 +157,11 @@ function SuggestionPopup({ editor, hit, items, close }: {
     const current = marks.getState(editor.state);
     if (!current) return;
     const highlight = Decoration.inline(hit.from, hit.to, { class: 'active' });
-    editor.view.dispatch(editor.state.tr.setMeta(marks, current.add(editor.state.doc, [highlight])));
+    displayMarks(editor, current.add(editor.state.doc, [highlight]));
     return () => {
       if (editor.isDestroyed) return;
       const set = marks.getState(editor.state);
-      if (set) editor.view.dispatch(editor.state.tr.setMeta(marks, set.remove([highlight])));
+      if (set) displayMarks(editor, set.remove([highlight]));
     };
   }, [editor, hit]);
 
