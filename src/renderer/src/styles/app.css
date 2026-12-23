@@ -450,8 +450,8 @@ body:has(.update-toast) .toast-stack { bottom: calc(2 * var(--space-6) + var(--s
 .link-suggestion.shaded { background: color-mix(in srgb, var(--ink) 12%, transparent); border-radius: var(--radius-sm); }
 .word-card:is(.menu, .link-card) { position: fixed; z-index: 20; margin-top: var(--space-2); max-width: 100vw; }
 .word-card.above { transform: translateY(calc(-100% - var(--space-4))); }
-.menu.suggestion-popup { width: max-content; max-height: 45vh; overflow-y: auto; }
-.suggestion-popup .menu-item.is-active { background: var(--surface-hover); color: var(--ink); }
+.menu.link-suggestion-popup { width: max-content; max-height: 45vh; overflow-y: auto; }
+.link-suggestion-popup .menu-item.is-active { background: var(--surface-hover); color: var(--ink); }
 .editor-frame { position: relative; }
 .link-card { position: absolute; z-index: 4; margin-top: var(--space-1); padding: var(--space-1); border-radius: var(--radius-lg); background: var(--surface-raised); box-shadow: var(--shadow-popover); box-sizing: border-box; }
 .link-card-view { display: flex; align-items: center; gap: var(--space-1); max-width: var(--width-popover); }
@@ -1138,8 +1138,8 @@ body:has(.update-toast) .toast-stack { bottom: calc(2 * var(--space-6) + var(--s
 .canon-world-default select {
   width: var(--width-field-label);
 }
-.canon-list-mode { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); }
-.canon-list-mode .wb-btn[aria-pressed="true"] {
+.appearance-choice { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); }
+.appearance-choice .wb-btn[aria-pressed="true"] {
   background: var(--surface-active);
   color: var(--ink);
   border-color: var(--line-strong);

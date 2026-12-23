@@ -10,7 +10,7 @@ import { filterAfterModeChange } from '../../../shared/canon-lists';
 import type { CanonStatus, EntryDetail, EntrySummary, LayoutPrefs, PlaceTreeEntry, RelationInfo, TrashedEntry, WorldInfo, WorldTypes } from '../../../shared/api';
 import { IMAGE_MEDIA_TYPES, isStructureType } from '../../../shared/api';
 import type { LinkUndo } from '../../../shared/link-suggestions';
-import type { SuggestionActions } from './NotLinked';
+import type { LinkSuggestionActions } from './NotLinked';
 import type { MapDetail, RemovedMap } from '../../../shared/maps';
 import { saveBeforeClose } from '../api/before-close';
 import { api, codeOf } from '../api/client';
@@ -127,7 +127,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
   const closeFamilyDialog = useCallback(() => setFamilyProposal(null), []);
   const [undoNotice, setUndoNotice] = useState<UndoNotice | null>(null);
   const [undoError, setUndoError] = useState<string | null>(null);
-  const [suggestionBusy, setSuggestionBusy] = useState(false);
+  const [linkSuggestionBusy, setLinkSuggestionBusy] = useState(false);
   const [undoBusy, setUndoBusy] = useState(false);
   const closedSaveFailed = useSyncExternalStore(subscribeToSavers, hasClosedSaveFailure);
   const [retryingSave, setRetryingSave] = useState(false);
@@ -645,14 +645,14 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
     setEditRevision((n) => n + 1);
   };
 
-  const refreshSuggestions = (entryId: string) => {
+  const refreshLinkSuggestions = (entryId: string) => {
     setConnectionsRevision((n) => n + 1);
     if (selectedRef.current === entryId) setLiveRevision((n) => n + 1);
   };
 
-  const changeSuggestion = async (entryId: string, change: () => Promise<UndoNotice | null>) => {
-    if (suggestionBusy || undoBusy || offline || readOnly) return;
-    setSuggestionBusy(true);
+  const changeLinkSuggestion = async (entryId: string, change: () => Promise<UndoNotice | null>) => {
+    if (linkSuggestionBusy || undoBusy || offline || readOnly) return;
+    setLinkSuggestionBusy(true);
     try {
       const notice = await change();
       setUndoError(null);
@@ -660,14 +660,14 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
     } catch (error) {
       setLiveToast(errorText(codeOf(error)));
     } finally {
-      refreshSuggestions(entryId);
-      setSuggestionBusy(false);
+      refreshLinkSuggestions(entryId);
+      setLinkSuggestionBusy(false);
     }
   };
 
-  const suggestions: SuggestionActions = {
-    busy: suggestionBusy || undoBusy,
-    onLink: ({ entry, text }) => void changeSuggestion(entry.id, async () => {
+  const linkSuggestions: LinkSuggestionActions = {
+    busy: linkSuggestionBusy || undoBusy,
+    onLink: ({ entry, text }) => void changeLinkSuggestion(entry.id, async () => {
       if (!selected || !await saveEntryText(world.id, entry.id)) {
         setLiveToast(t('editor.saveFailed'));
         return null;
@@ -676,28 +676,28 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
       upsert(linked.entry);
       return { kind: 'link', entryId: entry.id, undo: linked.undo, message: t('linkSuggestions.linked', { text, name: entry.name }) };
     }),
-    onIgnore: ({ entry, names, text }) => void changeSuggestion(entry.id, async () => {
+    onIgnore: ({ entry, names, text }) => void changeLinkSuggestion(entry.id, async () => {
       await api.ignoreLinkSuggestions(world.id, entry.id, names, true);
       return { kind: 'ignore', entryId: entry.id, names, message: t('linkSuggestions.ignored', { text, name: entry.name }) };
     }),
-    onReset: () => selected && void changeSuggestion(selected.id, async () => {
+    onReset: () => selected && void changeLinkSuggestion(selected.id, async () => {
       await api.resetIgnoredLinkSuggestions(world.id, selected.id);
       return null;
     }),
   };
 
   const undo = async () => {
-    if (!undoNotice || undoBusy || suggestionBusy || trashBusy || canonWork.current || mapWork.current || (undoNotice.kind === 'image' && imageWork.current)) return;
+    if (!undoNotice || undoBusy || linkSuggestionBusy || trashBusy || canonWork.current || mapWork.current || (undoNotice.kind === 'image' && imageWork.current)) return;
     setUndoBusy(true);
     setUndoError(null);
     try {
       if (undoNotice.kind === 'ignore') {
         await api.ignoreLinkSuggestions(world.id, undoNotice.entryId, undoNotice.names, false);
-        refreshSuggestions(undoNotice.entryId);
+        refreshLinkSuggestions(undoNotice.entryId);
       } else if (undoNotice.kind === 'link') {
         if (!await saveEntryText(world.id, undoNotice.entryId)) return setUndoError(t('editor.saveFailed'));
         upsert(await api.unlinkWord(world.id, undoNotice.entryId, undoNotice.undo));
-        refreshSuggestions(undoNotice.entryId);
+        refreshLinkSuggestions(undoNotice.entryId);
       } else if (undoNotice.kind === 'marker') {
         const { placeId, marker, removed } = undoNotice;
         if (removed) await api.restoreMarker(world.id, placeId, marker);
@@ -1142,7 +1142,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
               readOnly={readOnly}
               worldTime={world}
               entryId={selected.id}
-              suggestions={suggestions}
+              linkSuggestions={linkSuggestions}
               suggestionStyle={appearance.linkSuggestions && !writing ? appearance.suggestionStyle : null}
               entryMenu={entryMenu}
               type={typeById.get(selected.typeId)}
@@ -1225,7 +1225,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
                   : visibleUndo.kind === 'canon-status' ? t('canonStatus.changed', { status: t(`canonStatus.${visibleUndo.current}`) })
                   : visibleUndo.kind === 'relation' ? t('connections.removed', { name: visibleUndo.name }) : t('images.removed'))}
               </ToastMessage>
-              <Button variant="ghost" size="sm" disabled={suggestionBusy || undoBusy || canonBusy || trashBusy || mapBusy || (visibleUndo.kind === 'image' && !!imageOperation)} onClick={() => void undo()}>
+              <Button variant="ghost" size="sm" disabled={linkSuggestionBusy || undoBusy || canonBusy || trashBusy || mapBusy || (visibleUndo.kind === 'image' && !!imageOperation)} onClick={() => void undo()}>
                 {t('entry.undo')}
               </Button>
               <Button variant="ghost" size="sm" iconOnly icon="x" onClick={() => setUndoNotice(null)}>

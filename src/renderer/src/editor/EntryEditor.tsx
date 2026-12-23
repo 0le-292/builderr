@@ -13,7 +13,7 @@ import { Button } from '../ui/components';
 import { requestContextMenu } from '../ui/ContextMenu';
 import { editorExtensions, requestLinkCard } from './extensions';
 import { insertInlineImage } from './inline-images';
-import { LinkSuggestionMarks, useLinkSuggestions, type SuggestionOptions } from './LinkSuggestions';
+import { LinkSuggestionMarks, useLinkSuggestions, type LinkSuggestionOptions } from './LinkSuggestions';
 import { LinkCard, openWebLink } from './LinkCard';
 import { attachTextSave, detachTextSave, textSaveFor, type TextSave } from './text-saves';
 import { EditorWorldContext, type EditorWorld } from './world';
@@ -23,14 +23,14 @@ interface Props {
   clipboardSourceId: string;
   entry: EntryDetail;
   world: EditorWorld;
-  suggestions: SuggestionOptions;
+  linkSuggestions: LinkSuggestionOptions;
   onSaved: (entry: EntryDetail) => void;
   onEntryChanged: (entry: EntryDetail) => void;
   /** The server kept the text as a Revision because someone changed the Entry while this program was offline (#65). */
   onStale?: () => void;
 }
 
-export function EntryEditor({ worldId, clipboardSourceId, entry, world, suggestions, onSaved, onEntryChanged, onStale }: Props) {
+export function EntryEditor({ worldId, clipboardSourceId, entry, world, linkSuggestions, onSaved, onEntryChanged, onStale }: Props) {
   const entryName = useRef(entry.name);
   entryName.current = entry.name;
   const worldRef = useRef(world);
@@ -110,7 +110,7 @@ export function EntryEditor({ worldId, clipboardSourceId, entry, world, suggesti
     },
     onBlur: () => void saver.flush(),
   });
-  const links = useLinkSuggestions(editor, world, suggestions);
+  const links = useLinkSuggestions(editor, world, linkSuggestions);
   const editorRef = useRef(editor);
   editorRef.current = editor;
 

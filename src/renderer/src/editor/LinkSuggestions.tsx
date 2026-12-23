@@ -1,9 +1,8 @@
 import { Extension, type Editor } from '@tiptap/core';
-import { skipTrailingNodeMeta } from '@tiptap/extensions';
 import { closeHistory } from '@tiptap/pm/history';
-import { Plugin, PluginKey } from '@tiptap/pm/state';
-import { Decoration, DecorationSet } from '@tiptap/pm/view';
-import { useLayoutEffect, useRef, useState, type MouseEvent } from 'react';
+import { Plugin, PluginKey, type EditorState } from '@tiptap/pm/state';
+import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view';
+import { useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import type { SuggestionStyle } from '../../../shared/accent-colors';
 import { findLinkSuggestions, linkNames, type LinkSuggestion } from '../../../shared/link-suggestions';
 import { MENTION_NODE, MENTION_TEXT, type TextDoc } from '../../../shared/text';
@@ -17,10 +16,36 @@ import type { EditorWorld } from './world';
 const marks = new PluginKey<DecorationSet>('linkSuggestions');
 const PAUSE_MS = 1000;
 
-// Even a metadata-only transaction can make TipTap append a paragraph after a final
-// image or heading. Keep decoration changes out of the document and its undo history.
+/** Changes only what is displayed, never the document or its undo history. */
+export const marksTransaction = (state: EditorState, set: DecorationSet) => state.tr.setMeta(marks, set);
+
 function displayMarks(editor: Editor, set: DecorationSet) {
-  editor.view.dispatch(editor.state.tr.setMeta(marks, set).setMeta(skipTrailingNodeMeta, true));
+  editor.view.dispatch(marksTransaction(editor.state, set));
+}
+
+const samePlace = (a: LinkSuggestion, b: LinkSuggestion) => a.from === b.from && a.to === b.to && a.text === b.text;
+
+/** The marked place at a position. The caret after the last letter still belongs to the word, as after typing it. */
+export function linkSuggestionAt(state: EditorState, pos: number): LinkSuggestion | undefined {
+  const found = marks.getState(state)?.find(pos, pos).filter((mark) => mark.spec.hit) ?? [];
+  return (found.find((mark) => mark.from <= pos && mark.to > pos) ?? found.find((mark) => mark.to === pos))?.spec.hit;
+}
+
+/** Replaces the word with a Mention that shows it. */
+export function linkWord(view: Pick<EditorView, 'state' | 'dispatch'>, { from, to, text }: LinkSuggestion, target: { id: string; name: string }) {
+  const { doc, tr, schema } = view.state;
+  // Keep the formatting shared by the entire word, just like linkInText.
+  const common = doc.resolve(from).nodeAfter!.marks.filter((mark) => {
+    let shared = true;
+    doc.nodesBetween(from, to, (node) => {
+      if (node.isText && !mark.isInSet(node.marks)) shared = false;
+    });
+    return shared;
+  });
+  const mention = schema.node(MENTION_NODE, { id: target.id, [MENTION_TEXT]: text === target.name ? null : text }, undefined, common);
+  // An undo step of its own: Ctrl+Z takes back neither what was typed before nor what comes next with it.
+  view.dispatch(closeHistory(tr).replaceWith(from, to, mention));
+  view.dispatch(closeHistory(view.state.tr));
 }
 
 // Discard all positions immediately on a text change, including undo and paste.
@@ -38,23 +63,29 @@ export const LinkSuggestionMarks = Extension.create({
   },
 });
 
-export interface SuggestionOptions {
+export interface LinkSuggestionOptions {
   style: SuggestionStyle | null;
   ignored: string[];
   onIgnore: (hit: LinkSuggestion) => void;
-  offline: boolean;
+  ignoreDisabled: boolean;
 }
 
-export function useLinkSuggestions(editor: Editor, world: EditorWorld, options: SuggestionOptions) {
+export function useLinkSuggestions(editor: Editor, world: EditorWorld, options: LinkSuggestionOptions) {
   const { entryId, entries, types } = world;
   const { style, ignored } = options;
   const canonStatusEnabled = !!world.canonLists;
   const [popup, setPopup] = useState<LinkSuggestion | null>(null);
   const due = useRef(0);
 
+  // Every save, also one of the other Author, brings a new and reordered Entry list. Only what decides
+  // about matches may touch the marks: otherwise an open popup or menu would lose its place.
+  const relevant = useMemo(() => JSON.stringify([ignored, canonStatusEnabled, entries.map((entry) => [
+    entry.id, entry.name, entry.aliases, entry.canonStatus, types.get(entry.typeId)?.baseType,
+  ].flat().join('\n')).sort()]), [entries, types, ignored, canonStatusEnabled]);
+
   useLayoutEffect(() => {
-    setPopup(null);
     if (!style || !editor.isEditable) {
+      setPopup(null);
       displayMarks(editor, DecorationSet.empty);
       return;
     }
@@ -66,6 +97,7 @@ export function useLinkSuggestions(editor: Editor, world: EditorWorld, options: 
       displayMarks(editor, DecorationSet.create(editor.state.doc, hits.map((hit) => Decoration.inline(hit.from, hit.to, {
         class: `link-suggestion ${style}`, 'data-link-from': String(hit.from),
       }, { hit }))));
+      setPopup((open) => open && (hits.find((hit) => samePlace(hit, open)) ?? null));
     };
     const afterTyping = () => {
       setPopup(null);
@@ -82,20 +114,24 @@ export function useLinkSuggestions(editor: Editor, world: EditorWorld, options: 
       window.clearTimeout(timer);
       editor.off('update', afterTyping);
     };
-  }, [editor, entryId, entries, types, canonStatusEnabled, style, ignored]);
+    // `relevant` stands for entries, types, ignored and canonStatusEnabled.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editor, entryId, relevant, style]);
 
   const hitAt = (event: MouseEvent): LinkSuggestion | undefined => {
     const element = (event.target as Element).closest<HTMLElement>('[data-link-from]');
     // The keyboard context menu targets the editor itself.
     const keyboard = event.type === 'contextmenu' && event.target === editor.view.dom && event.button !== 2;
     if (!element && !keyboard) return;
-    const pos = element ? Number(element.dataset.linkFrom) : editor.state.selection.from;
-    return marks.getState(editor.state)?.find(pos, pos).find((d) => d.from <= pos && d.to > pos)?.spec.hit;
+    return linkSuggestionAt(editor.state, element ? Number(element.dataset.linkFrom) : editor.state.selection.from);
   };
 
-  const actions = (hit: LinkSuggestion): MenuAction[] => {
-    const valid = () => !editor.isDestroyed && editor.isEditable &&
-      marks.getState(editor.state)?.find(hit.from, hit.to).some((d) => d.spec.hit === hit);
+  const actions = (hit: LinkSuggestion): LinkSuggestionChoices => {
+    /** The place as it is marked now. Undefined once the text or the names have changed. */
+    const current = () => {
+      const now = editor.isDestroyed || !editor.isEditable ? undefined : linkSuggestionAt(editor.state, hit.from);
+      return now && samePlace(now, hit) ? now : undefined;
+    };
     const targets = hit.targetIds.flatMap((id) => {
       const entry = entries.find((candidate) => candidate.id === id);
       if (!entry) return [];
@@ -104,27 +140,19 @@ export function useLinkSuggestions(editor: Editor, world: EditorWorld, options: 
         leading: <TypeIcon type={types.get(entry.typeId)?.baseType ?? 'note'} />,
         trailing: <ListCanonBadge lists={world.canonLists ?? null} status={entry.canonStatus} />,
         onSelect: () => {
-          if (!valid()) return;
-          const { from, to, text } = hit;
-          const { doc, tr, schema } = editor.state;
-          // Keep the formatting shared by the entire word, just like linkInText.
-          const common = doc.resolve(from).nodeAfter!.marks.filter((mark) => {
-            let shared = true;
-            doc.nodesBetween(from, to, (node) => {
-              if (node.isText && !mark.isInSet(node.marks)) shared = false;
-            });
-            return shared;
-          });
-          const mention = schema.node(MENTION_NODE, { id, [MENTION_TEXT]: text === entry.name ? null : text }, undefined, common);
-          editor.view.dispatch(closeHistory(tr).replaceWith(from, to, mention));
+          if (!current()?.targetIds.includes(id)) return;
+          linkWord(editor.view, hit, entry);
           editor.view.focus();
         },
       }];
     });
-    return [...targets, {
-      label: t('linkSuggestions.ignore'), disabled: options.offline,
-      onSelect: () => { if (valid()) options.onIgnore(hit); },
-    }];
+    return { targets, ignore: {
+      label: t('linkSuggestions.ignore'), disabled: options.ignoreDisabled,
+      onSelect: () => {
+        const now = current();
+        if (now) options.onIgnore(now);
+      },
+    } };
   };
 
   return {
@@ -136,22 +164,27 @@ export function useLinkSuggestions(editor: Editor, world: EditorWorld, options: 
       setPopup(null);
       const hit = hitAt(event);
       if (!hit) return false;
-      const items = actions(hit);
-      const ignore = items.pop()!;
-      requestContextMenu(event, (info) => [...items, 'separator', ignore, 'separator', ...textMenu(info)]);
+      const { targets, ignore } = actions(hit);
+      requestContextMenu(event, (info) => [...targets, 'separator', ignore, 'separator', ...textMenu(info)]);
       return true;
     },
-    card: popup && <SuggestionPopup key={popup.from} editor={editor} hit={popup} items={actions(popup)}
+    card: popup && <LinkSuggestionPopup key={[popup.from, ...popup.targetIds].join()} editor={editor} hit={popup} choices={actions(popup)}
       close={() => setPopup(null)} />,
   };
 }
 
-function SuggestionPopup({ editor, hit, items, close }: {
+interface LinkSuggestionChoices {
+  targets: MenuAction[];
+  ignore: MenuAction;
+}
+
+function LinkSuggestionPopup({ editor, hit, choices: { targets, ignore }, close }: {
   editor: Editor;
   hit: LinkSuggestion;
-  items: MenuAction[];
+  choices: LinkSuggestionChoices;
   close: () => void;
 }) {
+  const items = [...targets, ignore];
   const [active, setActive] = useState(-1);
   useLayoutEffect(() => {
     const current = marks.getState(editor.state);
@@ -176,7 +209,7 @@ function SuggestionPopup({ editor, hit, items, close }: {
         e.stopPropagation();
       }
       if (arrow) {
-        const count = items.at(-1)?.disabled ? items.length - 1 : items.length;
+        const count = ignore.disabled ? targets.length : items.length;
         const next = e.key === 'ArrowDown' ? (active + 1) % count : active <= 0 ? count - 1 : active - 1;
         setActive(next);
         return;
@@ -193,11 +226,11 @@ function SuggestionPopup({ editor, hit, items, close }: {
   }, [items, active, close]);
 
   return (
-    <WordCard editor={editor} at={hit.from} dismiss={close} className="menu suggestion-popup wb-scroll"
+    <WordCard editor={editor} at={hit.from} dismiss={close} className="menu link-suggestion-popup wb-scroll"
       role="menu" aria-label={t('editor.linkTitle')} onMouseDown={(e) => e.preventDefault()}>
       {items.map((item, index) => (
         <div key={index}>
-          {index === items.length - 1 && <div className="menu-sep" role="separator" />}
+          {item === ignore && <div className="menu-sep" role="separator" />}
           <button type="button" className={`menu-item text-ui${active === index ? ' is-active' : ''}`}
             role="menuitem" disabled={item.disabled} tabIndex={-1}
             ref={(button) => { if (active === index) button?.scrollIntoView({ block: 'nearest' }); }}

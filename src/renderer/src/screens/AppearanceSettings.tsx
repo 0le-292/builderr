@@ -152,7 +152,7 @@ export function AppearanceSettings({ appearance, canonStatusEnabled, onSave }: P
               {key === 'underlineEntryNames' && canonStatusEnabled && <>
                 <Checkbox label={t('appearance.toggles.showCanonStatusInLists')} checked={appearance.showCanonStatusInLists}
                   onChange={(showCanonStatusInLists) => void save({ showCanonStatusInLists })} />
-                <div className="canon-list-mode text-ui" role="group" aria-label={t('appearance.discardedEntries')}>
+                <div className="appearance-choice text-ui" role="group" aria-label={t('appearance.discardedEntries')}>
                   <span>{t('appearance.discardedEntries')}</span>
                   {DISCARDED_LIST_MODES.map((mode) => (
                     <Button key={mode} size="sm" aria-pressed={appearance.discardedEntriesInLists === mode}
@@ -161,7 +161,7 @@ export function AppearanceSettings({ appearance, canonStatusEnabled, onSave }: P
                 </div>
               </>}
               {key === 'linkSuggestions' && (
-                <div className="canon-list-mode text-ui" role="group" aria-label={t('appearance.suggestionStyle')}>
+                <div className="appearance-choice text-ui" role="group" aria-label={t('appearance.suggestionStyle')}>
                   <span>{t('appearance.suggestionStyle')}</span>
                   {SUGGESTION_STYLES.map((style) => (
                     <Button key={style} size="sm" disabled={!appearance.linkSuggestions}

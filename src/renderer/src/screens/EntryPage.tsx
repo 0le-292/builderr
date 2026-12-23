@@ -14,7 +14,7 @@ import { connectionState, holdsLock, otherHolder, useConnection } from '../api/c
 import { assumeLock, onLockChange } from '../api/live';
 import type { SuggestionStyle } from '../../../shared/accent-colors';
 import type { MenuEntry } from '../ui/ContextMenu';
-import { NotLinked, type SuggestionActions } from './NotLinked';
+import { NotLinked, type LinkSuggestionActions } from './NotLinked';
 import { EntryEditor } from '../editor/EntryEditor';
 import { hasUnsavedEntryText, whenSaved } from '../editor/text-saves';
 import { errorText, formatRelative, t, typeLabel } from '../i18n/i18n';
@@ -41,7 +41,7 @@ interface Props {
   types: Map<string, EntryTypeInfo>;
   panelOpen: boolean;
   suggestionStyle: SuggestionStyle | null;
-  suggestions: SuggestionActions;
+  linkSuggestions: LinkSuggestionActions;
   entryMenu: (id: string, actions: MenuEntry[]) => MenuEntry[];
   imageActions: EntryImageActions;
   connectionsRevision: number;
@@ -305,8 +305,8 @@ export function EntryPage(props: Props) {
             </Button>
             <MoreMenu
               renameDisabled={fieldsBlocked}
-              onReset={entry.ignoredLinkSuggestions.length ? props.suggestions.onReset : undefined}
-              resetDisabled={offline || props.suggestions.busy}
+              onReset={entry.ignoredLinkSuggestions.length ? props.linkSuggestions.onReset : undefined}
+              resetDisabled={offline || props.linkSuggestions.busy}
               trashDisabled={offline}
               onRename={() => setRenaming(true)}
               onTrash={() => onTrash(entry)}
@@ -357,9 +357,9 @@ export function EntryPage(props: Props) {
             clipboardSourceId={props.clipboardSourceId}
             entry={entry}
             world={{ entryId: entry.id, entries, mentioned: entry.mentioned, types, openEntry: onOpenEntry, createEntry: onCreateEntry, canonLists, entryMenu: props.entryMenu }}
-            suggestions={{
-              style: props.suggestionStyle, ignored: entry.ignoredLinkSuggestions, offline: offline || props.suggestions.busy,
-              onIgnore: ({ names, text }) => props.suggestions.onIgnore({ entry, names, text }),
+            linkSuggestions={{
+              style: props.suggestionStyle, ignored: entry.ignoredLinkSuggestions, ignoreDisabled: offline || props.linkSuggestions.busy,
+              onIgnore: ({ names, text }) => props.linkSuggestions.onIgnore({ entry, names, text }),
             }}
             onSaved={setEntry}
             onEntryChanged={onChanged}
@@ -401,7 +401,7 @@ export function EntryPage(props: Props) {
               error={connectionsError}
               onRetry={() => setRetry((n) => n + 1)}
             >
-              {props.suggestionStyle && <NotLinked context={connectionContext} actions={props.suggestions} revision={connectionsRevision} />}
+              {props.suggestionStyle && <NotLinked context={connectionContext} actions={props.linkSuggestions} revision={connectionsRevision} />}
             </ConnectionsPanel>
           </EntryImagePanel>
         )}

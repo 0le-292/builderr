@@ -8,7 +8,7 @@ import { Button, Icon } from '../ui/components';
 import { RelationEntryLink } from '../ui/RelationDetails';
 import type { ConnectionContext } from './ConnectionsPanel';
 
-export interface SuggestionActions {
+export interface LinkSuggestionActions {
   busy: boolean;
   onLink: (row: NotLinkedText) => void;
   onIgnore: (row: Pick<NotLinkedText, 'entry' | 'names' | 'text'>) => void;
@@ -17,7 +17,7 @@ export interface SuggestionActions {
 
 export function NotLinked({ context, actions, revision }: {
   context: ConnectionContext;
-  actions: SuggestionActions;
+  actions: LinkSuggestionActions;
   revision: number;
 }) {
   const { worldId, entryId, baseTypes, onOpenEntry, readOnly, blocked } = context;

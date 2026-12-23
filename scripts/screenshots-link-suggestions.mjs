@@ -112,7 +112,7 @@ export async function linkSuggestionScreenshots({ launch, quit, shot, check, ope
     const marks = editor.locator('.link-suggestion');
     const kael = marks.filter({ hasText: /^Kael$/ }).first();
     const courier = editor.locator('.mention', { hasText: 'The Courier' }).first();
-    const popup = page.locator('.suggestion-popup');
+    const popup = page.locator('.link-suggestion-popup');
     const toggle = page.getByRole('checkbox', { name: 'Link suggestions' });
     const group = page.locator('.not-linked');
     const row = (name) => group.locator('.not-linked-source', { hasText: name });
@@ -229,12 +229,42 @@ export async function linkSuggestionScreenshots({ launch, quit, shot, check, ope
     check((await linked.getAttribute('title')).includes('Kael Corrin') && await linked.evaluate((node) =>
       node.querySelector('.wb-entry-link-name').textContent === 'Kael' &&
       node.closest('.node-mention').nextSibling.textContent.startsWith(' waited')), 'linking keeps the word and spacing');
+    await page.keyboard.type(' smiled');
+    await page.keyboard.press('Control+z');
+    await editor.getByText('smiled').waitFor({ state: 'hidden' });
+    check(await linked.count() === 1, 'undo of the words typed next keeps the link');
+    await page.keyboard.press('Control+z');
+    await linked.waitFor({ state: 'hidden' });
+    // The other Author saves another Entry: a popup and a menu that are open stay, and still link.
+    const otherAuthorSaves = async (name) => {
+      await call('PATCH', `/entries/${port}`, { aliases: [name] });
+      await page.waitForTimeout(2500);
+    };
+    await kael.click();
+    await popup.waitFor();
+    await otherAuthorSaves('Old Harbor');
+    check(await popup.isVisible(), 'a save of the other Author does not close the popup');
+    await popup.getByRole('menuitem', { name: 'Link to Kael Corrin' }).click();
+    await linked.waitFor();
+    await page.keyboard.press('Control+z');
+    await linked.waitFor({ state: 'hidden' });
+    await kael.click({ button: 'right' });
+    await item('Link to Kael Corrin').waitFor();
+    await otherAuthorSaves('Harbor Nine');
+    await item('Link to Kael Corrin').click();
+    await linked.waitFor();
+    check(true, 'the right-click menu still links after a save of the other Author');
     await page.keyboard.press('Control+z');
     await linked.waitFor({ state: 'hidden' });
     await kael.click();
     await page.keyboard.press('Escape');
+    await page.evaluate(() => {
+      const word = getSelection().anchorNode;
+      getSelection().collapse(word, word.textContent.length);
+    });
     await page.keyboard.press('Shift+F10');
     await item('Link to Kael Corrin').waitFor();
+    check(true, 'the keyboard menu links with the caret right after the word');
     await page.keyboard.press('Escape');
     await kael.click({ button: 'right' });
     await item('Link to Kael Corrin').waitFor();
