@@ -846,6 +846,7 @@ const ERROR_CODES = [
   'too_many_fields',
   'too_many_options',
   'entry_text_too_long',
+  'revision_not_found',
   'date_invalid',
   'date_out_of_range',
   'time_span_end_before_start',

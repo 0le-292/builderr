@@ -19,6 +19,7 @@ const STATUS: Partial<Record<ErrorCode, ContentfulStatusCode>> = {
   world_not_found: 404,
   account_not_found: 404,
   entry_not_found: 404,
+  revision_not_found: 404,
   image_not_found: 404,
   field_not_found: 404,
   option_not_found: 404,

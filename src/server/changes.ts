@@ -3,11 +3,13 @@
 // and texts from before the Change Log (M6).
 
 import type { CanonStatus } from '../shared/api';
-import type { ChangeDetails, EntryChange, RevisionSummary, StoredChangeDetails } from '../shared/changes';
+import type { ChangeDetails, EntryChange, EntryRevision, RevisionSummary, StoredChangeDetails } from '../shared/changes';
 import type { DashboardPage } from '../shared/dashboard';
+import { mentionIds, type TextDoc } from '../shared/text';
 import { USES_CANON_STATUS } from './canon-status';
 import { page, type DashboardCursor } from './dashboard';
 import type { WorldDb } from './db/world-db';
+import { mentionedEntries } from './entry-store';
 import { WorldError } from './world-store';
 
 const PAGE_SIZE = 50;
@@ -15,12 +17,12 @@ const PAGE_SIZE = 50;
 const LINE_ID = /^(log|revision)-(\d{1,15})$/;
 
 /** Columns of a RevisionSummary, for a Revision `r`. */
-export const REVISION_COLUMNS = `
+const REVISION_COLUMNS = `
   r.id AS revisionId, r.started_at AS startedAt, r.saved_at AS savedAt, r.applied, r.restored_from AS sourceId,
   (SELECT saved_at FROM entry_revision WHERE id = r.restored_from) AS sourceSavedAt,
   r.applied = 1 AND r.id = (SELECT max(id) FROM entry_revision WHERE entry_id = r.entry_id AND applied = 1) AS current`;
 
-export interface RevisionRow {
+interface RevisionRow {
   revisionId: number;
   startedAt: string;
   savedAt: string;
@@ -30,7 +32,7 @@ export interface RevisionRow {
   current: number;
 }
 
-export function revisionSummary(row: RevisionRow): RevisionSummary {
+function revisionSummary(row: RevisionRow): RevisionSummary {
   return {
     id: row.revisionId,
     startedAt: row.startedAt,
@@ -91,4 +93,17 @@ function change(row: ChangeRow): EntryChange {
 function detailsOf({ kind, details, oldValue, newValue }: ChangeRow): ChangeDetails | null {
   if (kind === 'canon_status') return oldValue && newValue ? { type: 'canon_status', old: oldValue, new: newValue } : null;
   return details === null ? null : (JSON.parse(details) as StoredChangeDetails);
+}
+
+/** One Revision with its text. */
+export function entryRevision(db: WorldDb, entryId: string, revisionId: number): EntryRevision {
+  const row = db.prepare(`
+    SELECT ${REVISION_COLUMNS}, r.doc, r.author AS authorId, a.name AS authorName,
+           (SELECT max(id) FROM entry_revision WHERE entry_id = r.entry_id AND applied = 1 AND id < r.id) AS previousId
+    FROM entry_revision r JOIN author_list a ON a.id = r.author WHERE r.entry_id = ? AND r.id = ?
+  `).get(entryId, revisionId) as unknown as (RevisionRow & Pick<EntryRevision, 'authorId' | 'authorName' | 'previousId'> & { doc: string }) | undefined;
+  if (!row) throw new WorldError('revision_not_found');
+  const text = JSON.parse(row.doc) as TextDoc;
+  const { authorId, authorName, previousId } = row;
+  return { ...revisionSummary(row), authorId, authorName, text, mentioned: mentionedEntries(db, mentionIds(text)), previousId };
 }

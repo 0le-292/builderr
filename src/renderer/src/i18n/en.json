@@ -683,6 +683,7 @@
     "too_many_fields": "A template or entry can have at most 100 fields",
     "too_many_options": "A list can have at most 200 options",
     "entry_text_too_long": "This text is too long to save. Split it into several entries",
+    "revision_not_found": "This version of the text no longer exists.",
     "date_invalid": "Enter a valid date as year, month.year or day.month.year, optionally with HH:MM after a full date. For Between, the second date must be later.",
     "date_out_of_range": "Enter a year between -250000000 and 250000000.",
     "time_span_end_before_start": "The end cannot be earlier than the start.",

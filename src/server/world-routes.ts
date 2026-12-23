@@ -38,7 +38,7 @@ import { checkTextDoc } from '../shared/text';
 import { readTimeSpan, type TimeSpan } from '../shared/time-span';
 import { queryWorld } from './ai-queries';
 import { changeSettings } from './change-log';
-import { entryChanges } from './changes';
+import { entryChanges, entryRevision } from './changes';
 import { activityCalendar, activityDateFormat, dashboardCounts, dashboardCursor, needsWork, notCanonYet, recentlyEdited } from './dashboard';
 import type { WorldDb } from './db/world-db';
 import { EntryStore } from './entry-store';
@@ -206,6 +206,15 @@ export function worldContentRoutes({ worlds, authorId, views, familySession }: W
     if (after === null) return fail(c, 'invalid_input');
     return c.json(entryChanges(worlds.db(c.req.param('id')), c.req.param('entryId'), after));
   });
+
+  const revisionPath = '/api/worlds/:id/entries/:entryId/revisions/:revisionId';
+  const revisionId = (c: Context) => {
+    const id = Number(c.req.param('revisionId'));
+    if (!Number.isSafeInteger(id)) throw new WorldError('revision_not_found');
+    return id;
+  };
+  app.get(revisionPath, (c) => c.json(entryRevision(worlds.db(c.req.param('id')), c.req.param('entryId'), revisionId(c))));
+  app.post(`${revisionPath}/restore`, (c) => c.json(entries(c).restoreRevision(c.req.param('entryId'), revisionId(c))));
 
   const familyPath = '/api/worlds/:id/entries/:entryId/family-name';
   app.get(familyPath, (c) => c.json(familyMembers(worlds.db(c.req.param('id')), c.req.param('entryId'))));

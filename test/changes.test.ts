@@ -3,7 +3,9 @@ import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { parseWorldDate } from '../src/shared/calendar';
-import type { EntryChange } from '../src/shared/changes';
+import type { EntryChange, EntryRevision } from '../src/shared/changes';
+import { REVISION_SESSION_MS } from '../src/server/entry-store';
+import type { TextDoc } from '../src/shared/text';
 import { testServer, worldServer, writeLegacyWorld } from './helpers';
 
 const text = (words: string) => ({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: words }] }] });
@@ -240,5 +242,171 @@ describe('Old and new values of Relations', () => {
     await s.call('DELETE', `${s.base}/trash/${mira.id}`);
     const seen = { relationType: { id: owes.id, key: null, name: 'owes', side: 'forward' }, entry: { id: mira.id, name: 'Mira' } };
     expect(await newest(s, kael.id, 2)).toMatchObject([{ ...seen, old: plain, new: null }, { ...seen, old: null, new: plain }]);
+  });
+});
+
+describe('Reading Changes', () => {
+  it('lists the Change Log and the Revisions together, newest first, and marks rescued texts', async () => {
+    const s = await openedM12World();
+    const lines = async (id: string) => (await changesOf(s, id)).map(({ kind, authorName, changedAt, details, revision }) =>
+      [kind, authorName, changedAt.slice(5, 16), details, revision && { id: revision.id, applied: revision.applied, current: revision.current }]);
+    expect(await lines('kira')).toEqual([
+      ['canon_status', 'Mara', '12-09T12:00', { type: 'canon_status', old: 'draft', new: 'canon' }, null],
+      ['text', 'Mara', '12-09T12:00', null, { id: 5, applied: true, current: true }],
+      ['text', 'Jonas', '12-09T11:30', null, { id: 4, applied: false, current: false }],
+      ['text', 'Mara', '12-09T11:00', null, { id: 3, applied: true, current: false }],
+      ['create', 'Mara', '12-09T10:00', null, null],
+    ]);
+    // Texts from before the Change Log.
+    expect(await lines('ilya')).toEqual([
+      ['text', 'Mara', '12-02T10:00', null, { id: 2, applied: true, current: true }],
+      ['text', 'Mara', '12-01T10:00', null, { id: 1, applied: true, current: false }],
+    ]);
+    await s.call('PATCH', s.base, { canonStatusEnabled: false });
+    expect((await changesOf(s, 'kira')).map((c) => c.kind)).toEqual(['text', 'text', 'text', 'create']);
+  });
+
+  it('comes in pages without gaps or repeats', async () => {
+    const s = await worldServer();
+    const kael = await s.create('Kael 0');
+    for (let i = 1; i <= 60; i++) await s.call('PATCH', `${s.base}/entries/${kael.id}`, { name: `Kael ${i}` });
+    // Several changes in the same millisecond must not confuse the pages.
+    s.worlds.db(s.world.id).exec("UPDATE change_log SET changed_at = '2026-12-09T10:00:00.000Z' WHERE id % 3 > 0");
+    const path = `${s.base}/entries/${kael.id}/changes`;
+    const first = (await s.call('GET', path)).body;
+    expect(first.rows).toHaveLength(50);
+    const second = (await s.call('GET', `${path}?after=${encodeURIComponent(first.nextCursor)}`)).body;
+    expect(second.nextCursor).toBeNull();
+    const ids = [...first.rows, ...second.rows].map((row: EntryChange) => row.id);
+    expect([ids.length, new Set(ids).size]).toEqual([61, 61]);
+    for (const after of ['nonsense', '2026-12-09T10:00:00.000Z/12']) {
+      expect((await s.call('GET', `${path}?after=${encodeURIComponent(after)}`)).body.error.code).toBe('invalid_input');
+    }
+    expect((await s.call('GET', `${s.base}/entries/nobody/changes`)).status).toBe(404);
+  });
+
+  it('a Revision comes with its text and the one before it', async () => {
+    const s = await openedM12World();
+    const read = async (entry: string, id: number) => (await s.call('GET', `${s.base}/entries/${entry}/revisions/${id}`)).body as EntryRevision;
+    expect(await read('kira', 5)).toEqual({
+      id: 5, authorId: expect.any(String), authorName: 'Mara', startedAt: '2026-12-09T12:00:00.000Z', savedAt: '2026-12-09T12:00:00.000Z',
+      applied: true, current: true, restoredFrom: null, text: text('A smuggler from Kethra.'), mentioned: [], previousId: 3,
+    });
+    expect(await read('kira', 4)).toMatchObject({ applied: false, authorName: 'Jonas', text: text('Written offline.'), previousId: 3 });
+    expect(await read('kira', 3)).toMatchObject({ previousId: null });
+    for (const path of ['kira/revisions/2', 'kira/revisions/99', 'nobody/revisions/3', 'kira/revisions/x']) {
+      expect((await s.call('GET', `${s.base}/entries/${path}`)).status, path).toBe(404);
+    }
+  });
+});
+
+describe('Restore', () => {
+  type Saved = Pick<World, 'call' | 'base'> & Pick<World, 'worlds' | 'world'>;
+  const write = async (s: Saved, id: string, words: string | TextDoc) => {
+    const doc = typeof words === 'string' ? text(words) : words;
+    expect((await s.call('PUT', `${s.base}/entries/${id}/text`, { text: doc })).status).toBe(200);
+  };
+  const restore = (s: Saved, id: string, revision: number) => s.call('POST', `${s.base}/entries/${id}/revisions/${revision}/restore`);
+  /** The last save was longer ago than one Writing Session. */
+  const endSession = (s: Saved) => s.worlds.db(s.world.id).prepare('UPDATE entry_revision SET saved_at = ?')
+    .run(new Date(Date.now() - REVISION_SESSION_MS - 1000).toISOString());
+  const revisions = (s: Saved, id: string) => (s.worlds.db(s.world.id)
+    .prepare('SELECT id, doc, applied, restored_from FROM entry_revision WHERE entry_id = ? ORDER BY id').all(id) as Array<{ id: number; doc: string; applied: number; restored_from: number | null }>)
+    .map(({ doc, ...row }) => ({ ...row, words: (JSON.parse(doc) as TextDoc).content?.[0]?.content?.[0]?.text ?? '' }));
+
+  it('and writing on within the same Writing Session loses no text, and Undo brings the text back', async () => {
+    const s = await worldServer('Mara');
+    const kael = await s.create('Kael');
+    await write(s, kael.id, 'First version.');
+    endSession(s);
+    await write(s, kael.id, 'Second version.');
+    const [first, second] = revisions(s, kael.id);
+
+    const restored = await restore(s, kael.id, first!.id);
+    expect(restored).toMatchObject({ status: 200, body: { entry: { text: text('First version.') }, previousRevisionId: second!.id } });
+    await write(s, kael.id, 'First version, continued.');
+    await write(s, kael.id, 'First version, continued further.');
+    expect(revisions(s, kael.id).map((r) => [r.words, r.applied, r.restored_from])).toEqual([
+      ['First version.', 1, null],
+      ['Second version.', 1, null],
+      ['First version.', 1, first!.id],
+      ['First version, continued further.', 1, null],
+    ]);
+
+    const undone = await restore(s, kael.id, restored.body.previousRevisionId);
+    expect(undone.body.entry.text).toEqual(text('Second version.'));
+    expect(revisions(s, kael.id).map((r) => r.words).slice(-2)).toEqual(['First version, continued further.', 'Second version.']);
+    const [line] = await changesOf(s, kael.id);
+    expect(line).toMatchObject({ kind: 'text', revision: { current: true, restoredFrom: { id: second!.id, savedAt: expect.any(String) } } });
+  });
+
+  it('counts as an edit by the Author who restores', async () => {
+    const s = await worldServer('Mara');
+    const kael = await s.create('Kael');
+    await write(s, kael.id, 'Mara wrote this.');
+    await s.switchAuthor('Jonas');
+    await write(s, kael.id, 'Jonas wrote that.');
+    await s.switchAuthor('Mara');
+    const before = (await changesOf(s, kael.id)).length;
+    expect((await restore(s, kael.id, revisions(s, kael.id)[0]!.id)).body.entry).toMatchObject({ updatedBy: 'Mara' });
+    expect((await changesOf(s, kael.id)).length).toBe(before + 1);
+    // What is there already needs no Restore.
+    await restore(s, kael.id, revisions(s, kael.id)[0]!.id);
+    expect((await changesOf(s, kael.id)).length).toBe(before + 1);
+  });
+
+  it('brings back a rescued text, also where the Entry never had one, and Undo empties it again', async () => {
+    const s = await openedM12World();
+    const saved = { ...s, world: { id: 'm12' } } as Saved;
+    s.db.exec("DELETE FROM entry_text WHERE entry_id = 'kira'; DELETE FROM change_log WHERE revision_id IN (3, 5); DELETE FROM entry_revision WHERE id IN (3, 5)");
+    const restored = await restore(saved, 'kira', 4);
+    expect(restored.body.entry.text).toEqual(text('Written offline.'));
+    const undone = await restore(saved, 'kira', restored.body.previousRevisionId);
+    expect(undone.body.entry.text).toEqual({ type: 'doc', content: [{ type: 'paragraph' }] });
+    expect((await changesOf(s, 'kira')).find((c) => c.revision?.id === 4)!.revision).toMatchObject({ applied: false });
+  });
+
+  it('refuses a Revision of another Entry and an Entry in the Trash', async () => {
+    const s = await worldServer();
+    const [kael, mira] = [await s.create('Kael'), await s.create('Mira')];
+    await write(s, kael.id, 'About Kael.');
+    const [revision] = revisions(s, kael.id);
+    expect(await restore(s, mira.id, revision!.id)).toMatchObject({ status: 404, body: { error: { code: 'revision_not_found' } } });
+    await s.call('POST', `${s.base}/entries/${kael.id}/trash`);
+    expect((await restore(s, kael.id, revision!.id)).status).toBe(404);
+  });
+
+  const mentioning = (words: string, ...ids: string[]): TextDoc => ({ type: 'doc', content: [{ type: 'paragraph', content: [
+    { type: 'text', text: words }, ...ids.map((id) => ({ type: 'mention', attrs: { id, label: null, mentionSuggestionChar: '@' } })),
+  ] }] });
+  const deletedNames = (doc: TextDoc) => doc.content![0]!.content!.slice(1).map((n) => n.attrs?.deletedName);
+
+  it('a text from before a Delete Forever still shows the last names', async () => {
+    const s = await worldServer();
+    const [log, kael, mira] = [await s.create('Ship log', 'note'), await s.create('Kael'), await s.create('Mira')];
+    await write(s, log.id, mentioning('Crew: ', kael.id, mira.id));
+    endSession(s);
+    await write(s, log.id, 'Crew unknown.');
+    const [old] = revisions(s, log.id);
+    for (const id of [kael.id, mira.id]) await s.call('POST', `${s.base}/entries/${id}/trash`);
+    const before = s.worlds.db(s.world.id).prepare('SELECT count(*) AS n, max(saved_at) AS at FROM entry_revision').get();
+    expect((await s.call('DELETE', `${s.base}/trash`)).body).toEqual({ deleted: 2 });
+    expect(s.worlds.db(s.world.id).prepare('SELECT count(*) AS n, max(saved_at) AS at FROM entry_revision').get()).toEqual(before);
+    expect(deletedNames((await s.call('GET', `${s.base}/entries/${log.id}/revisions/${old!.id}`)).body.text)).toEqual(['Kael', 'Mira']);
+    expect(deletedNames((await restore(s, log.id, old!.id)).body.entry.text)).toEqual(['Kael', 'Mira']);
+  });
+
+  it('keeps the last names a Delete Forever before M11 wrote into the text only', async () => {
+    const s = await worldServer();
+    const [log, kael] = [await s.create('Ship log', 'note'), await s.create('Kael')];
+    await write(s, log.id, 'Crew unknown.');
+    endSession(s);
+    await write(s, log.id, mentioning('Crew: ', kael.id));
+    const [old, current] = revisions(s, log.id);
+    await s.call('POST', `${s.base}/entries/${kael.id}/trash`);
+    await s.call('DELETE', `${s.base}/trash/${kael.id}`);
+    s.worlds.db(s.world.id).prepare('UPDATE entry_revision SET doc = ? WHERE id = ?').run(JSON.stringify(mentioning('Crew: ', kael.id)), current!.id);
+    const restored = await restore(s, log.id, old!.id);
+    expect(deletedNames((await restore(s, log.id, restored.body.previousRevisionId)).body.entry.text)).toEqual(['Kael']);
   });
 });
