@@ -94,6 +94,18 @@ describe('back and forward', () => {
     expect(h.canGoBack()).toBe(false);
   });
 
+  it('makes every opened Revision in Changes a step of its own', () => {
+    const h = new NavHistory();
+    h.visit(entry('A'));
+    h.visit({ kind: 'changes', id: 'A' });
+    h.visit({ kind: 'changes', id: 'A' });
+    h.visit({ kind: 'changes', id: 'A', revisionId: 7 });
+    h.visit({ kind: 'changes', id: 'B', revisionId: 7 });
+    expect(h.back()).toEqual({ kind: 'changes', id: 'A', revisionId: 7 });
+    expect(h.back()).toEqual({ kind: 'changes', id: 'A' });
+    expect(h.back()).toEqual(entry('A'));
+  });
+
   it('stays small', () => {
     const h = new NavHistory();
     for (let i = 0; i < HISTORY_MAX + 50; i++) h.visit(entry(String(i)));

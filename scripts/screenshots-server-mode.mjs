@@ -849,6 +849,22 @@ async function liveScreenshots({ page, app, shot, check, button, dialog, openEnt
   await asTarin('DELETE', `/entries/${kethraId}/lock`);
   await page.locator('.comparison-heading button:enabled').waitFor();
 
+  // Tarin moves the Entry to the Trash while its Changes are open, and the Trash list answers late.
+  await page.locator('.changes').evaluate((node) => { node.dataset.kept = 'yes'; });
+  const slowTrash = async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 700));
+    await route.continue();
+  };
+  await page.route('**/trash', slowTrash);
+  check((await asTarin('POST', `/entries/${kethraId}/trash`)).status === 200, 'Tarin moves the open Entry to the Trash');
+  await page.locator('.comparison button:disabled').waitFor();
+  const kept = page.locator('.changes[data-kept=yes] .revision[aria-current=true] .unapplied');
+  check(await kept.count() === 1, 'Changes stays open on the chosen Revision while the Entry goes to the Trash');
+  check((await asTarin('POST', `/entries/${kethraId}/restore`)).status === 200, 'Tarin restores the Entry');
+  await page.locator('.comparison-heading button:enabled').waitFor();
+  check(await kept.count() === 1, 'and while it comes back');
+  await page.unroute('**/trash', slowTrash);
+
   // Observe the Marker's Change Log before changing the image on the same Map.
   const port = (await asTarin('GET', '/entries')).body.find(entry => entry.name === 'Port Vale');
   const { entryImageId } = (await asTarin('GET', `/entries/${kethraId}`)).body;

@@ -452,7 +452,7 @@ Ein **Account**, der eine **World** auf dem Server öffnen und darin schreiben d
 _Avoid_: Teilnehmer, Gast
 
 **Edit Lock** (Bearbeitungssperre):
-Im **Server Mode** sperrt ein **Author** einen **Entry**, sobald er daran etwas ändert (Text, **Fields**, **Aliases**, **Entry Image**, **Canon Status**, „Restore“ in **Changes**), bis er die Seite verlässt. Wer eine **Link Suggestion** in einem fremden Text verlinkt, sperrt ihn nur für diesen Moment. Lesen sperrt nie. **Relations** und Einstellungen werden nicht gesperrt. Hat sein Programm 2 Minuten lang keine Verbindung zum Server, endet die Sperre von selbst.
+Im **Server Mode** sperrt ein **Author** einen **Entry**, sobald er daran etwas ändert (Text, **Fields**, **Aliases**, **Entry Image**, **Canon Status**), bis er die Seite verlässt. Wer eine **Link Suggestion** in einem fremden Text verlinkt oder in **Changes** einen Text wiederherstellt, sperrt den **Entry** nur für diesen Moment. Lesen sperrt nie. **Relations** und Einstellungen werden nicht gesperrt. Hat sein Programm 2 Minuten lang keine Verbindung zum Server, endet die Sperre von selbst.
 
 **Take Over** (Übernehmen):
 Ein anderer **Member** beendet eine fremde **Edit Lock** und sperrt den **Entry** selbst. Was der bisherige **Author** geschrieben hat, bleibt gespeichert; seine Seite wechselt auf nur lesen.

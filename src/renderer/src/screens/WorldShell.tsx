@@ -164,6 +164,10 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
   selectedRef.current = selectedId;
   const entriesRef = useRef(entries);
   entriesRef.current = entries;
+  const trashRef = useRef(trash);
+  trashRef.current = trash;
+  /** An Entry of this World, also from the Trash. */
+  const entryOrTrashed = useCallback((id: string) => entries?.find((e) => e.id === id) ?? trash?.find((e) => e.id === id), [entries, trash]);
 
   useEffect(() => {
     document.title = t('app.windowTitleWorld', { world: world.name });
@@ -204,8 +208,17 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
       const all = everything;
       const has = (scope: LiveScope) => all || scopes.has(scope);
       if (has('types')) void api.types(world.id).then(setCatalog).catch(() => undefined);
-      if (has('entry') || has('trash') || has('relations')) void api.entries(world.id).then(setEntries).catch(() => undefined);
-      if (has('trash')) setTrashRevision((n) => n + 1);
+      if (has('trash')) {
+        // Both lists at once: an Entry on its way to the Trash must not be missing from both, or its open page closes.
+        void Promise.all([api.entries(world.id), api.listTrash(world.id)]).then(([list, trashed]) => {
+          setEntries(list);
+          setTrash(trashed);
+          setTrashLoadError(null);
+        }, () => {
+          void api.entries(world.id).then(setEntries).catch(() => undefined);
+          setTrashRevision((n) => n + 1);
+        });
+      } else if (has('entry') || has('relations')) void api.entries(world.id).then(setEntries).catch(() => undefined);
       if (has('entry')) setEditRevision((n) => n + 1);
       if (has('world')) void api.world(world.id).then(onWorld).catch(() => undefined);
       setConnectionsRevision((n) => n + 1);
@@ -215,7 +228,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
       everything = false;
     };
     const later = () => { timer ??= setTimeout(reload, LIVE_RELOAD_MS); };
-    const nameOf = (id: string) => entriesRef.current?.find((e) => e.id === id)?.name ?? null;
+    const nameOf = (id: string) => (entriesRef.current?.find((e) => e.id === id) ?? trashRef.current?.find((e) => e.id === id))?.name ?? null;
     const stops = [
       onLiveChange((event) => {
         for (const scope of event.scopes) scopes.add(scope);
@@ -666,10 +679,15 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
   };
 
   const restoreWithUndo = async (entryId: string, revisionId: number) => {
-    if (restoreWork.current) return;
+    if (restoreWork.current || undoBusy) return;
     setUndoBusy(true);
     setUndoError(null);
     try {
+      // Words still on their way would arrive after the restored text and replace it.
+      if (!await saveEntryText(world.id, entryId)) {
+        setLiveToast(t('editor.saveFailed'));
+        return;
+      }
       const { entry, previousRevisionId } = await restoreText(entryId, revisionId);
       if (entries?.find(e => e.id === entryId)?.updatedAt === entry.updatedAt) {
         setLiveToast(t('changes.identical'));
@@ -721,8 +739,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
 
   const viewEntry = view && isAboutEntry(view) ? entries?.find((e) => e.id === view.id) : undefined;
 
-  const changesEntry = view?.kind === 'changes'
-    ? entries?.find(e => e.id === view.id) ?? trash?.find(e => e.id === view.id) : undefined;
+  const changesEntry = view?.kind === 'changes' ? entryOrTrashed(view.id) : undefined;
 
   // The page shown right now, as the history sees it. Every change the author makes is a step;
   // Back/Forward move the history first, so the page they show is no new step.
@@ -750,11 +767,11 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
   /** Skip pages whose Entry is no longer available in that view. */
   const gone = useCallback(
     (p: Place) => {
-      if (p.kind === 'changes') return !entries?.some(e => e.id === p.id) && !trash?.some(e => e.id === p.id);
+      if (p.kind === 'changes') return !entryOrTrashed(p.id);
       if (p.kind === 'trashed-entry') return !!trash && !trash.some(e => e.id === p.id);
       return 'id' in p && !!p.id && !!entries && !entries.some(e => e.id === p.id);
     },
-    [entries, trash],
+    [entries, trash, entryOrTrashed],
   );
 
   useLayoutEffect(() => {
@@ -864,9 +881,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
   const staleRestore = undoNotice?.kind === 'revision' && (!changesEntry || !('updatedAt' in changesEntry)
     || changesEntry.id !== undoNotice.entryId || changesEntry.updatedAt !== undoNotice.updatedAt);
   const visibleUndo = staleRestore || (undoNotice?.kind === 'canon-status' && !world.canonStatusEnabled) ? null : undoNotice;
-  const conflictToast = typeof liveToast === 'object' && liveToast && (
-    entries?.some(e => e.id === liveToast.entryId) || trash?.some(e => e.id === liveToast.entryId)
-  ) ? liveToast : null;
+  const conflictToast = typeof liveToast === 'object' && liveToast && entryOrTrashed(liveToast.entryId) ? liveToast : null;
   const inspectedTrashEntry = place.kind === 'trashed-entry' ? trash?.find((entry) => entry.id === place.id) : undefined;
   const trashActions = {
     readOnly,
@@ -1089,7 +1104,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
               onQuery={(query) => setView({ kind: 'search', query })} onOpen={(id) => openEntry(id)} />
           ) : place.kind === 'changes' && changesEntry ? (
             <ChangesPage key={placeKey} world={world} entry={changesEntry} types={typeById}
-              initialRevision={place.revisionId} revision={editRevision + connectionsRevision}
+              initialRevisionId={place.revisionId} revision={editRevision + connectionsRevision}
               disabled={changesBlocked || undoBusy}
               onOpen={id => id === changesEntry.id && 'trashedAt' in changesEntry ? show({ kind: 'trashed-entry', id }) : openEntry(id)}
               onRestore={id => restoreWithUndo(changesEntry.id, id)} />

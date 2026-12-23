@@ -53,6 +53,29 @@ describe('Changes word comparison', () => {
     ]]);
   });
 
+  it('leaves unchanged text unmarked after a long Writing Session', () => {
+    const written = (count: number, word: string) => Array.from({ length: count }, (_, i) => word + i).join(' ');
+    const old = written(2000, 'old');
+    const { paragraphs } = wordDiff(doc(paragraph(text('Tpyo ' + old + ' end.'))),
+      doc(paragraph(text('Typo ' + old + ' end.')), paragraph(text(written(3000, 'new')))));
+    expect(paragraphs).toMatchObject([
+      [{ text: 'Tpyo', difference: 'removed' }, { text: 'Typo', difference: 'added' }, { text: ` ${old} end.`, difference: 'same' }],
+      [{ text: written(3000, 'new'), difference: 'added' }],
+    ]);
+  });
+
+  it('reports spacing and paragraph breaks like formatting, and shows joined paragraphs as one', () => {
+    const words = (...lines: string[]) => doc(...lines.map((line) => paragraph(...(line ? [text(line)] : []))));
+    const result = (before: TextDoc, after: TextDoc) => {
+      const { paragraphs, changed } = wordDiff(before, after);
+      return { changed, lines: paragraphs.map((line) => line.map((run) => run.text).join('')) };
+    };
+    expect(result(words('At dawn.', 'She left.'), words('At dawn.', '', 'She left.'))).toEqual({ changed: false, lines: ['At dawn.', '', 'She left.'] });
+    expect(result(words('At dawn.', 'She left.'), words('At dawn. She left.'))).toEqual({ changed: false, lines: ['At dawn. She left.'] });
+    // A removed paragraph keeps its place.
+    expect(result(words('One.', 'Two.', 'Three.'), words('One.', 'Three.'))).toEqual({ changed: true, lines: ['One.', 'Two.', 'Three.'] });
+  });
+
   it('retains the words on both sides of a long rewrite', () => {
     const page = (word: string) => doc(paragraph(text('Start ' + word.repeat(2000) + 'end')));
     const { paragraphs } = wordDiff(page('old '), page('new '));

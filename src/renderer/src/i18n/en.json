@@ -78,7 +78,7 @@
     "byline": "{author} · {when}",
     "locale": "en-GB",
     "timestamp": "{date}, {time}",
-    "formatting": "Only formatting or images changed.",
+    "formatting": "Only formatting, spacing or images changed.",
     "identical": "No changes to the text.",
     "restore": "Restore",
     "restored": "Text restored",

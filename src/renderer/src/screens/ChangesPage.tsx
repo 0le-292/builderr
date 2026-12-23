@@ -21,7 +21,7 @@ interface Props extends Links {
   world: WorldInfo;
   entry: Target;
   revision: number;
-  initialRevision?: number;
+  initialRevisionId?: number;
   disabled: boolean;
   onRestore: (id: number) => Promise<void>;
 }
@@ -50,8 +50,8 @@ function EntryLink({ entry, types, onOpen, label }: Links & { entry: Target; lab
   </button>;
 }
 
-export function ChangesPage({ world, entry, revision, initialRevision, disabled, onRestore, ...links }: Props) {
-  const [selected, select] = useState(initialRevision);
+export function ChangesPage({ world, entry, revision, initialRevisionId, disabled, onRestore, ...links }: Props) {
+  const [selected, select] = useState(initialRevisionId);
   const load = useCallback(async (after?: string) => {
     await whenSaved(world.id, entry.id);
     return api.changes(world.id, entry.id, after);
@@ -170,7 +170,9 @@ function Prose({ selected, baseline, ...links }: Links & { selected: EntryRevisi
       {paragraphs.map((line, i) => <p key={i}>{line.map(({ difference, text, mention }, j) => {
         const target = mention && targets.get(String(mention.attrs?.id));
         const label = mention && (shownMention(mention, () => target?.name ?? null) ?? t('editor.deletedEntry'));
-        const value = target && !target.trashed ? <EntryLink entry={target} label={label} {...links} /> : label ?? text;
+        // Not struck through like in the editor: here that means "removed".
+        const value = !mention ? text : target && !target.trashed ? <EntryLink entry={target} label={label} {...links} />
+          : <span className="unlinked-mention" title={target ? t('editor.trashedEntry', { name: target.name }) : undefined}>{label}</span>;
         const Mark = difference === 'added' ? 'ins' : difference === 'removed' ? 'del' : Fragment;
         return <Fragment key={j}>
           {difference === 'added' && line[j - 1]?.difference === 'removed' && ' '}
