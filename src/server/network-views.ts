@@ -9,7 +9,7 @@ import { EntryViewStore, VIEW_ID as ID } from './entry-views';
 /** Networks kept per World. Opening more forgets the one left longest ago. */
 export const NETWORK_VIEWS_MAX = 100;
 /** Entries kept per Network (unfolded and positions each). More is cut off, never refused. */
-export const NETWORK_VIEW_ENTRIES_MAX = 5000;
+const NETWORK_VIEW_ENTRIES_MAX = 5000;
 /** Positions further out than this are nonsense and are not taken. */
 const POSITION_MAX = 1e7;
 export class NetworkViewStore extends EntryViewStore<NetworkView> {
@@ -27,15 +27,12 @@ export function asNetworkView(raw: unknown): NetworkView | null {
   if (!checkedFilter || !positions || typeof positions !== 'object' || Array.isArray(positions)) return null;
 
   const checkedPositions: Record<string, NetworkPosition> = {};
-  let count = 0;
-  for (const [id, p] of Object.entries(positions as Record<string, unknown>)) {
-    if (count >= NETWORK_VIEW_ENTRIES_MAX) break;
+  for (const [id, p] of Object.entries(positions as Record<string, unknown>).slice(0, NETWORK_VIEW_ENTRIES_MAX)) {
     const position = asPosition(p);
     if (!ID.test(id) || !position) return null;
     checkedPositions[id] = position;
-    count++;
   }
-  return { unfolded: [...new Set(unfolded as string[])].slice(0, NETWORK_VIEW_ENTRIES_MAX), filter: checkedFilter, positions: checkedPositions };
+  return { unfolded: unfolded.slice(0, NETWORK_VIEW_ENTRIES_MAX), filter: checkedFilter, positions: checkedPositions };
 }
 
 function asFilter(raw: unknown): NetworkFilter | null {
@@ -44,7 +41,7 @@ function asFilter(raw: unknown): NetworkFilter | null {
   if (typeof hideUncertain !== 'boolean' || typeof mentions !== 'boolean') return null;
   if (groupIds !== undefined) {
     if (groupId !== undefined || !Array.isArray(groupIds) || !groupIds.every((id) => typeof id === 'string' && ID.test(id))) return null;
-    return { hideUncertain, groupIds: [...new Set(groupIds as string[])], mentions };
+    return { hideUncertain, groupIds, mentions };
   }
   if (groupId !== null && !(typeof groupId === 'string' && ID.test(groupId))) return null;
   return { hideUncertain, groupId, mentions };

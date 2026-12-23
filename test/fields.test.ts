@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { EntryConnections, FieldDef, SearchResult, WorldRelationTypes, WorldTypes } from '../src/shared/api';
-import { normalizeFieldValue, parseNumber, readNumber } from '../src/shared/validation';
+import { normalizeFieldValue, readNumber } from '../src/shared/validation';
 import { worldServer } from './helpers';
 
 type S = Awaited<ReturnType<typeof worldServer>>;
@@ -693,7 +693,7 @@ describe('reading numbers and values', () => {
     [',5', 0.5],
     ['-0', 0],
     ['1,200', 1.2], // German reading; the preview under the field shows "= 1,2"
-  ])('reads %s as %d', (text, n) => expect(parseNumber(text)).toBe(n));
+  ])('reads %s as %d', (text, n) => expect(readNumber(text)).toEqual({ value: n }));
 
   it.each(['', 'abc', '1.2.3', '1,2,3', '1,200,000', '12e3', '1e99', '1.200 000', '12.00.000', '-', '1200,'])(
     'rejects %s',
@@ -707,7 +707,7 @@ describe('reading numbers and values', () => {
 
   it('reads back what it shows', () => {
     const de = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 6 });
-    for (const n of [0, 0.8, -3.5, 1200, 1200000, 1234567.125, -50214]) expect(parseNumber(de.format(n))).toBe(n);
+    for (const n of [0, 0.8, -3.5, 1200, 1200000, 1234567.125, -50214]) expect(readNumber(de.format(n))).toEqual({ value: n });
   });
 
   it('a single-choice field takes at most one option', () => {

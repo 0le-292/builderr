@@ -7,7 +7,7 @@ import { CLIENT_HEADER, UUID_PATTERN, type Account, type LiveScope, type LockHol
 import { EntryStore } from '../entry-store';
 import { fail, readJson } from '../http';
 import type { WorldStore } from '../world-store';
-import { liveStream, type LiveHub } from './live';
+import { liveStream, sameHolder, type LiveHub } from './live';
 
 type Env = { Variables: { account: Account; token: string } };
 
@@ -118,9 +118,8 @@ export function liveRoutes(live: LiveHub, worlds: WorldStore) {
       return c.json({ error: { code: 'entry_trashed', savedAsRevision: true } }, 409);
     }
     const current = live.holder(id, entryId);
-    const mine = current && current.clientId === holder.clientId && current.accountId === holder.accountId;
     // Also checked while holding the lock: it may have been taken after `base` was seen.
-    const conflict = current && !mine
+    const conflict = current && !sameHolder(current, holder)
       ? { code: 'entry_locked' as const, writerName: current.writerName }
       : base !== null && store.changedByOthersSince(entryId, base);
     if (conflict) {

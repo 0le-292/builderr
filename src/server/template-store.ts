@@ -6,12 +6,11 @@
 import { randomUUID } from 'node:crypto';
 import {
   BASE_TYPES,
-  BUILTIN_LISTS,
-  FIELD_KINDS,
   LIMITS,
   type BaseType,
   type BuiltinList,
   type ChoiceListInfo,
+  type ChoiceOption,
   type EntryTypeInfo,
   type EntryDetail,
   type ExtraReferenceField,
@@ -29,6 +28,7 @@ import { checkLabel, checkUnit, relationOtherTypes, sameName } from '../shared/v
 import { transaction } from './db/transaction';
 import type { WorldDb } from './db/world-db';
 import { relationTypeRules } from './relation-store';
+import { nextPosition, reorder } from './positions';
 import { WorldError } from './world-store';
 
 export interface FieldRow {
@@ -37,12 +37,12 @@ export interface FieldRow {
   entry_id: string | null;
   key: string | null;
   name: string | null;
-  kind: string;
+  kind: FieldKind;
   list_id: string | null;
   multiple: number;
   unit: string;
   relation_type_id: string | null;
-  direction: string | null;
+  direction: RelationEnd | null;
   position: number;
 }
 
@@ -55,12 +55,12 @@ export function fieldDef(r: FieldRow): FieldDef {
     entryId: r.entry_id,
     key: r.key,
     name: r.name,
-    kind: r.kind as FieldKind,
+    kind: r.kind,
     listId: r.list_id,
     multiple: r.multiple === 1,
     unit: r.unit,
     relationTypeId: r.relation_type_id,
-    direction: r.direction as RelationEnd | null,
+    direction: r.direction,
   };
 }
 
@@ -85,7 +85,7 @@ export function checkUniqueReference(field: FieldReference, existing: readonly F
 
 interface TypeRow {
   id: string;
-  base_type: string;
+  base_type: BaseType;
   name: string | null;
   position: number;
 }
@@ -101,11 +101,10 @@ export class TemplateStore {
 
   types(): EntryTypeInfo[] {
     const rows = this.db.prepare('SELECT id, base_type, name, position FROM entry_type').all() as unknown as TypeRow[];
-    const order = (r: TypeRow) => (BASE_TYPES as readonly string[]).indexOf(r.base_type);
+    const order = (r: TypeRow) => BASE_TYPES.indexOf(r.base_type);
     return rows
-      .filter((r) => order(r) >= 0)
       .sort((a, b) => order(a) - order(b) || Number(a.name !== null) - Number(b.name !== null) || a.position - b.position)
-      .map((r) => ({ id: r.id, baseType: r.base_type as BaseType, name: r.name }));
+      .map((r) => ({ id: r.id, baseType: r.base_type, name: r.name }));
   }
 
   templateFields(): FieldDef[] {
@@ -116,7 +115,7 @@ export class TemplateStore {
   }
 
   lists(): ChoiceListInfo[] {
-    const lists = this.db.prepare('SELECT id, builtin FROM choice_list ORDER BY id').all() as unknown as Array<{ id: string; builtin: string | null }>;
+    const lists = this.db.prepare('SELECT id, builtin FROM choice_list ORDER BY id').all() as unknown as Array<{ id: string; builtin: BuiltinList | null }>;
     const options = this.db.prepare('SELECT id, list_id, key, name FROM choice_option ORDER BY list_id, position').all() as unknown as Array<{
       id: string;
       list_id: string;
@@ -125,7 +124,7 @@ export class TemplateStore {
     }>;
     return lists.map((l) => ({
       id: l.id,
-      builtin: l.builtin as BuiltinList | null,
+      builtin: l.builtin,
       options: options.filter((o) => o.list_id === l.id).map((o) => ({ id: o.id, key: o.key, name: o.name })),
     }));
   }
@@ -149,6 +148,26 @@ export class TemplateStore {
     ).all(typeId) as unknown as ExtraReferenceField[];
   }
 
+  /** What each Entry has chosen from a built-in list, the start Field `fieldKey` first. Options in list order come along. */
+  chosenFrom(builtin: BuiltinList, fieldKey: string): { options: ChoiceOption[]; chosen: Map<string, ChoiceOption[]> } {
+    const list = this.lists().find((candidate) => candidate.builtin === builtin)!;
+    const byId = new Map(list.options.map((option) => [option.id, option]));
+    const rows = this.db.prepare(
+      `SELECT v.entry_id, v.value FROM field f JOIN field_value v ON v.field_id = f.id
+       WHERE f.list_id = ? ORDER BY (f.key = ?) DESC, (f.type_id IS NOT NULL) DESC, f.position, f.id`,
+    ).all(list.id, fieldKey) as unknown as Array<{ entry_id: string; value: string }>;
+    const chosen = new Map<string, ChoiceOption[]>();
+    for (const row of rows) {
+      const options = chosen.get(row.entry_id) ?? [];
+      chosen.set(row.entry_id, options);
+      for (const id of JSON.parse(row.value) as string[]) {
+        const option = byId.get(id)!;
+        if (!options.includes(option)) options.push(option);
+      }
+    }
+    return { options: list.options, chosen };
+  }
+
   optionIds(listId: string | null): Set<string> {
     if (!listId) return new Set();
     const rows = this.db.prepare('SELECT id FROM choice_option WHERE list_id = ?').all(listId) as unknown as Array<{ id: string }>;
@@ -158,21 +177,18 @@ export class TemplateStore {
   // --- Own Entry Types -------------------------------------------------------------------
 
   /** A new own type on a Base Type. Its Template starts as a copy of the Base Type's Template. */
-  createType(input: NewTypeInput): string {
+  createType(input: NewTypeInput): void {
     const name = input.name.trim();
     const problem = checkLabel(name);
     if (problem) throw new WorldError(problem);
-    if (!(BASE_TYPES as readonly string[]).includes(input.baseType)) throw new WorldError('entry_type_unknown');
     this.checkTypeName(name, null);
     const id = randomUUID();
     transaction(this.db, () => {
-      const pos = this.next('SELECT MAX(position) AS m FROM entry_type');
+      const pos = nextPosition(this.db, 'SELECT MAX(position) AS m FROM entry_type');
       this.db.prepare('INSERT INTO entry_type (id, base_type, name, position) VALUES (?, ?, ?, ?)').run(id, input.baseType, name, pos);
       // The built-in type of a Base Type has the Base Type as its id.
       const clonedLists = new Map<string, string>();
-      const fields = this.template(input.baseType);
-      for (const [index, f] of fields.entries()) {
-        checkUniqueReference(f, fields.slice(0, index));
+      for (const f of this.template(input.baseType)) {
         let listId = f.list_id;
         if (listId && !this.isBuiltinList(listId)) {
           if (!clonedLists.has(listId)) clonedLists.set(listId, this.cloneList(listId));
@@ -181,7 +197,6 @@ export class TemplateStore {
         this.insertField({ ...f, id: randomUUID(), type_id: id, entry_id: null, list_id: listId });
       }
     });
-    return id;
   }
 
   renameType(id: string, name: string): void {
@@ -202,7 +217,7 @@ export class TemplateStore {
       const lists = this.template(id).map((f) => f.list_id);
       this.db.prepare('DELETE FROM field WHERE type_id = ?').run(id);
       this.db.prepare('DELETE FROM entry_type WHERE id = ?').run(id);
-      for (const l of lists) if (l) this.dropListIfUnused(l);
+      for (const l of lists) this.dropListIfUnused(l);
     });
   }
 
@@ -212,19 +227,15 @@ export class TemplateStore {
    * Adds a Field to a Template. Extra Fields with the same name and kind on Entries
    * of that type join it: their values move into the new Template Field.
    */
-  addTemplateField(typeId: string, input: NewFieldInput): string {
-    return transaction(this.db, () => {
+  addTemplateField(typeId: string, input: NewFieldInput): void {
+    transaction(this.db, () => {
       const draft = this.checkNewField(typeId, input);
       const fields = this.template(typeId);
       checkUniqueReference(draft, fields);
       if (fields.some((f) => sameFieldName(f, draft))) throw new WorldError('field_name_duplicate');
       if (fields.length >= LIMITS.fieldsMax) throw new WorldError('too_many_fields');
       const listId = draft.kind === 'choice' ? this.createList(input.options ?? []) : null;
-      const id = randomUUID();
-      const pos = this.next('SELECT MAX(position) AS m FROM field WHERE type_id = ?', typeId);
-      this.insertField({ ...draft, id, type_id: typeId, entry_id: null, list_id: listId, position: pos });
-      this.mergeExtras(typeId, id);
-      return id;
+      this.insertIntoTemplate(typeId, { ...draft, list_id: listId });
     });
   }
 
@@ -232,20 +243,21 @@ export class TemplateStore {
    * "Show on all <type>": an Extra Field becomes part of its Entry's Template. Extra
    * Fields with the same name and kind on other Entries of that type join it.
    */
-  promoteExtraField(fieldId: string): string {
-    return transaction(this.db, () => {
-      const extra = this.field(fieldId);
-      if (!extra.entry_id) throw new WorldError('field_not_found');
-      const typeId = (this.db.prepare('SELECT type_id FROM entry WHERE id = ?').get(extra.entry_id) as { type_id: string }).type_id;
+  promoteExtraField(typeId: string, extra: FieldRow): void {
+    transaction(this.db, () => {
       const fields = this.template(typeId);
       checkUniqueReference(extra, fields);
       if (fields.some((f) => sameFieldName(f, extra))) throw new WorldError('field_name_duplicate');
-      const id = randomUUID();
-      const pos = this.next('SELECT MAX(position) AS m FROM field WHERE type_id = ?', typeId);
-      this.insertField({ ...extra, id, type_id: typeId, entry_id: null, position: pos });
-      this.mergeExtras(typeId, id);
-      return id;
+      this.insertIntoTemplate(typeId, extra);
     });
+  }
+
+  /** Puts a Field at the end of a Template and lets matching Extra Fields join it. */
+  private insertIntoTemplate(typeId: string, field: Omit<FieldRow, 'id' | 'type_id' | 'entry_id' | 'position'>): void {
+    const id = randomUUID();
+    const position = nextPosition(this.db, 'SELECT MAX(position) AS m FROM field WHERE type_id = ?', typeId);
+    this.insertField({ ...field, id, type_id: typeId, entry_id: null, position });
+    this.mergeExtras(typeId, id);
   }
 
   /** Renames a Field or changes its unit. Kind and options stay as they are. */
@@ -286,31 +298,30 @@ export class TemplateStore {
       const insertValue = this.db.prepare('INSERT INTO field_value (entry_id, field_id, value) VALUES (?, ?, ?)');
       for (const v of values) {
         const extraId = randomUUID();
-        const pos = this.next('SELECT MAX(position) AS m FROM field WHERE entry_id = ?', v.entry_id);
+        const pos = nextPosition(this.db, 'SELECT MAX(position) AS m FROM field WHERE entry_id = ?', v.entry_id);
         this.insertField({ ...row, id: extraId, type_id: null, entry_id: v.entry_id, position: pos });
         insertValue.run(v.entry_id, extraId, v.value);
       }
       this.db.prepare('DELETE FROM field WHERE id = ?').run(id);
-      if (row.list_id && values.length === 0) this.dropListIfUnused(row.list_id);
+      this.dropListIfUnused(row.list_id);
     });
   }
 
   /** New order of a Template. `ids` must name every Field of the Template exactly once. */
   reorderTemplate(typeId: string, ids: string[]): void {
     const current = this.template(typeId).map((f) => f.id);
-    this.reorder('field', current, ids);
+    reorder(this.db, 'field', current, ids);
   }
 
   // --- Choice lists ------------------------------------------------------------------------
 
-  addOption(listId: string, name: string): string {
+  addOption(listId: string, name: string): void {
     this.list(listId);
     const trimmed = this.checkOptionName(listId, name, null);
     if (this.optionIds(listId).size >= LIMITS.optionsMax) throw new WorldError('too_many_options');
     const id = randomUUID();
-    const pos = this.next('SELECT MAX(position) AS m FROM choice_option WHERE list_id = ?', listId);
+    const pos = nextPosition(this.db, 'SELECT MAX(position) AS m FROM choice_option WHERE list_id = ?', listId);
     this.db.prepare('INSERT INTO choice_option (id, list_id, key, name, position) VALUES (?, ?, NULL, ?, ?)').run(id, listId, trimmed, pos);
-    return id;
   }
 
   renameOption(listId: string, optionId: string, name: string): void {
@@ -337,7 +348,7 @@ export class TemplateStore {
 
   reorderOptions(listId: string, ids: string[]): void {
     this.list(listId);
-    this.reorder('choice_option', [...this.optionIds(listId)], ids);
+    reorder(this.db, 'choice_option', [...this.optionIds(listId)], ids);
   }
 
   // --- Used by the entry page ----------------------------------------------------------------
@@ -349,7 +360,6 @@ export class TemplateStore {
     const name = input.name.trim();
     const problem = checkLabel(name) ?? checkUnit(input.unit ?? '');
     if (problem) throw new WorldError(problem);
-    if (!(FIELD_KINDS as readonly string[]).includes(input.kind)) throw new WorldError('field_kind_unknown');
     if (input.kind === 'reference') {
       const { relationTypeId, direction } = input;
       if (!relationTypeId || (direction !== 'source' && direction !== 'target')) throw new WorldError('invalid_input');
@@ -390,10 +400,9 @@ export class TemplateStore {
   }
 
   /** Deletes a choice list nothing refers to anymore. Shared lists always stay. */
-  dropListIfUnused(listId: string): void {
-    if (this.isBuiltinList(listId)) return;
-    if (this.db.prepare('SELECT 1 FROM field WHERE list_id = ? LIMIT 1').get(listId)) return;
-    this.db.prepare('DELETE FROM choice_list WHERE id = ?').run(listId);
+  dropListIfUnused(listId: string | null): void {
+    this.db.prepare(`DELETE FROM choice_list WHERE id = ? AND builtin IS NULL
+      AND NOT EXISTS (SELECT 1 FROM field WHERE list_id = choice_list.id)`).run(listId);
   }
 
   // --- Inside --------------------------------------------------------------------------------
@@ -477,7 +486,7 @@ export class TemplateStore {
       move.run(fieldId, value, extra.id, stored.entry_id);
     }
     this.db.prepare('DELETE FROM field WHERE id = ?').run(extra.id);
-    if (extra.list_id) this.dropListIfUnused(extra.list_id);
+    this.dropListIfUnused(extra.list_id);
   }
 
   /**
@@ -508,7 +517,7 @@ export class TemplateStore {
   /** Names of these Entries, for a message that lists them. */
   private entryNames(ids: string[]): string[] {
     const name = this.db.prepare('SELECT name FROM entry WHERE id = ?');
-    return [...new Set(ids)].map((id) => (name.get(id) as { name: string }).name).sort((a, b) => a.localeCompare(b));
+    return ids.map((id) => (name.get(id) as { name: string }).name).sort((a, b) => a.localeCompare(b));
   }
 
   private ownType(id: string): TypeRow {
@@ -544,8 +553,7 @@ export class TemplateStore {
   }
 
   private isBuiltinList(id: string): boolean {
-    const row = this.db.prepare('SELECT builtin FROM choice_list WHERE id = ?').get(id) as { builtin: string | null } | undefined;
-    return !!row?.builtin && (BUILTIN_LISTS as readonly string[]).includes(row.builtin);
+    return this.db.prepare('SELECT 1 FROM choice_list WHERE id = ? AND builtin IS NOT NULL').get(id) !== undefined;
   }
 
   private cloneList(listId: string): string {
@@ -558,19 +566,5 @@ export class TemplateStore {
       )
       .run(id, id, listId);
     return id;
-  }
-
-  private reorder(table: 'field' | 'choice_option', current: string[], ids: string[]): void {
-    const same = ids.length === current.length && new Set(ids).size === ids.length && ids.every((id) => current.includes(id));
-    if (!same) throw new WorldError('invalid_input');
-    transaction(this.db, () => {
-      const update = this.db.prepare(`UPDATE ${table} SET position = ? WHERE id = ? AND position <> ?`);
-      ids.forEach((id, i) => update.run(i, id, i));
-    });
-  }
-
-  private next(sql: string, ...params: string[]): number {
-    const row = this.db.prepare(sql).get(...params) as { m: number | null };
-    return (row.m ?? -1) + 1;
   }
 }

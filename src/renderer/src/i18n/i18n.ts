@@ -21,7 +21,7 @@ export function t(key: TextKey, params: Record<string, string | number> = {}): s
 }
 
 /** True when the program runs on a Mac (shortcuts use ⌘ instead of Ctrl there). */
-export const IS_MAC = typeof navigator !== 'undefined' && /^Mac/.test(navigator.platform);
+const IS_MAC = typeof navigator !== 'undefined' && /^Mac/.test(navigator.platform);
 
 /**
  * Text that names a keyboard shortcut. On a Mac it uses the variant with the same key plus

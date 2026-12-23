@@ -75,7 +75,7 @@ export function axisTicks(view: TimelineView, width: number, gap: number): AxisT
 }
 
 /** The finest zoom: one month is about 60 pixels wide. */
-export const MAX_PPY = 720;
+const MAX_PPY = 720;
 /** Zoomed out fully, the track still shows at least this many years. */
 const MIN_SHOWN_YEARS = 1000;
 /** Fit all leaves this share of the track free, half on each side. */

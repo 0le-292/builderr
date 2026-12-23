@@ -45,10 +45,11 @@ export function queryWorld(db: WorldDb, world: WorldInfo, author: string, args: 
   const names = new Map(types.map(t => [t.id, t.name ?? en.types[t.baseType].one]));
   // Every Entry outside the Trash, Discarded ones included: the AI tells them apart by their Canon Status (spec M12).
   const active = entries.list();
-  const canonStatusOf = new Map(world.canonStatusEnabled ? active.map(e => [e.id, e.canonStatus]) : []);
+  const byId = new Map(active.map(e => [e.id, e]));
+  const canonStatusOf = (id: string) => world.canonStatusEnabled ? byId.get(id)?.canonStatus : undefined;
   const summary = ({ id, name, typeId }: Pick<EntrySummary, 'id' | 'name' | 'typeId'>) =>
-    ({ id, name, type: names.get(typeId), canonStatus: canonStatusOf.get(id) });
-  const connection = ({ id, name }: ConnectionEntry) => ({ id, name, canonStatus: canonStatusOf.get(id) });
+    ({ id, name, type: names.get(typeId), canonStatus: canonStatusOf(id) });
+  const connection = ({ id, name }: ConnectionEntry) => ({ id, name, canonStatus: canonStatusOf(id) });
   const date = (d: WorldDate) => [formatWorldDate(d), world.eraSuffix].filter(Boolean).join(' ');
   const boundary = (b?: TimeBoundary) => b?.kind === 'date'
     ? { precision: b.precision, date: date(b.date), date2: b.precision === 'between' ? date(b.date2) : undefined }
@@ -103,7 +104,6 @@ export function queryWorld(db: WorldDb, world: WorldInfo, author: string, args: 
     });
   }
 
-  const byId = new Map(active.map(e => [e.id, e]));
   const relationTypes = new Map(catalog.types.map(t => [t.id, t]));
   const relation = (r: RelationInfo) => {
     const type = relationTypes.get(r.typeId)!;

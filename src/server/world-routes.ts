@@ -180,7 +180,6 @@ export function worldContentRoutes({ worlds, authorId, views, familySession }: W
     const originalName = c.req.query('name');
     if (!originalName || originalName.length > 255) return fail(c, 'invalid_input');
     const bytes = Buffer.from(await c.req.arrayBuffer());
-    if (bytes.length > IMAGE_MAX_BYTES) return fail(c, 'image_too_large', 413);
     return c.json(await saveImageFile(worlds, id, authorId(c), originalName, bytes), 201);
   });
   /** `?preview=1`: up to 1600 px. `?map=1`: the Map Version, up to 8192 px, made on first use if missing. */

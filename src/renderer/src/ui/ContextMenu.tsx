@@ -57,7 +57,7 @@ function isEditable(target: EventTarget | null): boolean {
 }
 
 /** Cut, Copy, Paste and Select all, after the spelling suggestions if the word under the mouse is misspelled. */
-export function textMenu(info: ContextInfo): MenuEntry[] {
+function textMenu(info: ContextInfo): MenuEntry[] {
   const items: MenuEntry[] = [];
   if (info.misspelledWord) {
     if (info.suggestions.length === 0) items.push({ label: t('contextMenu.noSuggestions'), disabled: true, onSelect: () => undefined });

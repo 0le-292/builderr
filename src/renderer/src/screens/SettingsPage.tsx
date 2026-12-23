@@ -590,7 +590,7 @@ interface OptionsProps {
   onTypes: (types: WorldTypes) => void;
 }
 
-export function OptionsEditor({ worldId, list, onTypes }: OptionsProps) {
+function OptionsEditor({ worldId, list, onTypes }: OptionsProps) {
   const [draft, setDraft] = useState('');
   const [editing, setEditing] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<{ id: string; label: string } | null>(null);

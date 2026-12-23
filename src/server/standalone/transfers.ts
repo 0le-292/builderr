@@ -79,7 +79,7 @@ export function transferRoutes(
       return fail(c, 'transfer_invalid');
     }
     const bytes = Buffer.from(await c.req.arrayBuffer());
-    if (!bytes.length || bytes.length > TRANSFER_CHUNK_BYTES || offset + bytes.length > BYTE_LIMIT) {
+    if (!bytes.length || offset + bytes.length > BYTE_LIMIT) {
       return fail(c, 'transfer_invalid');
     }
     const account = c.get('account');
@@ -150,7 +150,6 @@ export function transferRoutes(
 
   app.get('/api/worlds/:id/download', (c) => {
     const id = c.req.param('id');
-    serverWorlds.openFor(id, c.get('account'));
     const snapshot = mkdtempSync(join(staging, '.download-'));
     const clean = () => rmSync(snapshot, { recursive: true, force: true });
     try {

@@ -6,10 +6,10 @@ import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import type { ConnectedServer, ServerWorld } from '../shared/server-api';
-import { CANON_STATUSES, type AiAccessSettings, type CanonStatus, type LayoutPrefs } from '../shared/api';
+import { CANON_STATUSES, type AiAccessSettings, type LayoutPrefs } from '../shared/api';
 import {
   CALENDAR_MONTHS, DASHBOARD_DEFAULTS, DASHBOARD_SECTIONS,
-  type CalendarMonths, type DashboardPreferences, type DashboardSection,
+  type DashboardPreferences, type DashboardSection,
 } from '../shared/dashboard';
 import type { UpdatePreferences } from '../shared/app-updates';
 import { DEFAULT_ACCENT, DEFAULT_APPEARANCE_TOGGLES, DEFAULT_DISCARDED_LIST_MODE, DISCARDED_LIST_MODES, storedAccent, type AppearancePreferences } from '../shared/accent-colors';
@@ -17,9 +17,9 @@ import { DEFAULT_THEME, THEMES } from '../shared/design.generated';
 
 import type { LocalAuthor } from './author-list';
 
-export const RECENT_WORLDS_MAX = 10;
+const RECENT_WORLDS_MAX = 10;
 
-export interface StoredRecentWorld {
+interface StoredRecentWorld {
   path: string;
   name: string;
 }
@@ -49,7 +49,7 @@ export interface AppSettings extends AppearancePreferences {
   protectedAiKey: string | null;
 }
 
-const DEFAULT_LAYOUT: LayoutPrefs = { sidebarOpen: true, panelOpen: true, expandedPlaceTree: [] };
+const DEFAULT_LAYOUT: LayoutPrefs = { sidebarOpen: true, panelOpen: true, expandedPlaceTree: [], sidebarCanonStatuses: null };
 const APPEARANCE_VERSION = 2;
 const DEFAULTS: AppSettings = {
   appearanceVersion: APPEARANCE_VERSION,
@@ -207,12 +207,7 @@ export class AppSettingsStore {
               .slice(0, RECENT_WORLDS_MAX)
           : [],
         lastWorldPath: typeof raw.lastWorldPath === 'string' ? raw.lastWorldPath : null,
-        layout: {
-          sidebarOpen: typeof raw.layout?.sidebarOpen === 'boolean' ? raw.layout.sidebarOpen : DEFAULT_LAYOUT.sidebarOpen,
-          panelOpen: typeof raw.layout?.panelOpen === 'boolean' ? raw.layout.panelOpen : DEFAULT_LAYOUT.panelOpen,
-          expandedPlaceTree: placeTreeExpansion(raw.layout?.expandedPlaceTree) ?? [],
-          sidebarCanonStatuses: storedCanonStatuses(raw.layout?.sidebarCanonStatuses),
-        },
+        layout: asLayout({ ...DEFAULT_LAYOUT, ...raw.layout }) ?? DEFAULT_LAYOUT,
         dashboard: dashboardPreferences(raw.dashboard),
         aiAccess: validAiAccess(raw.aiAccess) ? raw.aiAccess : DEFAULTS.aiAccess,
         protectedAiKey: typeof raw.protectedAiKey === 'string' ? raw.protectedAiKey : null,
@@ -229,11 +224,14 @@ export class AppSettingsStore {
   }
 }
 
-export function storedCanonStatuses(raw: unknown): CanonStatus[] | null | undefined {
-  if (raw === null) return null;
-  if (!Array.isArray(raw)) return undefined;
-  const canonStatuses = CANON_STATUSES.filter((canonStatus) => raw.includes(canonStatus));
-  return raw.every((value) => canonStatuses.includes(value)) ? canonStatuses : undefined;
+/** Checks a complete layout (from the interface or the file). */
+export function asLayout(raw: unknown): LayoutPrefs | null {
+  const { sidebarOpen, panelOpen, expandedPlaceTree, sidebarCanonStatuses } = (raw ?? {}) as Partial<LayoutPrefs>;
+  if (typeof sidebarOpen !== 'boolean' || typeof panelOpen !== 'boolean') return null;
+  if (!Array.isArray(expandedPlaceTree) || !expandedPlaceTree.every((id) => typeof id === 'string' && id.length > 0)) return null;
+  if (sidebarCanonStatuses !== null
+    && !(Array.isArray(sidebarCanonStatuses) && sidebarCanonStatuses.every((value) => CANON_STATUSES.includes(value)))) return null;
+  return { sidebarOpen, panelOpen, expandedPlaceTree, sidebarCanonStatuses };
 }
 
 export function dashboardPreferences(raw: unknown): DashboardPreferences {
@@ -242,7 +240,7 @@ export function dashboardPreferences(raw: unknown): DashboardPreferences {
   return {
     hidden: Array.isArray(hidden) && hidden.every((section: unknown) =>
       DASHBOARD_SECTIONS.includes(section as DashboardSection))
-      ? [...new Set<DashboardSection>(hidden)]
+      ? hidden
       : [...DASHBOARD_DEFAULTS.hidden],
     calendarMonths: CALENDAR_MONTHS.find((months) => months === calendarMonths) ?? DASHBOARD_DEFAULTS.calendarMonths,
   };
@@ -260,12 +258,7 @@ function storedUpdatePreferences(raw: UpdatePreferences | undefined): UpdatePref
   };
 }
 
-export function placeTreeExpansion(raw: unknown): string[] | null {
-  if (!Array.isArray(raw) || !raw.every((id) => typeof id === 'string' && id.length > 0)) return null;
-  return [...new Set<string>(raw)];
-}
-
 /** Windows paths are case-insensitive; compare them that way there. */
-export function samePath(a: string, b: string): boolean {
+function samePath(a: string, b: string): boolean {
   return process.platform === 'win32' ? a.toLowerCase() === b.toLowerCase() : a === b;
 }

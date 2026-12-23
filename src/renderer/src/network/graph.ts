@@ -73,7 +73,7 @@ export function visibleNetwork(
 }
 
 /** Steps from the start Entry to every shown Entry, over the shown lines. */
-export function stepsFromRoot(rootId: string, network: VisibleNetwork): Map<string, number> {
+function stepsFromRoot(rootId: string, network: VisibleNetwork): Map<string, number> {
   const neighbors = new Map<string, string[]>();
   for (const l of network.lines) {
     neighbors.set(l.sourceId, [...(neighbors.get(l.sourceId) ?? []), l.targetId]);

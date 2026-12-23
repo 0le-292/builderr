@@ -1025,7 +1025,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
           selectedId={entryShown ? selectedId : null}
           expanded={expanded}
           placeTree={sidebarPlaces}
-          canonStatuses={layout.sidebarCanonStatuses ?? null}
+          canonStatuses={layout.sidebarCanonStatuses}
           onCanonStatuses={(sidebarCanonStatuses) => changeLayout({ sidebarCanonStatuses })}
           expandedPlaceTree={layout.expandedPlaceTree}
           onTogglePlaceBranch={togglePlaceBranch}

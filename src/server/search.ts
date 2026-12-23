@@ -74,7 +74,7 @@ export function searchWorld(
     const excerpt = inName || alias || field || !textSearched ? null : excerptOf(plain, words);
     // Name before Alias before Field before text; within that the order of the full-text index.
     const tier = inName ? nameRank(name, words) : alias ? 5 : field ? 6 : 7;
-    hits.push({ hit: { entry: summary(r), alias, field, excerpt }, tier, order });
+    hits.push({ hit: { entry: summary(r, aliases), alias, field, excerpt }, tier, order });
   });
 
   hits.sort((a, b) => a.tier - b.tier || a.order - b.order || a.hit.entry.name.localeCompare(b.hit.entry.name));
@@ -140,12 +140,12 @@ export function excerptOf(plain: string, words: readonly string[]): string | nul
   return `${from > 0 ? '…' : ''}${line.slice(from, to).trim()}${to < line.length ? '…' : ''}`;
 }
 
-function summary(r: Row): EntrySummary {
+function summary(r: Row, aliases: string[]): EntrySummary {
   return {
     id: r.id,
     typeId: r.type_id,
     name: r.name,
-    aliases: r.aliases ? r.aliases.split('\n') : [],
+    aliases,
     updatedAt: r.updated_at,
     favorite: r.favorite === 1,
     canonStatus: r.canon_status,

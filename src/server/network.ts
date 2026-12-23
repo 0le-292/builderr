@@ -48,7 +48,7 @@ export function neighborhood(
      WHERE r.source_id IN (SELECT id FROM members) AND r.target_id IN (SELECT id FROM members)
      ORDER BY r.created_at, r.id`,
   ).all(ids) as unknown as Array<TimeSpanRow & {
-    id: string; type_id: string; source_id: string; target_id: string; certainty: string; role: string; parentage: string | null;
+    id: string; type_id: string; source_id: string; target_id: string; certainty: Certainty; role: string; parentage: Parentage | null;
   }>;
   const lines: NetworkLine[] = relations.map((r) => ({
     kind: 'relation',
@@ -56,9 +56,9 @@ export function neighborhood(
     typeId: r.type_id,
     sourceId: r.source_id,
     targetId: r.target_id,
-    certainty: r.certainty as Certainty,
+    certainty: r.certainty,
     role: r.role,
-    parentage: r.parentage as Parentage | null,
+    parentage: r.parentage,
     appliesAtPresent: relationAppliesAtPresent(optionalTimeSpanFromRow(r), present),
   }));
 

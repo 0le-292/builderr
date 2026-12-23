@@ -89,7 +89,7 @@ export class LocalTransfer {
     return streamSSE(c, async (stream) => {
       let tmp: string | undefined;
       try {
-        if (previous?.pending) {
+        if (previous) {
           const status = await this.servers.json<{ published: boolean }>(
             server.address, `/api/uploads/${id}`, 'GET', undefined, token,
           );

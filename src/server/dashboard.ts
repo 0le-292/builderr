@@ -113,16 +113,13 @@ export function activityCalendar(
   return {
     from,
     through,
-    days: [...days.keys()].sort().map((date) => {
-      const { entries, authors } = days.get(date)!;
-      return {
-        date,
-        entryCount: entries.size,
-        authors: [...authors].map(([authorId, author]) => ({
-          authorId, authorName: author.name, entryCount: author.entries.size,
-        })).sort((a, b) => a.authorName.localeCompare(b.authorName) || a.authorId.localeCompare(b.authorId)),
-      };
-    }),
+    days: [...days].sort(([a], [b]) => (a < b ? -1 : 1)).map(([date, { entries, authors }]) => ({
+      date,
+      entryCount: entries.size,
+      authors: [...authors].map(([authorId, author]) => ({
+        authorId, authorName: author.name, entryCount: author.entries.size,
+      })).sort((a, b) => a.authorName.localeCompare(b.authorName) || a.authorId.localeCompare(b.authorId)),
+    })),
   };
 }
 

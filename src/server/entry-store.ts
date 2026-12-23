@@ -19,7 +19,7 @@ import {
   type UpdateEntryInput,
   type UpdateFieldInput,
 } from '../shared/api';
-import { inlineImageIds, isTextTooLong, mentionIds, plainText, withDeletedName, type TextDoc } from '../shared/text';
+import { inlineImageIds, mentionIds, plainText, withDeletedName, type TextDoc } from '../shared/text';
 import { entryTimeRules, readTimeSpan } from '../shared/time-span';
 import { checkAliases, checkEntryName, normalizeFieldValue } from '../shared/validation';
 import { TIME_SPAN_COLUMNS, timeSpanFromRow, timeSpanValues, type TimeSpanRow } from './db/time-span-columns';
@@ -29,6 +29,7 @@ import { FIELD_COLUMNS, checkUniqueReference, fieldDef, sameFieldName, TemplateS
 import { requireImageFile } from './image-files';
 import { editEntry, editEntryValue, now, recordChange } from './change-log';
 import { canonStatusEnabled } from './canon-status';
+import { nextPosition } from './positions';
 import { WorldError } from './world-store';
 
 interface EntryRow {
@@ -163,7 +164,7 @@ export class EntryStore {
         aliases.forEach((a, i) => insert.run(id, i, a));
       }
       // Texts that mention this Entry are searched by its current name.
-      if (nameChanged) this.refreshPlainTextsMentioning(id);
+      if (nameChanged) this.rewriteTextsMentioning(id, (doc) => doc);
       const kinds = nameChanged ? (aliasesChanged ? ['rename', 'alias'] as const : ['rename'] as const) : ['alias'] as const;
       editEntry(this.db, this.authorId, id, kinds);
     });
@@ -211,14 +212,14 @@ export class EntryStore {
     const rows = this.db
       .prepare(
         `SELECT e.id, e.type_id, e.name, e.trashed_at, a.name AS trashed_by, e.canon_status
-         FROM entry e LEFT JOIN author_list a ON a.id = e.trashed_by
+         FROM entry e JOIN author_list a ON a.id = e.trashed_by
          WHERE e.trashed_at IS NOT NULL ORDER BY e.trashed_at DESC, e.rowid DESC`,
       )
       .all() as unknown as Array<{
-        id: string; type_id: string; name: string; trashed_at: string; trashed_by: string | null; canon_status: CanonStatus;
+        id: string; type_id: string; name: string; trashed_at: string; trashed_by: string; canon_status: CanonStatus;
       }>;
     return rows.map((r) => ({
-      id: r.id, typeId: r.type_id, name: r.name, trashedAt: r.trashed_at, trashedBy: r.trashed_by ?? '', canonStatus: r.canon_status,
+      id: r.id, typeId: r.type_id, name: r.name, trashedAt: r.trashed_at, trashedBy: r.trashed_by, canonStatus: r.canon_status,
     }));
   }
 
@@ -258,11 +259,11 @@ export class EntryStore {
       // Mentions in other texts keep the last name (Entries deleted along with it are skipped).
       const name = this.nameOf(id) ?? '';
       this.rewriteTextsMentioning(id, (doc) => withDeletedName(doc, id, name), gone);
-      const extraFieldListIds = this.extraFields(id).flatMap((f) => (f.list_id ? [f.list_id] : []));
+      const extraFields = this.extraFields(id);
       remove.run(id);
       recordChange(this.db, this.authorId, 'delete_forever', id);
       // Choice lists belong to Fields, not Entries; an Extra Field's own list would be left behind.
-      for (const list of extraFieldListIds) this.templates.dropListIfUnused(list);
+      for (const field of extraFields) this.templates.dropListIfUnused(field.list_id);
     }
   }
 
@@ -313,8 +314,7 @@ export class EntryStore {
    */
   setText(id: string, doc: TextDoc): EntryDetail {
     this.getActive(id);
-    if (isTextTooLong(doc)) throw new WorldError('entry_text_too_long');
-    const json = JSON.stringify(doc);
+    const json = storedText(doc);
     const before = this.db.prepare('SELECT doc FROM entry_text WHERE entry_id = ?').get(id) as { doc: string } | undefined;
     if (before?.doc === json) return this.get(id);
 
@@ -343,10 +343,10 @@ export class EntryStore {
   saveRevision(id: string, doc: TextDoc): void {
     // Also for an Entry in the Trash: it gets the text back when restored.
     this.get(id);
-    if (isTextTooLong(doc)) throw new WorldError('entry_text_too_long');
+    const json = storedText(doc);
     const t = now();
     this.db.prepare('INSERT INTO entry_revision (entry_id, doc, author, started_at, saved_at) VALUES (?, ?, ?, ?, ?)')
-      .run(id, JSON.stringify(doc), this.authorId, t, t);
+      .run(id, json, this.authorId, t, t);
   }
 
   /**
@@ -376,11 +376,6 @@ export class EntryStore {
   private nameOf(id: string): string | null {
     const row = this.db.prepare('SELECT name FROM entry WHERE id = ?').get(id) as { name: string } | undefined;
     return row?.name ?? null;
-  }
-
-  /** Rebuilds the search text of every Entry whose text mentions `target`. Not an edit of those Entries. */
-  private refreshPlainTextsMentioning(target: string): void {
-    this.rewriteTextsMentioning(target, (doc) => doc);
   }
 
   /**
@@ -453,7 +448,7 @@ export class EntryStore {
       if (fields.some((f) => sameFieldName(f, draft))) throw new WorldError('field_name_duplicate');
       if (entry.extraFields.length >= LIMITS.fieldsMax) throw new WorldError('too_many_fields');
       const listId = draft.kind === 'choice' ? this.templates.createList(input.options ?? []) : null;
-      const position = entry.extraFields.length === 0 ? 0 : Math.max(...this.extraFields(id).map((f) => f.position)) + 1;
+      const position = nextPosition(this.db, 'SELECT MAX(position) AS m FROM field WHERE entry_id = ?', id);
       this.templates.insertField({ ...draft, id: randomUUID(), type_id: null, entry_id: id, list_id: listId, position });
       editEntry(this.db, this.authorId, id, ['field']);
     });
@@ -478,7 +473,7 @@ export class EntryStore {
     const field = this.extraFieldOf(entry, fieldId);
     transaction(this.db, () => {
       this.db.prepare('DELETE FROM field WHERE id = ?').run(field.id);
-      if (field.list_id) this.templates.dropListIfUnused(field.list_id);
+      this.templates.dropListIfUnused(field.list_id);
       editEntry(this.db, this.authorId, id, ['field']);
     });
     return this.get(id);
@@ -487,9 +482,9 @@ export class EntryStore {
   /** "Show on all <type>" for an existing Extra Field. */
   promoteExtraField(id: string, fieldId: string): EntryWithTypes {
     const entry = this.getActive(id);
-    this.extraFieldOf(entry, fieldId);
+    const field = this.extraFieldOf(entry, fieldId);
     transaction(this.db, () => {
-      this.templates.promoteExtraField(fieldId);
+      this.templates.promoteExtraField(entry.typeId, field);
       recordChange(this.db, this.authorId, 'field', id);
     });
     return { entry: this.get(id), types: this.templates.all() };
@@ -522,6 +517,13 @@ export class EntryStore {
     if (!field) throw new WorldError('field_not_found');
     return field;
   }
+}
+
+/** The text as the World file keeps it. Refuses one that is too long. */
+function storedText(doc: TextDoc): string {
+  const json = JSON.stringify(doc);
+  if (json.length > LIMITS.textMaxChars) throw new WorldError('entry_text_too_long');
+  return json;
 }
 
 function summary(row: EntryRow, aliases: string[]): EntrySummary {

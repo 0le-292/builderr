@@ -3,7 +3,7 @@
 
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
-import en from '../../renderer/src/i18n/en.json';
+import { t } from '../../renderer/src/i18n/i18n';
 import { Accounts } from './accounts';
 import { parseBackupSchedule, scheduleBackups } from './backup-schedule';
 import { openServerDb, SERVER_DB_FILE_NAME } from './db';
@@ -19,9 +19,6 @@ export interface CliResult {
 
 type Print = (line: string) => void;
 
-const text = (key: keyof typeof en.serverCli, values: Record<string, string> = {}) =>
-  en.serverCli[key].replace(/\{(\w+)\}/g, (_, name: string) => values[name] ?? '');
-
 export async function runCli(args: string[], env: Record<string, string | undefined>, print: Print): Promise<CliResult> {
   const dataDir = env.BUILDERR_DATA_DIR || '/data';
   const [command = 'serve', ...rest] = args;
@@ -29,7 +26,7 @@ export async function runCli(args: string[], env: Record<string, string | undefi
   if (command === 'serve' && rest.length === 0) {
     const port = Number(env.BUILDERR_PORT || '4100');
     if (!Number.isInteger(port) || port < 0 || port > 65535) {
-      print(text('badPort', { port: env.BUILDERR_PORT! }));
+      print(t('serverCli.badPort', { port: env.BUILDERR_PORT! }));
       return { exitCode: 1 };
     }
     const backups = {
@@ -52,7 +49,7 @@ export async function runCli(args: string[], env: Record<string, string | undefi
     });
     const stopBackups = scheduleBackups(backups, matches);
     const stopMirror = scheduleMirror(dataDir, env, print);
-    print(text('listening', { url: server.url, dataDir }));
+    print(t('serverCli.listening', { url: server.url, dataDir }));
     return {
       exitCode: 0,
       stop: async () => { await Promise.all([server.stop(), stopBackups(), stopMirror()]); },
@@ -63,20 +60,20 @@ export async function runCli(args: string[], env: Record<string, string | undefi
     return resetPassword(dataDir, rest[0]!, print);
   }
 
-  print(text('usage'));
+  print(t('serverCli.usage'));
   return { exitCode: 1 };
 }
 
 async function resetPassword(dataDir: string, email: string, print: Print): Promise<CliResult> {
   const file = join(dataDir, SERVER_DB_FILE_NAME);
   if (!existsSync(file)) {
-    print(text('noServer', { dataDir }));
+    print(t('serverCli.noServer', { dataDir }));
     return { exitCode: 1 };
   }
   const db = openServerDb(file);
   try {
     const password = await new Accounts(db).resetPassword(email);
-    print(password ? text('newPassword', { email, password }) : text('unknownEmail', { email }));
+    print(password ? t('serverCli.newPassword', { email, password }) : t('serverCli.unknownEmail', { email }));
     return { exitCode: password ? 0 : 1 };
   } finally {
     db.close();

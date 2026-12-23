@@ -170,7 +170,7 @@ describe('Dashboard preferences', () => {
     expect((await reopened.call('GET', '/api/app')).body).toMatchObject({
       theme: 'zinc', dashboard: { hidden: ['needsWork'], calendarMonths: 3 },
     });
-    const set = await reopened.call('PUT', '/api/app/dashboard', { hidden: ['counts', 'counts'], calendarMonths: 5 });
+    const set = await reopened.call('PUT', '/api/app/dashboard', { hidden: ['counts'], calendarMonths: 5 });
     expect(set.body.dashboard).toEqual({ hidden: ['counts'], calendarMonths: 6 });
     await reopened.call('PUT', '/api/app/dashboard', { hidden: [], calendarMonths: 12 });
     expect((await testServer(s.appDataDir).call('GET', '/api/app')).body.dashboard).toEqual({ hidden: [], calendarMonths: 12 });

@@ -16,7 +16,7 @@ interface Listener {
   stop: () => void;
 }
 
-const sameHolder = (a: LockHolder, b: LockHolder) => a.clientId === b.clientId && a.accountId === b.accountId;
+export const sameHolder = (a: LockHolder, b: LockHolder) => a.clientId === b.clientId && a.accountId === b.accountId;
 
 export class LiveHub {
   /** Last sign of life per program and World. */
@@ -29,7 +29,7 @@ export class LiveHub {
   constructor(private readonly now: () => number = Date.now, sweepEveryMs: number | null = 10_000) {
     if (sweepEveryMs !== null) {
       this.sweeper = setInterval(() => this.sweep(), sweepEveryMs);
-      this.sweeper.unref?.();
+      this.sweeper.unref();
     }
   }
 

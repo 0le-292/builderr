@@ -46,14 +46,12 @@ export function familyMembers(db: WorldDb, id: string): FamilyMember[] {
   const original = fold(surname);
   const result: FamilyMember[] = [];
   const seen = new Set([id]);
-  const queue = [id];
-  for (const current of queue) {
+  for (const current of seen) {
     for (const row of links.get(current) ?? []) {
       const next = row.source_id === current ? row.target_id : row.source_id;
       const name = characters.get(next);
       if (!name || seen.has(next)) continue;
       seen.add(next);
-      queue.push(next);
       const last = familyName(name);
       if (!last || fold(last) !== original) continue;
       const side = row.directed && next === row.target_id ? 'backward' : 'forward';

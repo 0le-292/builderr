@@ -2,7 +2,7 @@
 // Used by the editor and by the desktop app before it opens a link in the browser.
 
 /** Only these open. Anything else (file:, javascript:, app protocols) could start programs on the PC. */
-export const WEB_PROTOCOLS = ['http:', 'https:', 'mailto:'] as const;
+const WEB_PROTOCOLS = ['http:', 'https:', 'mailto:'] as const;
 
 export function isWebAddress(url: string): boolean {
   try {

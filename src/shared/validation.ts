@@ -13,20 +13,17 @@ export function relationOtherTypes(
   return type.directed && type.targetTypes.includes(baseType) ? type.sourceTypes : null;
 }
 
-export function checkWorldName(name: string): ErrorCode | null {
-  const trimmed = name.trim();
-  if (trimmed.length === 0) return 'name_required';
-  if (trimmed.length > LIMITS.nameMaxLength) return 'name_too_long';
-  if (worldFolderName(trimmed) === '') return 'name_required';
-  return null;
+function checkName(name: string, maxLength: number): ErrorCode | null {
+  const { length } = name.trim();
+  if (length === 0) return 'name_required';
+  return length > maxLength ? 'name_too_long' : null;
 }
 
-export function checkAuthorName(name: string): ErrorCode | null {
-  const trimmed = name.trim();
-  if (trimmed.length === 0) return 'name_required';
-  if (trimmed.length > LIMITS.authorNameMaxLength) return 'name_too_long';
-  return null;
+export function checkWorldName(name: string): ErrorCode | null {
+  return checkName(name, LIMITS.nameMaxLength) ?? (worldFolderName(name) === '' ? 'name_required' : null);
 }
+
+export const checkAuthorName = (name: string) => checkName(name, LIMITS.authorNameMaxLength);
 
 export function checkEraSuffix(suffix: string): ErrorCode | null {
   const trimmed = suffix.trim();
@@ -55,12 +52,7 @@ export function worldFolderName(name: string): string {
   return folder;
 }
 
-export function checkEntryName(name: string): ErrorCode | null {
-  const trimmed = name.trim();
-  if (trimmed.length === 0) return 'name_required';
-  if (trimmed.length > LIMITS.nameMaxLength) return 'name_too_long';
-  return null;
-}
+export const checkEntryName = (name: string) => checkName(name, LIMITS.nameMaxLength);
 
 /** Compares names the way an author reads them: "Ilya" and "ilya " are the same. */
 export function sameName(a: string, b: string): boolean {
@@ -84,12 +76,7 @@ export function checkAliases(entryName: string, aliases: string[]): ErrorCode | 
 }
 
 /** Names of own types, Fields and options. */
-export function checkLabel(name: string): ErrorCode | null {
-  const trimmed = name.trim();
-  if (trimmed.length === 0) return 'name_required';
-  if (trimmed.length > LIMITS.labelMaxLength) return 'name_too_long';
-  return null;
-}
+export const checkLabel = (name: string) => checkName(name, LIMITS.labelMaxLength);
 
 export function checkUnit(unit: string): ErrorCode | null {
   return unit.trim().length > LIMITS.unitMaxLength ? 'unit_too_long' : null;
@@ -119,12 +106,6 @@ export function readNumber(text: string): { value: number } | { error: NumberPro
   const n = Number(`${m[1]}${whole}${m[4] ? `.${m[4]}` : ''}`);
   if (!Number.isFinite(n) || Math.abs(n) > LIMITS.numberAbsMax) return { error: 'number_invalid' };
   return { value: n === 0 ? 0 : n };
-}
-
-/** Same as readNumber, null when it is not accepted. */
-export function parseNumber(text: string): number | null {
-  const r = readNumber(text);
-  return 'value' in r ? r.value : null;
 }
 
 /**
