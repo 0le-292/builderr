@@ -179,21 +179,21 @@ function matches(text: string, webLinks: readonly Range[], names: LinkNames): Ma
   const { form, origin } = comparable(text);
   const words = wordsOf(form);
   const result: Match[] = [];
-  words.forEach(({ word, start }, i) => {
+  for (const [i, { word, start }] of words.entries()) {
     const genitive = word.endsWith('s') && names.wordCounts.has(word.slice(0, -1)) ? 1 : 0;
     const wordCount = Math.max(names.wordCounts.get(word) ?? 0, genitive);
-    const found = new Map<string, Match>();
+    if (wordCount === 0) continue;
+    const found: Match[] = [];
     const add = (formStart: number, formEnd: number, name: LinkName) => {
       const range: Range = { start: origin?.[formStart] ?? formStart, end: origin?.[formEnd] ?? formEnd };
-      const key = `${range.start}-${range.end}`;
-      const same = found.get(key);
+      const same = found.find((match) => match.start === range.start && match.end === range.end);
       if (same) {
         if (!same.names.includes(name)) same.names.push(name);
         return;
       }
       // Only what can be a Mention Text, or the linked text could not be saved anymore.
       if (webLinks.some((webLink) => overlap(webLink, range)) || !isMentionText(text.slice(range.start, range.end))) return;
-      found.set(key, { ...range, names: [name] });
+      found.push({ ...range, names: [name] });
     };
     for (let count = 1; count <= wordCount && i + count <= words.length; count++) {
       const { end } = words[i + count - 1]!;
@@ -211,8 +211,8 @@ function matches(text: string, webLinks: readonly Range[], names: LinkNames): Ma
         if (after === '' && from >= 0 && form.startsWith(before, from) && endOfWord(form, from, end) !== null) add(from, end, name);
       }
     }
-    result.push(...found.values());
-  });
+    result.push(...found);
+  }
   return result;
 }
 
