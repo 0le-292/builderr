@@ -3,7 +3,7 @@ import type { EntryDetail, WorldTime } from '../../../shared/api';
 import type { WorldDate } from '../../../shared/calendar';
 import { ageOf, isUncertainBoundary, type EntryTimeRules, type TimeBoundary, type TimeSpan } from '../../../shared/time-span';
 import { api, codeOf } from '../api/client';
-import { whenSaved } from '../editor/EntryEditor';
+import { whenSaved } from '../editor/text-saves';
 import { errorText, t } from '../i18n/i18n';
 import { formatTimeBoundary } from '../i18n/time-span';
 import { Button, Dialog } from '../ui/components';

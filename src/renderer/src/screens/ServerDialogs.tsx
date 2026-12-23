@@ -99,7 +99,7 @@ export function ServerAccountDialog({ servers, onUpdated, onClose }: {
   servers: ServerListing[]; onUpdated: () => void; onClose: () => void;
 }) {
   const [id, setId] = useState(servers[0]!.id);
-  const server = servers.find((item) => item.id === id) ?? servers[0]!;
+  const server = servers.find((item) => item.id === id)!;
   const [name, setName] = useState(server.account.writerName);
   const [error, setError] = useState<ErrorCode | null>(null);
   const [busy, setBusy] = useState(false);

@@ -3,6 +3,12 @@ export interface DiagramPoint {
   y: number;
 }
 
+/** The drawn size of a line's caption. */
+export interface LabelSize {
+  width: number;
+  height: number;
+}
+
 export interface DiagramViewport extends DiagramPoint {
   scale: number;
 }

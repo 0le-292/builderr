@@ -4,8 +4,6 @@
 
 import type { EntryNeighborhood, NetworkFilter, NetworkLine, NetworkEntry, NetworkRelationLine } from '../../../shared/api';
 
-export type { NetworkFilter };
-
 export interface VisibleNetwork {
   entries: NetworkEntry[];
   lines: NetworkLine[];
@@ -53,7 +51,8 @@ export function visibleNetwork(
   const reached = stepsFromRoot(rootId, shown);
   return {
     entries: [...entries.values()].filter((e) => reached.has(e.id)),
-    lines: shown.filter((l) => reached.has(l.sourceId) && reached.has(l.targetId)),
+    // A line that reaches one end reaches the other.
+    lines: shown.filter((l) => reached.has(l.sourceId)),
   };
 }
 

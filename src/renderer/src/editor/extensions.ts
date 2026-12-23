@@ -273,7 +273,7 @@ function popup<I, S>(Component: ComponentType<SuggestionProps<I, S> & RefAttribu
     return {
       onStart: (props: SuggestionProps<I, S>) => {
         renderer = new ReactRenderer<KeyHandler, SuggestionProps<I, S>>(Component, { props, editor: props.editor });
-        unmount = props.mount(renderer.element as HTMLElement);
+        unmount = props.mount(renderer.element);
       },
       onUpdate: (props: SuggestionProps<I, S>) => renderer?.updateProps(props),
       onKeyDown: ({ event }: { event: KeyboardEvent }) => renderer?.ref?.onKeyDown(event) ?? false,

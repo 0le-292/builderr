@@ -12,11 +12,11 @@ type UploadStatus =
   | { kind: 'failed'; error: ErrorCode }
   | { kind: 'finished'; world: WorldInfo };
 
+/** `servers`: only those that can be reached now. */
 export function UploadWorldDialog({ world, servers, onClose, onUploaded, onOpen }: {
   world: RecentWorld; servers: ServerListing[]; onClose: () => void; onUploaded: () => void; onOpen: (world: WorldInfo) => void;
 }) {
-  const [targets] = useState(() => servers.filter((server) => !server.problem
-    && (!world.moved || server.address === world.moved.address)));
+  const [targets] = useState(() => servers.filter((server) => !world.moved || server.address === world.moved.address));
   const [serverId, setServerId] = useState(targets[0]!.id);
   const [authors, setAuthors] = useState<{ id: string; name: string }[]>([]);
   const [accounts, setAccounts] = useState<AccountRef[]>([]);

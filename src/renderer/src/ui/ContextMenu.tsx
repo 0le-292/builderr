@@ -27,9 +27,6 @@ export interface MenuAction {
 }
 export type MenuEntry = MenuAction | 'separator';
 
-/** What is known about a right-click: where it was and what the text there allows. */
-export type { ContextInfo };
-
 type Build = (info: ContextInfo) => MenuEntry[];
 
 const requests = new WeakMap<Event, Build>();

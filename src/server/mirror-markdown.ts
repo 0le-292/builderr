@@ -79,7 +79,6 @@ export function renderWorld(db: WorldDb, world: WorldInfo, timestamp: string): M
   const options = new Map(lists.map(l => [l.id, l.options]));
   const active = entries.list();
   const byType = new Map(types.map(t => [t.id, t]));
-  const names = new Map(types.map(t => [t.id, typeLabel(t)]));
   const paths = new Map(active.map(e => {
     const base = byType.get(e.typeId)!.baseType;
     return [e.id, slug(en.types[base].many) + '/' + stem(e) + '.md'];
@@ -96,10 +95,11 @@ export function renderWorld(db: WorldDb, world: WorldInfo, timestamp: string): M
   };
   for (const entry of active) {
     const e = entries.get(entry.id);
-    const base = byType.get(e.typeId)!.baseType;
+    const type = byType.get(e.typeId)!;
+    const base = type.baseType;
     const timeKey = base === 'character' ? 'lifespan' : base === 'event' ? 'date' : 'existence';
     // The Canon Status tells the AI which Entries are only ideas or Discarded (spec M12). Discarded ones stay in the mirror.
-    const metadata = { id: e.id, name: e.name, type: names.get(e.typeId), base_type: en.types[base].one,
+    const metadata = { id: e.id, name: e.name, type: typeLabel(type), base_type: en.types[base].one,
       ...(world.canonStatusEnabled && { canon_status: e.canonStatus }), aliases: e.aliases, ...(e.timeSpan && { [timeKey]: span(e.timeSpan) }), last_edited: e.updatedAt, last_edited_by: e.updatedBy };
     const lines = ['---', ...Object.entries(metadata).map(([k, v]) => k + ': ' + JSON.stringify(v)), '---'];
     const connections = relations.connections(e.id, world.present);
@@ -141,7 +141,7 @@ export function renderWorld(db: WorldDb, world: WorldInfo, timestamp: string): M
   if (files.size !== active.length) throw new Error(en.serverCli.mirrorFailed);
   files.set('README.md', ['# ' + escape(world.name), '', '- ' + en.worldForm.presentLabel + ': ' + escape(formatWorldDateWithEra(world.present, world.eraSuffix)),
     '- ' + en.worldForm.eraSuffixLabel + ': ' + escape(world.eraSuffix), '- ' + labels.calendar, '- ' + labels.updated + ': ' + timestamp, '',
-    ...types.map(t => '- ' + escape(names.get(t.id)!) + ': ' + active.filter(e => e.typeId === t.id).length),
+    ...types.map(t => '- ' + escape(typeLabel(t)) + ': ' + active.filter(e => e.typeId === t.id).length),
     ...(world.canonStatusEnabled ? ['- ' + en.canonStatus.label + ': ' + CANON_STATUSES.map(canonStatus =>
       en.canonStatus[canonStatus] + ' ' + active.filter(e => e.canonStatus === canonStatus).length).join(' · '), '', labels.canonStatusNotice] : []),
     ''].join('\n'));

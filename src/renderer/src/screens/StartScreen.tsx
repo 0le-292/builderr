@@ -1,9 +1,9 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import type { AppState, RecentWorld, WorldInfo } from '../../../shared/api';
 import type { ServerListing } from '../../../shared/server-api';
 import { api, codeOf } from '../api/client';
 import { errorText, t } from '../i18n/i18n';
-import { Button, Icon, MenuItem, useDismiss, useScrollingClass } from '../ui/components';
+import { Button, Icon, MenuItem, useMenu, useScrollingClass } from '../ui/components';
 import { StartScreenUpdates } from './AppUpdates';
 import { AuthorDialog } from './AuthorScreens';
 import { CreateWorldDialog } from './CreateWorldDialog';
@@ -78,6 +78,11 @@ export function StartScreen({ state, initialError, onState, onOpened }: Props) {
     setServers((current) => current.map((entry) => entry === pending ? result : entry));
   };
 
+  const reload = () => {
+    setRefresh((n) => n + 1);
+    void api.appState().then(onState);
+  };
+
   const onServerChanged = () => {
     setDialog(null);
     setServers([]);
@@ -121,17 +126,16 @@ export function StartScreen({ state, initialError, onState, onOpened }: Props) {
               return <WorldRow key={world.path} name={world.name} available={world.available} open={() => open(() => api.openWorld(world.path))}
                 detail={world.moved ? t(world.moved.pending ? 'server.movePending' : 'server.movedTo', { server: world.moved.address })
                   : world.available ? world.path : `${t('start.folderMissing')} · ${world.path}`}
-                actions={(close) => <>
-                  {movable && <MenuItem onSelect={() => { close(); setUpload(world); }}>
+                actions={(pick) => <>
+                  {movable && <MenuItem onSelect={pick(() => setUpload(world))}>
                     {t(world.moved ? 'server.resume' : 'server.upload')}
                   </MenuItem>}
-                  {world.available && world.moved?.pending && <MenuItem onSelect={() => { close(); setCancelling(world); }}>
+                  {world.available && world.moved?.pending && <MenuItem onSelect={pick(() => setCancelling(world))}>
                     {t('server.cancelMove')}
                   </MenuItem>}
-                  <MenuItem onSelect={() => {
-                    close();
+                  <MenuItem onSelect={pick(() => {
                     void api.forgetRecent(world.path).then(onState, (err) => setError(errorText(codeOf(err))));
-                  }}>{t('start.removeFromList')}</MenuItem>
+                  })}>{t('start.removeFromList')}</MenuItem>
                 </>} />;
             })}
             {servers.flatMap((server) => server.worlds.map((world) => {
@@ -141,12 +145,9 @@ export function StartScreen({ state, initialError, onState, onOpened }: Props) {
                 open={() => open(() => api.openServerWorld(server.id, world.id))}
                 detail={t('server.onServer', { server: server.address, owner: world.owner.writerName })}
                 status={server.checking ? t('server.checking') : undefined}
-                actions={!available ? undefined : (close) => <>
-                  {window.wb && <MenuItem disabled={downloads.busy(id)} onSelect={() => { close(); void downloads.start(id, world.name); }}>{t('server.download')}</MenuItem>}
-                  {world.canManageMembers && <MenuItem onSelect={() => {
-                    close();
-                    setMembers({ id, name: world.name, serverId: server.id, address: server.address });
-                  }}>{t('server.members')}</MenuItem>}
+                actions={!available ? undefined : (pick) => <>
+                  {window.wb && <MenuItem disabled={downloads.busy(id)} onSelect={pick(() => void downloads.start(id, world.name))}>{t('server.download')}</MenuItem>}
+                  {world.canManageMembers && <MenuItem onSelect={pick(() => setMembers({ id, name: world.name, serverId: server.id, address: server.address }))}>{t('server.members')}</MenuItem>}
                 </>} />;
             }))}
           </ul>}
@@ -163,27 +164,18 @@ export function StartScreen({ state, initialError, onState, onOpened }: Props) {
     {dialog === 'account' && servers.length > 0 && <ServerAccountDialog servers={servers}
       onClose={() => setDialog(null)} onUpdated={onServerChanged} />}
     {upload && <UploadWorldDialog world={upload} servers={usable}
-      onClose={() => setUpload(null)} onOpen={onOpened} onUploaded={() => {
-        setRefresh((n) => n + 1);
-        void api.appState().then(onState);
-      }} />}
-    {cancelling && <CancelMoveDialog world={cancelling} onClose={() => setCancelling(null)}
-      onChanged={() => {
-        setRefresh((n) => n + 1);
-        void api.appState().then(onState);
-      }} />}
+      onClose={() => setUpload(null)} onOpen={onOpened} onUploaded={reload} />}
+    {cancelling && <CancelMoveDialog world={cancelling} onClose={() => setCancelling(null)} onChanged={reload} />}
     {members && <MembersDialog world={members} onClose={() => setMembers(null)} />}
   </div>;
 }
 
 function WorldRow({ name, detail, available, remote, status, actions, open }: {
   name: string; detail: string; available: boolean; remote?: boolean; status?: string; open: () => void;
-  actions?: (close: () => void) => ReactNode;
+  /** The items of the row's menu. `pick` closes the menu and does what the item stands for. */
+  actions?: (pick: (action: () => void) => () => void) => ReactNode;
 }) {
-  const [menu, setMenu] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
-  const close = () => setMenu(false);
-  useDismiss(ref, menu, close);
+  const { open: menuOpen, setOpen: setMenuOpen, ref, pick } = useMenu();
   const item = <>
     <span className="start-world-icon"><Icon name={remote ? 'server' : 'world'} /></span>
     <span className="start-world-text">
@@ -196,9 +188,9 @@ function WorldRow({ name, detail, available, remote, status, actions, open }: {
     {available ? <button type="button" className="start-world-open" onClick={open}
       aria-label={t('start.openRecent', { name })}>{item}</button> : <div className="start-world-open">{item}</div>}
     {actions && <div className="menu-anchor start-world-menu" ref={ref}>
-      <Button variant="ghost" size="sm" icon="more" iconOnly aria-haspopup="menu" aria-expanded={menu}
-        onClick={() => setMenu(!menu)}>{t('server.moreWorld', { name })}</Button>
-      {menu && <div role="menu" className="menu" aria-label={name}>{actions(close)}</div>}
+      <Button variant="ghost" size="sm" icon="more" iconOnly aria-haspopup="menu" aria-expanded={menuOpen}
+        onClick={() => setMenuOpen(!menuOpen)}>{t('server.moreWorld', { name })}</Button>
+      {menuOpen && <div role="menu" className="menu" aria-label={name}>{actions(pick)}</div>}
     </div>}
   </li>;
 }

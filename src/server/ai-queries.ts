@@ -69,7 +69,7 @@ export function queryWorld(db: WorldDb, world: WorldInfo, author: string, args: 
     }
     // The normal search index includes Mentions of trashed Entries. Match against the visible text.
     const affected = new Set((db.prepare(`
-      SELECT DISTINCT m.entry_id FROM mention m JOIN entry target ON target.id = m.target_id
+      SELECT m.entry_id FROM mention m JOIN entry target ON target.id = m.target_id
       WHERE target.trashed_at IS NOT NULL
     `).all() as Array<{ entry_id: string }>).map(row => row.entry_id));
     const { hits } = searchWorld(db, author, args.query ?? '', (id, plain) =>

@@ -14,6 +14,8 @@ export type LockEvent = Extract<LiveEvent, { type: 'lock' }>;
 const RECONNECT_MS = 3000;
 /** No heartbeat for this long: the connection is dead even if it still looks open. */
 const SILENCE_MS = LIVE_HEARTBEAT_MS * 2 + 5000;
+/** Changes of others arrive in bursts (one save per second while typing): reload at most this often. */
+export const LIVE_RELOAD_MS = 1000;
 
 const changeListeners = new Set<(event: ChangedEvent) => void>();
 const lockListeners = new Set<(event: LockEvent) => void>();

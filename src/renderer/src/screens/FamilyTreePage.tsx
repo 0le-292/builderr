@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { FAMILY_TREE_MAX_DEPTH, type EntrySummary, type WorldInfo } from '../../../shared/api';
 import type { TimeBoundary, TimeSpan } from '../../../shared/time-span';
 import { api } from '../api/client';
@@ -6,7 +6,7 @@ import { useDiagramView } from '../api/diagram-view';
 import { layoutTree, treeMeasures, type TreeStroke } from '../family-tree/layout';
 import { t } from '../i18n/i18n';
 import { formatTimeBoundary, formatTimeSpan, formatTimeSpanStart } from '../i18n/time-span';
-import { DepthControl, DiagramLegend, DiagramStage, useDiagramViewport } from '../ui/DiagramControls';
+import { DepthControl, DiagramLegend, DiagramStage, useDiagramViewport, useLabelSizes } from '../ui/DiagramControls';
 import type { DiagramViewport } from '../ui/diagram-zoom';
 import { Button, CertaintyLine, Icon, Toggle, TypeIcon, useScrollingClass } from '../ui/components';
 
@@ -28,22 +28,8 @@ export function FamilyTreePage({ world, root, revision, memory, onOpenEntry, onC
   const canvas = useScrollingClass<HTMLDivElement>();
   const stage = useRef<HTMLDivElement>(null);
   const [measures] = useState(() => treeMeasures(getComputedStyle(document.documentElement)));
-  const [labelWidths, setLabelWidths] = useState<ReadonlyMap<string, number>>(() => new Map());
-  const drawing = useMemo(() => tree && layoutTree(tree, measures, labelWidths), [tree, measures, labelWidths]);
-  // Measure the actual captions, including localized dates and certainty, at their intrinsic width.
-  useLayoutEffect(() => {
-    if (!stage.current) return;
-    const captions = stage.current.querySelectorAll<HTMLElement>('[data-line-caption]');
-    const measure = () => {
-      const widths = new Map([...captions].map((caption) => [caption.dataset.lineCaption!, Math.ceil(caption.getBoundingClientRect().width / caption.currentCSSZoom)]));
-      setLabelWidths((previous) => previous.size === widths.size
-        && [...widths].every(([id, width]) => previous.get(id) === width) ? previous : widths);
-    };
-    measure();
-    const observer = new ResizeObserver(measure);
-    for (const caption of captions) observer.observe(caption);
-    return () => observer.disconnect();
-  }, [tree, world.eraSuffix]);
+  const labelSizes = useLabelSizes(stage, tree);
+  const drawing = useMemo(() => tree && layoutTree(tree, measures, labelSizes), [tree, measures, labelSizes]);
 
   const { dragging, handlers } = useDiagramViewport({
     canvas, stage, center: drawing?.cards.get(root.id), cardHeight: measures.cardHeight,

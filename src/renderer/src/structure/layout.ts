@@ -1,9 +1,9 @@
 import type { StructureData, StructureEntry, StructureLine } from '../../../shared/api';
+import type { LabelSize } from '../ui/diagram-zoom';
 
 type Point = { x: number; y: number };
 type Measures = ReturnType<typeof structureMeasures>;
 type Card = Point & { level: number };
-export type StructureLabelSize = { width: number; height: number };
 
 export function structureMeasures(style: Pick<CSSStyleDeclaration, 'getPropertyValue'>) {
   const size = (name: string) => parseFloat(style.getPropertyValue(name));
@@ -21,7 +21,7 @@ export function structureMeasures(style: Pick<CSSStyleDeclaration, 'getPropertyV
 }
 
 export function layoutStructure(
-  { entryId, entries, lines }: StructureData, size: Measures, labelSizes: ReadonlyMap<string, StructureLabelSize>,
+  { entryId, entries, lines }: StructureData, size: Measures, labelSizes: ReadonlyMap<string, LabelSize>,
 ) {
   const rows = new Map<number, StructureEntry[]>();
   const related = new Map<string, Set<string>>();
@@ -151,7 +151,7 @@ type Route = ReturnType<typeof routeLines>[number];
 
 // Keep each caption on its own line. Pack captions that overlap horizontally
 // onto separate rows, then make room for those rows between the cards.
-function arrangeLabels(routes: Route[], sizes: ReadonlyMap<string, StructureLabelSize>, gap: number) {
+function arrangeLabels(routes: Route[], sizes: ReadonlyMap<string, LabelSize>, gap: number) {
   const labels = routes.flatMap(({ line, labelX, gapAfter }) => {
     const size = sizes.get(line.id);
     return size ? [{ id: line.id, gapAfter, left: labelX - size.width / 2, right: labelX + size.width / 2, height: size.height }] : [];
@@ -186,7 +186,7 @@ function arrangeLabels(routes: Route[], sizes: ReadonlyMap<string, StructureLabe
 
 // Reserve horizontal room for the text beside each vertical line. Crowded lines
 // fan out between card rows and return to their original ports below the captions.
-function labelColumns(routes: Route[], sizes: ReadonlyMap<string, StructureLabelSize>, gap: number) {
+function labelColumns(routes: Route[], sizes: ReadonlyMap<string, LabelSize>, gap: number) {
   const routesByGap = new Map<number, Route[]>();
   for (const route of routes) {
     if (route.sameRow) continue;

@@ -17,9 +17,6 @@ import { LinkCard, openWebLink } from './LinkCard';
 import { attachTextSave, detachTextSave, textSaveFor, type TextSave } from './text-saves';
 import { EditorWorldContext, type EditorWorld } from './world';
 
-// Saving lives in text-saves.ts (testable without React); these stay importable from here.
-export { hasUnsavedEntryText, onTextConflict, saveEntryText, whenSaved, type TextConflict } from './text-saves';
-
 interface Props {
   worldId: string;
   clipboardSourceId: string;
@@ -120,7 +117,7 @@ export function EntryEditor({ worldId, clipboardSourceId, entry, world, onSaved,
     session.onFailed = setFailed;
     // Its base is outdated: no more typing here until the page has loaded the Entry anew.
     session.onStale = () => {
-      editorRef.current?.setEditable(false);
+      editorRef.current.setEditable(false);
       onStaleRef.current?.();
     };
     if (session.stale) session.onStale();
@@ -144,7 +141,7 @@ export function EntryEditor({ worldId, clipboardSourceId, entry, world, onSaved,
         onContextMenu={(e) => {
           const link = (e.target as Element).closest('a.web-link');
           const href = link?.getAttribute('href');
-          if (!editor || !link || !href) return;
+          if (!link || !href) return;
           // A place inside the link, so Edit and Remove act on this link.
           const inside = editor.view.posAtDOM(link, 0) + 1;
           requestContextMenu(e, () => [
@@ -171,10 +168,10 @@ export function EntryEditor({ worldId, clipboardSourceId, entry, world, onSaved,
           onChange={(event) => {
             const file = event.currentTarget.files?.[0];
             event.currentTarget.value = '';
-            if (editor && file) insertInlineImage(editor, file);
+            if (file) insertInlineImage(editor, file);
           }} />
         <EditorContent editor={editor} />
-        {editor && <LinkCard editor={editor} frame={frame} />}
+        <LinkCard editor={editor} frame={frame} />
       </div>
       {imageError && <p className="entry-image-error text-ui" role="alert">{imageError}</p>}
       {failed && online && (

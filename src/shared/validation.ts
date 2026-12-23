@@ -134,7 +134,7 @@ export function normalizeFieldValue(
       return typeof value === 'boolean' ? { value } : { error: 'field_value_invalid' };
     case 'choice': {
       if (!Array.isArray(value) || !value.every((v) => typeof v === 'string')) return { error: 'field_value_invalid' };
-      const ids = [...new Set(value as string[])];
+      const ids = [...new Set(value)];
       if (!def.multiple && ids.length > 1) return { error: 'field_value_invalid' };
       if (ids.some((id) => !optionIds.has(id))) return { error: 'option_not_found' };
       return { value: ids.length === 0 ? null : ids };

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { Certainty, EntryNeighborhood, NetworkLine } from '../src/shared/api';
-import { foldLevel, shownLevel, unfoldLevel, visibleNetwork, type NetworkFilter } from '../src/renderer/src/network/graph';
+import type { Certainty, EntryNeighborhood, NetworkFilter, NetworkLine } from '../src/shared/api';
+import { foldLevel, shownLevel, unfoldLevel, visibleNetwork } from '../src/renderer/src/network/graph';
 
 const entry = (name: string) => ({ id: name, typeId: 'character', name });
 const rel = (id: string, typeId: string, sourceId: string, targetId: string, certainty: Certainty = 'confirmed', appliesAtPresent = true): NetworkLine =>

@@ -13,8 +13,8 @@ import type { MapDetail, RemovedMap } from '../../../shared/maps';
 import { saveBeforeClose } from '../api/before-close';
 import { api, codeOf } from '../api/client';
 import { holdsLock, syncStatus, useConnection } from '../api/connection';
-import { onLiveChange, onLockChange, onReconnect, releaseOwnLocks, startLive } from '../api/live';
-import { onTextConflict, saveEntryText, whenSaved } from '../editor/EntryEditor';
+import { LIVE_RELOAD_MS, onLiveChange, onLockChange, onReconnect, releaseOwnLocks, startLive } from '../api/live';
+import { onTextConflict, saveEntryText, whenSaved } from '../editor/text-saves';
 import { plainText } from '../../../shared/text';
 import type { LiveScope } from '../../../shared/server-api';
 import { hasClosedSaveFailure, saveAllEditors, subscribeToSavers } from '../editor/saver';
@@ -73,8 +73,6 @@ const isAboutEntry = (place: Place): place is Extract<Place, { kind: 'network' |
   place.kind === 'network' || place.kind === 'family-tree' || place.kind === 'structure';
 
 const TOAST_MS = 8000;
-/** Changes of others arrive in bursts (one save per second while typing): reload at most this often. */
-const LIVE_RELOAD_MS = 1000;
 
 export function WorldShell({ world, authorName, layout: savedLayout, appearance, onAppearance, dashboard, onWorld, onSwitchWorld, onOpenMoved }: Props) {
   const readOnly = !!world.moved;

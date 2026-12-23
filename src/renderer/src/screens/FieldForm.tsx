@@ -11,6 +11,7 @@ import { checkLabel, checkUnit, relationOtherTypes, sameName } from '../../../sh
 import { api, codeOf, detailsOf } from '../api/client';
 import { errorText, relationLabel, t } from '../i18n/i18n';
 import { Button, Checkbox, Input } from '../ui/components';
+import { focusLastInput, TextRows } from '../ui/TextRows';
 
 interface Props {
   worldId: string;
@@ -223,21 +224,13 @@ function OptionDrafts({ options, onChange }: { options: string[]; onChange: (opt
   return (
     <div className="wb-field" ref={listRef}>
       <span className="wb-field-label text-label">{t('fieldForm.optionsLabel')}</span>
-      {options.map((o, i) => (
-        <div className="alias-row" key={i}>
-          <Input
-            size="sm"
-            className="form-grow"
-            value={o}
-            placeholder={t('fieldForm.optionPlaceholder')}
-            aria-label={t('fieldForm.optionsLabel')}
-            onChange={(e) => onChange(options.map((x, j) => (j === i ? e.target.value : x)))}
-          />
-          <Button variant="ghost" size="sm" iconOnly icon="x" onClick={() => onChange(options.filter((_, j) => j !== i))}>
-            {t('fieldForm.removeOption', { name: o || t('fieldForm.optionPlaceholder') })}
-          </Button>
-        </div>
-      ))}
+      <TextRows
+        values={options}
+        label={t('fieldForm.optionsLabel')}
+        placeholder={t('fieldForm.optionPlaceholder')}
+        removeLabel={(name) => t('fieldForm.removeOption', { name })}
+        onChange={onChange}
+      />
       <div>
         <Button
           variant="ghost"
@@ -245,10 +238,7 @@ function OptionDrafts({ options, onChange }: { options: string[]; onChange: (opt
           icon="plus"
           onClick={() => {
             onChange([...options, '']);
-            requestAnimationFrame(() => {
-              const inputs = listRef.current?.querySelectorAll('input');
-              inputs?.[inputs.length - 1]?.focus();
-            });
+            focusLastInput(listRef);
           }}
         >
           {t('fieldForm.addOption')}

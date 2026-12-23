@@ -7,11 +7,11 @@
 // The line style shows the Certainty only; the label appears when the mouse is over a line.
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
-import { STRUCTURE_RELATION_GROUPS, type EntryNeighborhood, type EntryTypeInfo, type NetworkLine, type NetworkView, type WorldRelationTypes } from '../../../shared/api';
+import { STRUCTURE_RELATION_GROUPS, type EntryNeighborhood, type EntryTypeInfo, type NetworkFilter, type NetworkLine, type NetworkView, type WorldRelationTypes } from '../../../shared/api';
 import { saveBeforeClose } from '../api/before-close';
 import { api, codeOf } from '../api/client';
 import { errorText, relationGroupLabel, relationLabel, t, typeLabel } from '../i18n/i18n';
-import { foldLevel, lineKey, shownLevel, unfoldLevel, visibleNetwork, type NetworkFilter } from '../network/graph';
+import { foldLevel, lineKey, shownLevel, unfoldLevel, visibleNetwork } from '../network/graph';
 import { NetworkLayout, type LayoutLine, type LayoutPoint } from '../network/layout';
 import { Button, CertaintyLine, MenuItem, Toggle, TypeIcon, useMenu } from '../ui/components';
 
@@ -656,7 +656,7 @@ function LoadedNetwork({ worldId, rootId, types, memory, revision, onOpenEntry }
                 return (
                   <g key={key} className={`${className}${active ? ' is-active' : ''}`} data-line={key}>
                     <path className="network-line" d={d} />
-                    {directed && metrics && <path className="network-arrow" d={arrowHead(shape.control, shape.end, metrics.arrow)} />}
+                    {directed && <path className="network-arrow" d={arrowHead(shape.control, shape.end, metrics.arrow)} />}
                     <path
                       className="network-hit"
                       d={d}

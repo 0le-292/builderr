@@ -137,7 +137,7 @@ export function worldContentRoutes({ worlds, authorId, views, familySession }: W
   app.get(`${dashboardPath}/recently-edited`, (c) => {
     const after = dashboardAfter(c);
     if (after === null || (after && (!/^\d+$/.test(after.id) || !Number.isSafeInteger(Number(after.id))))) return fail(c, 'invalid_input');
-    return c.json(recentlyEdited(worlds.db(c.req.param('id')!), after));
+    return c.json(recentlyEdited(worlds.db(c.req.param('id')), after));
   });
   app.get(`${dashboardPath}/activity-calendar`, (c) => {
     const monthsQuery = c.req.query('months') ?? String(DASHBOARD_DEFAULTS.calendarMonths);
@@ -150,23 +150,23 @@ export function worldContentRoutes({ worlds, authorId, views, familySession }: W
       if (error instanceof RangeError) return fail(c, 'invalid_input');
       throw error;
     }
-    return c.json(activityCalendar(worlds.db(c.req.param('id')!), months, localDate));
+    return c.json(activityCalendar(worlds.db(c.req.param('id')), months, localDate));
   });
-  app.get(`${dashboardPath}/counts`, (c) => c.json(dashboardCounts(worlds.db(c.req.param('id')!))));
+  app.get(`${dashboardPath}/counts`, (c) => c.json(dashboardCounts(worlds.db(c.req.param('id')))));
   app.get(`${dashboardPath}/needs-work`, (c) => {
     const after = dashboardAfter(c);
     if (after === null) return fail(c, 'invalid_input');
-    return c.json(needsWork(worlds.db(c.req.param('id')!), after));
+    return c.json(needsWork(worlds.db(c.req.param('id')), after));
   });
   app.get(`${dashboardPath}/not-canon-yet`, (c) => {
     const after = dashboardAfter(c);
     if (after === null) return fail(c, 'invalid_input');
-    return c.json(notCanonYet(worlds.db(c.req.param('id')!), after));
+    return c.json(notCanonYet(worlds.db(c.req.param('id')), after));
   });
 
   app.post('/api/worlds/:id/entries', async (c) => {
     const body = await readJson(c);
-    if (typeof body?.typeId !== 'string' || typeof body?.name !== 'string') return fail(c, 'invalid_input');
+    if (typeof body?.typeId !== 'string' || typeof body.name !== 'string') return fail(c, 'invalid_input');
     const input: CreateEntryInput = { typeId: body.typeId, name: body.name };
     return c.json(entries(c).create(input), 201);
   });
@@ -289,7 +289,7 @@ export function worldContentRoutes({ worlds, authorId, views, familySession }: W
   // --- Settings: own types, Templates, choice lists (M1.3) -----------------------------
   app.post('/api/worlds/:id/types', async (c) => {
     const body = await readJson(c);
-    if (typeof body?.name !== 'string' || !(BASE_TYPES as readonly unknown[]).includes(body?.baseType)) return fail(c, 'invalid_input');
+    if (typeof body?.name !== 'string' || !(BASE_TYPES as readonly unknown[]).includes(body.baseType)) return fail(c, 'invalid_input');
     const { name, baseType } = body;
     return typesAfter(c, (t) => t.createType({ name, baseType: baseType as BaseType }), 201);
   });
@@ -564,7 +564,7 @@ function asEntryPatch(b: Record<string, unknown> | null): UpdateEntryInput | nul
   }
   if (b.aliases !== undefined) {
     if (!Array.isArray(b.aliases) || !b.aliases.every((a) => typeof a === 'string')) return null;
-    patch.aliases = b.aliases as string[];
+    patch.aliases = b.aliases;
   }
   return patch;
 }
@@ -587,7 +587,7 @@ function asNewField(b: Record<string, unknown> | null): NewFieldInput | null {
   }
   if (b.options !== undefined) {
     if (!Array.isArray(b.options) || !b.options.every((o) => typeof o === 'string')) return null;
-    input.options = b.options as string[];
+    input.options = b.options;
   }
   return input;
 }
@@ -692,5 +692,5 @@ function asRelationPatch(b: Record<string, unknown> | null): UpdateRelationInput
 
 function asIdList(b: Record<string, unknown> | null): string[] | null {
   const ids = b?.ids;
-  return Array.isArray(ids) && ids.every((x) => typeof x === 'string') ? (ids as string[]) : null;
+  return Array.isArray(ids) && ids.every((x) => typeof x === 'string') ? ids : null;
 }

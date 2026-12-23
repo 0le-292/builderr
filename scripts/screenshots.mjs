@@ -2749,7 +2749,7 @@ async function previousScreenshots() {
         const box = label.getBoundingClientRect();
         const x = box.left - origin.left - gap;
         const y = (box.top + box.bottom) / 2 - origin.top;
-        const points = paths.get(label.dataset.relationId);
+        const points = paths.get(label.dataset.lineCaption);
         return points?.slice(1).some((end, index) => {
           const start = points[index];
           return start.x === end.x && Math.abs(x - start.x) < 1
