@@ -303,6 +303,15 @@ describe('text written without a connection', () => {
     const last = db.prepare('SELECT doc, author FROM entry_revision ORDER BY id DESC LIMIT 1').get() as { doc: string; author: string };
     expect([JSON.parse(last.doc), last.author]).toEqual([text('Online. Offline.'), p.tarinAccount.id]);
     expect(p.live.holder(p.world.id, p.entry.id)).toBeNull();
+
+    // Tarin writes on right away: the kept text stays a Revision of its own, further saves share a new one.
+    for (const words of ['Mara rewrote it. Tarin', 'Mara rewrote it. Tarin writes on.']) {
+      expect((await p.tarin.call('PUT', `/entries/${p.entry.id}/text`, { text: text(words) })).status).toBe(200);
+    }
+    const all = db.prepare('SELECT doc FROM entry_revision ORDER BY id').all() as Array<{ doc: string }>;
+    expect(all.map((r) => JSON.parse(r.doc))).toEqual(
+      ['Online.', 'Mara rewrote it.', 'Online. Offline.', 'Mara rewrote it. Tarin writes on.'].map(text),
+    );
   });
 });
 
