@@ -101,7 +101,7 @@ it('renders all active Kethra entries in under a second, including page details'
     const start = performance.now();
     const { files } = renderWorld(db, world, 'now');
     expect(performance.now() - start).toBeLessThan(1000);
-    expect(files.size).toBe(72);
+    expect(files.size).toBe(73);
     expect(files.get('README.md')).toContain('Character: 29');
     expect(files.get('README.md')).toMatch(/Present: \d+ GZ/);
     const past = renderWorld(db, { ...world, present: { value: 1584000000000, granularity: 'year' } }, 'now');
@@ -160,7 +160,7 @@ it('initializes, retries a moved branch once, skips unchanged runs and removes s
   expect(lines.join(' ')).toContain('Kethra Reach · ' + id + ' · mirrored');
   expect(git.files.has('.builderr-mirror')).toBe(true);
   expect(git.messages).toHaveLength(2);
-  expect(git.messages[1]).toContain('Kethra Reach: 0 changed, 71 added, 0 removed');
+  expect(git.messages[1]).toContain('Kethra Reach: 0 changed, 72 added, 0 removed');
   await run();
   expect(git.messages).toHaveLength(2);
   const edit = (sql: string) => {
@@ -188,7 +188,7 @@ it('initializes, retries a moved branch once, skips unchanged runs and removes s
   await run();
   expect(git.files.size).toBe(2);
   expect(lines.join(' ')).toContain('AI Access off');
-  expect(git.messages.at(-1)).toContain('Kethra Reach: 0 changed, 0 added, 71 removed');
+  expect(git.messages.at(-1)).toContain('Kethra Reach: 0 changed, 0 added, 72 removed');
 });
 
 it('ignores only the timestamp, honors a custom branch and stops after two conflicts', async () => {
