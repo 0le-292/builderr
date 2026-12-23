@@ -161,12 +161,10 @@
     "cancel": "Cancel"
   },
   "worldSettings": {
-    "title": "World settings",
     "folderLabel": "Folder",
     "showFolder": "Show folder",
     "folderHint": "Renaming the world keeps its folder name",
-    "save": "Save changes",
-    "cancel": "Cancel"
+    "save": "Save changes"
   },
   "worldMenu": {
     "settings": "Settings",
@@ -834,8 +832,7 @@
     "editOptions": "Edit options",
     "moveUp": "Move {name} up",
     "moveDown": "Move {name} down",
-    "save": "Save",
-    "cancel": "Cancel"
+    "save": "Save"
   },
   "ai": {
     "title": "AI Access",

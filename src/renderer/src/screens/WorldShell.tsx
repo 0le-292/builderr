@@ -7,7 +7,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, use
 import { createPortal } from 'react-dom';
 import type { AppearancePreferences } from '../../../shared/accent-colors';
 import { filterAfterModeChange } from '../../../shared/canon-lists';
-import type { CanonStatus, EntryDetail, EntrySummary, EntryTypeInfo, LayoutPrefs, PlaceTreeEntry, RelationInfo, TrashedEntry, WorldInfo, WorldTypes } from '../../../shared/api';
+import type { CanonStatus, EntryDetail, EntrySummary, LayoutPrefs, PlaceTreeEntry, RelationInfo, TrashedEntry, WorldInfo, WorldTypes } from '../../../shared/api';
 import { IMAGE_MEDIA_TYPES, isStructureType } from '../../../shared/api';
 import type { MapDetail, RemovedMap } from '../../../shared/maps';
 import { saveBeforeClose } from '../api/before-close';
@@ -17,7 +17,7 @@ import { onLiveChange, onLockChange, onReconnect, releaseOwnLocks, startLive } f
 import { onTextConflict, saveEntryText, whenSaved } from '../editor/EntryEditor';
 import { plainText } from '../../../shared/text';
 import type { LiveScope } from '../../../shared/server-api';
-import { hasClosedSaveFailure, saveAllEditors, subscribeToClosedSaveFailures } from '../editor/saver';
+import { hasClosedSaveFailure, saveAllEditors, subscribeToSavers } from '../editor/saver';
 import { errorText, t } from '../i18n/i18n';
 import { NavHistory, type Place } from '../navigation/history';
 import type { DiagramViewport } from '../ui/diagram-zoom';
@@ -27,7 +27,7 @@ import { isTextTarget, requestContextMenu, type MenuEntry } from '../ui/ContextM
 import { AtlasPage, type MarkerUndo } from './AtlasPage';
 import { firstMap, markerToShow } from '../atlas/layout';
 import { DashboardPage, type DashboardSettings } from './DashboardPage';
-import { EntryPage } from './EntryPage';
+import { EntryPage, type OutsideEdit } from './EntryPage';
 import type { FamilyRename, FamilyRenameResult } from '../../../shared/family-name';
 import { FamilyRenameDialog, familyRenameNotice, type FamilyProposal } from './FamilyRenameDialog';
 import { FamilyTreePage } from './FamilyTreePage';
@@ -66,8 +66,11 @@ type UndoNotice =
   | { kind: 'relation'; relation: RelationInfo; name: string }
   | { kind: 'image'; entryId: string; imageId: string };
 
-type SpecialView = Extract<Place, { kind: 'family-tree' | 'structure' | 'atlas' }>;
-type TrashView = Extract<Place, { kind: 'trash' | 'trashed-entry' }>;
+/** A page shown in place of the open Entry or the Dashboard. */
+type View = Exclude<Place, { kind: 'entry' | 'dashboard' }>;
+/** These pages are about an Entry outside the Trash and cannot be shown without it. */
+const isAboutEntry = (place: Place): place is Extract<Place, { kind: 'network' | 'family-tree' | 'structure' }> =>
+  place.kind === 'network' || place.kind === 'family-tree' || place.kind === 'structure';
 
 const TOAST_MS = 8000;
 /** Changes of others arrive in bursts (one save per second while typing): reload at most this often. */
@@ -96,15 +99,16 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
   const layoutWrite = useRef(Promise.resolve());
   const [placeTree, setPlaceTree] = useState<PlaceTreeEntry[]>([]);
   const [sidebarPlaces, setSidebarPlaces] = useState<PlaceTreeEntry[]>([]);
-  const [canonEdit, setCanonEdit] = useState<Pick<EntryDetail, 'id' | 'canonStatus' | 'updatedAt' | 'updatedBy'>>();
+  const [outsideEdit, setOutsideEdit] = useState<OutsideEdit>();
   const [canonBusy, setCanonBusy] = useState(false);
   const canonLists = world.canonStatusEnabled ? appearance : null;
   const canonWork = useRef<Promise<void> | null>(null);
   const [entryToReveal, setEntryToReveal] = useState<{ id: string } | null>(null);
   const [writing, setWriting] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
-  const [settingsOpen, setSettingsOpen] = useState(false);
-  const [trashView, setTrashView] = useState<TrashView | null>(null);
+  const [view, setView] = useState<View | null>(null);
+  /** The search page the settings were opened from. Closing them returns to it. */
+  const searchBelowSettings = useRef<View | null>(null);
   const [trash, setTrash] = useState<TrashedEntry[] | null>(null);
   const [trashRevision, setTrashRevision] = useState(0);
   const [trashLoadError, setTrashLoadError] = useState<string | null>(null);
@@ -119,11 +123,10 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
   const fromEditor = useRef<((created: EntrySummary | null) => void) | null>(null);
   const [familyProposal, setFamilyProposal] = useState<FamilyProposal | null>(null);
   const closeFamilyDialog = useCallback(() => setFamilyProposal(null), []);
-  const [nameEdit, setNameEdit] = useState<FamilyRenameResult['changed'][number]>();
   const [undoNotice, setUndoNotice] = useState<UndoNotice | null>(null);
   const [undoError, setUndoError] = useState<string | null>(null);
   const [undoBusy, setUndoBusy] = useState(false);
-  const closedSaveFailed = useSyncExternalStore(subscribeToClosedSaveFailures, hasClosedSaveFailure);
+  const closedSaveFailed = useSyncExternalStore(subscribeToSavers, hasClosedSaveFailure);
   const [retryingSave, setRetryingSave] = useState(false);
   const [switchingWorld, setSwitchingWorld] = useState(false);
   const imageInput = useRef<HTMLInputElement>(null);
@@ -133,25 +136,15 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
   const [mapBusy, setMapBusy] = useState(false);
   const [imageOperation, setImageOperation] = useState<{ id: string; uploading: boolean } | null>(null);
   const [imageError, setImageError] = useState<{ id: string; text: string } | null>(null);
-  const [imageEdit, setImageEdit] = useState<Pick<EntryDetail, 'id' | 'updatedAt' | 'updatedBy'>>();
   const [connectionsRevision, setConnectionsRevision] = useState(0);
   const [editRevision, setEditRevision] = useState(0);
   const [switcherOpen, setSwitcherOpen] = useState<'search' | 'family-tree' | 'structure' | null>(null);
-  /** The search page is open while this is set. */
-  const [searchOpen, setSearchOpen] = useState(false);
-  /** The words of the search page, kept when an Entry is opened from it. */
-  const [searchQuery, setSearchQuery] = useState('');
-  /** The Network of this Entry is shown while this is set. */
-  const [networkId, setNetworkId] = useState<string | null>(null);
   const lastMap = useRef<string | null>(null);
   const mapNavigation = useRef(0);
   const [atlasHighlightRevision, setAtlasHighlightRevision] = useState(0);
-  const [specialView, setSpecialView] = useState<SpecialView | null>(null);
   /** Unfolded nodes, filters and arrangement per Network, so Back returns to it as it was. Not stored. */
   const networkMemory = useRef(new Map<string, NetworkMemory>());
   const diagramMemory = useRef(new Map<string, DiagramViewport>());
-  /** The Timeline is shown while this is set, with the Entry to highlight (or null). */
-  const [timeline, setTimeline] = useState<{ highlight: string | null } | null>(null);
   /** Collapsed groups and zoom of the Timeline, so Back returns to it as it was. Not stored. */
   const timelineMemory = useRef(newTimelineMemory());
   const contentRef = useScrollingClass<HTMLDivElement>();
@@ -283,7 +276,6 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
 
   const types = catalog.types;
   const typeById = useMemo(() => new Map(types.map((ty) => [ty.id, ty])), [types]);
-  /** Only Characters, Events, Organizations and States have a time of their own (ADR 0007). */
   const selected = entries?.find((e) => e.id === selectedId) ?? null;
 
   const changeLayout = useCallback((patch: Partial<LayoutPrefs>) => {
@@ -301,9 +293,10 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
       changeLayout({ sidebarCanonStatuses: filterAfterModeChange(stored, patch.discardedEntriesInLists) });
     }
   };
-  useEffect(() => saveBeforeClose(async () => {
-    await Promise.all([layoutWrite.current, imageWork.current, mapWork.current?.catch(() => undefined), canonWork.current]);
-  }), []);
+  const finishWrites = useCallback(() => Promise.all([
+    layoutWrite.current, imageWork.current, mapWork.current?.catch(() => undefined), canonWork.current,
+  ]), []);
+  useEffect(() => saveBeforeClose(finishWrites), [finishWrites]);
   // Closing the window ends this program's Edit Locks, after the last words are saved.
   useEffect(() => (remote ? saveBeforeClose(async () => {
     if (await saveAllEditors()) await releaseOwnLocks();
@@ -314,6 +307,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
       .map(({ id, name, canonStatus }) => [id, name, canonStatus]).sort(),
   ), [entries, typeById]);
 
+  const settingsOpen = view?.kind === 'settings';
   useEffect(() => {
     if (settingsOpen) return;
     let active = true;
@@ -349,12 +343,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
     (id: string, typeId?: string) => {
       setSelectedId(id);
       setEntryToReveal({ id });
-      setSettingsOpen(false);
-      setTrashView(null);
-      setSearchOpen(false);
-      setNetworkId(null);
-      setSpecialView(null);
-      setTimeline(null);
+      setView(null);
       const ty = typeId ?? entries?.find((e) => e.id === id)?.typeId;
       if (ty && ty !== 'place') setExpanded((s) => (s.has(ty) ? s : new Set(s).add(ty)));
     },
@@ -370,9 +359,11 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
     setEditRevision((revision) => revision + 1);
   }, []);
 
-  const applyImage = (entry: EntryDetail) => {
+  /** Takes over an Entry changed outside its page, also on the page if it is open. */
+  const applyOutsideEdit = (entry: EntryDetail) => {
     upsert(entry);
-    setImageEdit({ id: entry.id, updatedAt: entry.updatedAt, updatedBy: entry.updatedBy });
+    const { id, updatedAt, updatedBy, favorite, entryImageId, canonStatus } = entry;
+    setOutsideEdit({ id, updatedAt, updatedBy, favorite, entryImageId, canonStatus });
   };
 
   const changeImage = (entry: EntrySummary, file?: File) => {
@@ -383,7 +374,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
     imageWork.current = (async () => {
       try {
         const image = file ? await api.uploadImage(world.id, file) : null;
-        applyImage(await api.setEntryImage(world.id, entry.id, image?.id ?? null, previous));
+        applyOutsideEdit(await api.setEntryImage(world.id, entry.id, image?.id ?? null, previous));
         if (!file && previous) {
           setUndoError(null);
           setUndoNotice({ kind: 'image', entryId: entry.id, imageId: previous });
@@ -419,8 +410,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
       }
       setSelectedId((current) => current === id ? null : current);
       if (selectedId === id) setWriting(false);
-      setNetworkId((current) => current === id ? null : current);
-      setSpecialView((current) => current?.id === id ? null : current);
+      setView((current) => current && 'id' in current && current.id === id ? null : current);
       setConnectionsRevision((n) => n + 1);
       refreshTrash();
       setUndoError(null);
@@ -432,7 +422,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
 
   const removeFromTrash = (id: string | null) => {
     setTrash((list) => list?.filter((entry) => id !== null && entry.id !== id) ?? null);
-    setTrashView((view) => view?.kind === 'trashed-entry' && (id === null || view.id === id) ? { kind: 'trash' } : view);
+    setView((view) => view?.kind === 'trashed-entry' && (id === null || view.id === id) ? { kind: 'trash' } : view);
     setUndoNotice((notice) => notice?.kind === 'entry' && (id === null || notice.entry.id === id) ? null : notice);
   };
 
@@ -504,28 +494,15 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
     return fresh;
   };
 
-  const openNetwork = useCallback((id: string) => {
-    setNetworkId(id);
-    setSpecialView(null);
-    setTimeline(null);
-    setSettingsOpen(false);
-    setTrashView(null);
-    setSearchOpen(false);
-    setWriting(false);
-  }, []);
-
-  const openSpecialView = useCallback((view: SpecialView) => {
-    setSpecialView(view);
-    setNetworkId(null);
-    setTimeline(null);
-    setSettingsOpen(false);
-    setTrashView(null);
-    setSearchOpen(false);
+  const openView = useCallback((next: View) => {
+    setView(next);
     setSwitcherOpen(null);
     setWriting(false);
   }, []);
-
-  const openMap = useCallback((id: string) => openSpecialView({ kind: 'atlas', id }), [openSpecialView]);
+  const openNetwork = useCallback((id: string) => openView({ kind: 'network', id }), [openView]);
+  const openMap = useCallback((id: string) => openView({ kind: 'atlas', id }), [openView]);
+  /** The Timeline, optionally highlighting an Entry ("Show on timeline"). */
+  const openTimeline = useCallback((highlight: string | null) => openView({ kind: 'timeline', highlight }), [openView]);
   const mapSeen = useCallback((id: string) => { lastMap.current = id; }, []);
 
   const showOnMap = async (entryId: string) => {
@@ -541,7 +518,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
         if (origin?.kind === 'atlas' && origin.id === target.mapPlaceId && origin.highlight === target.markerId) {
           setAtlasHighlightRevision(revision => revision + 1);
         }
-        openSpecialView({ kind: 'atlas', id: target.mapPlaceId, highlight: target.markerId });
+        openView({ kind: 'atlas', id: target.mapPlaceId, highlight: target.markerId });
       } else setLiveToast(t('atlas.notOnAnyMap'));
     } catch (err) {
       if (current()) setLiveToast(errorText(codeOf(err)));
@@ -556,24 +533,13 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
       const [maps, tree] = await Promise.all([api.maps(world.id), api.placeTree(world.id)]);
       if (!current()) return;
       const id = maps.find(map => map.placeId === lastMap.current)?.placeId ?? firstMap(maps, tree);
-      if (origin?.kind !== 'atlas' || origin.id !== id) openSpecialView({ kind: 'atlas', id });
+      if (origin?.kind !== 'atlas' || origin.id !== id) openView({ kind: 'atlas', id });
     } catch (err) {
       if (current()) setLiveToast(errorText(codeOf(err)));
     }
   };
 
-  /** The Timeline, optionally highlighting an Entry ("Show on timeline"). */
-  const openTimeline = useCallback((highlight: string | null) => {
-    setTimeline({ highlight });
-    setNetworkId(null);
-    setSpecialView(null);
-    setSettingsOpen(false);
-    setTrashView(null);
-    setSearchOpen(false);
-    setWriting(false);
-  }, []);
-
-  const setFavorite = async (id: string, favorite: boolean) => upsert(await api.setFavorite(world.id, id, favorite));
+  const setFavorite = async (id: string, favorite: boolean) => applyOutsideEdit(await api.setFavorite(world.id, id, favorite));
 
   const connectionsChanged = () => {
     setConnectionsRevision((n) => n + 1);
@@ -611,10 +577,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
 
   const saveCanonStatus = async (id: string, next: CanonStatus, expected: CanonStatus) => {
     await whenSaved(world.id, id);
-    const result = await editWithLock(id, () => api.setCanonStatus(world.id, id, next, expected));
-    upsert(result);
-    const { canonStatus, updatedAt, updatedBy } = result;
-    setCanonEdit({ id, canonStatus, updatedAt, updatedBy });
+    applyOutsideEdit(await editWithLock(id, () => api.setCanonStatus(world.id, id, next, expected)));
     setConnectionsRevision((n) => n + 1);
     timelineMemory.current.view = null;
   };
@@ -674,7 +637,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
       const edit = edits.get(e.id);
       return edit ? { ...e, name: edit.name, updatedAt: edit.updatedAt } : e;
     }) ?? null);
-    setNameEdit(edits.get(selectedRef.current ?? ''));
+    setOutsideEdit((current) => edits.get(selectedRef.current ?? '') ?? current);
     setConnectionsRevision((n) => n + 1);
     setEditRevision((n) => n + 1);
   };
@@ -702,7 +665,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
       } else if (undoNotice.kind === 'canon-status') {
         await runCanonStatusWrite(undoNotice.entryId, undoNotice.previous, undoNotice.current);
       } else if (undoNotice.kind === 'image') {
-        applyImage(await api.setEntryImage(world.id, undoNotice.entryId, undoNotice.imageId, null));
+        applyOutsideEdit(await api.setEntryImage(world.id, undoNotice.entryId, undoNotice.imageId, null));
       } else {
         await api.restoreRelation(world.id, undoNotice.relation);
         connectionsChanged();
@@ -715,24 +678,12 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
     }
   };
 
-  const networkEntry = networkId ? (entries?.find((e) => e.id === networkId) ?? null) : null;
-  const specialViewEntry = specialView ? entries?.find((e) => e.id === specialView.id) : undefined;
+  const viewEntry = view && isAboutEntry(view) ? entries?.find((e) => e.id === view.id) : undefined;
 
   // The page shown right now, as the history sees it. Every change the author makes is a step;
   // Back/Forward move the history first, so the page they show is no new step.
-  const place: Place = trashView ?? (settingsOpen
-    ? { kind: 'settings' }
-    : searchOpen
-      ? { kind: 'search', query: searchQuery }
-      : networkEntry
-        ? { kind: 'network', id: networkEntry.id }
-        : specialView && (specialViewEntry || specialView.kind === 'atlas')
-        ? specialView
-        : timeline
-        ? { kind: 'timeline', highlight: timeline.highlight }
-        : selected
-        ? { kind: 'entry', id: selected.id }
-        : { kind: 'dashboard' });
+  const place: Place = view && (viewEntry || !isAboutEntry(view)) ? view
+    : selected ? { kind: 'entry', id: selected.id } : { kind: 'dashboard' };
   const placeKey = JSON.stringify(place);
   const selectedPlaceId = place.kind === 'entry' && selected && typeById.get(selected.typeId)?.baseType === 'place'
     ? selected.id : null;
@@ -756,7 +707,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
   const gone = useCallback(
     (p: Place) => p.kind === 'trashed-entry'
       ? !!trash && !trash.some((e) => e.id === p.id)
-      : (p.kind === 'entry' || (p.kind === 'atlas' && !!p.id) || p.kind === 'network' || p.kind === 'family-tree' || p.kind === 'structure') && !!entries && !entries.some((e) => e.id === p.id),
+      : 'id' in p && !!p.id && !!entries && !entries.some((e) => e.id === p.id),
     [entries, trash],
   );
 
@@ -769,26 +720,15 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
   const show = useCallback(
     (p: Place) => {
       setMenuOpen(false);
-      if (p.kind === 'atlas' || p.kind === 'family-tree' || p.kind === 'structure') {
-        openSpecialView(p);
-        return;
-      }
       setSwitcherOpen(null);
-      setTrashView(p.kind === 'trash' || p.kind === 'trashed-entry' ? p : null);
       setTrashActionError(null);
-      setSettingsOpen(p.kind === 'settings');
-      setSearchOpen(p.kind === 'search');
-      if (p.kind === 'search') setSearchQuery(p.query);
+      searchBelowSettings.current = null;
+      if (p.kind === 'entry') return openEntry(p.id);
       if (p.kind === 'dashboard') setSelectedId(null);
-      if (p.kind !== 'network') setNetworkId(null);
-      setSpecialView(null);
-      if (p.kind !== 'timeline') setTimeline(null);
-      if (p.kind === 'entry') openEntry(p.id);
-      else setWriting(false);
-      if (p.kind === 'network') openNetwork(p.id);
-      if (p.kind === 'timeline') openTimeline(p.highlight);
+      setView(p.kind === 'dashboard' ? null : p);
+      setWriting(false);
     },
-    [openEntry, openNetwork, openSpecialView, openTimeline],
+    [openEntry],
   );
 
   const nav = useMemo(
@@ -851,9 +791,9 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
       { label: t('contextMenu.open'), icon: 'enter', disabled: !entry, onSelect: () => openEntry(id) },
       { label: t('contextMenu.showInNetwork'), icon: 'network', disabled: !entry, onSelect: () => openNetwork(id) },
       ...(baseType === 'character'
-        ? [{ label: t('contextMenu.showFamilyTree'), icon: 'family-tree' as const, onSelect: () => openSpecialView({ kind: 'family-tree', id }) }]
+        ? [{ label: t('contextMenu.showFamilyTree'), icon: 'family-tree' as const, onSelect: () => openView({ kind: 'family-tree', id }) }]
         : []),
-      ...(isStructureType(baseType) ? [{ label: t('contextMenu.showStructure'), icon: 'structure' as const, onSelect: () => openSpecialView({ kind: 'structure', id }) }] : []),
+      ...(isStructureType(baseType) ? [{ label: t('contextMenu.showStructure'), icon: 'structure' as const, onSelect: () => openView({ kind: 'structure', id }) }] : []),
       { label: t('contextMenu.showOnTimeline'), icon: 'timeline', disabled: !entry, onSelect: () => openTimeline(id) },
       { label: t('atlas.showOnMap'), icon: 'place', disabled: !entry, onSelect: () => void showOnMap(id) },
       ...(!readOnly && entry ? [{
@@ -873,24 +813,12 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
   const panelOpen = layout.panelOpen && !writing;
   const entryShown = place.kind === 'entry';
   const visibleUndo = undoNotice?.kind === 'canon-status' && !world.canonStatusEnabled ? null : undoNotice;
-  const inspectedTrashEntry = trashView?.kind === 'trashed-entry' ? trash?.find((entry) => entry.id === trashView.id) : undefined;
+  const inspectedTrashEntry = place.kind === 'trashed-entry' ? trash?.find((entry) => entry.id === place.id) : undefined;
   const trashActions = {
     readOnly,
     busy: trashBusy || undoBusy,
     onRestore: (id: string) => void restoreTrashEntry(id),
     onDelete: (entry: TrashedEntry, trigger: HTMLButtonElement) => askToDelete({ entry }, trigger),
-  };
-
-  const openSearch = (query: string) => {
-    setSwitcherOpen(null);
-    setSearchQuery(query);
-    setSearchOpen(true);
-    setSettingsOpen(false);
-    setTrashView(null);
-    setNetworkId(null);
-    setSpecialView(null);
-    setTimeline(null);
-    setWriting(false);
   };
 
   /** "Create entry" in the editor: the dialog asks for the type; the author stays on the current Entry. */
@@ -923,7 +851,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
   const switchWorld = async () => {
     setSwitchingWorld(true);
     try {
-      await Promise.all([layoutWrite.current, imageWork.current, mapWork.current?.catch(() => undefined), canonWork.current]);
+      await finishWrites();
       if (remote && await saveAllEditors()) await releaseOwnLocks();
       await onSwitchWorld();
     } finally {
@@ -966,11 +894,8 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
                 onToggle={() => setMenuOpen(!menuOpen)}
                 onClose={() => setMenuOpen(false)}
                 onSettings={() => {
-                  setSettingsOpen(true);
-                  setTrashView(null);
-                  setNetworkId(null);
-                  setSpecialView(null);
-                  setTimeline(null);
+                  searchBelowSettings.current = view?.kind === 'search' ? view : null;
+                  setView({ kind: 'settings' });
                 }}
                 trashCount={trash?.length}
                 onTrash={() => show({ kind: 'trash' })}
@@ -1019,7 +944,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
         <Sidebar
           world={world}
           authorName={authorName}
-          types={types}
+          types={typeById}
           entries={entries}
           // Only marked while its page is shown, not under the settings or the search page.
           selectedId={entryShown ? selectedId : null}
@@ -1041,7 +966,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
           onDashboard={() => show({ kind: 'dashboard' })}
           atlasOpen={place.kind === 'atlas'}
           onAtlas={() => void openAtlas()}
-          timelineOpen={!!timeline && !settingsOpen && !searchOpen}
+          timelineOpen={place.kind === 'timeline'}
           onTimeline={() => openTimeline(null)}
           sync={live ? syncStatus(connection) : undefined}
         />
@@ -1077,7 +1002,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
               onOpenEntry={openEntry}
               {...trashActions}
             />
-          ) : trashView ? (
+          ) : place.kind === 'trash' || place.kind === 'trashed-entry' ? (
             <TrashPage
               entries={trash}
               types={typeById}
@@ -1088,7 +1013,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
               onEmpty={(trigger) => askToDelete({ count: trash?.length ?? 0 }, trigger)}
               {...trashActions}
             />
-          ) : settingsOpen && entries ? (
+          ) : place.kind === 'settings' && entries ? (
             <SettingsPage
               world={world}
               catalog={catalog}
@@ -1103,41 +1028,42 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
                 onWorld(updated);
               }}
               onTypes={setCatalog}
-              onClose={() => setSettingsOpen(false)}
+              onClose={() => setView(searchBelowSettings.current)}
             />
-          ) : searchOpen ? (
-            <SearchPage worldId={world.id} query={searchQuery} revision={editRevision} types={types} onQuery={setSearchQuery} onOpen={(id) => openEntry(id)} />
-          ) : networkEntry ? (
+          ) : place.kind === 'search' ? (
+            <SearchPage worldId={world.id} query={place.query} revision={editRevision} types={typeById}
+              onQuery={(query) => setView({ kind: 'search', query })} onOpen={(id) => openEntry(id)} />
+          ) : place.kind === 'network' ? (
             <NetworkPage
-              key={networkEntry.id}
+              key={place.id}
               worldId={world.id}
-              rootId={networkEntry.id}
+              rootId={place.id}
               types={typeById}
-              memory={memoryOf(networkEntry.id)}
+              memory={memoryOf(place.id)}
               revision={connectionsRevision}
               onOpenEntry={(id) => openEntry(id)}
             />
-          ) : specialView?.kind === 'atlas' && entries ? (
-            <AtlasPage key={JSON.stringify([specialView.id, specialView.highlight, atlasHighlightRevision])} world={world}
-              placeId={specialView.id} highlight={specialView.highlight} tree={placeTree}
+          ) : place.kind === 'atlas' && entries ? (
+            <AtlasPage key={JSON.stringify([place.id, place.highlight, atlasHighlightRevision])} world={world}
+              placeId={place.id} highlight={place.highlight} tree={placeTree}
               entries={entries} types={typeById} revision={connectionsRevision} offline={offline || readOnly}
               mapDisabled={mapBusy || undoBusy} onOpen={openEntry} onMap={openMap} onMapSeen={mapSeen}
               onChange={atlasChanged} onSaveImage={saveMapImage} onRemoveMap={removeMap} />
-          ) : specialViewEntry && specialView?.kind === 'family-tree' ? (
+          ) : place.kind === 'family-tree' && viewEntry ? (
             <FamilyTreePage
-              key={specialViewEntry.id}
+              key={viewEntry.id}
               world={world}
-              root={specialViewEntry}
+              root={viewEntry}
               revision={connectionsRevision}
               memory={diagramMemory.current}
               onOpenEntry={openEntry}
               onChooseCenter={() => setSwitcherOpen('family-tree')}
             />
-          ) : specialViewEntry && specialView?.kind === 'structure' ? (
+          ) : place.kind === 'structure' && viewEntry ? (
             <StructurePage
-              key={specialViewEntry.id}
+              key={viewEntry.id}
               world={world}
-              root={specialViewEntry}
+              root={viewEntry}
               types={typeById}
               revision={connectionsRevision}
               memory={diagramMemory.current}
@@ -1146,17 +1072,17 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
               prepareNetwork={(id) => prepareStructureNetwork(world.id, id, networkMemory.current.get(id))}
               onOpenNetwork={openNetwork}
             />
-          ) : timeline ? (
+          ) : place.kind === 'timeline' ? (
             <TimelinePage
               world={world}
               types={typeById}
-              highlight={timeline.highlight}
+              highlight={place.highlight}
               memory={timelineMemory.current}
               reloadKey={`${connectionsRevision}|${entries?.length ?? 0}`}
               onOpenEntry={(id) => openEntry(id)}
               onHighlight={openTimeline}
             />
-          ) : selected ? (
+          ) : place.kind === 'entry' && selected ? (
             <EntryPage
               key={selected.id}
               worldId={world.id}
@@ -1169,7 +1095,6 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
               entries={entries ?? []}
               types={typeById}
               panelOpen={panelOpen}
-              imageEdit={imageEdit?.id === selected.id ? imageEdit : undefined}
               imageActions={{
                 uploading: imageOperation?.id === selected.id && imageOperation.uploading,
                 disabled: readOnly || !!imageOperation || undoBusy,
@@ -1186,14 +1111,13 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
               mapAction={placeMap?.worldId === world.id && placeMap.id === selectedPlaceId
                 ? { hasMap: placeMap.hasMap, open: () => openMap(selected.id) } : undefined}
               onShowOnMap={() => void showOnMap(selected.id)}
-              onFamilyTree={() => openSpecialView({ kind: 'family-tree', id: selected.id })}
-              onStructure={() => openSpecialView({ kind: 'structure', id: selected.id })}
+              onFamilyTree={() => openView({ kind: 'family-tree', id: selected.id })}
+              onStructure={() => openView({ kind: 'structure', id: selected.id })}
               onTimeline={() => openTimeline(selected.id)}
               onCreateEntry={createFromEditor}
               onChanged={upsert}
               onFamilyRename={setFamilyProposal}
-              nameEdit={nameEdit?.id === selected.id ? nameEdit : undefined}
-              canonEdit={canonEdit?.id === selected.id ? canonEdit : undefined}
+              outsideEdit={outsideEdit?.id === selected.id ? outsideEdit : undefined}
               canonBusy={canonBusy || undoBusy}
               onCanonStatus={changeCanonStatus}
               onTypes={setCatalog}
@@ -1269,10 +1193,10 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
           label={switcherOpen === 'search' ? undefined : t('familyTree.centerOn')}
           onOpen={(id) => {
             setSwitcherOpen(null);
-            if (switcherOpen === 'family-tree' || switcherOpen === 'structure') openSpecialView({ kind: switcherOpen, id });
+            if (switcherOpen === 'family-tree' || switcherOpen === 'structure') openView({ kind: switcherOpen, id });
             else openEntry(id);
           }}
-          onSearchTexts={switcherOpen === 'search' ? openSearch : undefined}
+          onSearchTexts={switcherOpen === 'search' ? (query) => openView({ kind: 'search', query }) : undefined}
           onClose={() => setSwitcherOpen(null)}
         />
       )}

@@ -5,7 +5,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { CanonStatus, EntryConnections, EntryDetail, EntrySummary, EntryTypeInfo, RelationInfo, WorldTime, WorldTypes } from '../../../shared/api';
 import { isStructureType } from '../../../shared/api';
-import { changesFamilyName, type FamilyRenameResult } from '../../../shared/family-name';
+import { changesFamilyName } from '../../../shared/family-name';
 import type { FamilyProposal } from './FamilyRenameDialog';
 import { entryBaseTypes } from '../../../shared/find-entries';
 import { entryTimeRules } from '../../../shared/time-span';
@@ -36,7 +36,6 @@ interface Props {
   types: Map<string, EntryTypeInfo>;
   panelOpen: boolean;
   imageActions: EntryImageActions;
-  imageEdit?: Pick<EntryDetail, 'updatedAt' | 'updatedBy'>;
   connectionsRevision: number;
   onConnectionsChanged: () => void;
   onConnectionRemoved: (relation: RelationInfo, name: string) => void;
@@ -53,8 +52,7 @@ interface Props {
   onCreateEntry: (name: string) => Promise<EntrySummary | null>;
   onChanged: (entry: EntryDetail) => void;
   onFamilyRename: (proposal: FamilyProposal) => void;
-  nameEdit?: FamilyRenameResult['changed'][number];
-  canonEdit?: Pick<EntryDetail, 'canonStatus' | 'updatedAt' | 'updatedBy'>;
+  outsideEdit?: OutsideEdit;
   canonBusy: boolean;
   onCanonStatus: (entry: EntryDetail, status: CanonStatus) => Promise<void>;
   /** A change on the page also changed a Template (e.g. "show on all"). */
@@ -69,9 +67,13 @@ interface Props {
   onDismissRevision?: () => void;
 }
 
+/** A change to the open Entry made outside its page: a right-click, the image, Canon Status, the family dialog or an Undo. */
+export type OutsideEdit = Pick<EntryDetail, 'id' | 'updatedAt' | 'updatedBy'>
+  & Partial<Pick<EntryDetail, 'name' | 'favorite' | 'entryImageId' | 'canonStatus'>>;
+
 export function EntryPage(props: Props) {
   const { worldId, readOnly, entryId, type, catalog, entries, types, panelOpen, onOpenEntry, onNetwork, onFamilyTree, onStructure, onTimeline, onCreateEntry, onChanged, onTypes, onTrash, onMissing } = props;
-  const { connectionsRevision, onConnectionsChanged, onConnectionRemoved, canonEdit } = props;
+  const { connectionsRevision, onConnectionsChanged, onConnectionRemoved, outsideEdit } = props;
   const canonLists = useCanonLists();
   const [canonError, setCanonError] = useState<string | null>(null);
   const [entry, setEntry] = useState<EntryDetail | null>(null);
@@ -146,22 +148,10 @@ export function EntryPage(props: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [worldId, entryId]);
 
-  // The star can also change from a right-click elsewhere (sidebar, search): follow the list.
-  const listedEntry = entries.find((e) => e.id === entryId);
-  const listedFavorite = listedEntry?.favorite;
+  // Taken over without replacing the editor.
   useEffect(() => {
-    if (listedFavorite !== undefined) setEntry((e) => (e && e.favorite !== listedFavorite ? { ...e, favorite: listedFavorite } : e));
-  }, [listedFavorite]);
-
-  // The family dialog and Undo can change the open Entry without replacing its editor.
-  const nameEdit = props.nameEdit;
-  useEffect(() => {
-    if (nameEdit) setEntry((e) => e && e.updatedAt <= nameEdit.updatedAt ? { ...e, ...nameEdit } : e);
-  }, [nameEdit]);
-
-  useEffect(() => {
-    if (canonEdit) setEntry((e) => e && e.updatedAt <= canonEdit.updatedAt ? { ...e, ...canonEdit } : e);
-  }, [canonEdit]);
+    if (outsideEdit) setEntry((e) => e && e.updatedAt <= outsideEdit.updatedAt ? { ...e, ...outsideEdit } : e);
+  }, [outsideEdit]);
 
   const [connections, setConnections] = useState<EntryConnections | null>(null);
   const [connectionsError, setConnectionsError] = useState<string | null>(null);
@@ -250,9 +240,7 @@ export function EntryPage(props: Props) {
     setCopied(true);
   };
 
-  const connectionEdit = connections && connections.updatedAt > entry.updatedAt ? connections : entry;
-  const lastEdit = props.imageEdit && props.imageEdit.updatedAt >= connectionEdit.updatedAt ? props.imageEdit : connectionEdit;
-  const imageId = listedEntry ? listedEntry.entryImageId ?? null : entry.entryImageId;
+  const lastEdit = connections && connections.updatedAt > entry.updatedAt ? connections : entry;
   const timeRules = entryTimeRules(type?.baseType);
   const favLabel = entry.favorite ? t('entry.favoriteRemove') : t('entry.favoriteAdd');
   const connectionContext = {
@@ -361,7 +349,7 @@ export function EntryPage(props: Props) {
           />}
         </div>
         {panelOpen && (
-          <EntryImagePanel worldId={worldId} entryName={entry.name} imageId={imageId}
+          <EntryImagePanel worldId={worldId} entryName={entry.name} imageId={entry.entryImageId}
             actions={fieldsBlocked ? { ...props.imageActions, disabled: true } : props.imageActions} readOnly={readOnly}>
             {timeRules && (
               <EntryTimePanel worldId={worldId} worldTime={props.worldTime} entry={entry} rules={timeRules} onSaved={apply} readOnly={readOnly || fieldsBlocked} />

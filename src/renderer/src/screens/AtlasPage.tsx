@@ -213,6 +213,10 @@ interface AtlasHeaderProps extends Pick<Props, 'tree' | 'types' | 'onMap'> {
   children?: ReactNode;
 }
 
+/** The Place Kind, or the Entry Type of a Place without one. */
+const placeLabel = (kind: PlaceTreeEntry['kind'], type: EntryTypeInfo | undefined) =>
+  kind ? optionLabel(kind) : typeLabel(type ?? { baseType: 'place', name: null });
+
 function AtlasHeader({ placeId, name, maps, tree, types, onMap, children }: AtlasHeaderProps) {
   const { open, setOpen, ref } = useMenu();
   const pathRef = useScrollingClass<HTMLElement>();
@@ -237,15 +241,12 @@ function AtlasHeader({ placeId, name, maps, tree, types, onMap, children }: Atla
           {t('atlas.maps')} <Icon name="chevron-down" />
         </Button>
         {open && <div ref={mapsRef} className="atlas-maps wb-suggest wb-scroll">
-          {maps.map(map => {
-            const kind = kinds.get(map.placeId);
-            return <button key={map.placeId} className="atlas-item wb-suggest-item text-ui"
+          {maps.map(map => <button key={map.placeId} className="atlas-item wb-suggest-item text-ui"
               aria-current={map.placeId === placeId ? 'page' : undefined}
               onClick={() => { setOpen(false); onMap(map.placeId); }}>
               <TypeIcon type="place" /><strong>{map.placeName}</strong>
-              <small className="text-caption">{kind ? optionLabel(kind) : typeLabel(types.get(map.placeTypeId) ?? { baseType: 'place', name: null })}</small>
-            </button>;
-          })}
+              <small className="text-caption">{placeLabel(kinds.get(map.placeId), types.get(map.placeTypeId))}</small>
+            </button>)}
         </div>}
       </div>}
     </div>
@@ -287,12 +288,7 @@ function Atlas({ world, entries, types, tree, map, maps, revision, offline, high
   const current = group?.[0];
   const panelRef = useScrollingClass<HTMLElement>(panel === 'missing' || (!!panel && !!current));
   const missing = useMemo(() => notOnMapYet(tree, placeId, map.markers), [tree, placeId, map.markers]);
-  const kinds = useMemo(() => new Map(tree.map(p => [p.id, p.kind])), [tree]);
   const entryTypes = useMemo(() => new Map(entries.map(e => [e.id, e.typeId])), [entries]);
-  const kind = (id: string, typeId: string) => {
-    const option = kinds.get(id);
-    return option ? optionLabel(option) : typeLabel(types.get(typeId) ?? { baseType: 'place', name: null });
-  };
   const markerType = (m: MapMarker) => typeLabel(types.get(m.entryTypeId) ?? { baseType: m.baseType, name: null });
   const markerLabel = (m: MapMarker, others: number) => [
     m.entryName, markerType(m), m.hasMap && t('atlas.hasMap'), others && t('atlas.others', { count: others }),
@@ -458,7 +454,7 @@ function Atlas({ world, entries, types, tree, map, maps, revision, offline, high
           <button className="connection-entry wb-entry-link" data-entry-id={p.id} onClick={() => onOpen(p.id)}>
             <TypeIcon type="place" /><span className="wb-entry-link-name">{p.name}</span>
           </button>
-          <small className="text-caption">{kind(p.id, entryTypes.get(p.id) ?? 'place')}</small>
+          <small className="text-caption">{placeLabel(p.kind, types.get(entryTypes.get(p.id) ?? 'place'))}</small>
         </li>)}</ul>
         <div className="atlas-more">{addButton('secondary')}<span className="text-caption atlas-muted">{t('atlas.search', { name: world.name })}</span></div>
       </aside> : panel && current && group && <aside ref={panelRef} className="structure-panel wb-scroll">

@@ -18,6 +18,7 @@ import { api, ApiError, codeOf } from '../api/client';
 import { errorText, fieldLabel, relationGroupLabel, relationLabel, t, typeLabel, type TextKey } from '../i18n/i18n';
 import { Button, Checkbox, ConfirmDialog, Input, MenuItem, TypeIcon, useMenu } from '../ui/components';
 import { InlineText } from './FieldsPanel';
+import { moved, MoveButtons, NewNameForm, useChange } from './settings-parts';
 
 /** The error text and any Relations or Reference Fields affected by a rule change. */
 interface Problem {
@@ -98,9 +99,13 @@ export function RelationSettings({ worldId }: { worldId: string }) {
           ))}
         </div>
         {creating ? (
-          <NewGroupForm
+          <NewNameForm
+            title={t('settings.newGroupTitle')}
+            label={t('settings.groupNameLabel')}
+            placeholder={t('settings.groupNamePlaceholder')}
+            submitLabel={t('settings.createGroup')}
             onCancel={() => setCreating(false)}
-            onCreate={async (name) => {
+            onSubmit={async (name) => {
               const next = await api.createRelationGroup(worldId, name);
               setData(next);
               setSelectedId(next.groups.at(-1)?.id ?? null);
@@ -120,55 +125,6 @@ export function RelationSettings({ worldId }: { worldId: string }) {
   );
 }
 
-function NewGroupForm({ onCreate, onCancel }: { onCreate: (name: string) => Promise<void>; onCancel: () => void }) {
-  const [name, setName] = useState('');
-  const [error, setError] = useState<string | null>(null);
-  const submit = async () => {
-    const problem = checkLabel(name);
-    if (problem) return setError(errorText(problem));
-    try {
-      await onCreate(name);
-    } catch (err) {
-      setError(errorText(codeOf(err)));
-    }
-  };
-  return (
-    <div
-      className="field-form"
-      role="group"
-      aria-label={t('settings.newGroupTitle')}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter') {
-          e.preventDefault();
-          void submit();
-        }
-        if (e.key === 'Escape') onCancel();
-      }}
-    >
-      <Input
-        size="sm"
-        autoFocus
-        label={t('settings.groupNameLabel')}
-        placeholder={t('settings.groupNamePlaceholder')}
-        value={name}
-        error={error}
-        onChange={(e) => {
-          setName(e.target.value);
-          setError(null);
-        }}
-      />
-      <div className="field-form-actions">
-        <Button variant="ghost" size="sm" onClick={onCancel}>
-          {t('settings.cancel')}
-        </Button>
-        <Button variant="primary" size="sm" onClick={() => void submit()}>
-          {t('settings.createGroup')}
-        </Button>
-      </div>
-    </div>
-  );
-}
-
 interface GroupProps {
   worldId: string;
   group: RelationGroupInfo;
@@ -182,26 +138,12 @@ function GroupEditor({ worldId, group, data, onData, onDeleted }: GroupProps) {
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const [problem, setProblem] = useState<Problem | null>(null);
+  const { problem, setProblem, run } = useChange(onData, problemOf);
   const types = data.types.filter((ty) => ty.groupId === group.id);
   const groupIndex = data.groups.findIndex((g) => g.id === group.id);
   const label = relationGroupLabel(group);
 
-  const run = async (work: () => Promise<WorldRelationTypes>) => {
-    try {
-      onData(await work());
-      setProblem(null);
-      return true;
-    } catch (err) {
-      setProblem(problemOf(err));
-      return false;
-    }
-  };
-  const swap = (ids: string[], index: number, step: number) => {
-    const next = [...ids];
-    [next[index], next[index + step]] = [next[index + step]!, next[index]!];
-    return next;
-  };
+  const moveGroup = (step: number) => void run(() => api.reorderRelationGroups(worldId, moved(data.groups, groupIndex, step)));
 
   return (
     <section className="settings-template" aria-label={label}>
@@ -226,7 +168,7 @@ function GroupEditor({ worldId, group, data, onData, onDeleted }: GroupProps) {
               iconOnly
               icon="up"
               disabled={groupIndex === 0}
-              onClick={() => void run(() => api.reorderRelationGroups(worldId, swap(data.groups.map((g) => g.id), groupIndex, -1)))}
+              onClick={() => moveGroup(-1)}
             >
               {t('settings.moveGroupUp')}
             </Button>
@@ -236,7 +178,7 @@ function GroupEditor({ worldId, group, data, onData, onDeleted }: GroupProps) {
               iconOnly
               icon="down"
               disabled={groupIndex === data.groups.length - 1}
-              onClick={() => void run(() => api.reorderRelationGroups(worldId, swap(data.groups.map((g) => g.id), groupIndex, 1)))}
+              onClick={() => moveGroup(1)}
             >
               {t('settings.moveGroupDown')}
             </Button>
@@ -268,9 +210,9 @@ function GroupEditor({ worldId, group, data, onData, onDeleted }: GroupProps) {
           <li className="settings-field" key={ty.id}>
             <RelationTypeRow
               type={ty}
-              first={i === 0}
-              last={i === types.length - 1}
-              onMove={(step) => void run(() => api.reorderRelationTypes(worldId, group.id, swap(types.map((x) => x.id), i, step)))}
+              index={i}
+              count={types.length}
+              onMove={(step) => void run(() => api.reorderRelationTypes(worldId, group.id, moved(types, i, step)))}
               onEdit={() => {
                 setEditing(editing === ty.id ? null : ty.id);
                 setAdding(false);
@@ -362,21 +304,18 @@ function ProblemNote({ problem, label }: { problem: Problem; label: (c: Relation
 
 interface RowProps {
   type: RelationTypeInfo;
-  first: boolean;
-  last: boolean;
+  index: number;
+  count: number;
   onMove: (step: number) => void;
   onEdit: () => void;
   onDelete: (force: boolean) => Promise<boolean>;
 }
 
-function RelationTypeRow({ type, first, last, onMove, onEdit, onDelete }: RowProps) {
+function RelationTypeRow({ type, index, count, onMove, onEdit, onDelete }: RowProps) {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const menu = useMenu();
   const name = typeName(type);
-  const pick = (action: () => void) => () => {
-    menu.setOpen(false);
-    action();
-  };
+  const { pick } = menu;
   const deleteBody =
     type.relationCount === 0
       ? t('settings.deleteRelationTypeBody')
@@ -393,12 +332,7 @@ function RelationTypeRow({ type, first, last, onMove, onEdit, onDelete }: RowPro
         <span className="settings-field-kind text-caption">{typeCaption(type)}</span>
       </div>
       <div className="settings-field-actions">
-        <Button variant="ghost" size="sm" iconOnly icon="up" disabled={first} onClick={() => onMove(-1)}>
-          {t('fieldMenu.moveUp', { name })}
-        </Button>
-        <Button variant="ghost" size="sm" iconOnly icon="down" disabled={last} onClick={() => onMove(1)}>
-          {t('fieldMenu.moveDown', { name })}
-        </Button>
+        <MoveButtons name={name} index={index} count={count} onMove={onMove} />
         <div className="menu-anchor" ref={menu.ref}>
           <Button variant="ghost" size="sm" iconOnly icon="more" aria-haspopup="menu" aria-expanded={menu.open} onClick={() => menu.setOpen(!menu.open)}>
             {t('settings.moreRelationType', { name })}

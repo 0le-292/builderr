@@ -17,7 +17,7 @@ import {
 } from '../../../shared/api';
 import { formatWorldDate } from '../../../shared/calendar';
 import { checkLabel } from '../../../shared/validation';
-import { api, codeOf } from '../api/client';
+import { api } from '../api/client';
 import { errorText, fieldLabel, optionLabel, t, typeLabel, type TextKey } from '../i18n/i18n';
 import { Button, ConfirmDialog, Input, MenuItem, TypeIcon, useMenu } from '../ui/components';
 import { AiAccessSettingsPanel } from './AiAccessSettings';
@@ -26,7 +26,8 @@ import { AppearanceSettings } from './AppearanceSettings';
 import { FieldForm } from './FieldForm';
 import { InlineText } from './FieldsPanel';
 import { RelationSettings } from './RelationSettings';
-import { checkWorldForm, fieldOf, hasErrors, WorldFormFields, type WorldFormErrors, type WorldFormValues } from './WorldForm';
+import { moved, MoveButtons, NewNameForm, useTypesChange } from './settings-parts';
+import { useWorldForm, WorldFormFields } from './WorldForm';
 
 type SettingsTab = 'ai' | 'general' | 'world' | 'types' | 'relations' | BuiltinList;
 
@@ -106,36 +107,18 @@ function WorldSettings({ world, onSaved }: { world: WorldInfo; onSaved: (w: Worl
   const [newEntryCanonStatus, setNewEntryCanonStatus] = useState<NewEntryCanonStatus>();
   const usesCanonStatus = canonStatusEnabled ?? world.canonStatusEnabled;
   const canManage = !world.remote || world.remote.canManageMembers;
-  const [values, setValues] = useState<WorldFormValues>({ name: world.name, eraSuffix: world.eraSuffix, present: formatWorldDate(world.present) });
-  const [errors, setErrors] = useState<WorldFormErrors>({});
-  const [formError, setFormError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState(false);
-
-  const submit = async () => {
-    if (busy) return;
-    const found = checkWorldForm(values);
-    setErrors(found);
-    setFormError(null);
-    if (hasErrors(found)) return;
-    setBusy(true);
-    try {
-      onSaved(await api.updateWorld(world.id, {
-        ...values, allowAiAccess: canManage ? allowAiAccess : undefined, canonStatusEnabled, newEntryCanonStatus,
-      }));
-      setAllowAiAccess(undefined);
-      setCanonStatusEnabled(undefined);
-      setNewEntryCanonStatus(undefined);
-      setSaved(true);
-    } catch (err) {
-      const code = codeOf(err);
-      const field = fieldOf(code);
-      if (field) setErrors({ [field]: code });
-      else setFormError(errorText(code));
-    } finally {
-      setBusy(false);
-    }
-  };
+  const { fields, formError, busy, submit } = useWorldForm({
+    name: world.name, eraSuffix: world.eraSuffix, present: formatWorldDate(world.present),
+  }, async (values) => {
+    onSaved(await api.updateWorld(world.id, {
+      ...values, allowAiAccess: canManage ? allowAiAccess : undefined, canonStatusEnabled, newEntryCanonStatus,
+    }));
+    setAllowAiAccess(undefined);
+    setCanonStatusEnabled(undefined);
+    setNewEntryCanonStatus(undefined);
+    setSaved(true);
+  });
 
   return (
     <form
@@ -146,13 +129,9 @@ function WorldSettings({ world, onSaved }: { world: WorldInfo; onSaved: (w: Worl
       }}
     >
       <WorldFormFields
-        values={values}
-        errors={errors}
-        onChange={(v) => {
-          setValues(v);
-          if (errors.present && (v.present !== values.present || v.eraSuffix !== values.eraSuffix)) {
-            setErrors({ ...errors, present: checkWorldForm(v).present });
-          }
+        {...fields}
+        onChange={(values) => {
+          fields.onChange(values);
           setSaved(false);
         }}
       />
@@ -290,43 +269,16 @@ function TypeSettings({ worldId, catalog, entries, onTypes, onOpenList }: TypeSe
 }
 
 function NewTypeForm({ onCreate, onCancel }: { onCreate: (name: string, base: BaseType) => Promise<void>; onCancel: () => void }) {
-  const [name, setName] = useState('');
   const [base, setBase] = useState<BaseType>('character');
-  const [error, setError] = useState<string | null>(null);
-  const submit = async () => {
-    const problem = checkLabel(name);
-    if (problem) return setError(errorText(problem));
-    try {
-      await onCreate(name, base);
-    } catch (err) {
-      setError(errorText(codeOf(err)));
-    }
-  };
   return (
-    <div
-      className="field-form"
-      role="group"
-      aria-label={t('settings.newTypeTitle')}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter') {
-          e.preventDefault();
-          void submit();
-        }
-        if (e.key === 'Escape') onCancel();
-      }}
+    <NewNameForm
+      title={t('settings.newTypeTitle')}
+      label={t('settings.typeNameLabel')}
+      placeholder={t('settings.typeNamePlaceholder')}
+      submitLabel={t('settings.createType')}
+      onSubmit={(name) => onCreate(name, base)}
+      onCancel={onCancel}
     >
-      <Input
-        size="sm"
-        autoFocus
-        label={t('settings.typeNameLabel')}
-        placeholder={t('settings.typeNamePlaceholder')}
-        value={name}
-        error={error}
-        onChange={(e) => {
-          setName(e.target.value);
-          setError(null);
-        }}
-      />
       <div className="wb-field" role="radiogroup" aria-label={t('settings.baseTypeLabel')}>
         <span className="wb-field-label text-label">{t('settings.baseTypeLabel')}</span>
         <div className="kind-grid kind-grid-2">
@@ -338,15 +290,7 @@ function NewTypeForm({ onCreate, onCancel }: { onCreate: (name: string, base: Ba
           ))}
         </div>
       </div>
-      <div className="field-form-actions">
-        <Button variant="ghost" size="sm" onClick={onCancel}>
-          {t('settings.cancel')}
-        </Button>
-        <Button variant="primary" size="sm" onClick={() => void submit()}>
-          {t('settings.createType')}
-        </Button>
-      </div>
-    </div>
+    </NewNameForm>
   );
 }
 
@@ -363,27 +307,9 @@ function TemplateEditor({ worldId, type, catalog, onTypes, onOpenList, onDeleted
   const [adding, setAdding] = useState(false);
   const [renaming, setRenaming] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const { problem: error, run } = useTypesChange(onTypes);
   const fields = catalog.fields.filter((f) => f.typeId === type.id);
   const own = type.name !== null;
-
-  const run = async (work: () => Promise<WorldTypes>) => {
-    try {
-      onTypes(await work());
-      setError(null);
-      return true;
-    } catch (err) {
-      setError(errorText(codeOf(err)));
-      return false;
-    }
-  };
-
-  const move = (index: number, step: number) => {
-    const ids = fields.map((f) => f.id);
-    const next = index + step;
-    [ids[index], ids[next]] = [ids[next]!, ids[index]!];
-    void run(() => api.reorderTemplate(worldId, type.id, ids));
-  };
 
   return (
     <section className="settings-template" aria-label={typeLabel(type)}>
@@ -427,9 +353,9 @@ function TemplateEditor({ worldId, type, catalog, onTypes, onOpenList, onDeleted
             type={type}
             field={f}
             list={catalog.lists.find((l) => l.id === f.listId)}
-            first={i === 0}
-            last={i === fields.length - 1}
-            onMove={(step) => move(i, step)}
+            index={i}
+            count={fields.length}
+            onMove={(step) => void run(() => api.reorderTemplate(worldId, type.id, moved(fields, i, step)))}
             run={run}
             onOpenList={onOpenList}
           />
@@ -478,8 +404,8 @@ interface FieldRowProps {
   type: EntryTypeInfo;
   field: FieldDef;
   list: ChoiceListInfo | undefined;
-  first: boolean;
-  last: boolean;
+  index: number;
+  count: number;
   onMove: (step: number) => void;
   run: (work: () => Promise<WorldTypes>) => Promise<boolean>;
   onOpenList: (tab: SettingsTab) => void;
@@ -493,16 +419,13 @@ function kindText(field: FieldDef, list: ChoiceListInfo | undefined): string {
   return t(`fieldKinds.${field.kind}` as TextKey);
 }
 
-function TemplateFieldRow({ worldId, type, field, list, first, last, onMove, run, onOpenList }: FieldRowProps) {
+function TemplateFieldRow({ worldId, type, field, list, index, count, onMove, run, onOpenList }: FieldRowProps) {
   const [editing, setEditing] = useState<'name' | 'unit' | null>(null);
   const [optionsOpen, setOptionsOpen] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const menu = useMenu();
+  const { pick } = menu;
   const label = fieldLabel(field);
-  const pick = (action: () => void) => () => {
-    menu.setOpen(false);
-    action();
-  };
 
   return (
     <li className="settings-field">
@@ -523,12 +446,7 @@ function TemplateFieldRow({ worldId, type, field, list, first, last, onMove, run
           <span className="settings-field-kind text-caption">{kindText(field, list)}</span>
         </div>
         <div className="settings-field-actions">
-          <Button variant="ghost" size="sm" iconOnly icon="up" disabled={first} onClick={() => onMove(-1)}>
-            {t('fieldMenu.moveUp', { name: label })}
-          </Button>
-          <Button variant="ghost" size="sm" iconOnly icon="down" disabled={last} onClick={() => onMove(1)}>
-            {t('fieldMenu.moveDown', { name: label })}
-          </Button>
+          <MoveButtons name={label} index={index} count={count} onMove={onMove} />
           <div className="menu-anchor" ref={menu.ref}>
             <Button variant="ghost" size="sm" iconOnly icon="more" aria-haspopup="menu" aria-expanded={menu.open} onClick={() => menu.setOpen(!menu.open)}>
               {t('fieldMenu.more', { name: label })}
@@ -594,25 +512,9 @@ function OptionsEditor({ worldId, list, onTypes }: OptionsProps) {
   const [draft, setDraft] = useState('');
   const [editing, setEditing] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<{ id: string; label: string } | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const { problem: error, setProblem: setError, run } = useTypesChange(onTypes);
   if (!list) return null;
 
-  const run = async (work: () => Promise<WorldTypes>) => {
-    try {
-      onTypes(await work());
-      setError(null);
-      return true;
-    } catch (err) {
-      setError(errorText(codeOf(err)));
-      return false;
-    }
-  };
-  const move = (index: number, step: number) => {
-    const ids = list.options.map((o) => o.id);
-    const [id] = ids.splice(index, 1);
-    ids.splice(index + step, 0, id!);
-    void run(() => api.reorderOptions(worldId, list.id, ids));
-  };
   const add = async () => {
     const problem = checkLabel(draft);
     if (problem) return setError(errorText(problem === 'name_required' ? 'option_required' : problem));
@@ -645,12 +547,8 @@ function OptionsEditor({ worldId, list, onTypes }: OptionsProps) {
                   )}
                 </div>
                 <div className="settings-field-actions">
-                  <Button variant="ghost" size="sm" iconOnly icon="up" disabled={i === 0} onClick={() => move(i, -1)}>
-                    {t('fieldMenu.moveUp', { name: label })}
-                  </Button>
-                  <Button variant="ghost" size="sm" iconOnly icon="down" disabled={i === list.options.length - 1} onClick={() => move(i, 1)}>
-                    {t('fieldMenu.moveDown', { name: label })}
-                  </Button>
+                  <MoveButtons name={label} index={i} count={list.options.length}
+                    onMove={(step) => void run(() => api.reorderOptions(worldId, list.id, moved(list.options, i, step)))} />
                   <Button variant="ghost" size="sm" iconOnly icon="trash" onClick={() => setDeleting({ id: o.id, label })}>
                     {t('settings.deleteOption', { name: label })}
                   </Button>

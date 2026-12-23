@@ -3,7 +3,7 @@
 // program's sign of life; after 2 minutes without one the server ends its Edit Locks.
 
 import { LIVE_HEARTBEAT_MS, LIVE_PING_MS, type LiveEvent, type LockHolder } from '../../../shared/server-api';
-import { hasUnsavedText, retryAllEditors, subscribeToUnsavedText } from '../editor/saver';
+import { hasUnsavedText, retryAllEditors, subscribeToSavers } from '../editor/saver';
 import { api, base } from './client';
 import { connectionState, onConnectionLost, resetConnection, updateConnection } from './connection';
 
@@ -114,7 +114,7 @@ export function startLive(worldId: string, serverAddress: string): () => void {
   const ping = setInterval(() => {
     if (connectionState().online) void api.ping(worldId).catch(() => undefined);
   }, LIVE_PING_MS);
-  const stopWatchingText = subscribeToUnsavedText(() => {
+  const stopWatchingText = subscribeToSavers(() => {
     const unsavedText = hasUnsavedText();
     if (unsavedText !== connectionState().unsavedText) updateConnection({ unsavedText });
   });

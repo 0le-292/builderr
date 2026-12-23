@@ -110,6 +110,9 @@ async function request(method: string, path: string, body?: unknown): Promise<Re
   return res;
 }
 
+/** Where the next page of a Dashboard list starts. */
+const afterQuery = (cursor?: string) => cursor ? `?after=${encodeURIComponent(cursor)}` : '';
+
 export const api = {
   servers: () => call<ServerListing[]>('GET', '/api/servers'),
   refreshServer: (id: string) => call<ServerListing>('GET', `/api/servers/${id}`),
@@ -148,18 +151,18 @@ export const api = {
   setLayout: (layout: LayoutPrefs) => call<AppState>('PUT', '/api/app/layout', layout),
 
   setDashboard: (dashboard: DashboardPreferences) => call<AppState>('PUT', '/api/app/dashboard', dashboard),
-  recentlyEdited: (world: string, after = '') =>
-    call<DashboardPage<RecentlyEdited>>('GET', `/api/worlds/${world}/dashboard/recently-edited${after ? `?after=${encodeURIComponent(after)}` : ''}`),
-  notCanonYet: (world: string, after = '') =>
-    call<DashboardPage<NotCanonYet>>('GET', `/api/worlds/${world}/dashboard/not-canon-yet${after ? `?after=${encodeURIComponent(after)}` : ''}`),
+  recentlyEdited: (world: string, after?: string) =>
+    call<DashboardPage<RecentlyEdited>>('GET', `/api/worlds/${world}/dashboard/recently-edited${afterQuery(after)}`),
+  notCanonYet: (world: string, after?: string) =>
+    call<DashboardPage<NotCanonYet>>('GET', `/api/worlds/${world}/dashboard/not-canon-yet${afterQuery(after)}`),
   activityCalendar: (world: string, months: CalendarMonths) => {
     const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
     const query = new URLSearchParams({ months: String(months), timeZone });
     return call<ActivityCalendar>('GET', `/api/worlds/${world}/dashboard/activity-calendar?${query}`);
   },
   dashboardCounts: (world: string) => call<DashboardCounts>('GET', `/api/worlds/${world}/dashboard/counts`),
-  needsWork: (world: string, after = '') =>
-    call<DashboardPage<NeedsWork>>('GET', `/api/worlds/${world}/dashboard/needs-work${after ? `?after=${encodeURIComponent(after)}` : ''}`),
+  needsWork: (world: string, after?: string) =>
+    call<DashboardPage<NeedsWork>>('GET', `/api/worlds/${world}/dashboard/needs-work${afterQuery(after)}`),
 
   familyTree: (world: string, id: string) => call<FamilyTree>('GET', `/api/worlds/${world}/entries/${id}/family-tree`),
   setFamilyTree: (world: string, id: string, view: FamilyTreeView) =>

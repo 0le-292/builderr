@@ -7,25 +7,20 @@ const RETRY_MS = 5000;
 
 /** Open editors and closed editors whose text has yet to reach the server. */
 const savers = new Set<Saver<unknown, unknown>>();
-const failureListeners = new Set<() => void>();
+const listeners = new Set<() => void>();
 
-export function subscribeToClosedSaveFailures(listener: () => void): () => void {
-  failureListeners.add(listener);
-  return () => void failureListeners.delete(listener);
+/** Called whenever editor text becomes unsaved or saved, or a save fails. */
+export function subscribeToSavers(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => void listeners.delete(listener);
 }
 
 export function hasClosedSaveFailure(): boolean {
   return [...savers].some((saver) => saver.closed && saver.failed);
 }
 
-function notifyFailureListeners(): void {
-  for (const listener of failureListeners) listener();
-}
-
-/** Called whenever editor text becomes unsaved or saved (Sync Status, M6.5). */
-export function subscribeToUnsavedText(listener: () => void): () => void {
-  failureListeners.add(listener);
-  return () => void failureListeners.delete(listener);
+function notifyListeners(): void {
+  for (const listener of listeners) listener();
 }
 
 export function hasUnsavedText(): boolean {
@@ -85,14 +80,14 @@ export class Saver<Doc, Saved> {
     this.isClosed = false;
     savers.add(this as Saver<unknown, unknown>);
     if (this.pending !== null && !this.current) this.schedule(RETRY_MS);
-    notifyFailureListeners();
+    notifyListeners();
   }
 
   changed(doc: Doc): void {
     const first = this.pending === null;
     this.pending = doc;
     this.schedule(SAVE_DELAY_MS);
-    if (first) notifyFailureListeners();
+    if (first) notifyListeners();
   }
 
   /** Saves right away, e.g. when the connection is back. */
@@ -105,7 +100,7 @@ export class Saver<Doc, Saved> {
     this.isClosed = true;
     const done = this.flush();
     this.forgetIfSaved();
-    notifyFailureListeners();
+    notifyListeners();
     return done;
   }
 
@@ -120,7 +115,7 @@ export class Saver<Doc, Saved> {
       this.forgetIfSaved();
       if (this.failed) this.schedule(RETRY_MS);
       this.onSettled(this.failed);
-      notifyFailureListeners();
+      notifyListeners();
     });
     return this.current;
   }

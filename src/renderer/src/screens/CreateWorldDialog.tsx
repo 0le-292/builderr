@@ -2,11 +2,11 @@ import { useState } from 'react';
 import type { WorldInfo } from '../../../shared/api';
 import type { ServerListing } from '../../../shared/server-api';
 import { worldFolderName } from '../../../shared/validation';
-import { api, codeOf } from '../api/client';
-import { errorText, t } from '../i18n/i18n';
+import { api } from '../api/client';
+import { t } from '../i18n/i18n';
 import { Button, Dialog } from '../ui/components';
 import { ServerSelect } from './ServerDialogs';
-import { checkWorldForm, fieldOf, hasErrors, WorldFormFields, type WorldFormErrors, type WorldFormValues } from './WorldForm';
+import { useWorldForm, WorldFormFields } from './WorldForm';
 
 interface Props {
   defaultParentDir: string;
@@ -16,38 +16,19 @@ interface Props {
 }
 
 export function CreateWorldDialog({ defaultParentDir, servers, onCreated, onClose }: Props) {
-  const [values, setValues] = useState<WorldFormValues>({ name: '', eraSuffix: '', present: '' });
-  const [errors, setErrors] = useState<WorldFormErrors>({});
-  const [formError, setFormError] = useState<string | null>(null);
   const [parentDir, setParentDir] = useState(defaultParentDir);
   const [server, setServer] = useState('');
-  const [busy, setBusy] = useState(false);
+  const { fields, formError, busy, submit } = useWorldForm({ name: '', eraSuffix: '', present: '' }, async (values) => {
+    onCreated(await (server ? api.createServerWorld(server, values) : api.createWorld({ parentDir, ...values })));
+  });
 
-  const folder = worldFolderName(values.name.trim());
+  const folder = worldFolderName(fields.values.name);
   const sep = parentDir.includes('\\') ? '\\' : '/';
   const target = folder ? `${parentDir.replace(/[\\/]+$/, '')}${sep}${folder}` : parentDir;
 
   const chooseLocation = async () => {
     const picked = await window.wb?.pickFolder(t('worldForm.chooseLocationTitle'), parentDir);
     if (picked) setParentDir(picked);
-  };
-
-  const submit = async () => {
-    const found = checkWorldForm(values);
-    setErrors(found);
-    setFormError(null);
-    if (hasErrors(found)) return;
-    setBusy(true);
-    try {
-      onCreated(await (server ? api.createServerWorld(server, values) : api.createWorld({ parentDir, ...values })));
-    } catch (err) {
-      const code = codeOf(err);
-      const field = fieldOf(code);
-      if (field) setErrors({ [field]: code });
-      else setFormError(errorText(code));
-    } finally {
-      setBusy(false);
-    }
   };
 
   return (
@@ -72,16 +53,7 @@ export function CreateWorldDialog({ defaultParentDir, servers, onCreated, onClos
           {servers.map(({ id, address }) => <option key={id} value={id}>{address}</option>)}
         </ServerSelect>
         {!servers.length && <p className="wb-field-hint text-caption">{t('server.connectForCreate')}</p>}
-        <WorldFormFields
-          values={values}
-          errors={errors}
-          onChange={(v) => {
-            setValues(v);
-            if (errors.present && (v.present !== values.present || v.eraSuffix !== values.eraSuffix)) {
-              setErrors({ ...errors, present: checkWorldForm(v).present });
-            }
-          }}
-        />
+        <WorldFormFields {...fields} />
         {!server && <div className="wb-field">
           <span className="wb-field-label text-label">{t('server.worldFolder')}</span>
           <div className="form-path">
