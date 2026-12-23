@@ -20,11 +20,16 @@ main > section + section {
 }
 .accent .link-suggestion, .link-suggestion.active { text-decoration-color: var(--accent-text); }
 .shaded .link-suggestion { background: var(--surface-hover); }
-.custom .wb-entry-link-name {
-  text-decoration-style: double;
-  text-decoration-color: var(--ink-muted);
-  text-underline-offset: var(--space-1);
+.custom .wb-entry-link-name { position: relative; text-decoration: none; }
+/* Scale the gap with both strokes so the lines stay separate in a phone-sized PNG. */
+.custom .wb-entry-link-name::after {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  bottom: var(--line-width);
+  border-bottom: calc(3 * var(--line-width)) double var(--ink-muted);
 }
+.custom .wb-entry-link:is(:hover, :focus-visible) .wb-entry-link-name::after { border-color: var(--accent-text); }
 .spelling { text-decoration: underline wavy var(--danger) var(--line-width); }
 .caret { border-inline-start: var(--line-width) solid var(--ink); }
 .popup h2 { margin-bottom: var(--space-3); }
@@ -46,33 +51,23 @@ main > section + section {
 .source { display: grid; justify-items: start; gap: var(--space-1); padding: var(--space-2); }
 .source + .source { margin-top: var(--space-2); }
 .excerpt { color: var(--ink-secondary); }
-.excerpt mark { color: var(--accent-text); background: var(--accent-soft); }
+.excerpt mark { color: var(--ink); background: var(--accent-soft); border-radius: var(--radius-sm); }
 .source .row { width: 100%; }
 .lock { margin-inline-start: auto; gap: var(--space-1); }
 
 .changes { zoom: 1.8; }
 .changes header { gap: var(--space-4); margin-bottom: var(--space-5); }
 .columns { display: grid; grid-template-columns: var(--width-popover) 1fr; gap: var(--space-6); }
-.history { border-right: var(--divider-width) solid var(--line); padding-right: var(--space-5); }
-.session { margin-bottom: var(--space-4); }
-.session + .session { border-top: var(--divider-width) solid var(--line); padding-top: var(--space-3); }
-.session > .row { padding: 0 var(--space-2) var(--space-2); justify-content: space-between; }
+.change-list { border-right: var(--divider-width) solid var(--line); padding-right: var(--space-5); }
+.writing-session { margin-bottom: var(--space-4); }
+.writing-session + .writing-session { border-top: var(--divider-width) solid var(--line); padding-top: var(--space-3); }
+.writing-session > .row { padding: 0 var(--space-2) var(--space-2); justify-content: space-between; }
 .change { padding: var(--space-1) var(--space-2); }
 .before, .origin { color: var(--ink-secondary); }
-.revision {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  width: 100%;
-  height: var(--size-control);
-  padding: 0 var(--space-2);
-  background: none;
-  border: none;
-  border-radius: var(--radius-md);
-  color: var(--ink);
-}
+.wb-btn.revision { width: 100%; padding-inline: var(--space-2); }
+.revision > span { display: flex; align-items: center; gap: var(--space-2); width: 100%; }
 .revision .wb-icon { margin-left: auto; color: var(--ink-muted); }
-.revision.selected { background: var(--surface-active); }
+.revision[aria-current="true"] { background: var(--surface-active); color: var(--ink); }
 .unapplied {
   padding: 0 var(--space-1);
   border: var(--line-width) solid var(--line-strong);
@@ -84,8 +79,16 @@ main > section + section {
 .comparison > .row { justify-content: space-between; margin-bottom: var(--space-3); }
 .comparison .check-field { margin-bottom: var(--space-1); }
 .comparison .wb-prose { margin-top: var(--space-6); }
-ins { color: var(--accent-text); text-underline-offset: var(--space-1); }
-del { color: color-mix(in srgb, var(--accent-choice-brass), var(--ink)); text-decoration-thickness: var(--focus-ring-width); }
+/* An EntryLink is inline-flex. Its name needs the same marking as the surrounding change. */
+ins, ins .wb-entry-link .wb-entry-link-name {
+  color: var(--accent-text);
+  text-decoration: underline currentColor calc(2 * var(--line-width));
+  text-underline-offset: var(--space-1);
+}
+del, del .wb-entry-link .wb-entry-link-name {
+  color: color-mix(in srgb, var(--accent-choice-brass) 40%, var(--ink));
+  text-decoration: line-through currentColor calc(2 * var(--line-width));
+}
 
 .sidebars { zoom: 1.65; display: flex; justify-content: center; gap: var(--space-6); }
 .sidebar-sample { width: var(--width-sidebar); display: flex; flex-direction: column; }
@@ -99,7 +102,7 @@ del { color: color-mix(in srgb, var(--accent-choice-brass), var(--ink)); text-de
 /* Same panes, stacked for the enlarged PNGs only. */
 .detail .changes { zoom: 3.5; }
 .detail .columns { grid-template-columns: 1fr; }
-.detail .history {
+.detail .change-list {
   border-right: none;
   padding-right: 0;
   border-bottom: var(--divider-width) solid var(--line);

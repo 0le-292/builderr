@@ -3,10 +3,10 @@ const el = (tag, className, ...children) => h(tag, { className }, ...children);
 const row = (...children) => el('div', 'row', ...children);
 const note = text => el('span', 'text-label subdued', text);
 const prose = (...children) => el('div', 'wb-prose text-prose', ...children);
-const suggestion = word => el('span', 'link-suggestion', word);
-const statusBadge = status => h('span', {
-  className: 'canon-badge text-caption', 'data-canon-status': status.toLowerCase()
-}, status);
+const linkSuggestion = word => el('span', 'link-suggestion', word);
+const canonBadge = canonStatus => h('span', {
+  className: 'canon-badge text-caption', 'data-canon-status': canonStatus.toLowerCase()
+}, canonStatus);
 
 function courier() {
   return h('span', { className: 'custom', title: 'Ilya Corrin' }, link('The Courier'));
@@ -16,11 +16,11 @@ function Marks() {
   function sample(label, variant) {
     return el('section', variant,
       el('h2', 'text-section', label),
-      prose(suggestion('Kael'), ' watched ', link('Port Vale', 'place'),
+      prose(linkSuggestion('Kael'), ' watched ', link('Port Vale', 'place'),
         ' disappear into the ', el('span', 'spelling', 'mistt'), '. ', courier(),
-        ' had promised to wait at ', suggestion('Halcyon Gate'), ', but ',
-        suggestion('Kael'), ' knew the ', suggestion('Kethran Navy'),
-        ' had closed the route to ', suggestion('Kethra IV'), '.'));
+        ' had promised to wait at ', linkSuggestion('Halcyon Gate'), ', but ',
+        linkSuggestion('Kael'), ' knew the ', linkSuggestion('Kethran Navy'),
+        ' had closed the route to ', linkSuggestion('Kethra IV'), '.'));
   }
   return el('main', 'marks',
     sample('A · Muted dots', 'neutral'),
@@ -28,31 +28,46 @@ function Marks() {
     sample('C · Shaded dots', 'shaded'));
 }
 
-function menuItem(text, active = false) {
-  return el('button', 'menu-item text-ui' + (active ? ' is-active' : ''), text);
-}
+const contextMenu = (...items) => h('span', { className: 'menu context-menu wb-scroll', role: 'menu' }, ...items);
+const separator = () => h('span', { className: 'menu-sep', role: 'separator' });
 
 function Popup() {
-  const target = (name, status) => menuItem(h(Fragment, null,
+  const target = (name, canonStatus, active = false) => h('button', {
+    className: 'menu-item text-ui' + (active ? ' is-active' : ''), role: 'menuitem'
+  },
     h(W.TypeTag, { type: 'character', label: 'Character', variant: 'icon' }),
-    'Link to ' + name, status && statusBadge(status)), name === 'Kael Corrin');
+    el('span', 'menu-item-label', 'Link to ' + name), canonStatus && canonBadge(canonStatus));
   return el('main', 'popup',
     el('h2', 'text-prose-h2', 'The night crossing'),
     prose(courier(), ' had the passenger list.', h('br'), 'At dusk, ', el('span', 'anchor',
       el('span', 'link-suggestion active', 'Ka', el('span', 'caret'), 'el'),
-      el('span', 'menu context-menu',
-        target('Kael Corrin'), target('Kael Varos', 'Draft'),
-        el('span', 'menu-sep'), menuItem("Don't suggest in this entry"))),
+      contextMenu(target('Kael Corrin', null, true), target('Kael Varos', 'Draft'),
+        separator(), h(MenuItem, { label: "Don't suggest in this entry" }))),
       ' waited for the last shuttle.'));
 }
 
+// Lucide icons from src/renderer/src/ui/icons.ts missing from the draft bundle.
+glyphs['family-tree'] = '<circle cx="12" cy="18" r="3" /> <circle cx="6" cy="6" r="3" /> <circle cx="18" cy="6" r="3" /> <path d="M18 9v2c0 .6-.4 1-1 1H7c-.6 0-1-.4-1-1V9" /> <path d="M12 12v3" />';
+glyphs.pencil = '<path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z" /> <path d="m15 5 4 4" />';
+
 function MentionText() {
-  const sample = menu => prose(el('span', 'anchor', courier(), menu), ' left at dawn.');
+  const sample = menu => el('div', 'anchor', prose(courier(), ' left at dawn.'), menu);
   return el('main', 'mention-text',
-    sample(el('span', 'menu context-menu',
-      menuItem('Open'), el('span', 'menu-sep'),
-      menuItem('Change text…', true), menuItem('Use entry name'))),
-    sample(el('span', 'menu change-input text-ui',
+    sample(contextMenu(
+      h(MenuItem, { icon: 'enter', label: 'Open' }),
+      separator(),
+      h(MenuItem, { icon: 'pencil', label: 'Change text…', active: true }),
+      h(MenuItem, { icon: 'character', label: 'Use entry name' }),
+      separator(),
+      h(MenuItem, { icon: 'network', label: 'Show in network' }),
+      h(MenuItem, { icon: 'family-tree', label: 'Show family tree' }),
+      h(MenuItem, { icon: 'timeline', label: 'Show on timeline' }),
+      h(MenuItem, { icon: 'place', label: 'Show on map' }),
+      h(MenuItem, { icon: 'image', label: 'Replace image' }),
+      h(MenuItem, { icon: 'star-filled', label: 'Remove from favorites' }),
+      separator(),
+      h(MenuItem, { icon: 'trash', label: 'Move to trash' }))),
+    sample(el('div', 'menu change-input text-ui',
       h(W.Input, { label: 'Ilya Corrin', defaultValue: 'The Courier', maxLength: 200 }),
       row(h(W.Button, { variant: 'ghost', size: 'sm' }, 'Cancel'),
         h(W.Button, { variant: 'primary', size: 'sm' }, 'Save')))));
@@ -69,19 +84,24 @@ function NotLinked() {
   }
   function group(label, open, ...items) {
     return h('details', { className: 'mention-group wb-rel-group', open },
-      el('summary', 'wb-rel-label', h(W.Icon, { name: 'chevron-right' }), label),
-      open && el('ul', 'wb-rel-items', ...items));
+      el('summary', 'wb-rel-label wb-number', h(W.Icon, { name: 'chevron-right' }), label + ' (' + items.length + ')'),
+      el('ul', 'wb-rel-items', ...items));
   }
   function panel(expanded) {
     return el('section', 'text-ui',
-      group('Mentioned in (2)', false),
-      group('Not linked (3)', expanded,
+      group('Mentioned in', false,
+        el('li', 'wb-rel-item', link('Kethra IV', 'place')),
+        el('li', 'wb-rel-item', link('Kethran Navy', 'organization'))),
+      group('Not linked', expanded,
         source('Port Vale', 'place', '…the watch let ', 'Kael Varos', ' through before the gates closed.'),
         source('Ilya Corrin', 'character', 'She found ', 'Kael’s', ' name on the passenger list twice.', true),
         source('Act II: the betrayal', 'note', 'Who told ', 'Kael', ' about the second shuttle?')));
   }
   return el('main', 'not-linked',
-    row(h(W.TypeTag, { type: 'character', label: 'Character' }), el('h1', 'text-title', 'Kael Varos')),
+    h(W.EntryHeader, { type: 'character', typeLabel: 'Character',
+      name: h(Fragment, null, 'Kael Varos',
+        h(W.Button, { className: 'canon-picker', size: 'sm', 'data-canon-status': 'draft' },
+          'Draft', h(W.Icon, { name: 'chevron-down' }))) }),
     panel(false), panel(true));
 }
 
@@ -90,8 +110,8 @@ function checkbox(label, checked = true) {
     h('input', { type: 'checkbox', defaultChecked: checked }), label));
 }
 
-function session(author, date, ...events) {
-  return el('section', 'session',
+function writingSession({ author, date }, ...events) {
+  return el('section', 'writing-session',
     row(el('span', 'text-ui-strong', author), note(date)), ...events);
 }
 
@@ -101,77 +121,80 @@ function change(label, before, after) {
     row(el('span', 'before', before), note('→'), after));
 }
 
-function revision(label, selected = false) {
-  return el('button', 'revision text-ui' + (selected ? ' selected' : ''),
-    'Text', label, h(W.Icon, { name: 'chevron-right' }));
-}
+// Both views show the same Entry before and after restoring the 12 December text.
+const original = { author: 'Mara', date: '12 Dec, 18:40' };
+const tarinEdit = { author: 'Tarin', date: '14 Dec, 21:05' };
+const maraEdit = { author: 'Mara', date: '15 Dec, 09:12' };
+const rescued = { author: 'Tarin', date: '15 Dec, 09:14' };
+const restored = { author: 'Mara', date: '16 Dec, 08:15' };
 
-function comparison(author, date, baseline, current, ...paragraphs) {
-  return el('article', 'comparison',
-    row(el('h2', 'text-section', author + ' · ' + date), h(W.Button, null, 'Restore')),
-    checkbox('Compare with current', current),
-    note('Compared with ' + baseline),
-    prose(...paragraphs));
-}
+function changePage({ current, selected, baseline }, ...paragraphs) {
+  const byline = revision => revision.author + ' · ' + revision.date;
+  function textChange(revision, ...events) {
+    return writingSession(revision,
+      h(W.Button, {
+        variant: 'ghost', className: 'revision', 'aria-current': revision === selected,
+        title: byline(revision)
+      }, 'Text',
+        revision === current && note('Current'),
+        revision === rescued && el('span', 'unapplied text-caption', 'Not applied'),
+        h(W.Icon, { name: 'chevron-right' })),
+      ...events);
+  }
 
-function changePage(history, preview) {
+  const changeList = [
+    ...(current === restored ? [
+      textChange(restored, el('div', 'origin text-label', 'Restored from ' + original.date)),
+      textChange(rescued)
+    ] : []),
+    textChange(maraEdit,
+      change('Canon Status', canonBadge('Idea'), canonBadge('Draft')),
+      change('Occupation', 'Navigator', 'Pilot')),
+    textChange(tarinEdit,
+      change('Alias', 'Courier', 'The Courier'),
+      change('Member of Kethran Navy · Role', 'Cadet', 'Pilot')),
+    textChange(original),
+    writingSession({ author: 'Tarin', date: '8 Dec, 10:25' }, el('div', 'change', 'Field changed'))
+  ];
+
   return el('main', 'changes text-ui wb-number',
     el('header', 'row', el('h1', 'text-title', 'Changes'), link('Ilya Corrin')),
     el('div', 'columns',
-      el('div', 'history', ...history, h(W.Button, { size: 'sm' }, 'Load older changes')),
-      preview));
+      el('div', 'change-list', ...changeList, h(W.Button, { size: 'sm' }, 'Load older changes')),
+      el('article', 'comparison',
+        row(el('h2', 'text-section', byline(selected)), h(W.Button, null, 'Restore')),
+        checkbox('Compare with current', baseline === current),
+        note('Compared with ' + byline(baseline)),
+        prose(...paragraphs))));
 }
 
-const added = text => el('ins', '', text);
-const removed = text => el('del', '', text);
+const added = content => el('ins', '', content);
+const removed = content => el('del', '', content);
 
 function Changes() {
-  const history = [
-    session('Mara', '15 Dec, 09:12',
-      revision(note('Current')),
-      change('Canon Status', statusBadge('Idea'), statusBadge('Draft')),
-      change('Occupation', 'Navigator', 'Pilot')),
-    session('Tarin', '14 Dec, 21:05',
-      revision(null, true),
-      change('Alias', 'Courier', 'The Courier'),
-      change('Member of Kethran Navy · Role', 'Cadet', 'Pilot')),
-    session('Mara', '12 Dec, 18:40', revision()),
-    session('Tarin', '8 Dec, 10:25', el('div', 'change', 'Field changed'))
-  ];
-  return changePage(history,
-    comparison('Tarin', '14 Dec, 21:05', 'Mara · 12 Dec, 18:40', false,
-      el('p', '', 'Ilya Corrin flew the ', removed('first'), ' ', added('last civilian'),
-        ' shuttle out of ', link('Port Vale', 'place'), ' before the blockade.'),
-      el('p', '', 'The passenger list gave her a crew of ', removed('six.'), ' ', added('two.'),
-        ' ', added('Everyone on the docks remembers six.')),
-      el('p', '', 'At dawn ', link('Kael Corrin'), ' found the list under the pilot’s seat. ',
-        added('His name was on it twice.'))));
+  return changePage({ current: maraEdit, selected: tarinEdit, baseline: original },
+    el('p', '', 'Ilya Corrin flew the ', removed('first'), ' ', added('last civilian'),
+      ' shuttle out of ', link('Port Vale', 'place'), ' before the blockade.'),
+    el('p', '', 'The passenger list gave her a crew of ', removed('six.'), ' ', added('two.'),
+      ' ', added('Everyone on the docks remembers six.')),
+    el('p', '', 'At dawn ', removed(link('Kael Varos')), ' ', added(link('Kael Corrin')),
+      ' found the list under the pilot’s seat. ', added('His name was on it twice.')));
 }
 
 function Revisions() {
-  const history = [
-    session('Mara', '16 Dec, 08:15', revision(note('Current')),
-      el('div', 'origin text-label', 'Restored from 12 Dec, 18:40')),
-    session('Tarin', '15 Dec, 09:14',
-      revision(el('span', 'unapplied text-caption', 'Not applied'), true)),
-    session('Mara', '15 Dec, 09:12', revision()),
-    session('Tarin', '14 Dec, 21:05', revision()),
-    session('Mara', '12 Dec, 18:40', revision())
-  ];
-  return changePage(history,
-    comparison('Tarin', '15 Dec, 09:14', 'Mara · 16 Dec, 08:15', true,
-      el('p', '', 'Ilya Corrin flew the ', removed('first'), ' ', added('last'),
-        ' shuttle out of ', link('Port Vale', 'place'), ' before the blockade.'),
-      el('p', '', 'The passenger list gave her a crew of six. ',
-        added('Only two names were legible.')),
-      el('p', '', 'At dawn ', link('Kael Corrin'), ' found the list under the pilot’s seat. ',
-        added('Someone had drawn a line through the other four names.'))));
+  return changePage({ current: restored, selected: rescued, baseline: restored },
+    el('p', '', 'Ilya Corrin flew the ', removed('first'), ' ', added('last'),
+      ' shuttle out of ', link('Port Vale', 'place'), ' before the blockade.'),
+    el('p', '', 'The passenger list gave her a crew of six. ',
+      added('Only two names were legible.')),
+    el('p', '', 'At dawn ', link('Kael Varos'), ' found the list under the pilot’s seat. ',
+      added('Someone had drawn a line through the other four names.')));
 }
 
 function Sidebars() {
   const pages = [['dashboard', 'Dashboard'], ['timeline', 'Timeline'], ['map', 'Atlas']];
   const favorites = canon => ({ label: 'Favorites', items: [
-    { type: 'character', name: h(Fragment, null, 'Ilya Corrin', canon && statusBadge('Draft')), selected: true },
+    { type: 'character', name: h(Fragment, null, 'Ilya Corrin', canon && canonBadge('Draft')), selected: true },
     { type: 'place', name: 'Kethra IV' }
   ] });
   function panel(label, showFavorites, canon) {

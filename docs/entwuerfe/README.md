@@ -41,14 +41,14 @@ Ich empfehle **A**. Die grauen Punkte fallen auch bei fünf Treffern im Absatz w
 | Markierungen A, B und C | [Graphite](m11-marks.png) | [m11-marks.html](m11-marks.html) | 1668 |
 | Markierungen A, B und C | [Paper](m11-marks-paper.png) | [m11-marks-paper.html](m11-marks-paper.html) | 1668 |
 | Zwei Ziele für „Kael“ | [Graphite](m11-popup.png) | [m11-popup.html](m11-popup.html) | 804 |
-| Rechtsklick und Eingabe für „The Courier“ | [Graphite](m11-mention.png) | [m11-mention.html](m11-mention.html) | 518 |
-| „Not linked“ zu und auf, mit gesperrtem Treffer | [Graphite](m11-not-linked.png) | [m11-not-linked.html](m11-not-linked.html) | 2033 |
+| Rechtsklick und Eingabe für „The Courier“ | [Graphite](m11-mention.png) | [m11-mention.html](m11-mention.html) | 1098 |
+| „Not linked“ zu und auf, mit gesperrtem Treffer | [Graphite](m11-not-linked.png) | [m11-not-linked.html](m11-not-linked.html) | 2229 |
 | Changes von Ilya Corrin, Vergleich mit der vorigen Fassung | [Graphite](m11-changes.png) | [m11-changes.html](m11-changes.html) | 1174 |
 | Changes von Ilya Corrin, Vergleich mit der vorigen Fassung | [Paper](m11-changes-paper.png) | [m11-changes-paper.html](m11-changes-paper.html) | 1174 |
-| Changes von Ilya Corrin, Vergleich mit der vorigen Fassung · Großansicht | [Graphite](m11-changes-detail.png) | [m11-changes-detail.html](m11-changes-detail.html) | 3619 |
-| Changes von Ilya Corrin, Vergleich mit der vorigen Fassung · Großansicht | [Paper](m11-changes-paper-detail.png) | [m11-changes-paper-detail.html](m11-changes-paper-detail.html) | 3619 |
-| Geretteter Text im Vergleich mit dem aktuellen, Herkunft nach Restore | [Graphite](m11-revisions.png) | [m11-revisions.html](m11-revisions.html) | 1027 |
-| Geretteter Text im Vergleich mit dem aktuellen, Herkunft nach Restore · Großansicht | [Graphite](m11-revisions-detail.png) | [m11-revisions-detail.html](m11-revisions-detail.html) | 3432 |
+| Changes von Ilya Corrin, Vergleich mit der vorigen Fassung · Großansicht | [Graphite](m11-changes-detail.png) | [m11-changes-detail.html](m11-changes-detail.html) | 3717 |
+| Changes von Ilya Corrin, Vergleich mit der vorigen Fassung · Großansicht | [Paper](m11-changes-paper-detail.png) | [m11-changes-paper-detail.html](m11-changes-paper-detail.html) | 3717 |
+| Geretteter Text im Vergleich mit dem aktuellen, Herkunft nach Restore | [Graphite](m11-revisions.png) | [m11-revisions.html](m11-revisions.html) | 1528 |
+| Geretteter Text im Vergleich mit dem aktuellen, Herkunft nach Restore · Großansicht | [Graphite](m11-revisions-detail.png) | [m11-revisions-detail.html](m11-revisions-detail.html) | 4409 |
 | Seitenleiste mit und ohne Favorites sowie ohne Canon Status | [Graphite](m11-sidebar.png) | [m11-sidebar.html](m11-sidebar.html) | 801 |
 | Seitenleiste mit und ohne Favorites sowie ohne Canon Status | [Paper](m11-sidebar-paper.png) | [m11-sidebar-paper.html](m11-sidebar-paper.html) | 801 |
 | Seitenleiste mit und ohne Favorites sowie ohne Canon Status · Großansicht | [Graphite](m11-sidebar-detail.png) | [m11-sidebar-detail.html](m11-sidebar-detail.html) | 5332 |
@@ -60,9 +60,10 @@ Die Seiten nutzen [gemeinsame Beispieldaten und Bausteine](m11.js) und [Stile](m
 ### Neue Muster und offene Entscheidungen
 
 - Beim Klick bekommt die Punktlinie den Akzent. Der Cursor bleibt im Wort. Erst die Wahl im Menü erzeugt die Mention.
-- Eine doppelte, durchgezogene Linie kennzeichnet eigenen Mention Text. Das Typ-Icon bleibt erhalten. Der Name des Ziels steht am Eingabefeld. „Use entry name“ erscheint nur bei eigenem Text.
-- „Not linked“ übernimmt den Pfeil von „Mentioned in“. Der Ausschnitt zeigt den ersten Treffer pro Text. Bei einer Sperre stehen Schloss und Autor neben den Aktionen. Nur „Link“ ist dann gesperrt.
-- Unter „Changes“ wählt man links eine Textfassung. Rechts sind gegenüber der Vergleichsfassung hinzugefügte Wörter unterstrichen, entfernte durchgestrichen. „Restore“ bezieht sich auf die ausgewählte Fassung. „Not applied“ steht an der geretteten Fassung, „Restored from …“ an der neuen.
+- Eine doppelte Linie kennzeichnet eigenen Mention Text. Das Typ-Icon bleibt erhalten. „Change text…“ und „Use entry name“ ergänzen das bestehende Rechtsklick-Menü direkt unter „Open“. „Use entry name“ erscheint nur bei eigenem Text. Über der Eingabe steht der Name des Ziels.
+- „Not linked“ übernimmt den Pfeil von „Mentioned in“. Der Ausschnitt hebt den ersten Treffer pro Text wie in der Suche hervor. Bei einer Sperre stehen Schloss und Autor neben den Aktionen. Nur „Link“ ist dann gesperrt.
+- Unter „Changes“ wählt man links eine Textfassung. Rechts sind hinzugefügte Wörter unterstrichen und entfernte durchgestrichen. Das gilt auch für eine ganze Mention. Tarin ersetzt „Kael Varos“ durch „Kael Corrin“. Die dünne Linie unter „Port Vale“ zeigt eine unveränderte Mention.
+- Im [Beispiel zu „Restore“](m11-revisions.png) hat Mara den Text vom 12. Dezember wiederhergestellt. „Restored from …“ nennt die Herkunft. Alle früheren Änderungen bleiben sichtbar. Ausgewählt ist Tarins geretteter Text („Not applied“). „Compare with current“ vergleicht ihn mit Maras wiederhergestelltem Text. „Restore“ würde Tarins Text übernehmen.
 - „Link suggestions“ steht unter „Editor“ in Appearance und ist anfangs an. Der Schalter gilt pro Autor für die Markierungen und die Liste „Not linked“.
 
 Bitte die Variante A, B oder C und die doppelte Linie für eigenen Mention Text prüfen.
