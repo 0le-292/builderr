@@ -95,7 +95,7 @@ describe('desktop Server Mode', () => {
       const base = `/api/worlds/${world.id}`;
       const entry = await (await request(reopened.app, 'POST', `${base}/entries`, { typeId: 'character', name: 'Ilya' })).json() as EntryDetail;
       const network = `${base}/entries/${entry.id}/network-view`;
-      const view = { unfolded: [entry.id], positions: {}, filter: { groupId: null, hideUncertain: true, mentions: false } };
+      const view = { unfolded: [entry.id], positions: {}, filter: { groupIds: null, hideUncertain: true, mentions: false } };
       expect((await request(reopened.app, 'PUT', network, view)).status).toBe(204);
 
       const other = track(createApp({ ...options, appDataDir: tempDir() }));

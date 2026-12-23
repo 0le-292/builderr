@@ -14,8 +14,16 @@ const NETWORK_VIEW_ENTRIES_MAX = 5000;
 const POSITION_MAX = 1e7;
 export class NetworkViewStore extends EntryViewStore<NetworkView> {
   constructor(dir: string) {
-    super(dir, asNetworkView, NETWORK_VIEWS_MAX);
+    super(dir, (raw) => asNetworkView(withGroupIds(raw)), NETWORK_VIEWS_MAX);
   }
+}
+
+/** Up to M12 a saved Network could name a single group (or null for all) as `groupId`. */
+function withGroupIds(raw: unknown): unknown {
+  const view = raw as { filter?: { groupId?: unknown } } | null;
+  if (view?.filter?.groupId === undefined) return raw;
+  const { groupId, ...filter } = view.filter;
+  return { ...view, filter: { ...filter, groupIds: groupId === null ? null : [groupId] } };
 }
 
 /** Checks a Network view (from the interface or the file). Unknown parts are dropped, too many Entries cut off. */
@@ -37,14 +45,10 @@ export function asNetworkView(raw: unknown): NetworkView | null {
 
 function asFilter(raw: unknown): NetworkFilter | null {
   if (!raw || typeof raw !== 'object') return null;
-  const { hideUncertain, groupId, groupIds, mentions } = raw as Record<string, unknown>;
+  const { hideUncertain, groupIds, mentions } = raw as Record<string, unknown>;
   if (typeof hideUncertain !== 'boolean' || typeof mentions !== 'boolean') return null;
-  if (groupIds !== undefined) {
-    if (groupId !== undefined || !Array.isArray(groupIds) || !groupIds.every((id) => typeof id === 'string' && ID.test(id))) return null;
-    return { hideUncertain, groupIds, mentions };
-  }
-  if (groupId !== null && !(typeof groupId === 'string' && ID.test(groupId))) return null;
-  return { hideUncertain, groupId, mentions };
+  if (groupIds !== null && !(Array.isArray(groupIds) && groupIds.every((id) => typeof id === 'string' && ID.test(id)))) return null;
+  return { hideUncertain, groupIds, mentions };
 }
 
 function asPosition(raw: unknown): NetworkPosition | null {

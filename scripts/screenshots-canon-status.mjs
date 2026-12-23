@@ -94,7 +94,7 @@ export async function canonStatusScreenshots({ launch, quit, shot, check, openSe
       const [harlan, mira] = ['Harlan Corrin', 'Mira Corrin'].map((name) => entries.find((entry) => entry.name === name).id);
       const response = await fetch(`${base}/entries/${harlan}/network-view`, {
         method: 'PUT', headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ unfolded: [harlan, mira], filter: { hideUncertain: false, groupId: null, mentions: false }, positions: {} }),
+        body: JSON.stringify({ unfolded: [harlan, mira], filter: { hideUncertain: false, groupIds: null, mentions: false }, positions: {} }),
       });
       if (!response.ok) throw new Error(`Save Network: ${response.status}`);
     }, worldId);

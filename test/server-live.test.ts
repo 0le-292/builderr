@@ -242,7 +242,7 @@ describe('Edit Lock', () => {
 
     // Tarin's program sends what was still on its way: it becomes a Revision, the text stays Mara's.
     const late = await p.tarin.call('PUT', `/entries/${p.entry.id}/text`, { text: text('Saved before. And one more sentence.') });
-    expect(late).toEqual({ status: 409, body: { error: { code: 'entry_locked', writerName: 'Mara', savedAsRevision: true } } });
+    expect(late).toEqual({ status: 409, body: { error: { code: 'entry_locked', writerName: 'Mara', savedAsRevision: true, revisionId: expect.any(Number) } } });
     expect((await p.mara.call('GET', `/entries/${p.entry.id}`)).body.text).toEqual(text('Saved before.'));
     const db = p.s.worlds.db(p.world.id);
     const revisions = db.prepare('SELECT doc, author FROM entry_revision ORDER BY id').all() as Array<{ doc: string; author: string }>;
@@ -263,7 +263,7 @@ describe('Edit Lock', () => {
     expect(p.tarin.events.at(-1)).toEqual({ type: 'changed', scopes: ['trash', 'entry', 'relations', 'maps'], entryId: p.entry.id });
     // Text still on its way is kept as a Revision; restoring the Entry keeps it.
     const late = await p.tarin.call('PUT', `/entries/${p.entry.id}/text`, { text: text('Last words.') });
-    expect(late).toEqual({ status: 409, body: { error: { code: 'entry_trashed', savedAsRevision: true } } });
+    expect(late).toEqual({ status: 409, body: { error: { code: 'entry_trashed', savedAsRevision: true, revisionId: expect.any(Number) } } });
     const db = p.s.worlds.db(p.world.id);
     expect(db.prepare('SELECT count(*) AS n FROM entry_revision').get()).toEqual({ n: 1 });
   });
@@ -297,7 +297,10 @@ describe('text written without a connection', () => {
     await p.mara.call('DELETE', `/entries/${p.entry.id}/lock`);
 
     const back = await p.tarin.call('PUT', `/entries/${p.entry.id}/text`, { text: text('Online. Offline.'), base: saved.updatedAt });
-    expect(back).toEqual({ status: 409, body: { error: { code: 'entry_changed_offline', writerName: 'Mara', savedAsRevision: true } } });
+    expect(back).toEqual({ status: 409, body: { error: { code: 'entry_changed_offline', writerName: 'Mara', savedAsRevision: true, revisionId: expect.any(Number) } } });
+    // The notice leads right to the kept text (M11).
+    expect((await p.tarin.call('GET', `/entries/${p.entry.id}/revisions/${back.body.error.revisionId}`)).body)
+      .toMatchObject({ applied: false, current: false, authorName: 'Tarin', text: text('Online. Offline.') });
     expect((await p.tarin.call('GET', `/entries/${p.entry.id}`)).body.text).toEqual(text('Mara rewrote it.'));
     const db = p.s.worlds.db(p.world.id);
     const last = db.prepare('SELECT doc, author FROM entry_revision ORDER BY id DESC LIMIT 1').get() as { doc: string; author: string };
@@ -525,5 +528,91 @@ describe('Canon Status on a Server World (M12.1)', () => {
     await settle();
     expect(p.mara.events.slice(before)).toEqual([{ type: 'changed', scopes: ['world'], entryId: null }]);
     expect((await p.mara.call('GET', '')).body).toMatchObject({ canonStatusEnabled: false, newEntryCanonStatus: 'idea' });
+  });
+});
+
+describe('Changes and Link Suggestions on a Server World (M11.3)', () => {
+  /** "Chapter 1" names Kethra IV without a Mention. Tarin wrote it and left the page. */
+  async function withChapter() {
+    const p = await twoPrograms();
+    const chapter = (await p.tarin.call('POST', '/entries', { typeId: 'note', name: 'Chapter 1' })).body;
+    const path = `/entries/${chapter.id}`;
+    expect((await p.tarin.call('PUT', `${path}/text`, { text: text('Back to Kethra IV.') })).status).toBe(200);
+    await p.tarin.call('DELETE', `${path}/lock`);
+    const heardByTarin = async (change: () => Promise<unknown>) => {
+      const before = p.tarin.events.length;
+      await change();
+      await settle();
+      return p.tarin.events.slice(before).filter((e) => e.type === 'changed');
+    };
+    const changed = [{ type: 'changed', scopes: ['entry'], entryId: chapter.id }];
+    const link = { targetId: p.entry.id, text: 'Kethra IV' };
+    const locked = { status: 409, body: { error: { code: 'entry_locked', writerName: 'Tarin' } } };
+    const holder = () => p.live.holder(p.world.id, chapter.id)?.clientId ?? null;
+    const revisions = () => p.s.worlds.db(p.world.id).prepare('SELECT * FROM entry_revision').all();
+    return { ...p, path, heardByTarin, changed, link, locked, holder, revisions };
+  }
+
+  it('Restore takes the Edit Lock, waits for a foreign one and tells the other program', async () => {
+    const p = await withChapter();
+    const { rows } = (await p.tarin.call('GET', `${p.path}/changes`)).body;
+    const restore = `${p.path}/revisions/${rows[0].revision.id}/restore`;
+    await p.tarin.call('PUT', `${p.path}/text`, { text: text('Rewritten.') });
+    // One Writing Session is one Revision: give the first text one of its own.
+    const db = p.s.worlds.db(p.world.id);
+    db.prepare('UPDATE entry_revision SET doc = ? WHERE id = ?').run(JSON.stringify(text('Back to Kethra IV.')), rows[0].revision.id);
+
+    const before = p.revisions();
+    expect(await p.mara.call('POST', restore)).toEqual(p.locked);
+    expect(p.revisions()).toEqual(before);
+    await p.tarin.call('DELETE', `${p.path}/lock`);
+    expect(await p.heardByTarin(async () => {
+      expect((await p.mara.call('POST', restore)).body.entry).toMatchObject({ text: text('Back to Kethra IV.'), updatedBy: 'Mara' });
+    })).toEqual(p.changed);
+    expect(p.holder()).toBe(p.mara.clientId);
+    expect(await p.heardByTarin(() => p.mara.call('GET', `${p.path}/changes`))).toEqual([]);
+  });
+
+  it('linking in another text waits for a foreign Edit Lock, tells the other program and keeps no lock', async () => {
+    const p = await withChapter();
+    await p.tarin.call('PUT', `${p.path}/lock`);
+    const before = p.revisions();
+    expect(await p.mara.call('POST', `${p.path}/link`, p.link)).toEqual(p.locked);
+    // Nothing was written, so nothing had to be rescued either.
+    expect(p.revisions()).toEqual(before);
+    await p.tarin.call('DELETE', `${p.path}/lock`);
+
+    let undo: unknown;
+    expect(await p.heardByTarin(async () => { undo = (await p.mara.call('POST', `${p.path}/link`, p.link)).body.undo; })).toEqual(p.changed);
+    expect(p.holder()).toBeNull();
+    expect((await p.tarin.call('GET', `/entries/${p.entry.id}/connections`)).body.mentionedIn).toMatchObject([{ name: 'Chapter 1' }]);
+    await p.tarin.call('PUT', `${p.path}/lock`);
+    expect(await p.mara.call('POST', `${p.path}/unlink`, undo)).toEqual(p.locked);
+    await p.tarin.call('DELETE', `${p.path}/lock`);
+    expect(await p.heardByTarin(() => p.mara.call('POST', `${p.path}/unlink`, undo))).toEqual(p.changed);
+    expect((await p.tarin.call('GET', p.path)).body.text).toEqual(text('Back to Kethra IV.'));
+    expect(p.holder()).toBeNull();
+
+    // A refused link lets go as well, and an Edit Lock Mara had before stays hers.
+    expect((await p.mara.call('POST', `${p.path}/link`, { ...p.link, text: 'Kethra V' })).status).toBe(409);
+    expect(p.holder()).toBeNull();
+    await p.mara.call('PUT', `${p.path}/lock`);
+    await p.mara.call('POST', `${p.path}/link`, p.link);
+    expect(p.holder()).toBe(p.mara.clientId);
+  });
+
+  it('hiding a name needs no Edit Lock and reaches the other program', async () => {
+    const p = await withChapter();
+    await p.tarin.call('PUT', `${p.path}/lock`);
+    expect(await p.heardByTarin(async () => {
+      expect((await p.mara.call('PUT', `${p.path}/ignored-link-suggestions`, { names: ['Kethra IV'], ignored: true })).status).toBe(200);
+    })).toEqual(p.changed);
+    expect((await p.tarin.call('GET', p.path)).body).toMatchObject({ ignoredLinkSuggestions: ['Kethra IV'], updatedBy: 'Tarin' });
+    expect(await p.heardByTarin(() => p.mara.call('DELETE', `${p.path}/ignored-link-suggestions`))).toEqual(p.changed);
+    expect(p.holder()).toBe(p.tarin.clientId);
+    expect(await p.heardByTarin(() => p.mara.call('GET', `/entries/${p.entry.id}/not-linked`))).toEqual([]);
+    // Tarin writes on: hiding was no change of the Entry, so there is no conflict.
+    const seen = (await p.tarin.call('GET', p.path)).body.updatedAt;
+    expect((await p.tarin.call('PUT', `${p.path}/text`, { text: text('Back to Kethra IV again.'), base: seen })).status).toBe(200);
   });
 });

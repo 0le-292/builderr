@@ -730,17 +730,14 @@ export interface Timeline {
 }
 
 /** The switches of the Network. */
-export type NetworkFilter = {
+export interface NetworkFilter {
   /** "Hide uncertain": leave out rumor and disputed Relations. */
   hideUncertain: boolean;
   /** Show Mentions as thin lines. */
   mentions: boolean;
-} & (
-  /** One Relation Group, or all groups when null. Also the format used by older saves. */
-  | { groupId: string | null; groupIds?: never }
-  /** Only the explicitly selected Relation Groups. */
-  | { groupIds: string[]; groupId?: never }
-);
+  /** Only these Relation Groups. Null: all. */
+  groupIds: string[] | null;
+}
 
 export const STRUCTURE_RELATION_GROUPS = ['diplomacy', 'economy'] as const;
 
@@ -928,8 +925,10 @@ export interface ApiErrorDetails {
   entries?: string[];
   /** entry_locked, entry_changed_offline: who is writing or changed the Entry. */
   writerName?: string;
-  /** entry_locked, entry_changed_offline: the text was kept as a Revision instead. */
+  /** entry_locked, entry_changed_offline, entry_trashed: the text was kept as a Revision instead ("Not applied"). */
   savedAsRevision?: boolean;
+  /** Comes with savedAsRevision: that Revision, for "View in Changes" (M11). */
+  revisionId?: number;
 }
 
 export interface ReferenceFieldConflict {

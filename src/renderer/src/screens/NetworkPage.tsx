@@ -34,7 +34,7 @@ export interface NetworkMemory {
 export function newNetworkMemory(rootId: string): NetworkMemory {
   return {
     unfolded: [rootId],
-    filter: { hideUncertain: false, groupId: null, mentions: false },
+    filter: { hideUncertain: false, groupIds: null, mentions: false },
     view: null,
     layout: new NetworkLayout(),
     restored: false,
@@ -237,9 +237,11 @@ function LoadedNetwork({ worldId, rootId, types, memory, revision, onOpenEntry }
     api.relationTypes(worldId).then(setCatalog, (err) => alive.current && setError(errorText(codeOf(err))));
   }, [worldId, retry]);
 
-  // A saved group filter whose group was deleted meanwhile would hide everything without saying why.
+  // A saved group filter whose groups were deleted meanwhile would hide everything without saying why.
   useEffect(() => {
-    if (catalog && filter.groupId && !catalog.groups.some((g) => g.id === filter.groupId)) setFilter({ ...filter, groupId: null });
+    if (!catalog || !filter.groupIds) return;
+    const left = filter.groupIds.filter((id) => catalog.groups.some((g) => g.id === id));
+    if (left.length < filter.groupIds.length) setFilter({ ...filter, groupIds: left.length > 0 ? left : null });
   }, [catalog, filter]);
 
   // The neighborhood of every unfolded Entry. Each is asked for once per Mentions setting and
@@ -473,7 +475,7 @@ function LoadedNetwork({ worldId, rootId, types, memory, revision, onOpenEntry }
   const rootEntry = entryById.get(rootId) ?? parts.get(partKey(rootId, filter.mentions, revision))?.entries.find((e) => e.id === rootId);
   const rootType = rootEntry ? types.get(rootEntry.typeId) : undefined;
   const relationTypes = useMemo(() => new Map(catalog?.types.map((type) => [type.id, type])), [catalog]);
-  const filtered = filter.hideUncertain || filter.groupId !== null;
+  const filtered = filter.hideUncertain || filter.groupIds !== null;
   const onlyRoot = ready && visible.entries.length <= 1;
 
   // Several lines between the same two Entries bend apart so each can be seen and pointed at.
@@ -528,11 +530,10 @@ function LoadedNetwork({ worldId, rootId, types, memory, revision, onOpenEntry }
   const selectedGroups = filter.groupIds?.flatMap((id) => groups.filter((group) => group.id === id));
   const groupName = selectedGroups
     ? groupList.format(selectedGroups.map(relationGroupLabel)) || t('network.noGroups')
-    : groups.filter((group) => group.id === filter.groupId).map(relationGroupLabel)[0] ?? t('network.allGroups');
-  const chooseGroup = (choice: { groupId: string | null } | { groupIds: string[] }) => {
+    : t('network.allGroups');
+  const chooseGroups = (groupIds: string[] | null) => {
     groupMenu.setOpen(false);
-    const { hideUncertain, mentions } = filter;
-    setFilter({ hideUncertain, mentions, ...choice });
+    setFilter({ ...filter, groupIds });
   };
 
   return (
@@ -548,7 +549,7 @@ function LoadedNetwork({ worldId, rootId, types, memory, revision, onOpenEntry }
               variant="ghost"
               size="sm"
               icon="chevron-down"
-              className={filter.groupId !== null ? 'is-on' : undefined}
+              className={filter.groupIds !== null ? 'is-on' : undefined}
               aria-haspopup="menu"
               aria-expanded={groupMenu.open}
               aria-label={t('network.group')}
@@ -564,8 +565,8 @@ function LoadedNetwork({ worldId, rootId, types, memory, revision, onOpenEntry }
                     <MenuItem
                       key={id ?? 'all'}
                       single
-                      checked={filter.groupId === id}
-                      onSelect={() => chooseGroup({ groupId: id })}
+                      checked={id === null ? filter.groupIds === null : filter.groupIds?.length === 1 && filter.groupIds[0] === id}
+                      onSelect={() => chooseGroups(id === null ? null : [id])}
                     >
                       {group ? relationGroupLabel(group) : t('network.allGroups')}
                     </MenuItem>
@@ -576,7 +577,7 @@ function LoadedNetwork({ worldId, rootId, types, memory, revision, onOpenEntry }
                     single
                     checked={selectedGroups?.length === structureGroups.length
                       && structureGroups.every((group) => filter.groupIds?.includes(group.id))}
-                    onSelect={() => chooseGroup({ groupIds: structureGroups.map(({ id }) => id) })}
+                    onSelect={() => chooseGroups(structureGroups.map(({ id }) => id))}
                   >
                     {groupList.format(structureGroups.map(relationGroupLabel))}
                   </MenuItem>

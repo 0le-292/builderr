@@ -22,10 +22,13 @@ export function holderOf(c: Context<Env>): LockHolder {
 const suffixOf = (c: Context) => c.req.path.slice(`/api/worlds/${c.req.param('id')}`.length);
 
 /**
- * Changes that take the Edit Lock: name, Aliases, time, Entry Image, Canon Status, Fields and the Map of a Place
- * (its image, not its Markers: spec M10). Text has its own route.
+ * Changes that take the Edit Lock: name, Aliases, time, Entry Image, Canon Status, Fields, Restore of a Revision
+ * and the Map of a Place (its image, not its Markers: spec M10). Text has its own route.
  */
-const LOCKING = /^\/entries\/([^/]+)(?:\/(?:image|time-span|canon-status|map(?:\/restore)?|fields(?:\/[^/]+(?:\/promote)?)?))?$/;
+const LOCKING = /^\/entries\/([^/]+)(?:\/(?:image|time-span|canon-status|map(?:\/restore)?|revisions\/[^/]+\/restore|fields(?:\/[^/]+(?:\/promote)?)?))?$/;
+
+/** Linking a place in another text (M11) and its Undo: refused like the changes above, but the author is on another page, so no Edit Lock stays. */
+const LOCKING_BRIEFLY = /^\/entries\/([^/]+)\/(?:link|unlink)$/;
 
 /** Changes nobody else needs to hear about: own views, Favorites, image files, members, the lock routes. */
 const QUIET = /^\/(?:entries\/[^/]+\/(?:network-view|family-tree|structure|structure-network|favorite|lock|take-over)|images|members(?:\/.*)?|live(?:\/.*)?|download)$/;
@@ -60,12 +63,16 @@ export function liveRoutes(live: LiveHub, worlds: WorldStore) {
     const worldId = c.req.param('id')!;
     const suffix = suffixOf(c);
     if (suffix !== '/ai-access') live.touch(worldId, holder);
-    const locking = c.req.method !== 'GET' && LOCKING.exec(suffix);
+    const briefly = LOCKING_BRIEFLY.exec(suffix);
+    const locking = c.req.method !== 'GET' && (briefly ?? LOCKING.exec(suffix));
     if (locking) {
-      const other = live.claim(worldId, locking[1]!, holder);
+      const entryId = locking[1]!;
+      const before = live.holder(worldId, entryId);
+      const other = live.claim(worldId, entryId, holder);
       if (other) return c.json({ error: { code: 'entry_locked', writerName: other.writerName } }, 409);
-    }
-    await next();
+      await next();
+      if (briefly && !before) live.release(worldId, entryId, holder);
+    } else await next();
     const change = c.res.status < 400 ? scopesOf(c.req.method, suffix) : null;
     if (!change) return;
     if (c.req.method === 'POST' && /^\/entries\/[^/]+\/trash$/.test(suffix) && change.entryId) {
@@ -114,8 +121,7 @@ export function liveRoutes(live: LiveHub, worlds: WorldStore) {
     const store = new EntryStore(worlds.db(id), holder.accountId);
     // Someone moved the Entry to the Trash while this was on its way.
     if (store.get(entryId).trashedAt) {
-      store.saveRevision(entryId, text);
-      return c.json({ error: { code: 'entry_trashed', savedAsRevision: true } }, 409);
+      return c.json({ error: { code: 'entry_trashed', savedAsRevision: true, revisionId: store.saveRevision(entryId, text) } }, 409);
     }
     const current = live.holder(id, entryId);
     // Also checked while holding the lock: it may have been taken after `base` was seen.
@@ -123,9 +129,8 @@ export function liveRoutes(live: LiveHub, worlds: WorldStore) {
       ? { code: 'entry_locked' as const, writerName: current.writerName }
       : base !== null && store.changedByOthersSince(entryId, base);
     if (conflict) {
-      store.saveRevision(entryId, text);
       const details = typeof conflict === 'string' ? { code: 'entry_changed_offline' as const, writerName: conflict } : conflict;
-      return c.json({ error: { ...details, savedAsRevision: true } }, 409);
+      return c.json({ error: { ...details, savedAsRevision: true, revisionId: store.saveRevision(entryId, text) } }, 409);
     }
     const saved = store.setText(entryId, text);
     live.claim(id, entryId, holder);

@@ -5,6 +5,7 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 import type { CanonStatus, EntryDetail, EntrySummary, EntryTypeInfo } from '../src/shared/api';
 import { findLinkSuggestions, linkInText, linkNames, unlinkInText, type LinkSuggestion } from '../src/shared/link-suggestions';
 import type { TextDoc, TextNode } from '../src/shared/text';
+import { attachTextSave, detachTextSave, textSaveFor } from '../src/renderer/src/editor/text-saves';
 import { worldServer } from './helpers';
 
 const types = new Map<string, EntryTypeInfo>([
@@ -281,6 +282,32 @@ describe('"Not linked": texts that name an Entry', () => {
     await s.call('PUT', `${s.path(s.chapter.id)}/canon-status`, { canonStatus: 'draft' });
     await discard(s.kael.id);
     expect(await s.notLinked(s.kael.id)).toEqual([]);
+  });
+});
+
+describe('without a click', () => {
+  it('opening, marking and closing an Entry changes neither its text nor its Revisions nor the Change Log', async () => {
+    const s = await world();
+    const before = s.stored();
+    const opened = await s.get(s.chapter.id);
+    const text = JSON.stringify(opened.text);
+    let sent = 0;
+    const save = textSaveFor(s.world.id, opened, {
+      send: async (words) => { sent++; return (await s.call('PUT', `${s.path(opened.id)}/text`, { text: words })).body as EntryDetail; },
+      remote: () => false, revisionOf: () => null, onEntryChanged: () => undefined,
+    });
+    attachTextSave(s.world.id, opened.id, save);
+    save.saver.open();
+    const entries = (await s.call('GET', `${s.base}/entries`)).body as EntrySummary[];
+    const marked = findLinkSuggestions(opened.text!, linkNames(entries, types, { canonStatusEnabled: true }), { entryId: opened.id, ignored: [] });
+    expect(marked.map((m) => m.text)).toEqual(['Kaels', 'Kael']);
+    await s.notLinked(s.kael.id);
+    await s.call('GET', `${s.path(opened.id)}/changes`);
+    await save.saver.close();
+    detachTextSave(s.world.id, opened.id, save);
+    expect(sent).toBe(0);
+    expect(JSON.stringify(opened.text)).toBe(text);
+    expect(s.stored()).toEqual(before);
   });
 });
 
