@@ -27,12 +27,6 @@ export interface RecentlyEdited extends DashboardEntry {
   kinds: Exclude<ChangeKind, 'settings' | 'trash' | 'delete_forever'>[];
 }
 
-export interface DashboardPage<T> {
-  rows: T[];
-  /** Pass back as `after` to continue below the last row. */
-  nextCursor: string | null;
-}
-
 export interface ActivityCalendar {
   /** Inclusive dates in the program's time zone, formatted as YYYY-MM-DD. */
   from: string;

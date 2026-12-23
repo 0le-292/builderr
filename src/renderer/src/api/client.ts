@@ -53,8 +53,11 @@ import type {
   WorldTypes,
 } from '../../../shared/api';
 import type {
-  ActivityCalendar, CalendarMonths, DashboardCounts, DashboardPage, DashboardPreferences, NeedsWork, NotCanonYet, RecentlyEdited,
+  ActivityCalendar, CalendarMonths, DashboardCounts, DashboardPreferences, NeedsWork, NotCanonYet, RecentlyEdited,
 } from '../../../shared/dashboard';
+import type { EntryChange, EntryRevision, RestoredText } from '../../../shared/changes';
+import type { LinkedText, LinkUndo, NotLinkedText } from '../../../shared/link-suggestions';
+import type { Page } from '../../../shared/paging';
 import type { FamilyMember, FamilyRename, FamilyRenameResult } from '../../../shared/family-name';
 import type { TimeSpan } from '../../../shared/time-span';
 import type { Account, AccountRef, AuthorAssignment, ConnectedServer, ServerListing, WorldMembers } from '../../../shared/server-api';
@@ -110,7 +113,7 @@ async function request(method: string, path: string, body?: unknown): Promise<Re
   return res;
 }
 
-/** Where the next page of a Dashboard list starts. */
+/** Where the next page of a list starts. */
 const afterQuery = (cursor?: string) => cursor ? `?after=${encodeURIComponent(cursor)}` : '';
 
 export const api = {
@@ -152,9 +155,9 @@ export const api = {
 
   setDashboard: (dashboard: DashboardPreferences) => call<AppState>('PUT', '/api/app/dashboard', dashboard),
   recentlyEdited: (world: string, after?: string) =>
-    call<DashboardPage<RecentlyEdited>>('GET', `/api/worlds/${world}/dashboard/recently-edited${afterQuery(after)}`),
+    call<Page<RecentlyEdited>>('GET', `/api/worlds/${world}/dashboard/recently-edited${afterQuery(after)}`),
   notCanonYet: (world: string, after?: string) =>
-    call<DashboardPage<NotCanonYet>>('GET', `/api/worlds/${world}/dashboard/not-canon-yet${afterQuery(after)}`),
+    call<Page<NotCanonYet>>('GET', `/api/worlds/${world}/dashboard/not-canon-yet${afterQuery(after)}`),
   activityCalendar: (world: string, months: CalendarMonths) => {
     const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
     const query = new URLSearchParams({ months: String(months), timeZone });
@@ -162,7 +165,7 @@ export const api = {
   },
   dashboardCounts: (world: string) => call<DashboardCounts>('GET', `/api/worlds/${world}/dashboard/counts`),
   needsWork: (world: string, after?: string) =>
-    call<DashboardPage<NeedsWork>>('GET', `/api/worlds/${world}/dashboard/needs-work${afterQuery(after)}`),
+    call<Page<NeedsWork>>('GET', `/api/worlds/${world}/dashboard/needs-work${afterQuery(after)}`),
 
   familyTree: (world: string, id: string) => call<FamilyTree>('GET', `/api/worlds/${world}/entries/${id}/family-tree`),
   setFamilyTree: (world: string, id: string, view: FamilyTreeView) =>
@@ -211,6 +214,30 @@ export const api = {
   /** `base`: in a Server World, the last `updatedAt` this program saw, so text written offline never overwrites another Author (M6.5). */
   setText: (world: string, id: string, text: SetTextInput['text'], base?: string) =>
     call<EntryDetail>('PUT', `/api/worlds/${world}/entries/${id}/text`, { text, base } satisfies SetTextInput),
+
+  // Changes (M11): the Change Log and the Revisions of one Entry, newest first
+  changes: (world: string, id: string, after?: string) =>
+    call<Page<EntryChange>>('GET', `/api/worlds/${world}/entries/${id}/changes${afterQuery(after)}`),
+  revision: (world: string, id: string, revision: number) =>
+    call<EntryRevision>('GET', `/api/worlds/${world}/entries/${id}/revisions/${revision}`),
+  /** Takes the Edit Lock like any other edit. Undo: restore the answer's `previousRevisionId`. */
+  restoreRevision: (world: string, id: string, revision: number) =>
+    call<RestoredText>('POST', `/api/worlds/${world}/entries/${id}/revisions/${revision}/restore`),
+
+  // Link Suggestions (M11)
+  /** Texts that name this Entry without a Mention. */
+  notLinked: (world: string, id: string) => call<NotLinkedText[]>('GET', `/api/worlds/${world}/entries/${id}/not-linked`),
+  /** Links the first place in the text of `textEntry` where `word` can mean `target`. Leaves no Edit Lock behind. */
+  linkWord: (world: string, textEntry: string, target: string, word: string) =>
+    call<LinkedText>('POST', `/api/worlds/${world}/entries/${textEntry}/link`, { targetId: target, text: word }),
+  unlinkWord: (world: string, textEntry: string, undo: LinkUndo) =>
+    call<EntryDetail>('POST', `/api/worlds/${world}/entries/${textEntry}/unlink`, undo),
+  /** "Don't suggest in this entry" (`names` of the Link Suggestion). Undo: the same with `ignored` false. */
+  ignoreLinkSuggestions: (world: string, id: string, names: string[], ignored: boolean) =>
+    call<EntryDetail>('PUT', `/api/worlds/${world}/entries/${id}/ignored-link-suggestions`, { names, ignored }),
+  resetIgnoredLinkSuggestions: (world: string, id: string) =>
+    call<EntryDetail>('DELETE', `/api/worlds/${world}/entries/${id}/ignored-link-suggestions`),
+
   lockEntry: (world: string, id: string) => call<void>('PUT', `/api/worlds/${world}/entries/${id}/lock`),
   releaseEntry: (world: string, id: string) => call<void>('DELETE', `/api/worlds/${world}/entries/${id}/lock`),
   takeOver: (world: string, id: string) => call<EntryDetail>('POST', `/api/worlds/${world}/entries/${id}/take-over`),

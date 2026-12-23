@@ -203,7 +203,7 @@ describe('Structure (M4.4)', () => {
     await relate(s, 'controls', navy.id, galley.id);
     const saved = { unfolded: [navy.id, other.id], positions: { [other.id]: { x: 100, y: 120, fixed: true } } };
     expect((await s.call('PUT', `${path}/network-view`, {
-      ...saved, filter: { groupId: 'places', hideUncertain: true, mentions: true },
+      ...saved, filter: { groupIds: ['places'], hideUncertain: true, mentions: true },
     })).status).toBe(204);
     expect((await s.call('POST', `${path}/structure-network`)).status).toBe(204);
     const view = (await s.call('GET', `${path}/network-view`)).body;

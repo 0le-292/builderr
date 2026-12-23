@@ -117,7 +117,7 @@ Das Wort, das eine **Mention** statt des Namens zeigt, z. B. „Baron“ für Ka
 _Avoid_: Label, Linktext (das wäre der Text eines **Web Link**)
 
 **Link Suggestion** (Linkvorschlag):
-Eine Stelle im Text, an der ein Name, ein **Alias** oder der Vorname eines anderen **Entry** steht, ohne eine **Mention** zu sein. Wird im Text markiert und beim genannten **Entry** unter „Not linked“ gezählt. Ist nur ein Hinweis: Erst der Klick eines **Author** macht daraus eine **Mention**, nie das Programm von selbst. Lässt sich pro Name und **Entry** ausblenden und pro **Author** ganz abschalten.
+Eine Stelle im Text, an der ein Name, ein **Alias** oder der Vorname eines anderen **Entry** steht, ohne eine **Mention** zu sein. Wird im Text markiert und beim genannten **Entry** unter „Not linked“ gezählt. Ist nur ein Hinweis: Erst der Klick eines **Author** macht daraus eine **Mention**, nie das Programm von selbst. Lässt sich pro Name und **Entry** ausblenden (im Code `ignored`) und pro **Author** ganz abschalten. Verglichen wird ohne Akzente, aber mit Groß- und Kleinschreibung; die Vergleichsform eines Namens liefert im Code `linkNameForm`.
 _Avoid_: Unlinked Mention (eine **Mention** ist immer verlinkt), Auto-Link, Suggestion (allein, Verwechslung mit **Suggestion List**)
 
 **Web Link** (Weblink):
@@ -452,7 +452,7 @@ Ein **Account**, der eine **World** auf dem Server öffnen und darin schreiben d
 _Avoid_: Teilnehmer, Gast
 
 **Edit Lock** (Bearbeitungssperre):
-Im **Server Mode** sperrt ein **Author** einen **Entry**, sobald er daran etwas ändert (Text, **Fields**, **Aliases**, **Entry Image**, **Canon Status**), bis er die Seite verlässt. Lesen sperrt nie. **Relations** und Einstellungen werden nicht gesperrt. Hat sein Programm 2 Minuten lang keine Verbindung zum Server, endet die Sperre von selbst.
+Im **Server Mode** sperrt ein **Author** einen **Entry**, sobald er daran etwas ändert (Text, **Fields**, **Aliases**, **Entry Image**, **Canon Status**, „Restore“ in **Changes**), bis er die Seite verlässt. Wer eine **Link Suggestion** in einem fremden Text verlinkt, sperrt ihn nur für diesen Moment. Lesen sperrt nie. **Relations** und Einstellungen werden nicht gesperrt. Hat sein Programm 2 Minuten lang keine Verbindung zum Server, endet die Sperre von selbst.
 
 **Take Over** (Übernehmen):
 Ein anderer **Member** beendet eine fremde **Edit Lock** und sperrt den **Entry** selbst. Was der bisherige **Author** geschrieben hat, bleibt gespeichert; seine Seite wechselt auf nur lesen.
@@ -471,7 +471,7 @@ Diese Liste hält für jede Änderung einer **World** fest, wer sie wann und geg
 _Avoid_: History (das ist der Verlauf der geöffneten Seiten), Audit-Log
 
 **Revision** (Fassung):
-Ein gespeicherter früherer Stand des Textes eines **Entry**. Entsteht still beim Speichern, eine pro **Writing Session**. Im **Server Mode** entsteht eine eigene **Revision** auch aus Text, der nie über fremden Text geschrieben werden darf: Text, der nach einem **Take Over** noch unterwegs war, ohne Verbindung geschrieben wurde, während jemand anderes den **Entry** geändert hat, oder ankam, nachdem der **Entry** in den **Trash** kam. Eine solche **Revision** ist **Not applied**.
+Ein gespeicherter früherer Stand des Textes eines **Entry**. Entsteht still beim Speichern, eine pro **Writing Session**. „Restore“ in **Changes** legt immer eine eigene an, und wer danach weiterschreibt, beginnt eine neue. Im **Server Mode** entsteht eine eigene **Revision** auch aus Text, der nie über fremden Text geschrieben werden darf: Text, der nach einem **Take Over** noch unterwegs war, ohne Verbindung geschrieben wurde, während jemand anderes den **Entry** geändert hat, oder ankam, nachdem der **Entry** in den **Trash** kam. Eine solche **Revision** ist **Not applied**.
 _Avoid_: Version, Snapshot, Backup
 
 **Not applied** (nicht übernommen):

@@ -19,6 +19,7 @@ const STATUS: Partial<Record<ErrorCode, ContentfulStatusCode>> = {
   world_not_found: 404,
   account_not_found: 404,
   entry_not_found: 404,
+  revision_not_found: 404,
   image_not_found: 404,
   field_not_found: 404,
   option_not_found: 404,
@@ -44,6 +45,7 @@ const STATUS: Partial<Record<ErrorCode, ContentfulStatusCode>> = {
   entry_locked: 409,
   entry_changed_offline: 409,
   entry_trashed: 409,
+  link_suggestion_gone: 409,
   // Canon Status (M12): someone turned the system off meanwhile.
   canon_status_disabled: 409,
   canon_status_changed: 409,

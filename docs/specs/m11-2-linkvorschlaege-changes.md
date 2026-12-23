@@ -173,6 +173,18 @@ Eine gemeinsame Funktion in `src/shared/` für beide Richtungen, ohne React und 
 ## Further Notes
 
 - **Selbst ergänzt (Einspruch möglich):** Groß- und Kleinschreibung zählt; ein ausgeblendeter Name betrifft nur dieses Wort, nicht den Entry dahinter; „Not linked“ hat ebenfalls „Don't suggest“; der Schalter steht in Appearance; Delete Forever pflegt auch Revisions; die Schreibweise im Netz-Filter wird bei der neuen Schnittstellen-Nummer vereinheitlicht.
+- **Beim Bau von M11.3 ergänzt (Einspruch möglich):**
+  - „The“, „Der“, „Die“ und „Das“ zählen nie als Vorname. Sonst wäre durch einen Character „The Courier“ jedes „The“ am Satzanfang markiert.
+  - Der eigene Name und ein ausgeblendeter Name verdecken weiter die kürzeren darin: Im Text von Kael Varos wird in „Kael Varos“ nicht „Kael“ (Kael Corrin) markiert.
+  - Ein Apostroph kann ein Wort verlängern: „Don't“ ist nicht Don Vale, „O'Neil“ nicht Neil. Der Genitiv und „Kael'll“, „Kael'd“ zählen weiter. Ein schließendes Anführungszeichen nach einem Namen auf „s“ gehört nicht zum Namen.
+  - Kann ein Wort zwei Namen meinen („Varos“: Varos oder Genitiv von Varo), blendet „Don't suggest in this entry“ beide aus.
+  - Weiterschreiben nach „Restore“ beginnt eine neue Revision, auch innerhalb der Writing Session. „Restored from“ stimmt dadurch immer.
+  - Migration 16: Eine Revision, die gerade der Text des Entry ist, gilt immer als angewendet.
+  - Verschwindet eine Relation, weil der andere Entry endgültig gelöscht wird, bekommt der übrig gebliebene Entry eine Zeile und gilt als geändert, wie beim Löschen der Relation selbst (entschieden 23.12.2026).
+  - Wird eine Option in den Einstellungen gelöscht, bekommt jeder Entry, der sie hatte, eine Zeile mit altem und neuem Wert und gilt als geändert (entschieden 23.12.2026). Ein Text, an dem gerade jemand schreibt, wird deshalb nie abgelehnt.
+  - Bekommt ein Extra Field beim Zurückholen aus dem Trash einen anderen Namen („Rank (restored)“), steht auch das in Changes.
+  - Undo nach „Link“ geht nur, solange die Mention noch an ihrer Stelle steht. Sonst meldet der Server, dass sich der Text geändert hat.
+- **Für M11.4:** Entspricht das verlinkte Wort genau dem Namen, setzt der Editor `label` selbst auf `null`. Der Server speichert zwar `null`, der offene Editor erfährt davon aber nichts und würde nach einer Umbenennung den alten Namen als eigenen Text speichern.
 - **Nach dem Merge nach `main`:** Beide Autoren müssen aktualisieren. Unterwegs heißt das: Mac-Build einmal von Hand neu laden.
 - **Testwelt:** In Kethra Reach haben bisher nur drei Entries Text. M11.6 braucht mehrere kurze Texte mit unverlinkten Namen, beiden Kaels, einem Alias, Genitiv und mehreren Fassungen.
 - #205 und #196 werden beim Abschluss von M11 geschlossen.
