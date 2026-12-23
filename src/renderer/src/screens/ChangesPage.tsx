@@ -3,13 +3,13 @@ import type { EntrySummary, EntryTypeInfo, MentionedEntry, WorldInfo } from '../
 import type { EntryRevision } from '../../../shared/changes';
 import { EMPTY_TEXT, shownMention, type TextDoc } from '../../../shared/text';
 import { api, codeOf } from '../api/client';
+import { usePages } from '../api/pages';
 import { ChangedValues } from '../changes/ChangedValues';
 import { writingSessions } from '../changes/sessions';
 import { wordDiff } from '../changes/word-diff';
 import { whenSaved } from '../editor/text-saves';
 import { errorText, t } from '../i18n/i18n';
 import { Button, Icon, TypeIcon, useScrollingClass } from '../ui/components';
-import { useDashboardPages } from './dashboard-data';
 
 type Target = Pick<EntrySummary, 'id' | 'typeId' | 'name'>;
 interface Links {
@@ -26,7 +26,7 @@ interface Props extends Links {
   onRestore: (id: number) => Promise<void>;
 }
 
-const locale = t('changes.locale');
+const locale = t('app.dateLocale');
 const shortDate = new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short' });
 const longDate = new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short', year: 'numeric' });
 const clock = new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
@@ -56,7 +56,7 @@ export function ChangesPage({ world, entry, revision, initialRevisionId, disable
     await whenSaved(world.id, entry.id);
     return api.changes(world.id, entry.id, after);
   }, [world.id, entry.id]);
-  const { data, busy, showMore, error } = useDashboardPages(load, revision);
+  const { data, busy, showMore, error } = usePages(load, revision);
   const list = useScrollingClass<HTMLDivElement>();
   const rows = data?.rows ?? [];
   const first = rows.find(row => row.revision)?.revision;
@@ -154,7 +154,7 @@ function Comparison({ worldId, entryId, id, currentId, revision, disabled, onRes
         </label>
       </div>}
       <p className="text-label changes-muted">{pair.baseline
-        ? t('changes.compared', { version: pair.baseline.label }) : t('changes.first')}</p>
+        ? t('changes.compared', { revision: pair.baseline.label }) : t('changes.first')}</p>
       <Prose {...pair} {...links} />
     </>}
   </article>;
@@ -169,10 +169,10 @@ function Prose({ selected, baseline, ...links }: Links & { selected: EntryRevisi
     <div className="wb-prose text-prose">
       {paragraphs.map((line, i) => <p key={i}>{line.map(({ difference, text, mention }, j) => {
         const target = mention && targets.get(String(mention.attrs?.id));
-        const label = mention && (shownMention(mention, () => target?.name ?? null) ?? t('editor.deletedEntry'));
+        const shown = mention && (shownMention(mention, () => target?.name ?? null) ?? t('editor.deletedEntry'));
         // Not struck through like in the editor: here that means "removed".
-        const value = !mention ? text : target && !target.trashed ? <EntryLink entry={target} label={label} {...links} />
-          : <span className="unlinked-mention" title={target ? t('editor.trashedEntry', { name: target.name }) : undefined}>{label}</span>;
+        const value = !mention ? text : target && !target.trashed ? <EntryLink entry={target} label={shown} {...links} />
+          : <span className="mention-gone" title={target ? t('editor.trashedEntry', { name: target.name }) : undefined}>{shown}</span>;
         const Mark = difference === 'added' ? 'ins' : difference === 'removed' ? 'del' : Fragment;
         return <Fragment key={j}>
           {difference === 'added' && line[j - 1]?.difference === 'removed' && ' '}

@@ -483,7 +483,7 @@ Seite eines **Entry** mit allem, was das **Change Log** und die **Revisions** ü
 _Avoid_: History (das ist der Verlauf der geöffneten Seiten), Versions, Audit-Log
 
 **Writing Session** (Schreibsitzung):
-Zeit, in der ein **Author** an einem **Entry** schreibt, ohne mehr als 10 Minuten Pause. Alles, was er darin speichert, ergibt eine **Revision**.
+Zeit, in der ein **Author** an einem **Entry** schreibt, ohne mehr als 10 Minuten Pause. Alles, was er darin speichert, ergibt normalerweise eine **Revision**. „Restore“ und das Weiterschreiben danach beginnen je eine eigene.
 
 **Trash** (Papierkorb):
 Wo gelöschte **Entries** liegen, bis man sie wiederherstellt oder endgültig löscht. **Relations** und **Mentions** zu einem **Entry** im Papierkorb sind ausgeblendet und kommen beim Wiederherstellen zurück. Nichts verlässt den Papierkorb von selbst.

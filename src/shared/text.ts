@@ -60,6 +60,12 @@ export function isMentionText(value: unknown): value is string {
   return typeof value === 'string' && value.trim() !== '' && value.length <= LIMITS.mentionTextMaxLength && !/[\n\r\u2028\u2029]/.test(value);
 }
 
+/** The Mention Text to store for a word: without spaces around it. Null when it is the Entry's name, so the Mention follows the next rename. */
+export function ownMentionText(text: string | null, name: string | null): string | null {
+  const own = text?.trim();
+  return own && own !== name ? own : null;
+}
+
 /**
  * What a Mention shows: its Mention Text, else the current name of its Entry, else the
  * last name of an Entry deleted forever. Null if there is neither.
@@ -146,7 +152,10 @@ export function withDeletedNames(doc: TextDoc, names: ReadonlyMap<string, string
 
 /** The text without Mention Texts that equal the Entry's current name, so those Mentions follow the next rename. */
 export function withoutNamesAsMentionText(doc: TextDoc, nameOf: (id: string) => string | null): TextDoc {
-  return withMentionAttrs(doc, (id, mention) => (mentionTextOf(mention)?.trim() === nameOf(id) ? { [MENTION_TEXT]: null } : {}));
+  return withMentionAttrs(doc, (id, mention) => {
+    const text = mentionTextOf(mention);
+    return text === null ? {} : { [MENTION_TEXT]: ownMentionText(text, nameOf(id)) };
+  });
 }
 
 /** The plain text for the search: one line per block, Mentions as they show (see shownMention). */

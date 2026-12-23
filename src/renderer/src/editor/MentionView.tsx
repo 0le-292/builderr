@@ -2,7 +2,7 @@
 import { NodeViewWrapper, type ReactNodeViewProps } from '@tiptap/react';
 import { useState } from 'react';
 import { LIMITS } from '../../../shared/api';
-import { deletedNameOf, isMentionText, mentionTextOf, MENTION_TEXT } from '../../../shared/text';
+import { deletedNameOf, isMentionText, mentionTextOf, MENTION_TEXT, ownMentionText } from '../../../shared/text';
 import { t } from '../i18n/i18n';
 import { Button, Input, TypeIcon } from '../ui/components';
 import { requestContextMenu, type MenuEntry } from '../ui/ContextMenu';
@@ -13,7 +13,7 @@ export function MentionView({ node, editor, getPos, updateAttributes }: ReactNod
   const world = useEditorWorld();
   const id = typeof node.attrs.id === 'string' ? node.attrs.id : '';
   const target = mentionTarget(world, id);
-  const label = mentionTextOf(node);
+  const mentionText = mentionTextOf(node);
   const name = target?.name ?? deletedNameOf(node);
   const [draft, setDraft] = useState<string | null>(null);
   const at = draft !== null ? getPos() : undefined;
@@ -24,17 +24,17 @@ export function MentionView({ node, editor, getPos, updateAttributes }: ReactNod
   };
   const save = (text: string | null) => {
     if (editor.isDestroyed || !editor.isEditable || getPos() === undefined) return;
-    const next = text?.trim() === name ? null : text;
-    if (next !== label) updateAttributes({ [MENTION_TEXT]: next });
+    const next = ownMentionText(text, name);
+    if (next !== mentionText) updateAttributes({ [MENTION_TEXT]: next });
     close(true);
   };
   const menu = (event: React.MouseEvent) => {
     if (!editor.isEditable || !name || !world.entryMenu) return;
     const actions: MenuEntry[] = [
       'separator',
-      { label: t('editor.changeText'), icon: 'pencil', onSelect: () => setDraft(label ?? name) },
+      { label: t('editor.changeText'), icon: 'pencil', onSelect: () => setDraft(mentionText ?? name) },
     ];
-    if (label) actions.push({ label: t('editor.useEntryName'), icon: 'character', onSelect: () => save(null) });
+    if (mentionText) actions.push({ label: t('editor.useEntryName'), icon: 'character', onSelect: () => save(null) });
     actions.push('separator');
     const items = world.entryMenu(id, actions);
     requestContextMenu(event, () => items);
@@ -52,7 +52,7 @@ export function MentionView({ node, editor, getPos, updateAttributes }: ReactNod
       }}
     >
       {target && <TypeIcon type={target.baseType} size={14} />}
-      <span className={target ? 'wb-entry-link-name' : undefined}>{label ?? name ?? t('editor.deletedEntry')}</span>
+      <span className={target ? 'wb-entry-link-name' : undefined}>{mentionText ?? name ?? t('editor.deletedEntry')}</span>
       {draft !== null && name && at !== undefined && (
         <WordCard editor={editor} at={at} className="link-card link-card-form" dismiss={close}
           onClick={(e) => e.stopPropagation()} onContextMenu={(e) => e.stopPropagation()}

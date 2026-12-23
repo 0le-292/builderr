@@ -1166,7 +1166,7 @@ body:has(.update-toast) .toast-stack { bottom: calc(2 * var(--space-6) + var(--s
 }
 .change-list, .comparison { min-width: 0; overflow: auto; }
 .change-list { border-right: var(--divider-width) solid var(--line); padding-right: var(--space-5); }
-.changes-muted, .comparison .unlinked-mention { color: var(--ink-muted); }
+.changes-muted, .comparison .mention-gone { color: var(--ink-muted); }
 .writing-session { margin-bottom: var(--space-4); }
 .writing-session + .writing-session { border-top: var(--divider-width) solid var(--line); padding-top: var(--space-3); }
 .session-heading { padding: 0 var(--space-2) var(--space-2); justify-content: space-between; flex-wrap: wrap; }

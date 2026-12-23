@@ -39,6 +39,8 @@ Aus dem gewählten Akzent berechnet die App diese Werte.
 - Für `on-accent` und `on-accent-hover` vergleicht die App den hellen Kandidaten `on-accent-light` mit dem dunklen Kandidaten `on-accent` aus den Design-Variablen. Sie wählt den höheren Kontrast zur jeweiligen Akzentfläche. Bei Bedarf sorgt Weiß oder Schwarz für mindestens 4,5:1.
 - `focus-ring` hat einen festen Wert pro Theme.
 
+**Textvergleich (Changes):** `change-added` mit Unterstreichung für hinzugefügte, `change-removed` mit Durchstreichung für entfernte Wörter, nie nur die Farbe. Beide hängen nicht am Akzent.
+
 **Typ-Farben:** sechs Familien, gedämpft und gleich hell. Sie färben nur Icons, nie Flächen oder Text.
 
 | Familie | Token | Grundtypen |

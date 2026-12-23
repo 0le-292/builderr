@@ -3,9 +3,9 @@ import { closeHistory } from '@tiptap/pm/history';
 import { Plugin, PluginKey, type EditorState } from '@tiptap/pm/state';
 import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view';
 import { useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
-import type { SuggestionStyle } from '../../../shared/accent-colors';
+import type { LinkSuggestionStyle } from '../../../shared/accent-colors';
 import { findLinkSuggestions, linkNames, type LinkSuggestion } from '../../../shared/link-suggestions';
-import { MENTION_NODE, MENTION_TEXT, type TextDoc } from '../../../shared/text';
+import { MENTION_NODE, MENTION_TEXT, ownMentionText, type TextDoc } from '../../../shared/text';
 import { t } from '../i18n/i18n';
 import { ListCanonBadge } from '../ui/CanonStatus';
 import { requestContextMenu, textMenu, type MenuAction } from '../ui/ContextMenu';
@@ -42,7 +42,7 @@ export function linkWord(view: Pick<EditorView, 'state' | 'dispatch'>, { from, t
     });
     return shared;
   });
-  const mention = schema.node(MENTION_NODE, { id: target.id, [MENTION_TEXT]: text === target.name ? null : text }, undefined, common);
+  const mention = schema.node(MENTION_NODE, { id: target.id, [MENTION_TEXT]: ownMentionText(text, target.name) }, undefined, common);
   // An undo step of its own: Ctrl+Z takes back neither what was typed before nor what comes next with it.
   view.dispatch(closeHistory(tr).replaceWith(from, to, mention));
   view.dispatch(closeHistory(view.state.tr));
@@ -64,7 +64,7 @@ export const LinkSuggestionMarks = Extension.create({
 });
 
 export interface LinkSuggestionOptions {
-  style: SuggestionStyle | null;
+  style: LinkSuggestionStyle | null;
   ignored: string[];
   onIgnore: (hit: LinkSuggestion) => void;
   ignoreDisabled: boolean;

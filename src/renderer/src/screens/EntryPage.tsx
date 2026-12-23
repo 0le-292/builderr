@@ -12,11 +12,11 @@ import { entryTimeRules } from '../../../shared/time-span';
 import { api, codeOf } from '../api/client';
 import { connectionState, holdsLock, otherHolder, useConnection } from '../api/connection';
 import { assumeLock, onLockChange } from '../api/live';
-import type { SuggestionStyle } from '../../../shared/accent-colors';
+import type { LinkSuggestionStyle } from '../../../shared/accent-colors';
 import type { MenuEntry } from '../ui/ContextMenu';
 import { NotLinked, type LinkSuggestionActions } from './NotLinked';
 import { EntryEditor } from '../editor/EntryEditor';
-import { hasUnsavedEntryText, whenSaved } from '../editor/text-saves';
+import { hasUnsavedEntryText, seenWithSameText, whenSaved } from '../editor/text-saves';
 import { errorText, formatRelative, t, typeLabel } from '../i18n/i18n';
 import { CanonStatusPicker, useCanonLists } from '../ui/CanonStatus';
 import { Button, MenuItem, TypeTag, useMenu } from '../ui/components';
@@ -40,8 +40,8 @@ interface Props {
   entries: EntrySummary[];
   types: Map<string, EntryTypeInfo>;
   panelOpen: boolean;
-  suggestionStyle: SuggestionStyle | null;
-  linkSuggestions: LinkSuggestionActions;
+  linkSuggestionStyle: LinkSuggestionStyle | null;
+  linkSuggestionActions: LinkSuggestionActions;
   entryMenu: (id: string, actions: MenuEntry[]) => MenuEntry[];
   imageActions: EntryImageActions;
   connectionsRevision: number;
@@ -106,6 +106,7 @@ export function EntryPage(props: Props) {
     if (e.trashedAt) return onMissing();
     const before = entryRef.current;
     if (before && JSON.stringify(before.text) !== JSON.stringify(e.text)) setEditorKey((k) => k + 1);
+    else seenWithSameText(worldId, e);
     setEntry(e);
   };
 
@@ -308,8 +309,8 @@ export function EntryPage(props: Props) {
               readOnly={readOnly}
               onChanges={() => props.onChanges()}
               renameDisabled={fieldsBlocked}
-              onReset={entry.ignoredLinkSuggestions.length ? props.linkSuggestions.onReset : undefined}
-              resetDisabled={offline || props.linkSuggestions.busy}
+              onReset={entry.ignoredLinkSuggestions.length ? props.linkSuggestionActions.onReset : undefined}
+              resetDisabled={offline || props.linkSuggestionActions.busy}
               trashDisabled={offline}
               onRename={() => setRenaming(true)}
               onTrash={() => onTrash(entry)}
@@ -362,8 +363,8 @@ export function EntryPage(props: Props) {
             entry={entry}
             world={{ entryId: entry.id, entries, mentioned: entry.mentioned, types, openEntry: onOpenEntry, createEntry: onCreateEntry, canonLists, entryMenu: props.entryMenu }}
             linkSuggestions={{
-              style: props.suggestionStyle, ignored: entry.ignoredLinkSuggestions, ignoreDisabled: offline || props.linkSuggestions.busy,
-              onIgnore: ({ names, text }) => props.linkSuggestions.onIgnore({ entry, names, text }),
+              style: props.linkSuggestionStyle, ignored: entry.ignoredLinkSuggestions, ignoreDisabled: offline || props.linkSuggestionActions.busy,
+              onIgnore: ({ names, text }) => props.linkSuggestionActions.onIgnore({ entry, names, text }),
             }}
             onSaved={setEntry}
             onEntryChanged={onChanged}
@@ -405,7 +406,7 @@ export function EntryPage(props: Props) {
               error={connectionsError}
               onRetry={() => setRetry((n) => n + 1)}
             >
-              {props.suggestionStyle && <NotLinked context={connectionContext} actions={props.linkSuggestions} revision={connectionsRevision} />}
+              {props.linkSuggestionStyle && <NotLinked context={connectionContext} actions={props.linkSuggestionActions} revision={connectionsRevision} />}
             </ConnectionsPanel>
           </EntryImagePanel>
         )}

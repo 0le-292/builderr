@@ -1,5 +1,5 @@
 import { useId, useState, type CSSProperties } from 'react';
-import { APPEARANCE_TOGGLES, DISCARDED_LIST_MODES, SUGGESTION_STYLES, accentColors, accentHex, parseAccentHex, type Accent, type AppearancePreferences } from '../../../shared/accent-colors';
+import { APPEARANCE_TOGGLES, DISCARDED_LIST_MODES, LINK_SUGGESTION_STYLES, accentColors, accentHex, parseAccentHex, type Accent, type AppearancePreferences } from '../../../shared/accent-colors';
 import { ACCENT_CHOICES, THEMES, THEME_PREVIEW } from '../../../shared/design.generated';
 import { t } from '../i18n/i18n';
 import { Button, Checkbox, Icon, Input } from '../ui/components';
@@ -161,12 +161,12 @@ export function AppearanceSettings({ appearance, canonStatusEnabled, onSave }: P
                 </div>
               </>}
               {key === 'linkSuggestions' && (
-                <div className="appearance-choice text-ui" role="group" aria-label={t('appearance.suggestionStyle')}>
-                  <span>{t('appearance.suggestionStyle')}</span>
-                  {SUGGESTION_STYLES.map((style) => (
+                <div className="appearance-choice text-ui" role="group" aria-label={t('appearance.linkSuggestionStyle')}>
+                  <span>{t('appearance.linkSuggestionStyle')}</span>
+                  {LINK_SUGGESTION_STYLES.map((style) => (
                     <Button key={style} size="sm" disabled={!appearance.linkSuggestions}
-                      aria-pressed={appearance.suggestionStyle === style} onClick={() => void save({ suggestionStyle: style })}>
-                      <span className={`link-suggestion ${style}`}>{t(`appearance.styles.${style}`)}</span>
+                      aria-pressed={appearance.linkSuggestionStyle === style} onClick={() => void save({ linkSuggestionStyle: style })}>
+                      <span className={`link-suggestion ${style}`}>{t(`appearance.linkSuggestionStyles.${style}`)}</span>
                     </Button>
                   ))}
                 </div>

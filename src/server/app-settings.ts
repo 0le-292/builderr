@@ -12,7 +12,7 @@ import {
   type DashboardPreferences, type DashboardSection,
 } from '../shared/dashboard';
 import type { UpdatePreferences } from '../shared/app-updates';
-import { DEFAULT_ACCENT, DEFAULT_APPEARANCE_TOGGLES, DEFAULT_DISCARDED_LIST_MODE, DISCARDED_LIST_MODES, DEFAULT_SUGGESTION_STYLE, SUGGESTION_STYLES, storedAccent, type AppearancePreferences } from '../shared/accent-colors';
+import { DEFAULT_ACCENT, DEFAULT_APPEARANCE_TOGGLES, DEFAULT_DISCARDED_LIST_MODE, DISCARDED_LIST_MODES, DEFAULT_LINK_SUGGESTION_STYLE, LINK_SUGGESTION_STYLES, storedAccent, type AppearancePreferences } from '../shared/accent-colors';
 import { DEFAULT_THEME, THEMES } from '../shared/design.generated';
 
 import type { LocalAuthor } from './author-list';
@@ -57,7 +57,7 @@ const DEFAULTS: AppSettings = {
   accent: DEFAULT_ACCENT,
   ...DEFAULT_APPEARANCE_TOGGLES,
   discardedEntriesInLists: DEFAULT_DISCARDED_LIST_MODE,
-  suggestionStyle: DEFAULT_SUGGESTION_STYLE,
+  linkSuggestionStyle: DEFAULT_LINK_SUGGESTION_STYLE,
   recentWorlds: [],
   lastWorldPath: null,
   layout: DEFAULT_LAYOUT,
@@ -140,9 +140,9 @@ export class AppSettingsStore {
 
   appearance(): AppearancePreferences {
     const { theme, accent, coloredTypeIcons, underlineEntryNames, dashboardSectionFrames,
-      showCanonStatusInLists, discardedEntriesInLists, linkSuggestions, suggestionStyle } = this.settings;
+      showCanonStatusInLists, discardedEntriesInLists, linkSuggestions, linkSuggestionStyle } = this.settings;
     return { theme, accent, coloredTypeIcons, underlineEntryNames, dashboardSectionFrames,
-      showCanonStatusInLists, discardedEntriesInLists, linkSuggestions, suggestionStyle };
+      showCanonStatusInLists, discardedEntriesInLists, linkSuggestions, linkSuggestionStyle };
   }
 
   setDashboard(dashboard: DashboardPreferences): void {
@@ -195,7 +195,7 @@ export class AppSettingsStore {
         dashboardSectionFrames: typeof raw.dashboardSectionFrames === 'boolean' ? raw.dashboardSectionFrames : DEFAULTS.dashboardSectionFrames,
         showCanonStatusInLists: typeof raw.showCanonStatusInLists === 'boolean' ? raw.showCanonStatusInLists : DEFAULTS.showCanonStatusInLists,
         linkSuggestions: typeof raw.linkSuggestions === 'boolean' ? raw.linkSuggestions : DEFAULTS.linkSuggestions,
-        suggestionStyle: SUGGESTION_STYLES.find((style) => style === raw.suggestionStyle) ?? DEFAULT_SUGGESTION_STYLE,
+        linkSuggestionStyle: LINK_SUGGESTION_STYLES.find((style) => style === raw.linkSuggestionStyle) ?? DEFAULT_LINK_SUGGESTION_STYLE,
         discardedEntriesInLists: DISCARDED_LIST_MODES.find((mode) => mode === raw.discardedEntriesInLists) ?? DEFAULT_DISCARDED_LIST_MODE,
         recentWorlds: Array.isArray(raw.recentWorlds)
           ? raw.recentWorlds

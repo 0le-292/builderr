@@ -224,8 +224,9 @@ export async function canonStatusScreenshots({ launch, quit, shot, check, openSe
       await badges().and(page.getByRole('checkbox', { checked: false })).waitFor();
       await closeSettings();
       await status('Draft').waitFor();
-      check(await sidebar().locator('.canon-badge').count() === 0 &&
-        await relations().locator('[data-discarded] .canon-badge').count() > 0,
+      // The page is new after the settings: its connections arrive a moment later.
+      await relations().locator('[data-discarded] .canon-badge').first().waitFor();
+      check(await sidebar().locator('.canon-badge').count() === 0,
       'Appearance hides list badges and leaves the entry status and Discarded connections visible');
       await capture(id, 'plain');
       await openSettings(page);

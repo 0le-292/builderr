@@ -183,7 +183,9 @@ Eine gemeinsame Funktion in `src/shared/` für beide Richtungen, ohne React und 
   - Verschwindet eine Relation, weil der andere Entry endgültig gelöscht wird, bekommt der übrig gebliebene Entry eine Zeile und gilt als geändert, wie beim Löschen der Relation selbst (entschieden 23.12.2026).
   - Wird eine Option in den Einstellungen gelöscht, bekommt jeder Entry, der sie hatte, eine Zeile mit altem und neuem Wert und gilt als geändert (entschieden 23.12.2026). Ein Text, an dem gerade jemand schreibt, wird deshalb nie abgelehnt.
   - Bekommt ein Extra Field beim Zurückholen aus dem Trash einen anderen Namen („Rank (restored)“), steht auch das in Changes.
+  - Die Meldung mit Undo nach „Restore“ steht nur, solange „Changes“ offen ist. Sonst könnte Undo ersetzen, was der Autor im Editor gerade neu schreibt. Der vorige Text bleibt in der Liste und lässt sich dort wiederherstellen.
   - Undo nach „Link“ geht nur, solange die Mention noch an ihrer Stelle steht. Sonst meldet der Server, dass sich der Text geändert hat.
+- **Beim Abschluss-Review ergänzt:** „Not applied“ entsteht nur aus Text, der ohne Kenntnis der fremden Änderung geschrieben wurde. Wer nach einer Unterbrechung den neuen Stand schon sieht und dann weiterschreibt, speichert normal.
 - **Für M11.4:** Entspricht das verlinkte Wort genau dem Namen, setzt der Editor `label` selbst auf `null`. Der Server speichert zwar `null`, der offene Editor erfährt davon aber nichts und würde nach einer Umbenennung den alten Namen als eigenen Text speichern.
 - **Nach dem Merge nach `main`:** Beide Autoren müssen aktualisieren. Unterwegs heißt das: Mac-Build einmal von Hand neu laden.
 - **Testwelt:** In Kethra Reach haben bisher nur drei Entries Text. M11.6 braucht mehrere kurze Texte mit unverlinkten Namen, beiden Kaels, einem Alias, Genitiv und mehreren Fassungen.

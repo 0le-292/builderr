@@ -1,6 +1,6 @@
 # Roadmap
 
-Stand: 2026-12-23 (M1 bis M10 und M12 abgeschlossen, M11.1 World Mirror abgenommen und auf `main`, Rest von M11 auf `m11` umgesetzt, Mac-Check offen). Seit 07.12.2026 im öffentlichen Repo `0le-292/builderr`; Issue-/PR-Nummern bis #97 in älteren Zeilen meinen das private Archiv `0le-292/worldbuilding`. Begriffe siehe [GLOSSARY.md](../GLOSSARY.md), Grundsatzentscheidungen siehe [docs/adr/](adr/).
+Stand: 2026-12-23 (M1 bis M10 und M12 abgeschlossen, M11.1 World Mirror abgenommen und auf `main`, Rest von M11 auf `m11` umgesetzt und abschließend geprüft, Mac-Check offen). Seit 07.12.2026 im öffentlichen Repo `0le-292/builderr`; Issue-/PR-Nummern bis #97 in älteren Zeilen meinen das private Archiv `0le-292/worldbuilding`. Begriffe siehe [GLOSSARY.md](../GLOSSARY.md), Grundsatzentscheidungen siehe [docs/adr/](adr/).
 
 ## Aktueller Stand
 
@@ -21,7 +21,7 @@ Stand: 2026-12-23 (M1 bis M10 und M12 abgeschlossen, M11.1 World Mirror abgenomm
 | Erledigt in M11 | M11.1 World Mirror (#218, #221): Der Server schreibt ausgewählte Server Worlds mit AI Access 5 Minuten nach der letzten Änderung, spätestens nach 30 Minuten, als Markdown in ein eigenes privates GitHub-Repo. Schreibt nie in ein öffentliches oder fremdes Repo (Kennzeichen `.builderr-mirror`). Einrichtung in [deploy/README.md](../deploy/README.md#world-mirror-einrichten). Abgenommen am 20.12.2026 auf dem Test-Server (PR #224), mit PR #226 vorab auf `main`. Seit 21.12.2026 läuft der echte Spiegel `worldbuilding-stand`, ChatGPT, Claude und Codex lesen ihn.<br>M11.2–M11.5 (#243–#246): Entwürfe, Speichern und Regeln, Link Suggestions, Mention Text, Changes und Seitenleiste. M11.6 (#247): [Kethra Reach](abnahme/kethra-reach.zip) mit Linkbeispielen und Textfassungen von zwei Autoren, dazu [Klick-Liste mit Screenshots und Mac-Check](abnahme/m11.md).<br>Außerhalb des Meilensteins: Mac-Build zum Schreiben unterwegs (#222, PR #225): Intel-Mac, unsigniert, ohne Auto-Update, aus `main` als „Builderr“ und aus PRs als „Builderr Test“. |
 | Erledigt in M12 | Canon Status (#220, #228–#231): Idea, Draft, Canon und Discarded an jedem Eintrag, pro Welt abschaltbar, Anzeige in Listen pro Autor einstellbar, mit Migration 15 ([Spec](specs/m12-canon-status.md), [Testwelt und Klick-Liste](abnahme/m12.md)). |
 | Aufräumsitzung | Am 23.12.2026 den ganzen Code auf doppelte Umrechnungen, Altlasten und unnötige Absicherungen durchgesehen. Keine neue Funktion, Welt-Datei und Schnittstellen-Nummer unverändert. |
-| Nächster Schritt | M11 auf `m11` prüfen, danach den Abnahme-PR nach `main` öffnen und die [fünf Mac-Schritte](abnahme/m11.md#mac-check-am-test-server) auf dem Test-Server durchführen. Nach M11 folgt M13 Welt zu einem Datum. |
+| Nächster Schritt | Für den Abnahme-PR [#255](https://github.com/0le-292/builderr/pull/255) (`m11` → `main`) die [fünf Mac-Schritte](abnahme/m11.md#mac-check-am-test-server) auf dem Test-Server durchführen, danach mergen. Nach M11 folgt M13 Welt zu einem Datum. |
 | Vorgemerkt | Rechtschreibung auf Windows prüfen (in der Cloud nicht testbar) |
 | Echte Inhalte schreiben erlaubt | ja, seit Abschluss von M3 (06.12.2026) |
 

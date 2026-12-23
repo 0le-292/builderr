@@ -187,7 +187,7 @@ export async function changesScreenshots({ launch, quit, shot, check, openSettin
       await capture('canon-off', { clip: await sidebar.boundingBox() });
       await open('Port Vale');
       await changes();
-      await comparison.getByText('Only formatting, spacing or images changed.').waitFor();
+      await comparison.getByText('Only formatting, spacing or images changed').waitFor();
       check(!await comparison.locator('ins, del').count(), 'formatting alone does not mark any changed words');
       await button('Load older changes').click();
       await page.locator('.change-list .change').nth(50).waitFor();

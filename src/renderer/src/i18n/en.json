@@ -74,12 +74,11 @@
     "empty": "No changes yet",
     "first": "First saved text",
     "compare": "Compare with current",
-    "compared": "Compared with {version}",
+    "compared": "Compared with {revision}",
     "byline": "{author} · {when}",
-    "locale": "en-GB",
     "timestamp": "{date}, {time}",
-    "formatting": "Only formatting, spacing or images changed.",
-    "identical": "No changes to the text.",
+    "formatting": "Only formatting, spacing or images changed",
+    "identical": "No changes to the text",
     "restore": "Restore",
     "restored": "Text restored",
     "origin": "Restored from {when}",
@@ -103,8 +102,8 @@
       "relation": "Relation changed",
       "canon_status": "Canon Status changed",
       "map": "Map changed",
-      "trash": "Moved to Trash",
-      "restore": "Restored from Trash",
+      "trash": "Moved to trash",
+      "restore": "Restored from trash",
       "delete_forever": "Deleted forever"
     }
   },
@@ -157,6 +156,7 @@
     "serverUnreachable": "The app could not start its data service. Close it and open it again",
     "locale": "en",
     "numberLocale": "de-DE",
+    "dateLocale": "en-GB",
     "listSeparator": ", "
   },
   "welcome": {
@@ -330,8 +330,8 @@
     "invalidHex": "Enter a # followed by six hex digits",
     "textAdjusted": "The accent color is adjusted where it is used for text to keep it readable",
     "saveFailed": "Couldn’t save appearance. Change the setting again to retry.",
-    "suggestionStyle": "Suggestion style",
-    "styles": {
+    "linkSuggestionStyle": "Suggestion style",
+    "linkSuggestionStyles": {
       "muted": "Muted dots",
       "accent": "Accent dots",
       "shaded": "Shaded dots"
