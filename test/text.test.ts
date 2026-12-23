@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { LIMITS } from '../src/shared/api';
 import { findEntries, matchRange } from '../src/shared/find-entries';
 import { INLINE_IMAGE_NODE, checkTextDoc, mentionIds, plainText, type TextDoc, type TextNode } from '../src/shared/text';
-import { REVISION_SESSION_MS } from '../src/server/entry-store';
+import { REVISION_SESSION_MS } from '../src/shared/changes';
 import { worldServer } from './helpers';
 
 const p = (...content: TextNode[]): TextNode => ({ type: 'paragraph', content });

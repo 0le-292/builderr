@@ -19,7 +19,7 @@ import {
   type UpdateEntryInput,
   type UpdateFieldInput,
 } from '../shared/api';
-import type { RestoredText } from '../shared/changes';
+import { REVISION_SESSION_MS, type RestoredText } from '../shared/changes';
 import { linkNameForm } from '../shared/link-suggestions';
 import { EMPTY_TEXT, inlineImageIds, mentionIds, plainText, withDeletedNames, withoutNamesAsMentionText, type TextDoc } from '../shared/text';
 import { entryTimeRules, readTimeSpan, type TimeSpan } from '../shared/time-span';
@@ -56,13 +56,6 @@ const SELECT_ENTRY = `
   FROM entry e
   JOIN author_list creator ON creator.id = e.created_by
   JOIN author_list editor ON editor.id = e.updated_by`;
-
-/**
- * Saves of the same Author within this time after the last one belong to the same
- * writing session and update its Revision instead of adding a new one. Autosave
- * saves about once a second while typing; one Revision per save would be thousands.
- */
-export const REVISION_SESSION_MS = 10 * 60 * 1000;
 
 export class EntryStore {
   private readonly templates: TemplateStore;

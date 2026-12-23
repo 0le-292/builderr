@@ -508,6 +508,12 @@ export async function serverModeScreenshots({ launch, quit, shot, check, worldsD
     await openEntry('Kethra IV');
     check(await page.locator('.wb-prose[contenteditable="false"]').isVisible(), 'the moved local World has a read-only editor');
     await shotState('entry-moved');
+    await button('More actions').click();
+    await menuItem('Changes').click();
+    await page.locator('.change-list .writing-session').first().waitFor();
+    check(await page.locator('.changes').isVisible(), 'Changes stays readable in a moved World');
+    await button('Back').click();
+    await page.locator('.wb-prose[contenteditable="false"]').waitFor();
     check(await button('New entry').count() === 0 && await page.locator('.wb-entry-head-actions [aria-pressed]').count() === 0,
       'the moved local World has no new Entry or Favorite action');
     await page.locator('.wb-world').click();
@@ -833,7 +839,15 @@ async function liveScreenshots({ page, app, shot, check, button, dialog, openEnt
   check(storedTexts().includes('still lit at night'), 'the offline text is kept as a Revision');
   await top();
   await liveShot('sync-revision');
-  await button('Dismiss', page.locator('.live-notice')).click();
+  await button('View in Changes', page.locator('.live-notice')).click();
+  await page.locator('.revision[aria-current=true] .unapplied').waitFor();
+  await page.locator('.comparison .wb-prose').getByText(/still lit at night/).first().waitFor();
+  check(true, 'the conflict opens the rescued text in Changes');
+  await asTarin('PUT', `/entries/${kethraId}/lock`);
+  await page.locator('.comparison button:disabled').waitFor();
+  check(await button('Restore').isDisabled(), 'another author’s Edit Lock prevents Restore');
+  await asTarin('DELETE', `/entries/${kethraId}/lock`);
+  await page.locator('.comparison-heading button:enabled').waitFor();
 
   // Observe the Marker's Change Log before changing the image on the same Map.
   const port = (await asTarin('GET', '/entries')).body.find(entry => entry.name === 'Port Vale');

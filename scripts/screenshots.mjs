@@ -1,3 +1,4 @@
+import { changesScreenshots } from './screenshots-changes.mjs';
 import { canonStatusScreenshots } from './screenshots-canon-status.mjs';
 import { atlasScreenshots } from './screenshots-atlas.mjs';
 import { kethraAtlasScreenshots } from './screenshots-kethra-atlas.mjs';
@@ -100,9 +101,11 @@ const openSettings = async (page) => {
 };
 
 try {
-  const canonOnly = process.env.WB_CANON_STATUS_SHOTS_ONLY;
+  const changesOnly = process.env.WB_CHANGES_SHOTS_ONLY;
+  const canonOnly = process.env.WB_CANON_STATUS_SHOTS_ONLY || changesOnly;
   const legacyOnly = process.env.WB_SERVER_MODE_SHOTS_ONLY || process.env.WB_APPEARANCE_SHOTS_ONLY || process.env.WB_ATLAS_SHOTS_ONLY;
-  if (!legacyOnly) await canonStatusScreenshots({ launch, quit, shot, check, openSettings, worldsDir });
+  if (changesOnly || (!legacyOnly && !canonOnly)) await changesScreenshots({ launch, quit, shot, check, openSettings, worldsDir });
+  if (!legacyOnly && !changesOnly) await canonStatusScreenshots({ launch, quit, shot, check, openSettings, worldsDir });
   if (!canonOnly && !process.env.WB_SERVER_MODE_SHOTS_ONLY && !process.env.WB_APPEARANCE_SHOTS_ONLY) {
     await kethraAtlasScreenshots({ launch, quit, shot, check, worldsDir });
     await atlasScreenshots({ launch, quit, shot, check, worldsDir });

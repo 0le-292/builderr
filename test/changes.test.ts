@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { parseWorldDate } from '../src/shared/calendar';
 import type { EntryChange, EntryRevision } from '../src/shared/changes';
-import { REVISION_SESSION_MS } from '../src/server/entry-store';
+import { REVISION_SESSION_MS } from '../src/shared/changes';
 import type { TextDoc } from '../src/shared/text';
 import { testServer, worldServer, writeLegacyWorld } from './helpers';
 

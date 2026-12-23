@@ -63,31 +63,33 @@ export function Sidebar(p: Props) {
   return (
     <nav className="wb-sidebar text-ui" aria-label={p.world.name}>
       <div className="wb-sidebar-top">
-        <button
-          type="button"
-          className={`wb-side-row${p.dashboardOpen ? ' is-selected' : ''}`}
-          aria-current={p.dashboardOpen ? 'page' : undefined}
-          onClick={p.onDashboard}
-        >
-          <span className="wb-side-icon"><Icon name="dashboard" /></span>
-          <span className="wb-side-label">{t('dashboard.title')}</span>
-        </button>
-        <button
-          type="button"
-          className={`wb-side-row side-timeline${p.timelineOpen ? ' is-selected' : ''}`}
-          aria-current={p.timelineOpen ? 'page' : undefined}
-          onClick={p.onTimeline}
-        >
-          <span className="wb-side-icon">
-            <Icon name="timeline" />
-          </span>
-          <span className="wb-side-label">{t('sidebar.timeline')}</span>
-        </button>
-        <button type="button" className={`wb-side-row${p.atlasOpen ? ' is-selected' : ''}`}
-          aria-current={p.atlasOpen ? 'page' : undefined} onClick={p.onAtlas}>
-          <span className="wb-side-icon"><Icon name="map" /></span>
-          <span className="wb-side-label">{t('atlas.title')}</span>
-        </button>
+        <div className="wb-world-pages">
+          <button
+            type="button"
+            className={`wb-side-row${p.dashboardOpen ? ' is-selected' : ''}`}
+            aria-current={p.dashboardOpen ? 'page' : undefined}
+            onClick={p.onDashboard}
+          >
+            <span className="wb-side-icon"><Icon name="dashboard" /></span>
+            <span className="wb-side-label">{t('dashboard.title')}</span>
+          </button>
+          <button
+            type="button"
+            className={`wb-side-row side-timeline${p.timelineOpen ? ' is-selected' : ''}`}
+            aria-current={p.timelineOpen ? 'page' : undefined}
+            onClick={p.onTimeline}
+          >
+            <span className="wb-side-icon">
+              <Icon name="timeline" />
+            </span>
+            <span className="wb-side-label">{t('sidebar.timeline')}</span>
+          </button>
+          <button type="button" className={`wb-side-row${p.atlasOpen ? ' is-selected' : ''}`}
+            aria-current={p.atlasOpen ? 'page' : undefined} onClick={p.onAtlas}>
+            <span className="wb-side-icon"><Icon name="map" /></span>
+            <span className="wb-side-label">{t('atlas.title')}</span>
+          </button>
+        </div>
         {canonLists && <CanonFilter shown={shownCanonStatuses} explicit={p.canonStatuses !== null}
           onChange={(selection) => p.onCanonStatuses(selection && filterToStore(selection, discardedMode))} />}
       </div>

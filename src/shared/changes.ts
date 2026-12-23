@@ -8,6 +8,13 @@ import type { ChangeKind } from './change-log';
 import type { TextDoc } from './text';
 import type { EntryTimeRules, TimeSpan } from './time-span';
 
+/**
+ * Saves of the same Author within this time after the last one belong to the same
+ * writing session and update its Revision instead of adding a new one. Autosave
+ * saves about once a second while typing; one Revision per save would be thousands.
+ */
+export const REVISION_SESSION_MS = 10 * 60 * 1000;
+
 export type LoggedField = Pick<FieldDef, 'id' | 'key' | 'name' | 'kind' | 'unit'>;
 /** Like FieldValue, but the chosen options come with their names. */
 export type LoggedFieldValue = string | number | boolean | ChoiceOption[];

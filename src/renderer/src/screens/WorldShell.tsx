@@ -12,7 +12,7 @@ import { IMAGE_MEDIA_TYPES, isStructureType } from '../../../shared/api';
 import type { MapDetail, RemovedMap } from '../../../shared/maps';
 import { saveBeforeClose } from '../api/before-close';
 import { api, codeOf } from '../api/client';
-import { holdsLock, syncStatus, useConnection } from '../api/connection';
+import { holdsLock, otherHolder, syncStatus, useConnection } from '../api/connection';
 import { LIVE_RELOAD_MS, onLiveChange, onLockChange, onReconnect, releaseOwnLocks, startLive } from '../api/live';
 import { onTextConflict, saveEntryText, whenSaved } from '../editor/text-saves';
 import { plainText } from '../../../shared/text';
@@ -26,6 +26,7 @@ import { Button, useScrollingClass } from '../ui/components';
 import { isTextTarget, requestContextMenu, type MenuEntry } from '../ui/ContextMenu';
 import { AtlasPage, type MarkerUndo } from './AtlasPage';
 import { firstMap, markerToShow } from '../atlas/layout';
+import { ChangesPage } from './ChangesPage';
 import { DashboardPage, type DashboardSettings } from './DashboardPage';
 import { EntryPage, type OutsideEdit } from './EntryPage';
 import type { FamilyRename, FamilyRenameResult } from '../../../shared/family-name';
@@ -59,6 +60,7 @@ interface Props {
 
 type UndoNotice =
   | MarkerUndo
+  | { kind: 'revision'; entryId: string; previous: number; updatedAt: string; message: string }
   | { kind: 'map'; map: RemovedMap; message: string }
   | { kind: 'family'; id: string; input: FamilyRename; message: string }
   | { kind: 'entry'; entry: EntryDetail }
@@ -100,6 +102,8 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
   const [outsideEdit, setOutsideEdit] = useState<OutsideEdit>();
   const [canonBusy, setCanonBusy] = useState(false);
   const canonLists = world.canonStatusEnabled ? appearance : null;
+  const restoreWork = useRef<Promise<void> | null>(null);
+  const [restoringId, setRestoringId] = useState<string>();
   const canonWork = useRef<Promise<void> | null>(null);
   const [entryToReveal, setEntryToReveal] = useState<{ id: string } | null>(null);
   const [writing, setWriting] = useState(false);
@@ -154,8 +158,8 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
   const live = !!remote && connection.worldId === world.id;
   const offline = live && !connection.online;
   const [liveRevision, setLiveRevision] = useState(0);
-  const [revisionNotice, setRevisionNotice] = useState<{ entryId: string; writerName: string; text: string } | null>(null);
-  const [liveToast, setLiveToast] = useState<string | null>(null);
+  const [revisionNotice, setRevisionNotice] = useState<{ entryId: string; writerName: string; text: string; revisionId?: number } | null>(null);
+  const [liveToast, setLiveToast] = useState<string | { message: string; entryId: string; revisionId?: number } | null>(null);
   const selectedRef = useRef(selectedId);
   selectedRef.current = selectedId;
   const entriesRef = useRef(entries);
@@ -229,13 +233,18 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
         }
       }),
       onTextConflict((conflict) => {
-        if (conflict.worldId !== world.id || conflict.code !== 'entry_changed_offline') return;
-        const text = plainText(conflict.doc, nameOf);
-        if (selectedRef.current === conflict.entryId) {
-          setRevisionNotice({ entryId: conflict.entryId, writerName: conflict.writerName, text });
+        if (conflict.worldId !== world.id) return;
+        const { entryId, revisionId, writerName, code } = conflict;
+        const entry = nameOf(entryId) ?? '';
+        const page = history.current.current;
+        if (code === 'entry_changed_offline' && page?.kind === 'entry' && page.id === entryId) {
+          setRevisionNotice({ entryId, revisionId, writerName, text: plainText(conflict.doc, nameOf) });
           setLiveRevision((n) => n + 1);
         } else {
-          setLiveToast(t('live.revisionElsewhere', { name: conflict.writerName, entry: nameOf(conflict.entryId) ?? '' }));
+          const message = code === 'entry_changed_offline'
+            ? t('live.revisionElsewhere', { name: writerName, entry }) : t('changes.conflict', { entry });
+          setLiveToast({ message, entryId, revisionId });
+          setEditRevision(n => n + 1);
         }
       }),
     ];
@@ -292,7 +301,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
     }
   };
   const finishWrites = useCallback(() => Promise.all([
-    layoutWrite.current, imageWork.current, mapWork.current?.catch(() => undefined), canonWork.current,
+    layoutWrite.current, imageWork.current, restoreWork.current, mapWork.current?.catch(() => undefined), canonWork.current,
   ]), []);
   useEffect(() => saveBeforeClose(finishWrites), [finishWrites]);
   // Closing the window ends this program's Edit Locks, after the last words are saved.
@@ -640,12 +649,46 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
     setEditRevision((n) => n + 1);
   };
 
+  const restoreText = async (entryId: string, revisionId: number) => {
+    // Back or a world switch during the request must not open the editor on stale text.
+    setRestoringId(entryId);
+    const pending = editWithLock(entryId, () => api.restoreRevision(world.id, entryId, revisionId));
+    restoreWork.current = pending.then(() => undefined, () => undefined);
+    try {
+      const restored = await pending;
+      upsert(restored.entry);
+      setConnectionsRevision(n => n + 1);
+      return restored;
+    } finally {
+      restoreWork.current = null;
+      setRestoringId(undefined);
+    }
+  };
+
+  const restoreWithUndo = async (entryId: string, revisionId: number) => {
+    if (restoreWork.current) return;
+    setUndoBusy(true);
+    setUndoError(null);
+    try {
+      const { entry, previousRevisionId } = await restoreText(entryId, revisionId);
+      if (entries?.find(e => e.id === entryId)?.updatedAt === entry.updatedAt) {
+        setLiveToast(t('changes.identical'));
+        return;
+      }
+      setUndoNotice({ kind: 'revision', entryId, previous: previousRevisionId, updatedAt: entry.updatedAt, message: t('changes.restored') });
+    } finally {
+      setUndoBusy(false);
+    }
+  };
+
   const undo = async () => {
     if (!undoNotice || undoBusy || trashBusy || canonWork.current || mapWork.current || (undoNotice.kind === 'image' && imageWork.current)) return;
     setUndoBusy(true);
     setUndoError(null);
     try {
-      if (undoNotice.kind === 'marker') {
+      if (undoNotice.kind === 'revision') {
+        await restoreText(undoNotice.entryId, undoNotice.previous);
+      } else if (undoNotice.kind === 'marker') {
         const { placeId, marker, removed } = undoNotice;
         if (removed) await api.restoreMarker(world.id, placeId, marker);
         else await api.moveMarker(world.id, placeId, marker.id, { x: marker.x, y: marker.y });
@@ -678,9 +721,12 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
 
   const viewEntry = view && isAboutEntry(view) ? entries?.find((e) => e.id === view.id) : undefined;
 
+  const changesEntry = view?.kind === 'changes'
+    ? entries?.find(e => e.id === view.id) ?? trash?.find(e => e.id === view.id) : undefined;
+
   // The page shown right now, as the history sees it. Every change the author makes is a step;
   // Back/Forward move the history first, so the page they show is no new step.
-  const place: Place = view && (viewEntry || !isAboutEntry(view)) ? view
+  const place: Place = view && (view.kind === 'changes' ? changesEntry : viewEntry || !isAboutEntry(view)) ? view
     : selected ? { kind: 'entry', id: selected.id } : { kind: 'dashboard' };
   const placeKey = JSON.stringify(place);
   const selectedPlaceId = place.kind === 'entry' && selected && typeById.get(selected.typeId)?.baseType === 'place'
@@ -703,9 +749,11 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
 
   /** Skip pages whose Entry is no longer available in that view. */
   const gone = useCallback(
-    (p: Place) => p.kind === 'trashed-entry'
-      ? !!trash && !trash.some((e) => e.id === p.id)
-      : 'id' in p && !!p.id && !!entries && !entries.some((e) => e.id === p.id),
+    (p: Place) => {
+      if (p.kind === 'changes') return !entries?.some(e => e.id === p.id) && !trash?.some(e => e.id === p.id);
+      if (p.kind === 'trashed-entry') return !!trash && !trash.some(e => e.id === p.id);
+      return 'id' in p && !!p.id && !!entries && !entries.some(e => e.id === p.id);
+    },
     [entries, trash],
   );
 
@@ -810,7 +858,15 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
 
   const panelOpen = layout.panelOpen && !writing;
   const entryShown = place.kind === 'entry';
-  const visibleUndo = undoNotice?.kind === 'canon-status' && !world.canonStatusEnabled ? null : undoNotice;
+  const changesBlocked = !changesEntry || !('updatedAt' in changesEntry) || !!otherHolder(changesEntry.id, connection)
+    || readOnly || offline || closedSaveFailed;
+  // A text Undo must never replace a new edit after the author returned to the editor.
+  const staleRestore = undoNotice?.kind === 'revision' && (!changesEntry || !('updatedAt' in changesEntry)
+    || changesEntry.id !== undoNotice.entryId || changesEntry.updatedAt !== undoNotice.updatedAt);
+  const visibleUndo = staleRestore || (undoNotice?.kind === 'canon-status' && !world.canonStatusEnabled) ? null : undoNotice;
+  const conflictToast = typeof liveToast === 'object' && liveToast && (
+    entries?.some(e => e.id === liveToast.entryId) || trash?.some(e => e.id === liveToast.entryId)
+  ) ? liveToast : null;
   const inspectedTrashEntry = place.kind === 'trashed-entry' ? trash?.find((entry) => entry.id === place.id) : undefined;
   const trashActions = {
     readOnly,
@@ -1031,6 +1087,12 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
           ) : place.kind === 'search' ? (
             <SearchPage worldId={world.id} query={place.query} revision={editRevision} types={typeById}
               onQuery={(query) => setView({ kind: 'search', query })} onOpen={(id) => openEntry(id)} />
+          ) : place.kind === 'changes' && changesEntry ? (
+            <ChangesPage key={placeKey} world={world} entry={changesEntry} types={typeById}
+              initialRevision={place.revisionId} revision={editRevision + connectionsRevision}
+              disabled={changesBlocked || undoBusy}
+              onOpen={id => id === changesEntry.id && 'trashedAt' in changesEntry ? show({ kind: 'trashed-entry', id }) : openEntry(id)}
+              onRestore={id => restoreWithUndo(changesEntry.id, id)} />
           ) : place.kind === 'network' ? (
             <NetworkPage
               key={place.id}
@@ -1080,7 +1142,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
               onOpenEntry={(id) => openEntry(id)}
               onHighlight={openTimeline}
             />
-          ) : place.kind === 'entry' && selected ? (
+          ) : place.kind === 'entry' && selected && restoringId !== selected.id ? (
             <EntryPage
               key={selected.id}
               worldId={world.id}
@@ -1112,6 +1174,10 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
               onFamilyTree={() => openView({ kind: 'family-tree', id: selected.id })}
               onStructure={() => openView({ kind: 'structure', id: selected.id })}
               onTimeline={() => openTimeline(selected.id)}
+              onChanges={revisionId => {
+                if (revisionId) setRevisionNotice(null);
+                openView({ kind: 'changes', id: selected.id, revisionId });
+              }}
               onCreateEntry={createFromEditor}
               onChanged={upsert}
               onFamilyRename={setFamilyProposal}
@@ -1154,7 +1220,11 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
         <div className="toast-stack">
           {liveToast && (
             <div className="toast text-ui" role="status">
-              <ToastMessage>{liveToast}</ToastMessage>
+              <ToastMessage>{typeof liveToast === 'string' ? liveToast : liveToast.message}</ToastMessage>
+              {conflictToast && <Button variant="ghost" size="sm" onClick={() => {
+                openView({ kind: 'changes', id: conflictToast.entryId, revisionId: conflictToast.revisionId });
+                setLiveToast(null);
+              }}>{t('changes.view')}</Button>}
               <Button variant="ghost" size="sm" iconOnly icon="x" onClick={() => setLiveToast(null)}>
                 {t('entry.dismiss')}
               </Button>
@@ -1163,12 +1233,12 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
           {visibleUndo && (
             <div className="toast undo-toast text-ui" role="status">
               <ToastMessage>
-                {undoError ?? (visibleUndo.kind === 'marker' || visibleUndo.kind === 'map' || visibleUndo.kind === 'family' ? visibleUndo.message : visibleUndo.kind === 'entry'
+                {undoError ?? ('message' in visibleUndo ? visibleUndo.message : visibleUndo.kind === 'entry'
                   ? t('entry.trashed', { name: visibleUndo.entry.name })
                   : visibleUndo.kind === 'canon-status' ? t('canonStatus.changed', { status: t(`canonStatus.${visibleUndo.current}`) })
                   : visibleUndo.kind === 'relation' ? t('connections.removed', { name: visibleUndo.name }) : t('images.removed'))}
               </ToastMessage>
-              <Button variant="ghost" size="sm" disabled={undoBusy || canonBusy || trashBusy || mapBusy || (visibleUndo.kind === 'image' && !!imageOperation)} onClick={() => void undo()}>
+              <Button variant="ghost" size="sm" disabled={undoBusy || canonBusy || trashBusy || mapBusy || (visibleUndo.kind === 'revision' && changesBlocked) || (visibleUndo.kind === 'image' && !!imageOperation)} onClick={() => void undo()}>
                 {t('entry.undo')}
               </Button>
               <Button variant="ghost" size="sm" iconOnly icon="x" onClick={() => setUndoNotice(null)}>
