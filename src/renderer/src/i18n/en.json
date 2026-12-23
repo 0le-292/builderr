@@ -286,12 +286,20 @@
     "invalidHex": "Enter a # followed by six hex digits",
     "textAdjusted": "The accent color is adjusted where it is used for text to keep it readable",
     "saveFailed": "Couldn’t save appearance. Change the setting again to retry.",
+    "suggestionStyle": "Suggestion style",
+    "styles": {
+      "muted": "Muted dots",
+      "accent": "Accent dots",
+      "shaded": "Shaded dots"
+    },
     "toggleGroups": {
+      "linkSuggestions": "Editor",
       "coloredTypeIcons": "Sidebar",
       "underlineEntryNames": "Lists",
       "dashboardSectionFrames": "Dashboard"
     },
     "toggles": {
+      "linkSuggestions": "Link suggestions",
       "coloredTypeIcons": "Colored type icons",
       "underlineEntryNames": "Underline entry names",
       "dashboardSectionFrames": "Frames around sections",
@@ -971,7 +979,22 @@
     "typeLabels": "{forward} / {backward}",
     "captionSeparator": " · "
   },
+  "linkSuggestions": {
+    "linkTo": "Link to {name}",
+    "ignore": "Don't suggest in this entry",
+    "ignoreShort": "Don't suggest",
+    "ignored": "Suggestions for “{text}” hidden in {name}",
+    "reset": "Reset ignored suggestions",
+    "notLinked": "Not linked ({count})",
+    "link": "Link",
+    "linked": "Linked “{text}” in {name}",
+    "locked": "{name} is editing"
+  },
   "editor": {
+    "changeText": "Change text…",
+    "saveText": "Save",
+    "useEntryName": "Use entry name",
+    "textFor": "Text for {name}",
     "label": "Text of {name}",
     "placeholder": "Write about {name}. Type / for headings and lists, @ or [[ to link an entry",
     "linkTitle": "Link an entry",

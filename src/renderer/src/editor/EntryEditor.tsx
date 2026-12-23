@@ -13,6 +13,7 @@ import { Button } from '../ui/components';
 import { requestContextMenu } from '../ui/ContextMenu';
 import { editorExtensions, requestLinkCard } from './extensions';
 import { insertInlineImage } from './inline-images';
+import { LinkSuggestionMarks, useLinkSuggestions, type LinkSuggestionOptions } from './LinkSuggestions';
 import { LinkCard, openWebLink } from './LinkCard';
 import { attachTextSave, detachTextSave, textSaveFor, type TextSave } from './text-saves';
 import { EditorWorldContext, type EditorWorld } from './world';
@@ -22,13 +23,14 @@ interface Props {
   clipboardSourceId: string;
   entry: EntryDetail;
   world: EditorWorld;
+  linkSuggestions: LinkSuggestionOptions;
   onSaved: (entry: EntryDetail) => void;
   onEntryChanged: (entry: EntryDetail) => void;
   /** The server kept the text as a Revision because someone changed the Entry while this program was offline (#65). */
   onStale?: () => void;
 }
 
-export function EntryEditor({ worldId, clipboardSourceId, entry, world, onSaved, onEntryChanged, onStale }: Props) {
+export function EntryEditor({ worldId, clipboardSourceId, entry, world, linkSuggestions, onSaved, onEntryChanged, onStale }: Props) {
   const entryName = useRef(entry.name);
   entryName.current = entry.name;
   const worldRef = useRef(world);
@@ -56,14 +58,14 @@ export function EntryEditor({ worldId, clipboardSourceId, entry, world, onSaved,
 
   // Built once per opened Entry: new objects on every render would make the editor reload its settings.
   const [options] = useState(() => ({
-    extensions: editorExtensions({
+    extensions: [LinkSuggestionMarks, ...editorExtensions({
       world: worldRef,
       worldId,
       clipboardSourceId,
       entryName: () => entryName.current,
       chooseImage: () => imageInput.current?.click(),
       onImageError: setImageError,
-    }),
+    })],
     content: saver.draft ?? entry.text ?? undefined,
     editorProps: {
       attributes: {
@@ -108,6 +110,7 @@ export function EntryEditor({ worldId, clipboardSourceId, entry, world, onSaved,
     },
     onBlur: () => void saver.flush(),
   });
+  const links = useLinkSuggestions(editor, world, linkSuggestions);
   const editorRef = useRef(editor);
   editorRef.current = editor;
 
@@ -137,8 +140,9 @@ export function EntryEditor({ worldId, clipboardSourceId, entry, world, onSaved,
       <div
         className="editor-frame"
         ref={frame}
-        // Right-click on a Web Link (Issue #21). The rest of the text gets the usual text menu.
+        onClick={links.onClick}
         onContextMenu={(e) => {
+          if (links.onContextMenu(e)) return;
           const link = (e.target as Element).closest('a.web-link');
           const href = link?.getAttribute('href');
           if (!link || !href) return;
@@ -171,6 +175,7 @@ export function EntryEditor({ worldId, clipboardSourceId, entry, world, onSaved,
             if (file) insertInlineImage(editor, file);
           }} />
         <EditorContent editor={editor} />
+        {links.card}
         <LinkCard editor={editor} frame={frame} />
       </div>
       {imageError && <p className="entry-image-error text-ui" role="alert">{imageError}</p>}

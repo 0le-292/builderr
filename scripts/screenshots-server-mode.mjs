@@ -11,7 +11,7 @@ import { localDashboardScreenshots, serverDashboardScreenshots } from './screens
 
 const credentials = { email: 'mara@example.test', password: 'a screenshot fixture' };
 
-async function launchServer(dataDir) {
+export async function launchServer(dataDir) {
   const child = spawn(process.execPath, ['dist/server/builderr.js', 'serve'], {
     env: { ...process.env, BUILDERR_PORT: '0', BUILDERR_DATA_DIR: dataDir, BUILDERR_TEST_SERVER: 'false' },
     stdio: ['ignore', 'pipe', 'inherit'],
