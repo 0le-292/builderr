@@ -168,10 +168,13 @@ export class TemplateStore {
     return { options: list.options, chosen };
   }
 
+  /** The options of one list, in order. */
+  options(listId: string): ChoiceOption[] {
+    return this.db.prepare('SELECT id, key, name FROM choice_option WHERE list_id = ? ORDER BY position').all(listId) as unknown as ChoiceOption[];
+  }
+
   optionIds(listId: string | null): Set<string> {
-    if (!listId) return new Set();
-    const rows = this.db.prepare('SELECT id FROM choice_option WHERE list_id = ?').all(listId) as unknown as Array<{ id: string }>;
-    return new Set(rows.map((r) => r.id));
+    return new Set(listId ? this.options(listId).map((option) => option.id) : []);
   }
 
   // --- Own Entry Types -------------------------------------------------------------------
@@ -495,14 +498,8 @@ export class TemplateStore {
    */
   private matchChosenOptions(extra: FieldRow, listId: string): Map<string, string> | null {
     const label = (o: { key: string | null; name: string | null }) => o.name ?? builtinName('option', o.key) ?? '';
-    const options = (id: string) =>
-      this.db.prepare('SELECT id, key, name FROM choice_option WHERE list_id = ?').all(id) as unknown as Array<{
-        id: string;
-        key: string | null;
-        name: string | null;
-      }>;
-    const own = new Map(options(extra.list_id!).map((o) => [o.id, label(o)]));
-    const theirs = options(listId);
+    const own = new Map(this.options(extra.list_id!).map((o) => [o.id, label(o)]));
+    const theirs = this.options(listId);
     const chosen = (this.db.prepare('SELECT value FROM field_value WHERE field_id = ?').all(extra.id) as unknown as Array<{ value: string }>)
       .flatMap((v) => JSON.parse(v.value) as string[]);
     const result = new Map<string, string>();

@@ -19,15 +19,16 @@ import {
   type UpdateEntryInput,
   type UpdateFieldInput,
 } from '../shared/api';
+import type { LoggedField, LoggedFieldValue } from '../shared/changes';
 import { inlineImageIds, mentionIds, plainText, withDeletedName, type TextDoc } from '../shared/text';
-import { entryTimeRules, readTimeSpan } from '../shared/time-span';
+import { entryTimeRules, readTimeSpan, type TimeSpan } from '../shared/time-span';
 import { checkAliases, checkEntryName, normalizeFieldValue } from '../shared/validation';
 import { TIME_SPAN_COLUMNS, timeSpanFromRow, timeSpanValues, type TimeSpanRow } from './db/time-span-columns';
 import { transaction } from './db/transaction';
 import type { WorldDb } from './db/world-db';
 import { FIELD_COLUMNS, checkUniqueReference, fieldDef, sameFieldName, TemplateStore, type FieldRow } from './template-store';
 import { requireImageFile } from './image-files';
-import { editEntry, editEntryValue, now, recordChange } from './change-log';
+import { editEntry, editEntryValue, now, recordChange, type LoggedChange } from './change-log';
 import { canonStatusEnabled } from './canon-status';
 import { nextPosition } from './positions';
 import { WorldError } from './world-store';
@@ -165,8 +166,10 @@ export class EntryStore {
       }
       // Texts that mention this Entry are searched by its current name.
       if (nameChanged) this.rewriteTextsMentioning(id, (doc) => doc);
-      const kinds = nameChanged ? (aliasesChanged ? ['rename', 'alias'] as const : ['rename'] as const) : ['alias'] as const;
-      editEntry(this.db, this.authorId, id, kinds);
+      const changes: LoggedChange[] = [];
+      if (nameChanged) changes.push({ type: 'name', old: current.name, new: name });
+      if (aliasesChanged) changes.push({ type: 'aliases', old: current.aliases, new: aliases });
+      editEntry(this.db, this.authorId, id, changes);
     });
     return this.get(id);
   }
@@ -286,13 +289,15 @@ export class EntryStore {
       const rules = entryTimeRules(baseType);
       if (!rules) throw new WorldError('time_not_allowed');
 
+      let timeSpan: TimeSpan | null = null;
       if (input === null) {
         if (!current.timeSpan) return current;
         this.db.prepare('DELETE FROM entry_time_span WHERE entry_id = ?').run(id);
       } else {
         const result = readTimeSpan(input, rules.allowsNoEnd);
         if ('error' in result) throw new WorldError(result.error);
-        const values = timeSpanValues(result.value);
+        timeSpan = result.value;
+        const values = timeSpanValues(timeSpan);
         if (current.timeSpan && timeSpanValues(current.timeSpan).every((value, i) => value === values[i])) return current;
         const columns = TIME_SPAN_COLUMNS.join(', ');
         this.db.prepare(
@@ -301,7 +306,7 @@ export class EntryStore {
            ON CONFLICT (entry_id) DO UPDATE SET (${columns}) = (${TIME_SPAN_COLUMNS.map((c) => `excluded.${c}`).join(', ')})`,
         ).run(id, ...values);
       }
-      editEntry(this.db, this.authorId, id, ['field']);
+      editEntry(this.db, this.authorId, id, [{ type: 'time', time: rules.title, old: current.timeSpan, new: timeSpan }]);
       return this.get(id);
     });
   }
@@ -345,7 +350,7 @@ export class EntryStore {
     this.get(id);
     const json = storedText(doc);
     const t = now();
-    this.db.prepare('INSERT INTO entry_revision (entry_id, doc, author, started_at, saved_at) VALUES (?, ?, ?, ?, ?)')
+    this.db.prepare('INSERT INTO entry_revision (entry_id, doc, author, started_at, saved_at, applied) VALUES (?, ?, ?, ?, ?, 0)')
       .run(id, json, this.authorId, t, t);
   }
 
@@ -396,11 +401,9 @@ export class EntryStore {
   }
 
   private keepRevision(id: string, json: string, t: string): number {
-    // A Revision from `saveRevision` never was the Entry's text, so the Change Log does not know it.
-    // It is the only copy of that text: writing on must not replace it.
+    // A Revision from `saveRevision` is the only copy of its text: writing on must not replace it.
     const last = this.db
-      .prepare(`SELECT id, author, saved_at, EXISTS (SELECT 1 FROM change_log WHERE revision_id = entry_revision.id) AS applied
-                FROM entry_revision WHERE entry_id = ? ORDER BY id DESC LIMIT 1`)
+      .prepare('SELECT id, author, saved_at, applied FROM entry_revision WHERE entry_id = ? ORDER BY id DESC LIMIT 1')
       .get(id) as { id: number; author: string; saved_at: string; applied: number } | undefined;
     const sameSession = last && last.applied === 1 && last.author === this.authorId
       && Date.parse(t) - Date.parse(last.saved_at) < REVISION_SESSION_MS;
@@ -422,15 +425,17 @@ export class EntryStore {
     const field = this.fieldOf(entry, fieldId);
     const result = normalizeFieldValue(fieldDef(field), value, this.templates.optionIds(field.list_id));
     if ('error' in result) throw new WorldError(result.error);
-    const before = entry.values[fieldId];
-    if (JSON.stringify(before ?? null) === JSON.stringify(result.value)) return entry;
+    const before = entry.values[fieldId] ?? null;
+    if (JSON.stringify(before) === JSON.stringify(result.value)) return entry;
     transaction(this.db, () => {
       if (result.value === null) this.db.prepare('DELETE FROM field_value WHERE entry_id = ? AND field_id = ?').run(id, fieldId);
       else
         this.db
           .prepare('INSERT INTO field_value (entry_id, field_id, value) VALUES (?, ?, ?) ON CONFLICT DO UPDATE SET value = excluded.value')
           .run(id, fieldId, JSON.stringify(result.value));
-      editEntry(this.db, this.authorId, id, ['field']);
+      editEntry(this.db, this.authorId, id, [
+        { type: 'field_value', field: loggedField(field), old: this.loggedValue(field, before), new: this.loggedValue(field, result.value) },
+      ]);
     });
     return this.get(id);
   }
@@ -453,8 +458,9 @@ export class EntryStore {
       if (entry.extraFields.length >= LIMITS.fieldsMax) throw new WorldError('too_many_fields');
       const listId = draft.kind === 'choice' ? this.templates.createList(input.options ?? []) : null;
       const position = nextPosition(this.db, 'SELECT MAX(position) AS m FROM field WHERE entry_id = ?', id);
-      this.templates.insertField({ ...draft, id: randomUUID(), type_id: null, entry_id: id, list_id: listId, position });
-      editEntry(this.db, this.authorId, id, ['field']);
+      const field: FieldRow = { ...draft, id: randomUUID(), type_id: null, entry_id: id, list_id: listId, position };
+      this.templates.insertField(field);
+      editEntry(this.db, this.authorId, id, [{ type: 'field_added', field: loggedField(field) }]);
     });
     return { entry: this.get(id), types: this.templates.all() };
   }
@@ -466,7 +472,8 @@ export class EntryStore {
     transaction(this.db, () => {
       this.templates.updateField(field.id, patch, this.visibleFields(entry));
       const after = this.templates.field(fieldId);
-      if (after.name !== field.name || after.unit !== field.unit) editEntry(this.db, this.authorId, id, ['field']);
+      if (after.name === field.name && after.unit === field.unit) return;
+      editEntry(this.db, this.authorId, id, [{ type: 'field_changed', old: loggedField(field), new: loggedField(after) }]);
     });
     return this.get(id);
   }
@@ -476,9 +483,11 @@ export class EntryStore {
     const entry = this.getActive(id);
     const field = this.extraFieldOf(entry, fieldId);
     transaction(this.db, () => {
+      // Read before the options go with the Field.
+      const old = this.loggedValue(field, entry.values[fieldId] ?? null);
       this.db.prepare('DELETE FROM field WHERE id = ?').run(field.id);
       this.templates.dropListIfUnused(field.list_id);
-      editEntry(this.db, this.authorId, id, ['field']);
+      editEntry(this.db, this.authorId, id, [{ type: 'field_deleted', field: loggedField(field), old }]);
     });
     return this.get(id);
   }
@@ -505,6 +514,12 @@ export class EntryStore {
     return this.db.prepare(`SELECT ${FIELD_COLUMNS} FROM field WHERE entry_id = ? ORDER BY position`).all(id) as unknown as FieldRow[];
   }
 
+  /** A Field value for the Change Log: chosen options with their names, in list order. */
+  private loggedValue(field: FieldRow, value: FieldValue | null): LoggedFieldValue | null {
+    if (!Array.isArray(value)) return value;
+    return this.templates.options(field.list_id!).filter((option) => value.includes(option.id));
+  }
+
   /** Template Fields of the Entry's type and its Extra Fields. */
   private visibleFields(entry: EntryDetail): FieldRow[] {
     return [...this.templates.template(entry.typeId), ...this.extraFields(entry.id)];
@@ -521,6 +536,11 @@ export class EntryStore {
     if (!field) throw new WorldError('field_not_found');
     return field;
   }
+}
+
+/** A Field for the Change Log, with its name at that time. */
+function loggedField({ id, key, name, kind, unit }: FieldRow): LoggedField {
+  return { id, key, name, kind, unit };
 }
 
 /** The text as the World file keeps it. Refuses one that is too long. */

@@ -821,4 +821,32 @@ export const MIGRATIONS: ReadonlyArray<(db: WorldDb) => void> = [
       ALTER TABLE change_log_with_canon_status RENAME TO change_log;
     `);
   },
+  // 16: Changes and Link Suggestions (M11). The Change Log keeps old and new values, a Revision
+  // knows whether it ever was the Entry's text, and hidden Link Suggestions belong to the World.
+  (db) => {
+    db.exec(`
+      -- JSON with the values before and after the change. NULL for older rows and kinds without values.
+      ALTER TABLE change_log ADD COLUMN details TEXT;
+      CREATE INDEX change_log_by_entry ON change_log(entry_id, changed_at);
+
+      -- 0: Not applied. The server only rescued this text, it never was the Entry's text.
+      ALTER TABLE entry_revision ADD COLUMN applied INTEGER NOT NULL DEFAULT 1 CHECK (applied IN (0, 1));
+      -- The Revision that Restore brought back with this one.
+      ALTER TABLE entry_revision ADD COLUMN restored_from INTEGER REFERENCES entry_revision(id) ON DELETE SET NULL;
+      -- So far only the missing Change Log row told a rescued text. Revisions older than
+      -- the Change Log (before M6) never had one, although they were the Entry's text.
+      UPDATE entry_revision SET applied = 0
+        WHERE NOT EXISTS (SELECT 1 FROM change_log c WHERE c.revision_id = entry_revision.id)
+          AND saved_at >= (SELECT min(changed_at) FROM change_log);
+
+      -- "Don't suggest in this entry": for every Author. The name in the form linkNameForm() gives it.
+      CREATE TABLE ignored_link_suggestion (
+        entry_id   TEXT NOT NULL REFERENCES entry(id) ON DELETE CASCADE,
+        name       TEXT NOT NULL,
+        ignored_by TEXT NOT NULL REFERENCES author_list(id) ON UPDATE CASCADE,
+        ignored_at TEXT NOT NULL,
+        PRIMARY KEY (entry_id, name)
+      ) STRICT;
+    `);
+  },
 ];

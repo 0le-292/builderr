@@ -19,10 +19,11 @@ export function dashboardCursor(raw: string): DashboardCursor | null {
     : null;
 }
 
-function page<T>(rows: T[], cursor: (row: T) => string): DashboardPage<T> {
+/** `rows` holds one more than fits on a page when there is a next one. */
+export function page<T>(rows: T[], cursor: (row: T) => string, size = PAGE_SIZE): DashboardPage<T> {
   return {
-    nextCursor: rows.length > PAGE_SIZE ? cursor(rows[PAGE_SIZE - 1]!) : null,
-    rows: rows.slice(0, PAGE_SIZE),
+    nextCursor: rows.length > size ? cursor(rows[size - 1]!) : null,
+    rows: rows.slice(0, size),
   };
 }
 

@@ -38,6 +38,7 @@ import { checkTextDoc } from '../shared/text';
 import { readTimeSpan, type TimeSpan } from '../shared/time-span';
 import { queryWorld } from './ai-queries';
 import { changeSettings } from './change-log';
+import { entryChanges } from './changes';
 import { activityCalendar, activityDateFormat, dashboardCounts, dashboardCursor, needsWork, notCanonYet, recentlyEdited } from './dashboard';
 import type { WorldDb } from './db/world-db';
 import { EntryStore } from './entry-store';
@@ -130,12 +131,12 @@ export function worldContentRoutes({ worlds, authorId, views, familySession }: W
 
   const dashboardPath = '/api/worlds/:id/dashboard';
   /** Where the next page starts. Undefined: from the beginning. Null: not a valid cursor. */
-  const dashboardAfter = (c: Context) => {
+  const pageAfter = (c: Context) => {
     const raw = c.req.query('after');
     return raw === undefined ? undefined : dashboardCursor(raw);
   };
   app.get(`${dashboardPath}/recently-edited`, (c) => {
-    const after = dashboardAfter(c);
+    const after = pageAfter(c);
     if (after === null || (after && (!/^\d+$/.test(after.id) || !Number.isSafeInteger(Number(after.id))))) return fail(c, 'invalid_input');
     return c.json(recentlyEdited(worlds.db(c.req.param('id')), after));
   });
@@ -154,12 +155,12 @@ export function worldContentRoutes({ worlds, authorId, views, familySession }: W
   });
   app.get(`${dashboardPath}/counts`, (c) => c.json(dashboardCounts(worlds.db(c.req.param('id')))));
   app.get(`${dashboardPath}/needs-work`, (c) => {
-    const after = dashboardAfter(c);
+    const after = pageAfter(c);
     if (after === null) return fail(c, 'invalid_input');
     return c.json(needsWork(worlds.db(c.req.param('id')), after));
   });
   app.get(`${dashboardPath}/not-canon-yet`, (c) => {
-    const after = dashboardAfter(c);
+    const after = pageAfter(c);
     if (after === null) return fail(c, 'invalid_input');
     return c.json(notCanonYet(worlds.db(c.req.param('id')), after));
   });
@@ -197,6 +198,14 @@ export function worldContentRoutes({ worlds, authorId, views, familySession }: W
   });
 
   app.get('/api/worlds/:id/entries/:entryId', (c) => c.json(entries(c).get(c.req.param('entryId'))));
+
+  // --- Changes (M11) -----------------------------------------------------------------
+  /** `?after=<nextCursor>` continues below the page before. */
+  app.get('/api/worlds/:id/entries/:entryId/changes', (c) => {
+    const after = pageAfter(c);
+    if (after === null) return fail(c, 'invalid_input');
+    return c.json(entryChanges(worlds.db(c.req.param('id')), c.req.param('entryId'), after));
+  });
 
   const familyPath = '/api/worlds/:id/entries/:entryId/family-name';
   app.get(familyPath, (c) => c.json(familyMembers(worlds.db(c.req.param('id')), c.req.param('entryId'))));
