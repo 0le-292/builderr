@@ -401,23 +401,4 @@ export async function appearanceScreenshots({ launch, quit, shot, check, openSet
   } finally {
     await quit(app);
   }
-
-  // Use a separate profile with the appearance settings as stored before M8.
-  const legacyProfile = join(extracted, 'before-m8');
-  mkdirSync(legacyProfile);
-  writeFileSync(join(legacyProfile, 'settings.json'), JSON.stringify({
-    ...settings, theme: 'ink', accent: { kind: 'choice', id: 'lapis' },
-  }));
-  ({ app, page } = await launch({ userDataOverride: legacyProfile }));
-  try {
-    await page.setViewportSize({ width: 1440, height: 900 });
-    await openSettings(page);
-    await page.locator('html[data-theme="zinc"] .settings').waitFor();
-    await page.getByRole('button', { name: 'Zinc', exact: true, pressed: true }).waitFor();
-    await page.getByRole('button', { name: 'Theme default', exact: true, pressed: true }).waitFor();
-    check(true, 'a pre-M8 Ink profile opens in Zinc with Theme default');
-    await acceptanceShot(page, 'm8-ink-to-zinc');
-  } finally {
-    await quit(app);
-  }
 }

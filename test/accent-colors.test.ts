@@ -78,22 +78,7 @@ it('normalizes valid hex codes and rejects other input', () => {
 });
 
 describe('installation appearance settings', () => {
-  it('upgrades old Ink to Zinc and old Lapis to Theme default', async () => {
-    const appDataDir = tempDir();
-    const settings = join(appDataDir, 'settings.json');
-    for (const fields of [
-      { theme: 'ink' },
-      { theme: 'ink', accent: { kind: 'custom', hex: '#what?' } },
-      { theme: 'ink', accent: { kind: 'choice', id: 'lapis' } },
-    ]) {
-      writeFileSync(settings, JSON.stringify(fields));
-      const { call } = testServer(appDataDir);
-      expect((await call('GET', '/api/app')).body)
-        .toMatchObject({ theme: 'zinc', accent: DEFAULT_ACCENT, ...DEFAULT_APPEARANCE_TOGGLES, discardedEntriesInLists: DEFAULT_DISCARDED_LIST_MODE });
-    }
-  });
-
-  it('preserves a preset chosen after the upgrade and recovers from unknown stored values', async () => {
+  it('keeps a chosen preset after a restart and recovers from unknown stored values', async () => {
     const appDataDir = tempDir();
     const settings = join(appDataDir, 'settings.json');
     writeFileSync(settings, JSON.stringify({ theme: 'unknown', accent: { kind: 'choice', id: 'unknown' } }));

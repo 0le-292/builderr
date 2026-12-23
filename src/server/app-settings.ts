@@ -35,7 +35,6 @@ export function validAiAccess(value: Partial<AiAccessSettings> | undefined): val
 }
 
 export interface AppSettings extends AppearancePreferences {
-  appearanceVersion: number;
   authorName: string | null;
   authorId: string | null;
   previousAuthorNames: string[];
@@ -50,9 +49,7 @@ export interface AppSettings extends AppearancePreferences {
 }
 
 const DEFAULT_LAYOUT: LayoutPrefs = { sidebarOpen: true, panelOpen: true, expandedPlaceTree: [], sidebarCanonStatuses: null };
-const APPEARANCE_VERSION = 2;
 const DEFAULTS: AppSettings = {
-  appearanceVersion: APPEARANCE_VERSION,
   authorName: null,
   authorId: null,
   previousAuthorNames: [],
@@ -185,17 +182,13 @@ export class AppSettingsStore {
     if (!existsSync(this.file)) return structuredClone(DEFAULTS);
     try {
       const raw = JSON.parse(readFileSync(this.file, 'utf8')) as Partial<AppSettings>;
-      const legacyAppearance = (raw.appearanceVersion ?? 0) < APPEARANCE_VERSION;
-      const theme = THEMES.find((id) => id === raw.theme) ?? DEFAULT_THEME;
-      const accent = storedAccent(raw.accent);
       return {
-        appearanceVersion: APPEARANCE_VERSION,
         authorName: typeof raw.authorName === 'string' && raw.authorName.trim() ? raw.authorName.trim() : null,
         authorId: typeof raw.authorId === 'string' && raw.authorId ? raw.authorId : null,
         previousAuthorNames: Array.isArray(raw.previousAuthorNames)
           ? raw.previousAuthorNames.filter((name) => typeof name === 'string' && name.length > 0) : [],
-        theme: legacyAppearance && theme === 'ink' ? 'zinc' : theme,
-        accent: legacyAppearance && accent.kind === 'choice' && accent.id === 'lapis' ? DEFAULT_ACCENT : accent,
+        theme: THEMES.find((id) => id === raw.theme) ?? DEFAULT_THEME,
+        accent: storedAccent(raw.accent),
         coloredTypeIcons: typeof raw.coloredTypeIcons === 'boolean' ? raw.coloredTypeIcons : DEFAULTS.coloredTypeIcons,
         underlineEntryNames: typeof raw.underlineEntryNames === 'boolean' ? raw.underlineEntryNames : DEFAULTS.underlineEntryNames,
         dashboardSectionFrames: typeof raw.dashboardSectionFrames === 'boolean' ? raw.dashboardSectionFrames : DEFAULTS.dashboardSectionFrames,
