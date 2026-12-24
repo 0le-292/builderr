@@ -64,6 +64,49 @@
     "resetFilter": "Reset filter",
     "changed": "Canon Status changed to {status}"
   },
+  "changes": {
+    "title": "Changes",
+    "view": "View in Changes",
+    "text": "Text",
+    "current": "Current",
+    "notApplied": "Not applied",
+    "older": "Load older changes",
+    "empty": "No changes yet",
+    "first": "First saved text",
+    "compare": "Compare with current",
+    "compared": "Compared with {revision}",
+    "byline": "{author} · {when}",
+    "timestamp": "{date}, {time}",
+    "formatting": "Only formatting, spacing or images changed",
+    "identical": "No changes to the text",
+    "restore": "Restore",
+    "restored": "Text restored",
+    "origin": "Restored from {when}",
+    "conflict": "Your text in “{entry}” was saved as a revision.",
+    "arrow": "→",
+    "name": "Name",
+    "alias": "Alias",
+    "fieldAdded": "Field added",
+    "fieldDeleted": "{name} · Field removed",
+    "removed": "Removed",
+    "withUnit": "{value} {unit}",
+    "relation": "{label} {name}",
+    "property": "{label} · {part}",
+    "kind": {
+      "create": "Entry created",
+      "rename": "Entry renamed",
+      "alias": "Aliases changed",
+      "field": "Field changed",
+      "text": "Text changed",
+      "image": "Image changed",
+      "relation": "Relation changed",
+      "canon_status": "Canon Status changed",
+      "map": "Map changed",
+      "trash": "Moved to trash",
+      "restore": "Restored from trash",
+      "delete_forever": "Deleted forever"
+    }
+  },
   "mirror": {
     "notice": "Read only. Builderr is the source of truth.",
     "title": "World Mirror",
@@ -113,6 +156,7 @@
     "serverUnreachable": "The app could not start its data service. Close it and open it again",
     "locale": "en",
     "numberLocale": "de-DE",
+    "dateLocale": "en-GB",
     "listSeparator": ", "
   },
   "welcome": {
@@ -286,12 +330,20 @@
     "invalidHex": "Enter a # followed by six hex digits",
     "textAdjusted": "The accent color is adjusted where it is used for text to keep it readable",
     "saveFailed": "Couldn’t save appearance. Change the setting again to retry.",
+    "linkSuggestionStyle": "Suggestion style",
+    "linkSuggestionStyles": {
+      "muted": "Muted dots",
+      "accent": "Accent dots",
+      "shaded": "Shaded dots"
+    },
     "toggleGroups": {
+      "linkSuggestions": "Editor",
       "coloredTypeIcons": "Sidebar",
       "underlineEntryNames": "Lists",
       "dashboardSectionFrames": "Dashboard"
     },
     "toggles": {
+      "linkSuggestions": "Link suggestions",
       "coloredTypeIcons": "Colored type icons",
       "underlineEntryNames": "Underline entry names",
       "dashboardSectionFrames": "Frames around sections",
@@ -683,6 +735,8 @@
     "too_many_fields": "A template or entry can have at most 100 fields",
     "too_many_options": "A list can have at most 200 options",
     "entry_text_too_long": "This text is too long to save. Split it into several entries",
+    "revision_not_found": "This revision no longer exists.",
+    "link_suggestion_gone": "The text changed in the meantime. Look at it again.",
     "date_invalid": "Enter a valid date as year, month.year or day.month.year, optionally with HH:MM after a full date. For Between, the second date must be later.",
     "date_out_of_range": "Enter a year between -250000000 and 250000000.",
     "time_span_end_before_start": "The end cannot be earlier than the start.",
@@ -969,7 +1023,22 @@
     "typeLabels": "{forward} / {backward}",
     "captionSeparator": " · "
   },
+  "linkSuggestions": {
+    "linkTo": "Link to {name}",
+    "ignore": "Don't suggest in this entry",
+    "ignoreShort": "Don't suggest",
+    "ignored": "Suggestions for “{text}” hidden in {name}",
+    "reset": "Reset ignored suggestions",
+    "notLinked": "Not linked ({count})",
+    "link": "Link",
+    "linked": "Linked “{text}” in {name}",
+    "locked": "{name} is editing"
+  },
   "editor": {
+    "changeText": "Change text…",
+    "saveText": "Save",
+    "useEntryName": "Use entry name",
+    "textFor": "Text for {name}",
     "label": "Text of {name}",
     "placeholder": "Write about {name}. Type / for headings and lists, @ or [[ to link an entry",
     "linkTitle": "Link an entry",

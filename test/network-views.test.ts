@@ -7,7 +7,7 @@ import { tempDir, worldServer } from './helpers';
 
 const view = (extra: Partial<NetworkView> = {}): NetworkView => ({
   unfolded: ['kira', 'rebellion'],
-  filter: { hideUncertain: true, groupId: 'family', mentions: false },
+  filter: { hideUncertain: true, groupIds: ['family'], mentions: false },
   positions: { kira: { x: 0, y: 0, fixed: false }, rebellion: { x: 120.5, y: -40, fixed: true } },
   ...extra,
 });
@@ -34,13 +34,30 @@ describe('Network view: remembered across restarts (Issue #53)', () => {
     const url = `${s.base}/entries/${kira.id}/network-view`;
     for (const bad of [
       { ...view(), unfolded: 'kira' },
-      { ...view(), filter: { hideUncertain: 'yes', groupId: null, mentions: false } },
+      { ...view(), filter: { hideUncertain: 'yes', groupIds: null, mentions: false } },
+      { ...view(), filter: { hideUncertain: true, groupIds: 'family', mentions: false } },
+      // The form up to M12: read from old files, but no program sends it anymore.
+      { ...view(), filter: { hideUncertain: true, groupId: 'family', mentions: false } },
       { ...view(), positions: { kira: { x: Number.MAX_VALUE, y: 0, fixed: false } } },
       { ...view(), positions: { '../evil': { x: 0, y: 0, fixed: false } } },
     ]) {
       expect((await s.call('PUT', url, bad)).status).toBe(400);
     }
     expect((await s.call('GET', '/api/worlds/not-open/entries/x/network-view')).status).toBe(404);
+  });
+
+  it('converts Networks saved with one group (up to M12) when it reads them', () => {
+    const dir = tempDir();
+    const saved = (entryId: string, filter: object) => ({ entryId, view: { unfolded: [entryId], positions: {}, filter: { hideUncertain: false, mentions: true, ...filter } } });
+    writeFileSync(join(dir, 'world-1.json'), JSON.stringify({ version: 1, views: [
+      saved('one', { groupId: 'family' }), saved('all', { groupId: null }), saved('several', { groupIds: ['diplomacy', 'economy'] }), saved('broken', {}),
+    ] }));
+    const store = new NetworkViewStore(dir);
+    const groups = (entryId: string) => store.get('world-1', entryId)?.filter;
+    expect(groups('one')).toEqual({ hideUncertain: false, groupIds: ['family'], mentions: true });
+    expect(groups('all')).toEqual({ hideUncertain: false, groupIds: null, mentions: true });
+    expect(groups('several')).toEqual({ hideUncertain: false, groupIds: ['diplomacy', 'economy'], mentions: true });
+    expect(store.get('world-1', 'broken')).toBeNull();
   });
 
   it('forgets the Network left longest ago once too many are kept', () => {

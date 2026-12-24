@@ -94,7 +94,7 @@ export async function canonStatusScreenshots({ launch, quit, shot, check, openSe
       const [harlan, mira] = ['Harlan Corrin', 'Mira Corrin'].map((name) => entries.find((entry) => entry.name === name).id);
       const response = await fetch(`${base}/entries/${harlan}/network-view`, {
         method: 'PUT', headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ unfolded: [harlan, mira], filter: { hideUncertain: false, groupId: null, mentions: false }, positions: {} }),
+        body: JSON.stringify({ unfolded: [harlan, mira], filter: { hideUncertain: false, groupIds: null, mentions: false }, positions: {} }),
       });
       if (!response.ok) throw new Error(`Save Network: ${response.status}`);
     }, worldId);
@@ -224,8 +224,9 @@ export async function canonStatusScreenshots({ launch, quit, shot, check, openSe
       await badges().and(page.getByRole('checkbox', { checked: false })).waitFor();
       await closeSettings();
       await status('Draft').waitFor();
-      check(await sidebar().locator('.canon-badge').count() === 0 &&
-        await relations().locator('[data-discarded] .canon-badge').count() > 0,
+      // The page is new after the settings: its connections arrive a moment later.
+      await relations().locator('[data-discarded] .canon-badge').first().waitFor();
+      check(await sidebar().locator('.canon-badge').count() === 0,
       'Appearance hides list badges and leaves the entry status and Discarded connections visible');
       await capture(id, 'plain');
       await openSettings(page);
@@ -285,8 +286,9 @@ export async function canonStatusScreenshots({ launch, quit, shot, check, openSe
     for (const _ of '@Mira') await page.keyboard.press('Backspace');
 
     await page.keyboard.type('[[Mira]]');
-    await editor.locator('.mention').first().getByText('Mira Corrin', { exact: true }).waitFor();
-    check(true, 'closing brackets select the exact Discarded alias before partial matches');
+    const mira = editor.locator('.mention').first();
+    await mira.getByText('Mira', { exact: true }).waitFor();
+    check(await mira.getAttribute('title') === 'Open Mira Corrin', 'closing brackets keep the exact Discarded alias and link to its Entry');
 
     const openTrash = async () => {
       await page.locator('.wb-world').click();

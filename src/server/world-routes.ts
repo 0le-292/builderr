@@ -34,21 +34,25 @@ import {
 } from '../shared/api';
 import { CALENDAR_MONTHS, DASHBOARD_DEFAULTS } from '../shared/dashboard';
 import { isMarkerPosition, type RemovedMap, type StoredMarker } from '../shared/maps';
-import { checkTextDoc } from '../shared/text';
+import { linkNameForm, type LinkUndo } from '../shared/link-suggestions';
+import { checkTextDoc, type TextNode } from '../shared/text';
 import { readTimeSpan, type TimeSpan } from '../shared/time-span';
 import { queryWorld } from './ai-queries';
 import { changeSettings } from './change-log';
-import { activityCalendar, activityDateFormat, dashboardCounts, dashboardCursor, needsWork, notCanonYet, recentlyEdited } from './dashboard';
+import { entryChanges, entryRevision } from './changes';
+import { activityCalendar, activityDateFormat, dashboardCounts, needsWork, notCanonYet, recentlyEdited } from './dashboard';
 import type { WorldDb } from './db/world-db';
 import { EntryStore } from './entry-store';
 import { EntryViewStore } from './entry-views';
 import { familyMembers, renameFamily, type FamilySession } from './family-name';
 import { asFamilyTreeView, familyTree } from './family-tree';
 import { fail, readJson } from './http';
+import { linkWord, notLinked, unlinkWord } from './link-suggestions';
 import { ensureMapVersion, readImageFile, saveImageFile, type ImageVariant } from './image-files';
 import { MapStore } from './map-store';
 import { neighborhood } from './network';
 import { asNetworkView, NetworkViewStore } from './network-views';
+import { pageCursor } from './paging';
 import { placeOverview, atlasPlaceTree, placeTree } from './places';
 import { RelationStore } from './relation-store';
 import { searchWorld } from './search';
@@ -95,10 +99,10 @@ export function worldContentRoutes({ worlds, authorId, views, familySession }: W
   };
 
   /** Every change to types, Templates or lists answers with the complete new state. */
-  const typesAfter = (c: Context, change: (t: TemplateStore) => unknown, status: 200 | 201 = 200) =>
-    changeWorldSettings(c, (db) => {
+  const typesAfter = (c: Context, change: (t: TemplateStore, authorId: string) => unknown, status: 200 | 201 = 200) =>
+    changeWorldSettings(c, (db, author) => {
       const store = new TemplateStore(db);
-      change(store);
+      change(store, author);
       return c.json(store.all(), status);
     });
 
@@ -129,14 +133,16 @@ export function worldContentRoutes({ worlds, authorId, views, familySession }: W
   });
 
   const dashboardPath = '/api/worlds/:id/dashboard';
-  /** Where the next page starts. Undefined: from the beginning. Null: not a valid cursor. */
-  const dashboardAfter = (c: Context) => {
+  /** Where the next page starts. Undefined: from the beginning. */
+  const pageAfter = (c: Context) => {
     const raw = c.req.query('after');
-    return raw === undefined ? undefined : dashboardCursor(raw);
+    const after = raw === undefined ? undefined : pageCursor(raw);
+    if (after === null) throw new WorldError('invalid_input');
+    return after;
   };
   app.get(`${dashboardPath}/recently-edited`, (c) => {
-    const after = dashboardAfter(c);
-    if (after === null || (after && (!/^\d+$/.test(after.id) || !Number.isSafeInteger(Number(after.id))))) return fail(c, 'invalid_input');
+    const after = pageAfter(c);
+    if (after && (!/^\d+$/.test(after.id) || !Number.isSafeInteger(Number(after.id)))) return fail(c, 'invalid_input');
     return c.json(recentlyEdited(worlds.db(c.req.param('id')), after));
   });
   app.get(`${dashboardPath}/activity-calendar`, (c) => {
@@ -153,16 +159,8 @@ export function worldContentRoutes({ worlds, authorId, views, familySession }: W
     return c.json(activityCalendar(worlds.db(c.req.param('id')), months, localDate));
   });
   app.get(`${dashboardPath}/counts`, (c) => c.json(dashboardCounts(worlds.db(c.req.param('id')))));
-  app.get(`${dashboardPath}/needs-work`, (c) => {
-    const after = dashboardAfter(c);
-    if (after === null) return fail(c, 'invalid_input');
-    return c.json(needsWork(worlds.db(c.req.param('id')), after));
-  });
-  app.get(`${dashboardPath}/not-canon-yet`, (c) => {
-    const after = dashboardAfter(c);
-    if (after === null) return fail(c, 'invalid_input');
-    return c.json(notCanonYet(worlds.db(c.req.param('id')), after));
-  });
+  app.get(`${dashboardPath}/needs-work`, (c) => c.json(needsWork(worlds.db(c.req.param('id')), pageAfter(c))));
+  app.get(`${dashboardPath}/not-canon-yet`, (c) => c.json(notCanonYet(worlds.db(c.req.param('id')), pageAfter(c))));
 
   app.post('/api/worlds/:id/entries', async (c) => {
     const body = await readJson(c);
@@ -197,6 +195,43 @@ export function worldContentRoutes({ worlds, authorId, views, familySession }: W
   });
 
   app.get('/api/worlds/:id/entries/:entryId', (c) => c.json(entries(c).get(c.req.param('entryId'))));
+
+  // --- Changes (M11) -----------------------------------------------------------------
+  /** `?after=<nextCursor>` continues below the page before. */
+  app.get('/api/worlds/:id/entries/:entryId/changes', (c) => c.json(entryChanges(worlds.db(c.req.param('id')), c.req.param('entryId'), pageAfter(c))));
+
+  const revisionPath = '/api/worlds/:id/entries/:entryId/revisions/:revisionId';
+  const revisionId = (c: Context) => {
+    const id = Number(c.req.param('revisionId'));
+    if (!Number.isSafeInteger(id)) throw new WorldError('revision_not_found');
+    return id;
+  };
+  app.get(revisionPath, (c) => c.json(entryRevision(worlds.db(c.req.param('id')), c.req.param('entryId'), revisionId(c))));
+  app.post(`${revisionPath}/restore`, (c) => c.json(entries(c).restoreRevision(c.req.param('entryId'), revisionId(c))));
+
+  // --- Link Suggestions (M11) ----------------------------------------------------------
+  /** Texts that name this Entry without a Mention. */
+  app.get('/api/worlds/:id/entries/:entryId/not-linked', (c) => c.json(notLinked(worlds.db(c.req.param('id')), authorId(c), c.req.param('entryId'))));
+  /** Links the first place in the text of `entryId` where `text` can mean `targetId`. */
+  app.post('/api/worlds/:id/entries/:entryId/link', async (c) => {
+    const body = await readJson(c);
+    if (typeof body?.targetId !== 'string' || typeof body.text !== 'string' || !body.text) return fail(c, 'invalid_input');
+    return c.json(linkWord(worlds.db(c.req.param('id')), authorId(c), c.req.param('entryId'), body.targetId, body.text));
+  });
+  app.post('/api/worlds/:id/entries/:entryId/unlink', async (c) => {
+    const undo = asLinkUndo(await readJson(c));
+    if (!undo) return fail(c, 'invalid_input');
+    return c.json(unlinkWord(worlds.db(c.req.param('id')), authorId(c), c.req.param('entryId'), undo));
+  });
+  const ignoredPath = '/api/worlds/:id/entries/:entryId/ignored-link-suggestions';
+  app.put(ignoredPath, async (c) => {
+    const body = await readJson(c);
+    const names: unknown = body?.names;
+    if (!Array.isArray(names) || names.length === 0 || names.length > LIMITS.ignoredNamesMax || !names.every(isLinkName)
+      || typeof body?.ignored !== 'boolean') return fail(c, 'invalid_input');
+    return c.json(entries(c).ignoreLinkSuggestions(c.req.param('entryId'), names, body.ignored));
+  });
+  app.delete(ignoredPath, (c) => c.json(entries(c).resetIgnoredLinkSuggestions(c.req.param('entryId'))));
 
   const familyPath = '/api/worlds/:id/entries/:entryId/family-name';
   app.get(familyPath, (c) => c.json(familyMembers(worlds.db(c.req.param('id')), c.req.param('entryId'))));
@@ -333,7 +368,7 @@ export function worldContentRoutes({ worlds, authorId, views, familySession }: W
     return typesAfter(c, (t) => t.renameOption(c.req.param('listId'), c.req.param('optionId'), body.name as string));
   });
   app.delete('/api/worlds/:id/lists/:listId/options/:optionId', (c) =>
-    typesAfter(c, (t) => t.deleteOption(c.req.param('listId'), c.req.param('optionId'))),
+    typesAfter(c, (t, author) => t.deleteOption(c.req.param('listId'), c.req.param('optionId'), author)),
   );
   app.put('/api/worlds/:id/lists/:listId/order', async (c) => {
     const ids = asIdList(await readJson(c));
@@ -532,6 +567,19 @@ export function worldContentRoutes({ worlds, authorId, views, familySession }: W
   app.delete('/api/worlds/:id/relations/:relationId', (c) => c.json(relations(c).delete(c.req.param('relationId'))));
 
   return app;
+}
+
+function isLinkName(value: unknown): value is string {
+  return typeof value === 'string' && value.length <= LIMITS.nameMaxLength && linkNameForm(value) !== '';
+}
+
+/** What linking answered, sent back for Undo: the replaced word can only be text. */
+function asLinkUndo(b: Record<string, unknown> | null): LinkUndo | null {
+  if (typeof b?.targetId !== 'string' || !Number.isSafeInteger(b.from) || (b.from as number) < 0) return null;
+  if (!Array.isArray(b.replaced) || b.replaced.length === 0 || !checkTextDoc({ type: 'doc', content: b.replaced })) return null;
+  const replaced = b.replaced as TextNode[];
+  if (!replaced.every((node) => node.type === 'text' && node.text)) return null;
+  return { targetId: b.targetId, from: b.from as number, replaced };
 }
 
 /** A Marker as the server handed it out before, sent back for Undo. */

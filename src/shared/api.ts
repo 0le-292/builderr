@@ -271,6 +271,8 @@ export interface EntryDetail extends EntrySummary {
   mentioned: MentionedEntry[];
   /** Lifespan, Existence or Event date. Null for an Undated Entry. */
   timeSpan: TimeSpan | null;
+  /** Names ignored with "Don't suggest in this entry", for every Author (M11). Pass them to findLinkSuggestions. */
+  ignoredLinkSuggestions: string[];
 }
 
 export const IMAGE_MEDIA_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'] as const;
@@ -728,17 +730,14 @@ export interface Timeline {
 }
 
 /** The switches of the Network. */
-export type NetworkFilter = {
+export interface NetworkFilter {
   /** "Hide uncertain": leave out rumor and disputed Relations. */
   hideUncertain: boolean;
   /** Show Mentions as thin lines. */
   mentions: boolean;
-} & (
-  /** One Relation Group, or all groups when null. Also the format used by older saves. */
-  | { groupId: string | null; groupIds?: never }
-  /** Only the explicitly selected Relation Groups. */
-  | { groupIds: string[]; groupId?: never }
-);
+  /** Only these Relation Groups. Null: all. */
+  groupIds: string[] | null;
+}
 
 export const STRUCTURE_RELATION_GROUPS = ['diplomacy', 'economy'] as const;
 
@@ -846,6 +845,9 @@ const ERROR_CODES = [
   'too_many_fields',
   'too_many_options',
   'entry_text_too_long',
+  'revision_not_found',
+  // Link Suggestions (M11): the word or the Mention is not in its place anymore.
+  'link_suggestion_gone',
   'date_invalid',
   'date_out_of_range',
   'time_span_end_before_start',
@@ -923,8 +925,10 @@ export interface ApiErrorDetails {
   entries?: string[];
   /** entry_locked, entry_changed_offline: who is writing or changed the Entry. */
   writerName?: string;
-  /** entry_locked, entry_changed_offline: the text was kept as a Revision instead. */
+  /** entry_locked, entry_changed_offline, entry_trashed: the text was kept as a Revision instead ("Not applied"). */
   savedAsRevision?: boolean;
+  /** Comes with savedAsRevision: that Revision, for "View in Changes" (M11). */
+  revisionId?: number;
 }
 
 export interface ReferenceFieldConflict {
@@ -955,6 +959,10 @@ export const LIMITS = {
   optionsMax: 200,
   /** Role of a Relation, e.g. "Commander". */
   roleMaxLength: 60,
+  /** The word a Mention shows instead of the name (M11). */
+  mentionTextMaxLength: 200,
+  /** Names one "Don't suggest in this entry" can ignore: a word rarely has more than one reading. */
+  ignoredNamesMax: 20,
   /**
    * Largest year (positive or negative) a World can use. A World Date is seconds
    * since year 0 (ADR 0003); JavaScript counts whole numbers exactly only up to

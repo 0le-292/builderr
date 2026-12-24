@@ -33,7 +33,7 @@ export function visibleNetwork(
 
   const mentions: NetworkLine[] = [];
   const relations = new Map<string, NetworkRelationLine>();
-  const selectedGroups = filter.groupIds ? new Set(filter.groupIds) : null;
+  const selectedGroups = filter.groupIds && new Set(filter.groupIds);
   for (const line of lines.values()) {
     if (line.kind === 'mention') {
       if (filter.mentions) mentions.push(line);
@@ -41,7 +41,7 @@ export function visibleNetwork(
     }
     if (filter.hideUncertain && line.certainty !== 'confirmed') continue;
     const group = groupOf(line.typeId);
-    if (selectedGroups ? !group || !selectedGroups.has(group) : filter.groupId !== null && group !== filter.groupId) continue;
+    if (selectedGroups && !(group && selectedGroups.has(group))) continue;
     const key = JSON.stringify([line.typeId, line.sourceId, line.targetId]);
     const previous = relations.get(key);
     if (!previous || (!previous.appliesAtPresent && line.appliesAtPresent)) relations.set(key, line);

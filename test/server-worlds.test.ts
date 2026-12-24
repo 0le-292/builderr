@@ -173,7 +173,7 @@ describe('remembered views', () => {
     const s = await serverWithWorld();
     await s.tarin.call('PUT', `${s.base}/members/${s.sera.id}`);
     const entry = (await s.tarin.call('POST', `${s.base}/entries`, { typeId: 'character', name: 'Ilya' })).body;
-    const view = { unfolded: [entry.id], filter: { groupId: null, hideUncertain: true, mentions: false }, positions: {} };
+    const view = { unfolded: [entry.id], filter: { groupIds: null, hideUncertain: true, mentions: false }, positions: {} };
     expect((await s.tarin.call('PUT', `${s.base}/entries/${entry.id}/network-view`, view)).status).toBe(204);
     expect((await s.tarin.call('GET', `${s.base}/entries/${entry.id}/network-view`)).body).toEqual(view);
     expect((await s.sera.call('GET', `${s.base}/entries/${entry.id}/network-view`)).body).toBeNull();

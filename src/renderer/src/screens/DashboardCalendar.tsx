@@ -1,9 +1,10 @@
 import { useCallback, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
 import { CALENDAR_MONTHS, type ActivityCalendar, type CalendarMonths } from '../../../shared/dashboard';
 import { api } from '../api/client';
+import { useLoaded } from '../api/pages';
 import { t } from '../i18n/i18n';
 import { Button } from '../ui/components';
-import { DashboardStatus, useDashboardData } from './dashboard-data';
+import { DashboardStatus } from './dashboard-data';
 
 const WEEK_DAYS = 7;
 const LEVELS = [0, 1, 2, 3, 4] as const;
@@ -31,7 +32,7 @@ export function ActivityCalendarPanel({ worldId, months, revision, onChange }: {
 
 function CalendarPeriod({ worldId, months, revision }: { worldId: string; months: CalendarMonths; revision: number }) {
   const load = useCallback(() => api.activityCalendar(worldId, months), [worldId, months]);
-  const { data, error } = useDashboardData(load, revision);
+  const { data, error } = useLoaded(load, revision);
   return (
     <>
       {data && <CalendarGrid calendar={data} />}

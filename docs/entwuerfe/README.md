@@ -28,6 +28,52 @@ Zu jedem Entwurf gibt es ein 1440 px breites Bild. Die älteren Entwürfe sind i
 
 Die `*.dc.html` stammen aus der Design-Fläche. Die Seiten ab M4.1 lassen sich direkt im Browser öffnen und verwenden die Bausteine aus `design/system/` und die Stile des Programms. Die Bilder zeigen die Beispielzustände für die Freigabe.
 
+## M11.2 Linkvorschläge, Mention Text und Changes
+
+Entwürfe zu [#243](https://github.com/0le-292/builderr/issues/243) nach der [Spec](../specs/m11-2-linkvorschlaege-changes.md). Der Abgleich durch Claude ist erledigt (23.12.2026), die Korrekturen sind eingearbeitet.
+
+**Markierung (Entscheidung vom 23.12.2026)**
+
+**A ist der Standard, B und C sind in Appearance wählbar.** Die grauen Punkte von A fallen auch bei fünf Treffern im Absatz wenig auf. B verwendet die Akzentfarbe für die Punkte. C hinterlegt zusätzlich zu den grauen Punkten das Wort. Die Schriftfarbe bleibt bei allen drei Varianten gleich. Zum Vergleich stehen in jedem Absatz „Port Vale“ als normale Mention, „The Courier“ als Mention mit eigenem Text für Ilya Corrin und „mistt“ als Schreibfehler. Eine Mention mit eigenem Text sieht aus wie jede andere, der Name des Ziels steht im Tooltip.
+
+| Ansicht | Bild | Quelle | Höhe für `draft-shot.mjs` |
+|---|---|---|---:|
+| Markierungen A, B und C | [Graphite](m11-marks.png) | [m11-marks.html](m11-marks.html) | 1668 |
+| Markierungen A, B und C | [Paper](m11-marks-paper.png) | [m11-marks-paper.html](m11-marks-paper.html) | 1668 |
+| Zwei Ziele für „Kael“ | [Graphite](m11-popup.png) | [m11-popup.html](m11-popup.html) | 804 |
+| Rechtsklick und Eingabe für „The Courier“ | [Graphite](m11-mention.png) | [m11-mention.html](m11-mention.html) | 1010 |
+| „Not linked“ zu und auf, mit gesperrtem Treffer | [Graphite](m11-not-linked.png) | [m11-not-linked.html](m11-not-linked.html) | 2229 |
+| Changes von Ilya Corrin, Vergleich mit der vorigen Fassung | [Graphite](m11-changes.png) | [m11-changes.html](m11-changes.html) | 1000 |
+| Changes von Ilya Corrin, Vergleich mit der vorigen Fassung | [Paper](m11-changes-paper.png) | [m11-changes-paper.html](m11-changes-paper.html) | 1000 |
+| Changes im kleinsten Fenster (900 Pixel breit) | [Graphite](m11-changes-narrow.png) | [m11-changes-narrow.html](m11-changes-narrow.html) | 1250 |
+| Changes von Ilya Corrin, Vergleich mit der vorigen Fassung · Großansicht | [Graphite](m11-changes-detail.png) | [m11-changes-detail.html](m11-changes-detail.html) | 3597 |
+| Changes von Ilya Corrin, Vergleich mit der vorigen Fassung · Großansicht | [Paper](m11-changes-paper-detail.png) | [m11-changes-paper-detail.html](m11-changes-paper-detail.html) | 3597 |
+| Geretteter Text im Vergleich mit dem aktuellen, Herkunft nach Restore | [Graphite](m11-revisions.png) | [m11-revisions.html](m11-revisions.html) | 1000 |
+| Geretteter Text im Vergleich mit dem aktuellen, Herkunft nach Restore · Großansicht | [Graphite](m11-revisions-detail.png) | [m11-revisions-detail.html](m11-revisions-detail.html) | 4289 |
+| Seitenleiste mit und ohne Favorites sowie ohne Canon Status | [Graphite](m11-sidebar.png) | [m11-sidebar.html](m11-sidebar.html) | 814 |
+| Seitenleiste mit und ohne Favorites sowie ohne Canon Status | [Paper](m11-sidebar-paper.png) | [m11-sidebar-paper.html](m11-sidebar-paper.html) | 814 |
+| Seitenleiste mit und ohne Favorites sowie ohne Canon Status · Großansicht | [Graphite](m11-sidebar-detail.png) | [m11-sidebar-detail.html](m11-sidebar-detail.html) | 5396 |
+| Seitenleiste mit und ohne Favorites sowie ohne Canon Status · Großansicht | [Paper](m11-sidebar-paper-detail.png) | [m11-sidebar-paper-detail.html](m11-sidebar-paper-detail.html) | 5396 |
+| Schalter und Auswahl der Markierung in Appearance | [Graphite](m11-appearance.png) | [m11-appearance.html](m11-appearance.html) | 897 |
+
+Die Seiten nutzen [gemeinsame Beispieldaten und Bausteine](m11.js) und [Stile](m11.css). Für eine neue Aufnahme die Höhe aus der Tabelle verwenden, z. B. `bash scripts/xvfb.sh node scripts/draft-shot.mjs docs/entwuerfe/m11-marks.html 1668`.
+
+### Neue Muster
+
+- Beim Klick bekommt die Punktlinie den Akzent. Der Cursor bleibt im Wort. **Im Popup ist nichts vorausgewählt.** Enter verlinkt erst, wenn man vorher mit den Pfeiltasten ein Ziel gewählt hat. Sonst schließt Enter wie jedes Weiterschreiben das Popup.
+- „Change text…“ und „Use entry name“ ergänzen das bestehende Rechtsklick-Menü direkt unter „Open“. „Use entry name“ erscheint nur bei eigenem Text. Die Eingabe nutzt das kleine Formular der Web Links (`link-card-form`), mit „Text for <Name>“ über dem Feld.
+- „Not linked“ übernimmt den Pfeil von „Mentioned in“. Der Ausschnitt hebt den ersten Treffer pro Text wie in der Suche hervor. Bei einer Sperre stehen Schloss und Autor neben den Aktionen. Nur „Link“ ist dann gesperrt.
+- Unter „Changes“ wählt man links eine Textfassung. Rechts sind hinzugefügte Wörter unterstrichen und entfernte durchgestrichen, beide leicht hinterlegt. Das gilt auch für eine ganze Mention. Tarin ersetzt „Kael Varos“ durch „Kael Corrin“. Die dünne Linie unter „Port Vale“ zeigt eine unveränderte Mention.
+- **Eigene Farben für Hinzugefügt und Entfernt.** `--change-added` und `--change-removed` hängen nicht an der Akzentfarbe. Sie stehen seit M11.5 pro Theme in `design/tokens.json`, die Entwürfe nutzen weiter ihre Kopie in [m11.css](m11.css). Der Hintergrund unterscheidet hinzugefügten Text von Web Links.
+- In schmalen Fenstern wird die Liste schmaler (38 %, höchstens `width-popover`), beide Spalten bleiben nebeneinander. Untereinander stünde der Vergleich weit unter der angeklickten Zeile.
+- Im [Beispiel zu „Restore“](m11-revisions.png) hat Mara den Text vom 12. Dezember wiederhergestellt. „Restored from …“ nennt die Herkunft. Alle früheren Änderungen bleiben sichtbar. Ausgewählt ist Tarins geretteter Text („Not applied“). „Compare with current“ vergleicht ihn mit Maras wiederhergestelltem Text. „Restore“ würde Tarins Text übernehmen.
+- Unter dem Canon-Status-Filter ist etwas Abstand (`space-3`), damit er ohne Favorites nicht wie ein Entry Type wirkt.
+- „Link suggestions“ steht unter „Editor“ in Appearance und ist anfangs an. Der Schalter gilt pro Autor für die Markierungen und die Liste „Not linked“. Darunter wählt „Suggestion style“ die Markierung, jeder Knopf trägt seine eigene. Ist der Schalter aus, sind die drei Knöpfe gesperrt.
+
+### Abweichungen
+
+Die Bilder zu Markierung, Popup, Mention Text, „Not linked“, Seitenleiste und Appearance vergrößern Ausschnitte für die Freigabe am Handy. Changes steht im Programmfenster. Die Großansichten zeigen dessen Spalten untereinander, im Programm stehen sie immer nebeneinander. Bei Appearance ist nur der Abschnitt mit den Schaltern abgebildet. Theme und Akzentfarbe bleiben darüber. Die Trennlinie unter Atlas übernimmt die Abstände der Linie unter Favorites.
+
 ## M12.0 Canon Status
 
 Vorschläge für [#228](https://github.com/0le-292/builderr/issues/228) nach der [Spec](../specs/m12-canon-status.md). Die Seiten teilen sich [Beispieldaten und Bausteine](m12.js) sowie [Stile](m12.css). Alle Bilder sind mit der Standardhöhe von `scripts/draft-shot.mjs` aufgenommen.

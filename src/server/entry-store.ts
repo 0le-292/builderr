@@ -19,17 +19,21 @@ import {
   type UpdateEntryInput,
   type UpdateFieldInput,
 } from '../shared/api';
-import { inlineImageIds, mentionIds, plainText, withDeletedName, type TextDoc } from '../shared/text';
-import { entryTimeRules, readTimeSpan } from '../shared/time-span';
+import { REVISION_SESSION_MS, type RestoredText } from '../shared/changes';
+import { linkNameForm } from '../shared/link-suggestions';
+import { EMPTY_TEXT, inlineImageIds, mentionIds, plainText, withDeletedNames, withoutNamesAsMentionText, type TextDoc } from '../shared/text';
+import { entryTimeRules, readTimeSpan, type TimeSpan } from '../shared/time-span';
 import { checkAliases, checkEntryName, normalizeFieldValue } from '../shared/validation';
 import { TIME_SPAN_COLUMNS, timeSpanFromRow, timeSpanValues, type TimeSpanRow } from './db/time-span-columns';
 import { transaction } from './db/transaction';
 import type { WorldDb } from './db/world-db';
-import { FIELD_COLUMNS, checkUniqueReference, fieldDef, sameFieldName, TemplateStore, type FieldRow } from './template-store';
+import { FIELD_COLUMNS, checkUniqueReference, fieldDef, loggedField, sameFieldName, TemplateStore, type FieldRow } from './template-store';
 import { requireImageFile } from './image-files';
-import { editEntry, editEntryValue, now, recordChange } from './change-log';
+import { editCanonStatus, editEntry, now, recordChange, type LoggedChange } from './change-log';
 import { canonStatusEnabled } from './canon-status';
 import { nextPosition } from './positions';
+import { RelationStore } from './relation-store';
+import { lastAppliedRevision } from './revisions';
 import { WorldError } from './world-store';
 
 interface EntryRow {
@@ -52,13 +56,6 @@ const SELECT_ENTRY = `
   FROM entry e
   JOIN author_list creator ON creator.id = e.created_by
   JOIN author_list editor ON editor.id = e.updated_by`;
-
-/**
- * Saves of the same Author within this time after the last one belong to the same
- * writing session and update its Revision instead of adding a new one. Autosave
- * saves about once a second while typing; one Revision per save would be thousands.
- */
-export const REVISION_SESSION_MS = 10 * 60 * 1000;
 
 export class EntryStore {
   private readonly templates: TemplateStore;
@@ -105,8 +102,11 @@ export class EntryStore {
       extraFields: this.extraFields(id).map(fieldDef),
       values: Object.fromEntries(values.map((v) => [v.field_id, JSON.parse(v.value) as FieldValue])),
       text: text ? (JSON.parse(text.doc) as TextDoc) : null,
-      mentioned: this.mentioned(id),
+      mentioned: mentionedEntries(this.db, (this.db.prepare('SELECT target_id FROM mention WHERE entry_id = ?').all(id) as Array<{ target_id: string }>)
+        .map((mention) => mention.target_id)),
       timeSpan: time ? timeSpanFromRow(time) : null,
+      ignoredLinkSuggestions: (this.db.prepare('SELECT name FROM ignored_link_suggestion WHERE entry_id = ? ORDER BY name').all(id) as Array<{ name: string }>)
+        .map((ignored) => ignored.name),
     };
   }
 
@@ -165,8 +165,10 @@ export class EntryStore {
       }
       // Texts that mention this Entry are searched by its current name.
       if (nameChanged) this.rewriteTextsMentioning(id, (doc) => doc);
-      const kinds = nameChanged ? (aliasesChanged ? ['rename', 'alias'] as const : ['rename'] as const) : ['alias'] as const;
-      editEntry(this.db, this.authorId, id, kinds);
+      const changes: LoggedChange[] = [];
+      if (nameChanged) changes.push({ type: 'name', old: current.name, new: name });
+      if (aliasesChanged) changes.push({ type: 'aliases', old: current.aliases, new: aliases });
+      editEntry(this.db, this.authorId, id, changes);
     });
     return this.get(id);
   }
@@ -179,7 +181,7 @@ export class EntryStore {
       if (expected !== undefined && current.canonStatus !== expected) throw new WorldError('canon_status_changed');
       if (current.canonStatus === canonStatus) return current;
       this.db.prepare('UPDATE entry SET canon_status = ? WHERE id = ?').run(canonStatus, id);
-      editEntryValue(this.db, this.authorId, id, 'canon_status', current.canonStatus, canonStatus);
+      editCanonStatus(this.db, this.authorId, id, current.canonStatus, canonStatus);
       return this.get(id);
     });
   }
@@ -200,9 +202,10 @@ export class EntryStore {
     return transaction(this.db, () => {
       const entry = this.get(id);
       if (entry.trashedAt === null) return entry;
-      this.templates.reconcileRestoredFields(entry, this.extraFields(id));
+      const renamed = this.templates.reconcileRestoredFields(entry, this.extraFields(id));
       this.db.prepare('UPDATE entry SET trashed_at = NULL, trashed_by = NULL WHERE id = ?').run(id);
       recordChange(this.db, this.authorId, 'restore', id);
+      for (const change of renamed) recordChange(this.db, this.authorId, change, id);
       return this.get(id);
     });
   }
@@ -226,7 +229,8 @@ export class EntryStore {
   /**
    * Delete Forever: removes an Entry in the Trash with its Field values, Extra Fields,
    * Aliases, time, Favorites, Revisions, all its Relations, its Map with the Markers on it and
-   * its Markers on other Maps. The Places of those Maps get no 'map' row: 'delete_forever' says it. Cannot be undone.
+   * its Markers on other Maps. The Entries at the other end of its Relations count as edited. The Places
+   * of those Maps get no 'map' row: 'delete_forever' says it. Cannot be undone.
    */
   deleteForever(id: string): void {
     transaction(this.db, () => {
@@ -255,16 +259,31 @@ export class EntryStore {
   private removeForever(ids: string[]): void {
     const remove = this.db.prepare('DELETE FROM entry WHERE id = ?');
     const gone = new Set(ids);
+    const names = new Map(ids.map((id) => [id, this.nameOf(id) ?? '']));
+    new RelationStore(this.db, this.authorId).deleteWithEntries(gone);
     for (const id of ids) {
       // Mentions in other texts keep the last name (Entries deleted along with it are skipped).
-      const name = this.nameOf(id) ?? '';
-      this.rewriteTextsMentioning(id, (doc) => withDeletedName(doc, id, name), gone);
+      this.rewriteTextsMentioning(id, (doc) => withDeletedNames(doc, names), gone);
       const extraFields = this.extraFields(id);
       remove.run(id);
       recordChange(this.db, this.authorId, 'delete_forever', id);
       // Choice lists belong to Fields, not Entries; an Extra Field's own list would be left behind.
       for (const field of extraFields) this.templates.dropListIfUnused(field.list_id);
     }
+    if (ids.length > 0) this.keepLastNamesInRevisions(names);
+  }
+
+  /** Earlier texts keep the last names too, or Changes and Restore would only show "deleted entry". */
+  private keepLastNamesInRevisions(names: ReadonlyMap<string, string>): void {
+    // One by one: all Revisions of a World together can be large.
+    const rows = this.db.prepare(`SELECT id, doc FROM entry_revision WHERE instr(doc, '"type":"mention"') > 0`).iterate() as Iterable<{ id: number; doc: string }>;
+    const changed: Array<[doc: string, id: number]> = [];
+    for (const { id, doc } of rows) {
+      const text = JSON.parse(doc) as TextDoc;
+      if (mentionIds(text).some((target) => names.has(target))) changed.push([JSON.stringify(withDeletedNames(text, names)), id]);
+    }
+    const update = this.db.prepare('UPDATE entry_revision SET doc = ? WHERE id = ?');
+    for (const change of changed) update.run(...change);
   }
 
   setFavorite(id: string, favorite: boolean): EntryDetail {
@@ -277,6 +296,30 @@ export class EntryStore {
     return this.get(id);
   }
 
+  /**
+   * "Don't suggest in this entry" and its Undo. Holds for every Author, but is no change of
+   * the Entry: neither the Change Log nor "last edited by" knows about it.
+   */
+  ignoreLinkSuggestions(id: string, names: readonly string[], ignored: boolean): EntryDetail {
+    this.getActive(id);
+    const add = this.db.prepare('INSERT OR IGNORE INTO ignored_link_suggestion (entry_id, name, ignored_by, ignored_at) VALUES (?, ?, ?, ?)');
+    const remove = this.db.prepare('DELETE FROM ignored_link_suggestion WHERE entry_id = ? AND name = ?');
+    transaction(this.db, () => {
+      for (const name of names.map(linkNameForm)) {
+        if (ignored) add.run(id, name, this.authorId, now());
+        else remove.run(id, name);
+      }
+    });
+    return this.get(id);
+  }
+
+  /** "Reset ignored suggestions". */
+  resetIgnoredLinkSuggestions(id: string): EntryDetail {
+    this.getActive(id);
+    this.db.prepare('DELETE FROM ignored_link_suggestion WHERE entry_id = ?').run(id);
+    return this.get(id);
+  }
+
   /** Sets or removes the fixed Time Span of an Entry. Null means remove. */
   setTimeSpan(id: string, input: unknown): EntryDetail {
     return transaction(this.db, () => {
@@ -286,13 +329,15 @@ export class EntryStore {
       const rules = entryTimeRules(baseType);
       if (!rules) throw new WorldError('time_not_allowed');
 
+      let timeSpan: TimeSpan | null = null;
       if (input === null) {
         if (!current.timeSpan) return current;
         this.db.prepare('DELETE FROM entry_time_span WHERE entry_id = ?').run(id);
       } else {
         const result = readTimeSpan(input, rules.allowsNoEnd);
         if ('error' in result) throw new WorldError(result.error);
-        const values = timeSpanValues(result.value);
+        timeSpan = result.value;
+        const values = timeSpanValues(timeSpan);
         if (current.timeSpan && timeSpanValues(current.timeSpan).every((value, i) => value === values[i])) return current;
         const columns = TIME_SPAN_COLUMNS.join(', ');
         this.db.prepare(
@@ -301,7 +346,7 @@ export class EntryStore {
            ON CONFLICT (entry_id) DO UPDATE SET (${columns}) = (${TIME_SPAN_COLUMNS.map((c) => `excluded.${c}`).join(', ')})`,
         ).run(id, ...values);
       }
-      editEntry(this.db, this.authorId, id, ['field']);
+      editEntry(this.db, this.authorId, id, [{ type: 'time', time: rules.title, old: current.timeSpan, new: timeSpan }]);
       return this.get(id);
     });
   }
@@ -314,66 +359,87 @@ export class EntryStore {
    */
   setText(id: string, doc: TextDoc): EntryDetail {
     this.getActive(id);
-    const json = storedText(doc);
-    const before = this.db.prepare('SELECT doc FROM entry_text WHERE entry_id = ?').get(id) as { doc: string } | undefined;
-    if (before?.doc === json) return this.get(id);
+    transaction(this.db, () => this.writeText(id, doc));
+    return this.get(id);
+  }
 
-    const targets = mentionIds(doc);
-    const previousImages = before ? inlineImageIds(JSON.parse(before.doc) as TextDoc) : [];
+  /**
+   * Makes the text of a Revision the Entry's text again, unless it is already. That is always a Revision of
+   * its own, also within a writing session, so the text it replaces stays. Undo restores `previousRevisionId`
+   * the same way.
+   */
+  restoreRevision(id: string, revisionId: number): RestoredText {
+    return transaction(this.db, () => {
+      this.getActive(id);
+      const revision = this.db.prepare('SELECT doc FROM entry_revision WHERE id = ? AND entry_id = ?').get(revisionId, id) as { doc: string } | undefined;
+      if (!revision) throw new WorldError('revision_not_found');
+      const previousRevisionId = this.ensureRevisionOfCurrentText(id);
+      this.writeText(id, JSON.parse(revision.doc) as TextDoc, revisionId);
+      return { entry: this.get(id), previousRevisionId };
+    });
+  }
+
+  private writeText(id: string, input: TextDoc, restoredFrom: number | null = null): void {
+    const doc = this.withOwnMentionTexts(input);
+    const json = storedText(doc);
+    const before = this.currentText(id);
+    if (before === json) return;
+
+    const previousImages = before === null ? [] : inlineImageIds(JSON.parse(before) as TextDoc);
     const images = inlineImageIds(doc);
     const imagesChanged = previousImages.length !== images.length || images.some((imageId, i) => imageId !== previousImages[i]);
     const t = now();
-    transaction(this.db, () => {
-      this.db
-        .prepare('INSERT INTO entry_text (entry_id, doc, plain) VALUES (?, ?, ?) ON CONFLICT DO UPDATE SET doc = excluded.doc, plain = excluded.plain')
-        .run(id, json, plainText(doc, (target) => this.nameOf(target)));
-      this.db.prepare('DELETE FROM mention WHERE entry_id = ?').run(id);
-      const insert = this.db.prepare('INSERT INTO mention (entry_id, target_id) VALUES (?, ?)');
-      for (const target of targets) insert.run(id, target);
-      const revisionId = this.keepRevision(id, json, t);
-      editEntry(this.db, this.authorId, id, imagesChanged ? ['text', 'image'] : ['text'], t, revisionId);
-    });
-    return this.get(id);
+    this.db
+      .prepare('INSERT INTO entry_text (entry_id, doc, plain) VALUES (?, ?, ?) ON CONFLICT DO UPDATE SET doc = excluded.doc, plain = excluded.plain')
+      .run(id, json, plainText(doc, (target) => this.nameOf(target)));
+    this.db.prepare('DELETE FROM mention WHERE entry_id = ?').run(id);
+    const insert = this.db.prepare('INSERT INTO mention (entry_id, target_id) VALUES (?, ?)');
+    for (const target of mentionIds(doc)) insert.run(id, target);
+    const revisionId = this.keepRevision(id, json, t, restoredFrom);
+    editEntry(this.db, this.authorId, id, imagesChanged ? ['text', 'image'] : ['text'], t, revisionId);
+  }
+
+  private withOwnMentionTexts(doc: TextDoc): TextDoc {
+    return withoutNamesAsMentionText(doc, (target) => this.nameOf(target));
+  }
+
+  /** The stored JSON, or null until something was written. */
+  private currentText(id: string): string | null {
+    const row = this.db.prepare('SELECT doc FROM entry_text WHERE entry_id = ?').get(id) as { doc: string } | undefined;
+    return row?.doc ?? null;
   }
 
   /**
    * Keeps `doc` as a Revision of its own without changing the Entry's text (Server Mode, M6.5):
    * text that arrived after a Take Over or that was written offline while someone else changed the Entry.
+   * Changes shows it as "Not applied". Returns its id.
    */
-  saveRevision(id: string, doc: TextDoc): void {
+  saveRevision(id: string, doc: TextDoc): number {
     // Also for an Entry in the Trash: it gets the text back when restored.
     this.get(id);
-    const json = storedText(doc);
+    const json = storedText(this.withOwnMentionTexts(doc));
     const t = now();
-    this.db.prepare('INSERT INTO entry_revision (entry_id, doc, author, started_at, saved_at) VALUES (?, ?, ?, ?, ?)')
-      .run(id, json, this.authorId, t, t);
+    const row = this.db.prepare('INSERT INTO entry_revision (entry_id, doc, author, started_at, saved_at, applied) VALUES (?, ?, ?, ?, ?, 0) RETURNING id')
+      .get(id, json, this.authorId, t, t) as { id: number };
+    return row.id;
   }
 
   /**
    * Writer Name of the last other Author who changed the text, Fields, Aliases, name or
-   * Entry Image after `since` (an `updatedAt` the app saw), or null. Relations do not count.
+   * Entry Image after `since` (an `updatedAt` the app saw), or null. Relations do not count, nor do
+   * Fields that changed indirectly: no Edit Lock holds these back, so they would refuse a text being written.
    */
   changedByOthersSince(id: string, since: string): string | null {
     const row = this.db.prepare(`
       SELECT a.name FROM change_log c JOIN author_list a ON a.id = c.author_id
       WHERE c.entry_id = ? AND c.changed_at > ? AND c.author_id <> ?
-        AND c.kind IN ('text', 'field', 'alias', 'image', 'rename')
+        AND c.kind IN ('text', 'field', 'alias', 'image', 'rename') AND coalesce(c.details ->> '$.indirect', 0) = 0
       ORDER BY c.changed_at DESC, c.id DESC LIMIT 1`).get(id, since, this.authorId) as { name: string } | undefined;
     return row?.name ?? null;
   }
 
-  /** Every Entry `id`'s text mentions that still exists, with its current name. */
-  private mentioned(id: string): MentionedEntry[] {
-    const rows = this.db
-      .prepare(
-        `SELECT e.id, e.type_id, e.name, e.trashed_at FROM mention m JOIN entry e ON e.id = m.target_id
-         WHERE m.entry_id = ? ORDER BY e.name`,
-      )
-      .all(id) as unknown as Array<{ id: string; type_id: string; name: string; trashed_at: string | null }>;
-    return rows.map((r) => ({ id: r.id, typeId: r.type_id, name: r.name, trashed: r.trashed_at !== null }));
-  }
-
-  private nameOf(id: string): string | null {
+  /** The current name of an Entry, also in the Trash. Null after Delete Forever. */
+  nameOf(id: string): string | null {
     const row = this.db.prepare('SELECT name FROM entry WHERE id = ?').get(id) as { name: string } | undefined;
     return row?.name ?? null;
   }
@@ -395,22 +461,36 @@ export class EntryStore {
     }
   }
 
-  private keepRevision(id: string, json: string, t: string): number {
-    // A Revision from `saveRevision` never was the Entry's text, so the Change Log does not know it.
-    // It is the only copy of that text: writing on must not replace it.
+  /**
+   * The Revision that holds the Entry's current text. Nearly always the last applied one. Added where that
+   * one differs: the Entry never had a text, or a Delete Forever before M11 put a last name into the text only.
+   */
+  private ensureRevisionOfCurrentText(id: string): number {
+    const json = this.currentText(id) ?? JSON.stringify(EMPTY_TEXT);
+    const last = this.db.prepare(`SELECT id, doc, author, saved_at FROM entry_revision WHERE id = ${lastAppliedRevision('?')}`)
+      .get(id) as { id: number; doc: string; author: string; saved_at: string } | undefined;
+    if (last?.doc === json) return last.id;
+    const row = this.db.prepare(`
+      INSERT INTO entry_revision (entry_id, doc, author, started_at, saved_at)
+      SELECT id, $json, coalesce($author, created_by), coalesce($at, created_at), coalesce($at, created_at) FROM entry WHERE id = $id RETURNING id
+    `).get({ id, json, author: last?.author ?? null, at: last?.saved_at ?? null }) as { id: number };
+    return row.id;
+  }
+
+  private keepRevision(id: string, json: string, t: string, restoredFrom: number | null): number {
+    // Writing on must not replace the only copy of a rescued text, nor what a Restore brought back.
     const last = this.db
-      .prepare(`SELECT id, author, saved_at, EXISTS (SELECT 1 FROM change_log WHERE revision_id = entry_revision.id) AS applied
-                FROM entry_revision WHERE entry_id = ? ORDER BY id DESC LIMIT 1`)
-      .get(id) as { id: number; author: string; saved_at: string; applied: number } | undefined;
-    const sameSession = last && last.applied === 1 && last.author === this.authorId
+      .prepare('SELECT id, author, saved_at, applied = 1 AND restored_from IS NULL AS written FROM entry_revision WHERE entry_id = ? ORDER BY id DESC LIMIT 1')
+      .get(id) as { id: number; author: string; saved_at: string; written: number } | undefined;
+    const sameSession = restoredFrom === null && last && last.written === 1 && last.author === this.authorId
       && Date.parse(t) - Date.parse(last.saved_at) < REVISION_SESSION_MS;
     if (sameSession) {
       this.db.prepare('UPDATE entry_revision SET doc = ?, saved_at = ? WHERE id = ?').run(json, t, last.id);
       return last.id;
     }
     const row = this.db.prepare(
-      'INSERT INTO entry_revision (entry_id, doc, author, started_at, saved_at) VALUES (?, ?, ?, ?, ?) RETURNING id',
-    ).get(id, json, this.authorId, t, t) as { id: number };
+      'INSERT INTO entry_revision (entry_id, doc, author, started_at, saved_at, restored_from) VALUES (?, ?, ?, ?, ?, ?) RETURNING id',
+    ).get(id, json, this.authorId, t, t, restoredFrom) as { id: number };
     return row.id;
   }
 
@@ -422,15 +502,17 @@ export class EntryStore {
     const field = this.fieldOf(entry, fieldId);
     const result = normalizeFieldValue(fieldDef(field), value, this.templates.optionIds(field.list_id));
     if ('error' in result) throw new WorldError(result.error);
-    const before = entry.values[fieldId];
-    if (JSON.stringify(before ?? null) === JSON.stringify(result.value)) return entry;
+    const before = entry.values[fieldId] ?? null;
+    if (JSON.stringify(before) === JSON.stringify(result.value)) return entry;
     transaction(this.db, () => {
       if (result.value === null) this.db.prepare('DELETE FROM field_value WHERE entry_id = ? AND field_id = ?').run(id, fieldId);
       else
         this.db
           .prepare('INSERT INTO field_value (entry_id, field_id, value) VALUES (?, ?, ?) ON CONFLICT DO UPDATE SET value = excluded.value')
           .run(id, fieldId, JSON.stringify(result.value));
-      editEntry(this.db, this.authorId, id, ['field']);
+      editEntry(this.db, this.authorId, id, [
+        { type: 'field_value', field: loggedField(field), old: this.templates.loggedValue(field, before), new: this.templates.loggedValue(field, result.value) },
+      ]);
     });
     return this.get(id);
   }
@@ -453,8 +535,9 @@ export class EntryStore {
       if (entry.extraFields.length >= LIMITS.fieldsMax) throw new WorldError('too_many_fields');
       const listId = draft.kind === 'choice' ? this.templates.createList(input.options ?? []) : null;
       const position = nextPosition(this.db, 'SELECT MAX(position) AS m FROM field WHERE entry_id = ?', id);
-      this.templates.insertField({ ...draft, id: randomUUID(), type_id: null, entry_id: id, list_id: listId, position });
-      editEntry(this.db, this.authorId, id, ['field']);
+      const field: FieldRow = { ...draft, id: randomUUID(), type_id: null, entry_id: id, list_id: listId, position };
+      this.templates.insertField(field);
+      editEntry(this.db, this.authorId, id, [{ type: 'field_added', field: loggedField(field) }]);
     });
     return { entry: this.get(id), types: this.templates.all() };
   }
@@ -466,7 +549,8 @@ export class EntryStore {
     transaction(this.db, () => {
       this.templates.updateField(field.id, patch, this.visibleFields(entry));
       const after = this.templates.field(fieldId);
-      if (after.name !== field.name || after.unit !== field.unit) editEntry(this.db, this.authorId, id, ['field']);
+      if (after.name === field.name && after.unit === field.unit) return;
+      editEntry(this.db, this.authorId, id, [{ type: 'field_changed', old: loggedField(field), new: loggedField(after) }]);
     });
     return this.get(id);
   }
@@ -476,9 +560,11 @@ export class EntryStore {
     const entry = this.getActive(id);
     const field = this.extraFieldOf(entry, fieldId);
     transaction(this.db, () => {
+      // Read before the options go with the Field.
+      const old = this.templates.loggedValue(field, entry.values[fieldId] ?? null);
       this.db.prepare('DELETE FROM field WHERE id = ?').run(field.id);
       this.templates.dropListIfUnused(field.list_id);
-      editEntry(this.db, this.authorId, id, ['field']);
+      editEntry(this.db, this.authorId, id, [{ type: 'field_deleted', field: loggedField(field), old }]);
     });
     return this.get(id);
   }
@@ -521,6 +607,14 @@ export class EntryStore {
     if (!field) throw new WorldError('field_not_found');
     return field;
   }
+}
+
+/** The Entries a text mentions that still exist, with their current names. */
+export function mentionedEntries(db: WorldDb, ids: readonly string[]): MentionedEntry[] {
+  const rows = db
+    .prepare('SELECT id, type_id, name, trashed_at FROM entry WHERE id IN (SELECT value FROM json_each(?)) ORDER BY name')
+    .all(JSON.stringify(ids)) as unknown as Array<{ id: string; type_id: string; name: string; trashed_at: string | null }>;
+  return rows.map((r) => ({ id: r.id, typeId: r.type_id, name: r.name, trashed: r.trashed_at !== null }));
 }
 
 /** The text as the World file keeps it. Refuses one that is too long. */

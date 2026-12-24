@@ -7,6 +7,10 @@ export type Accent = { kind: 'theme' } | { kind: 'choice'; id: (typeof ACCENT_CH
 export const DISCARDED_LIST_MODES = ['dimmed', 'hidden'] as const;
 export type DiscardedListMode = (typeof DISCARDED_LIST_MODES)[number];
 
+export const LINK_SUGGESTION_STYLES = ['muted', 'accent', 'shaded'] as const;
+export type LinkSuggestionStyle = (typeof LINK_SUGGESTION_STYLES)[number];
+export const DEFAULT_LINK_SUGGESTION_STYLE: LinkSuggestionStyle = 'muted';
+
 export interface AppearancePreferences {
   theme: ThemeId;
   accent: Accent;
@@ -14,15 +18,18 @@ export interface AppearancePreferences {
   underlineEntryNames: boolean;
   dashboardSectionFrames: boolean;
   showCanonStatusInLists: boolean;
+  linkSuggestions: boolean;
+  linkSuggestionStyle: LinkSuggestionStyle;
   discardedEntriesInLists: DiscardedListMode;
 }
 
-export const APPEARANCE_TOGGLES = ['coloredTypeIcons', 'underlineEntryNames', 'showCanonStatusInLists', 'dashboardSectionFrames'] as const;
+export const APPEARANCE_TOGGLES = ['coloredTypeIcons', 'underlineEntryNames', 'showCanonStatusInLists', 'dashboardSectionFrames', 'linkSuggestions'] as const;
 export const DEFAULT_APPEARANCE_TOGGLES = {
   coloredTypeIcons: true,
   underlineEntryNames: true,
   showCanonStatusInLists: true,
   dashboardSectionFrames: true,
+  linkSuggestions: true,
 };
 
 export const DEFAULT_DISCARDED_LIST_MODE: DiscardedListMode = 'dimmed';

@@ -95,6 +95,7 @@ export function assignAuthors(
         entry_revision: ['author'], relation: ['created_by', 'updated_by'],
         image_file: ['created_by'], change_log: ['author_id'],
         map: ['created_by', 'updated_by'], marker: ['created_by', 'updated_by'],
+        ignored_link_suggestion: ['ignored_by'],
       })) {
         for (const column of columns) db.prepare(`UPDATE ${table} SET ${column} = ? WHERE ${column} = ?`).run(target.id, source);
       }

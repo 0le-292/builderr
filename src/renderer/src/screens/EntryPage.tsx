@@ -12,8 +12,11 @@ import { entryTimeRules } from '../../../shared/time-span';
 import { api, codeOf } from '../api/client';
 import { connectionState, holdsLock, otherHolder, useConnection } from '../api/connection';
 import { assumeLock, onLockChange } from '../api/live';
+import type { LinkSuggestionStyle } from '../../../shared/accent-colors';
+import type { MenuEntry } from '../ui/ContextMenu';
+import { NotLinked, type LinkSuggestionActions } from './NotLinked';
 import { EntryEditor } from '../editor/EntryEditor';
-import { hasUnsavedEntryText, whenSaved } from '../editor/text-saves';
+import { hasUnsavedEntryText, seenWithSameText, whenSaved } from '../editor/text-saves';
 import { errorText, formatRelative, t, typeLabel } from '../i18n/i18n';
 import { CanonStatusPicker, useCanonLists } from '../ui/CanonStatus';
 import { Button, MenuItem, TypeTag, useMenu } from '../ui/components';
@@ -37,6 +40,9 @@ interface Props {
   entries: EntrySummary[];
   types: Map<string, EntryTypeInfo>;
   panelOpen: boolean;
+  linkSuggestionStyle: LinkSuggestionStyle | null;
+  linkSuggestionActions: LinkSuggestionActions;
+  entryMenu: (id: string, actions: MenuEntry[]) => MenuEntry[];
   imageActions: EntryImageActions;
   connectionsRevision: number;
   onConnectionsChanged: () => void;
@@ -50,6 +56,7 @@ interface Props {
   onStructure: () => void;
   /** "Show on timeline", for every Entry (#62). */
   onTimeline: () => void;
+  onChanges: (revisionId?: number) => void;
   /** "Create entry" in the suggestion list: asks for the type, resolves to the new Entry or null. */
   onCreateEntry: (name: string) => Promise<EntrySummary | null>;
   onChanged: (entry: EntryDetail) => void;
@@ -65,7 +72,7 @@ interface Props {
   /** Server World (M6.5): raised when another program changed this Entry. */
   liveRevision?: number;
   /** Text written offline that became a Revision because someone else changed the Entry. */
-  revisionNotice?: { writerName: string; text: string } | null;
+  revisionNotice?: { writerName: string; text: string; revisionId?: number } | null;
   onDismissRevision?: () => void;
 }
 
@@ -99,6 +106,7 @@ export function EntryPage(props: Props) {
     if (e.trashedAt) return onMissing();
     const before = entryRef.current;
     if (before && JSON.stringify(before.text) !== JSON.stringify(e.text)) setEditorKey((k) => k + 1);
+    else seenWithSameText(worldId, e);
     setEntry(e);
   };
 
@@ -116,9 +124,16 @@ export function EntryPage(props: Props) {
   }), [worldId, entryId]);
 
   useEffect(() => {
-    if (!props.liveRevision || holdsLock(entryId) || hasUnsavedEntryText(worldId, entryId)) return;
+    if (!props.liveRevision) return;
     let alive = true;
-    void api.entry(worldId, entryId).then((e) => { if (alive) showFromServer(e); }, () => undefined);
+    void api.entry(worldId, entryId).then((e) => {
+      if (!alive) return;
+      // The other Author may ignore a name even while we hold the Edit Lock.
+      // A completed Undo in the source Entry also refreshes its text, even with our own lock.
+      if (hasUnsavedEntryText(worldId, entryId) || (holdsLock(entryId) && entryRef.current && e.updatedAt <= entryRef.current.updatedAt)) {
+        setEntry((current) => current && { ...current, ignoredLinkSuggestions: e.ignoredLinkSuggestions });
+      } else showFromServer(e);
+    }, () => undefined);
     return () => { alive = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [props.liveRevision]);
@@ -278,7 +293,7 @@ export function EntryPage(props: Props) {
             <Button variant="ghost" size="sm" icon="place" onClick={props.onShowOnMap}>
               {t('atlas.showOnMap')}
             </Button>
-            {!readOnly && <><Button
+            {!readOnly && <Button
               variant="ghost"
               size="sm"
               iconOnly
@@ -289,13 +304,17 @@ export function EntryPage(props: Props) {
               onClick={toggleFavorite}
             >
               {favLabel}
-            </Button>
+            </Button>}
             <MoreMenu
+              readOnly={readOnly}
+              onChanges={() => props.onChanges()}
               renameDisabled={fieldsBlocked}
+              onReset={entry.ignoredLinkSuggestions.length ? props.linkSuggestionActions.onReset : undefined}
+              resetDisabled={offline || props.linkSuggestionActions.busy}
               trashDisabled={offline}
               onRename={() => setRenaming(true)}
               onTrash={() => onTrash(entry)}
-            /></>}
+            />
           </div>
         </div>
 
@@ -319,11 +338,12 @@ export function EntryPage(props: Props) {
             action={<Button size="sm" className="live-take-over" disabled={offline} onClick={() => void takeOver()}>{t('live.takeOver')}</Button>}
           />
         )}
-        {!writer && props.revisionNotice && (
+        {props.revisionNotice && (
           <LiveNotice
             title={t('live.revisionTitle', { name: props.revisionNotice.writerName })}
             detail={t('live.revisionDetail')}
             action={<>
+              <Button size="sm" onClick={() => props.onChanges(props.revisionNotice?.revisionId)}>{t('changes.view')}</Button>
               <Button size="sm" onClick={() => void copyRevision()}>{copied ? t('live.copied') : t('live.copy')}</Button>
               <Button variant="ghost" size="sm" iconOnly icon="x" onClick={props.onDismissRevision}>{t('entry.dismiss')}</Button>
             </>}
@@ -341,7 +361,11 @@ export function EntryPage(props: Props) {
             worldId={worldId}
             clipboardSourceId={props.clipboardSourceId}
             entry={entry}
-            world={{ entryId: entry.id, entries, mentioned: entry.mentioned, types, openEntry: onOpenEntry, createEntry: onCreateEntry, canonLists }}
+            world={{ entryId: entry.id, entries, mentioned: entry.mentioned, types, openEntry: onOpenEntry, createEntry: onCreateEntry, canonLists, entryMenu: props.entryMenu }}
+            linkSuggestions={{
+              style: props.linkSuggestionStyle, ignored: entry.ignoredLinkSuggestions, ignoreDisabled: offline || props.linkSuggestionActions.busy,
+              onIgnore: ({ names, text }) => props.linkSuggestionActions.onIgnore({ entry, names, text }),
+            }}
             onSaved={setEntry}
             onEntryChanged={onChanged}
             onStale={reloadAfterRevision}
@@ -381,7 +405,9 @@ export function EntryPage(props: Props) {
               data={connections}
               error={connectionsError}
               onRetry={() => setRetry((n) => n + 1)}
-            />
+            >
+              {props.linkSuggestionStyle && <NotLinked context={connectionContext} actions={props.linkSuggestionActions} revision={connectionsRevision} />}
+            </ConnectionsPanel>
           </EntryImagePanel>
         )}
       </div>
@@ -578,13 +604,17 @@ function AliasLine({ worldId, entry, onSaved }: AliasProps) {
 // --- More actions ---------------------------------------------------------------------
 
 interface MoreProps {
+  readOnly?: boolean;
+  onChanges: () => void;
+  onReset?: () => void;
+  resetDisabled: boolean;
   renameDisabled: boolean;
   trashDisabled: boolean;
   onRename: () => void;
   onTrash: () => void;
 }
 
-function MoreMenu({ renameDisabled, trashDisabled, onRename, onTrash }: MoreProps) {
+function MoreMenu({ readOnly, onChanges, onReset, resetDisabled, renameDisabled, trashDisabled, onRename, onTrash }: MoreProps) {
   const { open, setOpen, ref, pick } = useMenu();
   return (
     <div className="menu-anchor" ref={ref}>
@@ -593,9 +623,13 @@ function MoreMenu({ renameDisabled, trashDisabled, onRename, onTrash }: MoreProp
       </Button>
       {open && (
         <div className="menu menu-end" role="menu">
-          <MenuItem icon="feather" disabled={renameDisabled} onSelect={pick(onRename)}>{t('entry.rename')}</MenuItem>
-          <div className="menu-sep" />
-          <MenuItem icon="trash" disabled={trashDisabled} onSelect={pick(onTrash)}>{t('entry.moveToTrash')}</MenuItem>
+          {!readOnly && <MenuItem icon="feather" disabled={renameDisabled} onSelect={pick(onRename)}>{t('entry.rename')}</MenuItem>}
+          <MenuItem icon="list" onSelect={pick(onChanges)}>{t('changes.title')}</MenuItem>
+          {!readOnly && onReset && <MenuItem icon="link" disabled={resetDisabled} onSelect={pick(onReset)}>{t('linkSuggestions.reset')}</MenuItem>}
+          {!readOnly && <>
+            <div className="menu-sep" />
+            <MenuItem icon="trash" disabled={trashDisabled} onSelect={pick(onTrash)}>{t('entry.moveToTrash')}</MenuItem>
+          </>}
         </div>
       )}
     </div>

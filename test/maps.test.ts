@@ -363,11 +363,12 @@ describe('Map Version', () => {
 });
 
 describe('Maps travel with the World', () => {
-  it('uploads Maps and Markers with their Authors and downloads the Map Version in the ZIP', async () => {
+  it('uploads Maps, Markers and hidden Link Suggestions with their Authors and downloads the Map Version in the ZIP', async () => {
     const remote = await startStandaloneServer({ host: '127.0.0.1', port: 0, dataDir: tempDir() });
     try {
       const { s, system, planet, pilot, image } = await kethra();
       await s.call('POST', `${s.base}/maps/${system.id}/markers`, { entryId: pilot.id, x: 0.25, y: 0.75 });
+      await s.call('PUT', `${s.base}/entries/${pilot.id}/ignored-link-suggestions`, { names: ['Kethra'], ignored: true });
       // Copies made before M10, or without the Map Version, still move; the server makes it again.
       const planetImage = await uploadImage(s, 50, 50);
       await s.call('PUT', `${s.base}/entries/${planet.id}/map`, { imageId: planetImage.id });
@@ -386,6 +387,8 @@ describe('Maps travel with the World', () => {
       const map = (await s.call('GET', `${base}/maps/${system.id}`)).body as MapDetail;
       expect(map).toMatchObject({ createdBy: 'MaraVale', updatedBy: 'MaraVale', image: { id: image.id } });
       expect(map.markers).toMatchObject([{ entryId: pilot.id, x: 0.25, y: 0.75, createdById: server.account.id }]);
+
+      expect((await s.call('GET', `${base}/entries/${pilot.id}`)).body.ignoredLinkSuggestions).toEqual(['Kethra']);
 
       const rebuilt = await s.app.request(`${base}/images/${planetImage.id}?map=1`, { headers });
       expect(rebuilt.status).toBe(200);

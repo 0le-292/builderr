@@ -7,7 +7,7 @@ const rel = (id: string, typeId: string, sourceId: string, targetId: string, cer
   ({ kind: 'relation', id, typeId, sourceId, targetId, certainty, role: '', parentage: null, appliesAtPresent });
 const groups: Record<string, string> = { 'parent-of': 'family', 'member-of': 'organization', 'allied-with': 'diplomacy' };
 const groupOf = (typeId: string) => groups[typeId];
-const all: NetworkFilter = { hideUncertain: false, groupId: null, mentions: false };
+const all: NetworkFilter = { hideUncertain: false, groupIds: null, mentions: false };
 
 // Kira's network, then the Rebellion unfolded.
 const kira: EntryNeighborhood = {
@@ -54,7 +54,7 @@ describe('What the Network shows', () => {
   });
 
   it('shows one Relation Group only', () => {
-    expect(ids(visibleNetwork('Kira', [kira, rebellion], { ...all, groupId: 'family' }, groupOf))).toEqual({
+    expect(ids(visibleNetwork('Kira', [kira, rebellion], { ...all, groupIds: ['family'] }, groupOf))).toEqual({
       entries: ['Kira', 'Mara'],
       lines: ['r1'],
     });
@@ -67,7 +67,7 @@ describe('What the Network shows', () => {
       lines: [...kira.lines, { kind: 'mention', sourceId: 'Saga', targetId: 'Kira' }],
     };
     expect(ids(visibleNetwork('Kira', [withMention], all, groupOf)).entries).not.toContain('Saga');
-    expect(ids(visibleNetwork('Kira', [withMention], { ...all, mentions: true, groupId: 'family' }, groupOf))).toEqual({
+    expect(ids(visibleNetwork('Kira', [withMention], { ...all, mentions: true, groupIds: ['family'] }, groupOf))).toEqual({
       entries: ['Kira', 'Mara', 'Saga'],
       lines: ['Saga>Kira', 'r1'],
     });

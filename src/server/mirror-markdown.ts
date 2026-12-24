@@ -4,7 +4,7 @@ import { formatTimeBoundary, formatTimeSpan } from '../renderer/src/i18n/time-sp
 import { CANON_STATUSES, type Connection, type ConnectionEntry, type WorldInfo } from '../shared/api';
 import { isWebAddress } from '../shared/web-address';
 import { relationHasEnded, relationStartsAfterPresent } from '../shared/relations';
-import { deletedNameOf, type TextNode } from '../shared/text';
+import { deletedNameOf, mentionTextOf, type TextNode } from '../shared/text';
 import type { WorldDb } from './db/world-db';
 import { EntryStore } from './entry-store';
 import { RelationStore } from './relation-store';
@@ -23,7 +23,8 @@ function stem({ name, id }: ConnectionEntry) {
 }
 const escape = (s: string) => s.replace(/[\\*_<>[\]#|!~\x60]/g, '\\$&');
 
-export function markdown(node: TextNode, mention: (id: string) => string | undefined): string {
+/** `mention` answers with the link to an Entry that still exists; `text` is the Mention Text to show for it. */
+export function markdown(node: TextNode, mention: (id: string, text: string | null) => string | undefined): string {
   const children = node.content ?? [];
   const parts = children.map(child => markdown(child, mention));
   const inline = parts.join('');
@@ -44,7 +45,10 @@ export function markdown(node: TextNode, mention: (id: string) => string | undef
       }
       return value;
     }
-    case 'mention': return mention(String(attrs?.id)) ?? escape(deletedNameOf(node) ?? en.editor.deletedEntry);
+    case 'mention': {
+      const text = mentionTextOf(node);
+      return mention(String(attrs?.id), text) ?? escape(text ?? deletedNameOf(node) ?? en.editor.deletedEntry);
+    }
     case 'inlineImage': return '_' + labels.image + (attrs?.caption ? ': ' + escape(String(attrs.caption)) : '') + '_';
     case 'hardBreak': return '  \n';
     // The editor starts at level 2, the file's own sections too. Text headings sit one level below "## Text".
@@ -84,7 +88,10 @@ export function renderWorld(db: WorldDb, world: WorldInfo, timestamp: string): M
     return [e.id, slug(en.types[base].many) + '/' + stem(e) + '.md'];
   }));
   const files = new Map<string, string>();
-  const link = (e: ConnectionEntry) => paths.has(e.id) ? '[' + escape(e.name) + '](../' + paths.get(e.id) + ')' : escape(e.name);
+  const link = (e: ConnectionEntry, text: string | null = null) => {
+    const shown = escape(text ?? e.name);
+    return paths.has(e.id) ? '[' + shown + '](../' + paths.get(e.id) + ')' : shown;
+  };
   const span = (s: Parameters<typeof formatTimeSpan>[0]) => formatTimeSpan(s, world.eraSuffix);
   const describe = (c: Connection) => {
     if (c.kind === 'sibling') return link(c.entry) + ' (' + (c.half ? en.connections.half + ', ' : '') + en.connections.viaParents + ')';
@@ -132,8 +139,8 @@ export function renderWorld(db: WorldDb, world: WorldInfo, timestamp: string): M
     section(labels.fields, values.join('\n'));
     section(labels.relations, connections.groups.map(g => '### ' + escape(g.label) + '\n\n' +
       g.sections.flatMap(s => s.connections.map(c => '- ' + escape(s.label) + ': ' + describe(c))).join('\n')).join('\n\n'));
-    const mentions = new Map(e.mentioned.map(m => [m.id, link(m)]));
-    if (e.text) section(labels.text, markdown(e.text, id => mentions.get(id)));
+    const mentions = new Map(e.mentioned.map(m => [m.id, m]));
+    if (e.text) section(labels.text, markdown(e.text, (id, text) => mentions.has(id) ? link(mentions.get(id)!, text) : undefined));
     const incoming = connections.mentionedIn;
     section(en.connections.mentionedIn.replace('{count}', String(incoming.length)), incoming.map(m => '- ' + link(m)).join('\n'));
     files.set(paths.get(e.id)!, lines.join('\n') + '\n');

@@ -1,5 +1,5 @@
 import { useId, useState, type CSSProperties } from 'react';
-import { APPEARANCE_TOGGLES, DISCARDED_LIST_MODES, accentColors, accentHex, parseAccentHex, type Accent, type AppearancePreferences } from '../../../shared/accent-colors';
+import { APPEARANCE_TOGGLES, DISCARDED_LIST_MODES, LINK_SUGGESTION_STYLES, accentColors, accentHex, parseAccentHex, type Accent, type AppearancePreferences } from '../../../shared/accent-colors';
 import { ACCENT_CHOICES, THEMES, THEME_PREVIEW } from '../../../shared/design.generated';
 import { t } from '../i18n/i18n';
 import { Button, Checkbox, Icon, Input } from '../ui/components';
@@ -152,7 +152,7 @@ export function AppearanceSettings({ appearance, canonStatusEnabled, onSave }: P
               {key === 'underlineEntryNames' && canonStatusEnabled && <>
                 <Checkbox label={t('appearance.toggles.showCanonStatusInLists')} checked={appearance.showCanonStatusInLists}
                   onChange={(showCanonStatusInLists) => void save({ showCanonStatusInLists })} />
-                <div className="canon-list-mode text-ui" role="group" aria-label={t('appearance.discardedEntries')}>
+                <div className="appearance-choice text-ui" role="group" aria-label={t('appearance.discardedEntries')}>
                   <span>{t('appearance.discardedEntries')}</span>
                   {DISCARDED_LIST_MODES.map((mode) => (
                     <Button key={mode} size="sm" aria-pressed={appearance.discardedEntriesInLists === mode}
@@ -160,6 +160,17 @@ export function AppearanceSettings({ appearance, canonStatusEnabled, onSave }: P
                   ))}
                 </div>
               </>}
+              {key === 'linkSuggestions' && (
+                <div className="appearance-choice text-ui" role="group" aria-label={t('appearance.linkSuggestionStyle')}>
+                  <span>{t('appearance.linkSuggestionStyle')}</span>
+                  {LINK_SUGGESTION_STYLES.map((style) => (
+                    <Button key={style} size="sm" disabled={!appearance.linkSuggestions}
+                      aria-pressed={appearance.linkSuggestionStyle === style} onClick={() => void save({ linkSuggestionStyle: style })}>
+                      <span className={`link-suggestion ${style}`}>{t(`appearance.linkSuggestionStyles.${style}`)}</span>
+                    </Button>
+                  ))}
+                </div>
+              )}
             </div>
           </SettingsRow>
         ))}

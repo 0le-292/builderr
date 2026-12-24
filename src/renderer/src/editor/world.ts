@@ -3,6 +3,7 @@
 // or create an Entry. The page keeps it up to date; the editor parts read it.
 
 import { createContext, useContext } from 'react';
+import type { MenuEntry } from '../ui/ContextMenu';
 import type { CanonListPreferences } from '../ui/CanonStatus';
 import type { BaseType, EntrySummary, EntryTypeInfo, MentionedEntry } from '../../../shared/api';
 
@@ -15,6 +16,7 @@ export interface EditorWorld {
   mentioned: MentionedEntry[];
   types: Map<string, EntryTypeInfo>;
   canonLists?: CanonListPreferences | null;
+  entryMenu?: (id: string, actions: MenuEntry[]) => MenuEntry[];
   openEntry: (id: string) => void;
   /** Opens the "New entry" dialog with the name filled in. Resolves to the new Entry, or null if cancelled. */
   createEntry: (name: string) => Promise<EntrySummary | null>;

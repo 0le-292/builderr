@@ -6,6 +6,7 @@
 export type Place =
   | { kind: 'dashboard' }
   | { kind: 'entry'; id: string }
+  | { kind: 'changes'; id: string; revisionId?: number }
   | { kind: 'trash' }
   | { kind: 'trashed-entry'; id: string }
   /** The Map of a Place, or an empty Atlas before the first Map exists. */
@@ -89,6 +90,7 @@ export class NavHistory {
 function samePlace(a: Place, b: Place): boolean {
   if (a.kind !== b.kind) return false;
   if (a.kind === 'atlas') return a.id === (b as typeof a).id && a.highlight === (b as typeof a).highlight;
+  if (a.kind === 'changes' && b.kind === 'changes') return a.id === b.id && a.revisionId === b.revisionId;
   if (a.kind === 'entry' || a.kind === 'trashed-entry' || a.kind === 'network' || a.kind === 'family-tree' || a.kind === 'structure') return a.id === (b as typeof a).id;
   if (a.kind === 'search') return a.query === (b as typeof a).query;
   if (a.kind === 'timeline') return a.highlight === (b as typeof a).highlight;
