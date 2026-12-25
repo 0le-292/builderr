@@ -1,9 +1,10 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import type { ErrorCode } from '../../../shared/api';
-import type { AccountRef, ServerListing, WorldMembers } from '../../../shared/server-api';
+import { useWorldDownloads } from './WorldDownloads';
+import type { WorldAccess, AccountRef, ServerListing, WorldMembers } from '../../../shared/server-api';
 import { api, codeOf } from '../api/client';
 import { errorText, t } from '../i18n/i18n';
-import { Button, Dialog, Input } from '../ui/components';
+import { Button, Dialog, Input, MenuItem, useMenu } from '../ui/components';
 import { useCanCheckForUpdates } from './AppUpdates';
 
 export function ServerSelect({ label, value, onChange, children, disabled }: {
@@ -24,6 +25,7 @@ export function ServerError({ code }: { code: ErrorCode | null }) {
 export function ConnectServerDialog({ defaultName, onConnected, onClose }: {
   defaultName: string; onConnected: () => void; onClose: () => void;
 }) {
+  const [registration, setRegistration] = useState(true);
   const [step, setStep] = useState<'address' | 'signIn' | 'register'>('address');
   const [address, setAddress] = useState('');
   const [email, setEmail] = useState('');
@@ -38,7 +40,9 @@ export function ConnectServerDialog({ defaultName, onConnected, onClose }: {
     setError(null);
     try {
       if (step === 'address') {
-        setAddress((await api.probeServer(address)).address);
+        const info = await api.probeServer(address);
+        setAddress(info.address);
+        setRegistration(info.registrationOpen);
         setStep('signIn');
       } else {
         await api.connectServer({ address, email, password, ...(step === 'register' ? { writerName } : {}) });
@@ -69,7 +73,7 @@ export function ConnectServerDialog({ defaultName, onConnected, onClose }: {
   return <Dialog key={step} title={t(step === 'address' ? 'server.connect' : `server.${step}`)}
     onClose={busy ? () => undefined : onClose} onSubmit={submit}
     actions={<>
-      {step !== 'address' && <Button className="server-dialog-left" variant="ghost" disabled={busy}
+      {registration && step !== 'address' && <Button className="server-dialog-left" variant="ghost" disabled={busy}
         onClick={() => changeStep(step === 'register' ? 'signIn' : 'register')}>
         {t(step === 'register' ? 'server.signIn' : 'server.register')}
       </Button>}
@@ -83,6 +87,7 @@ export function ConnectServerDialog({ defaultName, onConnected, onClose }: {
         onChange={(e) => setAddress(e.target.value)} hint={!error ? t('server.addressHint') : undefined}
         error={error ? errorText(error) : undefined} /> : <>
         <p className="text-caption form-text">{address}</p>
+        {!registration && <p>{t('manage.closed')}</p>}
         {step === 'register' && <Input label={t('server.writerName')} value={writerName} required
           onChange={(e) => setWriterName(e.target.value)} />}
         <Input label={t('server.email')} type="email" autoComplete="email" value={email} required
@@ -98,6 +103,7 @@ export function ConnectServerDialog({ defaultName, onConnected, onClose }: {
 export function ServerAccountDialog({ servers, onUpdated, onClose }: {
   servers: ServerListing[]; onUpdated: () => void; onClose: () => void;
 }) {
+  const [change, setChange] = useState(false);
   const [id, setId] = useState(servers[0]!.id);
   const server = servers.find((item) => item.id === id)!;
   const [name, setName] = useState(server.account.writerName);
@@ -117,6 +123,7 @@ export function ServerAccountDialog({ servers, onUpdated, onClose }: {
       setBusy(false);
     }
   };
+  if (change) return <PasswordDialog server={server} done={onUpdated} cancel={() => setChange(false)} />;
   return <Dialog title={t('server.account')} onClose={onClose} onSubmit={() => update(false)}
     actions={<>
       <Button className="server-dialog-left" variant="ghost" disabled={busy} onClick={() => update(true)}>{t('server.signOut')}</Button>
@@ -133,6 +140,7 @@ export function ServerAccountDialog({ servers, onUpdated, onClose }: {
       </ServerSelect> : <p className="text-caption form-text">{server.address}</p>}
       <Input label={t('server.writerName')} value={name} onChange={(e) => setName(e.target.value)}
         hint={t('server.nameHint')} disabled={server.checking || !!server.problem || busy} required />
+      <div className="server-person"><span className="form-text">{server.account.email}</span><Button disabled={busy || server.checking || !!server.problem} onClick={() => setChange(true)}>{t('manage.change')}</Button></div>
       {!server.remembered && <p className="text-caption form-text">{t('server.temporarySession')}</p>}
       <ServerError code={error ?? server.problem ?? null} />
     </div>
@@ -146,10 +154,11 @@ export interface MembersTarget {
   address: string;
 }
 
-export function MembersDialog({ world, onClose }: { world: MembersTarget; onClose: () => void }) {
+export function MembersDialog({ world, onClose, choose, onTransfer = onClose }: { choose?: boolean; onTransfer?: () => void; world: MembersTarget; onClose: () => void }) {
   const [members, setMembers] = useState<WorldMembers | null>(null);
   const [query, setQuery] = useState('');
   const [found, setFound] = useState<AccountRef[]>([]);
+  const [owner, setOwner] = useState<AccountRef>();
   const [remove, setRemove] = useState<AccountRef | null>(null);
   const [error, setError] = useState<ErrorCode | null>(null);
   const [busy, setBusy] = useState(false);
@@ -177,12 +186,12 @@ export function MembersDialog({ world, onClose }: { world: MembersTarget; onClos
     }
   };
 
-  const change = async (id: string, add: boolean) => {
+  const change = async (id: string, add: boolean, access?: WorldAccess) => {
     if (busy) return;
     setBusy(true);
     setError(null);
     try {
-      setMembers(await api.changeMember(world.id, id, add));
+      setMembers(await api.changeMember(world.id, id, add, access));
       setRemove(null);
       await search('');
     } catch (err) {
@@ -191,6 +200,31 @@ export function MembersDialog({ world, onClose }: { world: MembersTarget; onClos
       setBusy(false);
     }
   };
+
+  if (owner && members) {
+    const back = () => { if (!busy) { setOwner(undefined); setError(null); } };
+    const transfer = async () => {
+      if (busy) return;
+      setBusy(true);
+      try {
+        await api.makeOwner(world.id, owner.id);
+        onTransfer();
+      } catch (err) {
+        setError(codeOf(err));
+        setBusy(false);
+      }
+    };
+    return <Dialog title={t('manage.transfer', { name: owner.writerName })} onClose={back} onSubmit={transfer}
+      actions={<><Button variant="ghost" onClick={back}>{t('server.cancel')}</Button>
+        <Button variant="primary" type="submit" disabled={busy}>{t('manage.make')}</Button></>}>
+      <div className="form-stack">
+        <p>{owner.writerName}</p>
+        <p>{t('manage.transferHint', { name: owner.writerName, world: world.name })}</p>
+        <p>{t('manage.former', { name: members.owner.writerName })}</p>
+        <ServerError code={error} />
+      </div>
+    </Dialog>;
+  }
 
   if (remove) return <Dialog title={t('server.removeTitle', { name: remove.writerName })}
     onClose={() => { if (!busy) { setRemove(null); setError(null); } }} onSubmit={() => change(remove.id, false)}
@@ -202,30 +236,135 @@ export function MembersDialog({ world, onClose }: { world: MembersTarget; onClos
     <ServerError code={error} />
   </Dialog>;
 
-  const available = found.filter((item) => item.id !== members?.owner.id && !members?.members.some((m) => m.id === item.id));
-  return <Dialog title={t('server.membersTitle')} onClose={onClose}
+  const available = found.filter((item) => item.id !== members?.owner.id && (choose || !members?.members.some((m) => m.id === item.id)));
+  return <Dialog title={choose ? t('manage.choose', { world: world.name }) : t('server.membersTitle')} onClose={onClose}
     actions={<Button variant="primary" onClick={onClose}>{t('server.close')}</Button>}>
     <div className="form-stack">
       <p className="text-caption form-text">{t('server.worldOnServer', { world: world.name, server: world.address })}</p>
       <Input label={t('server.searchAccount')} icon="search" placeholder={t('server.searchHint')} value={query}
         onChange={(e) => { setError(null); void search(e.target.value); }} disabled={!members || busy} />
-      {available.map((item) => <div className="server-person" key={item.id}>
+      {available.map((item) => <div className="server-person record" key={item.id}>
         <span>{item.writerName}</span>
-        <Button size="sm" icon="plus" disabled={busy} onClick={() => change(item.id, true)}>{t('server.addMember')}</Button>
+        {choose ? <Button size="sm" onClick={() => setOwner(item)}>{t('manage.owner')}</Button> :
+        <Button size="sm" icon="plus" disabled={busy} onClick={() => change(item.id, true)}>{t('server.addMember')}</Button>}
       </div>)}
-      {members && <div>
+      {members && !choose && <div className="member-list wb-scroll">
         <h3 className="text-label">{t('server.people')}</h3>
         <div className="server-person">
           <span>{members.owner.writerName}</span>
           <span className="server-owner form-text">{t('server.owner')}</span>
         </div>
-        {members.members.map((item) => <div className="server-person" key={item.id}>
+        {members.members.map((item) => <div className="server-person record" key={item.id}>
           <span>{item.writerName}</span>
-          <Button size="sm" disabled={busy} onClick={() => { setError(null); setRemove(item); }}>
-            {t('server.remove')}
-          </Button>
+          {item.deactivated ? <>
+            <span className="form-text">{t('manage.inactive')}</span>
+            <Button size="sm" disabled={busy} onClick={() => setRemove(item)}>{t('server.remove')}</Button>
+          </> : <>
+            <select className="wb-input text-ui" aria-label={t('manage.access', { name: item.writerName })}
+              disabled={busy} value={item.access} onChange={e => change(item.id, true, e.target.value as WorldAccess)}>
+              <option value="write">{t('manage.write')}</option><option value="read">{t('manage.read')}</option>
+            </select>
+            <Actions name={item.writerName}>{pick => <>
+              <MenuItem disabled={busy} onSelect={pick(() => setOwner(item))}>{t('manage.owner')}</MenuItem>
+              <div className="menu-sep" role="separator" />
+              <MenuItem disabled={busy} onSelect={pick(() => setRemove(item))}>{t('server.remove')}</MenuItem>
+            </>}</Actions>
+          </>}
         </div>)}
       </div>}
+      <ServerError code={error} />
+    </div>
+  </Dialog>;
+}
+
+export function PasswordDialog({ server, forced, done, cancel }: {
+  server: ServerListing; forced?: boolean; done: () => void; cancel?: () => void;
+}) {
+  const [current, setCurrent] = useState('');
+  const [next, setNext] = useState('');
+  const [confirm, setConfirm] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<ErrorCode | null>(null);
+  const submit = async (logout = false) => {
+    if (busy || (!logout && next !== confirm)) return;
+    setBusy(true);
+    try {
+      if (logout) await api.signOutServer(server.id);
+      else await api.changePassword(server.id, current, next);
+      done();
+    } catch (err) {
+      setError(codeOf(err));
+      setBusy(false);
+    }
+  };
+  const close = useCallback(() => { if (!busy) cancel?.(); }, [busy, cancel]);
+  return <Dialog title={t(forced ? 'manage.forced' : 'manage.changeTitle')} onClose={close}
+    onSubmit={() => submit()} actions={<>
+      <Button variant="ghost" className={forced ? 'server-dialog-left' : ''} disabled={busy}
+        onClick={() => forced ? submit(true) : cancel?.()}>{t(forced ? 'server.signOut' : 'server.cancel')}</Button>
+      <Button variant="primary" type="submit" disabled={busy || next !== confirm}>{t(forced ? 'manage.set' : 'manage.changeTitle')}</Button>
+    </>}>
+    <div className="form-stack">
+      <p className="form-text text-caption">{server.address} · {server.account.email}</p>
+      <p>{t(forced ? 'manage.forcedHint' : 'manage.changeHint')}</p>
+      <Input type="password" required autoComplete="current-password" label={t(forced ? 'manage.temporary' : 'manage.current')}
+        value={current} onChange={e => setCurrent(e.target.value)} />
+      <Input type="password" required autoComplete="new-password" label={t('manage.new')} hint={t('manage.passwordHint')}
+        value={next} onChange={e => setNext(e.target.value)} />
+      <Input type="password" required autoComplete="new-password" label={t('manage.confirm')}
+        error={confirm && confirm !== next ? t('manage.mismatch') : undefined}
+        value={confirm} onChange={e => setConfirm(e.target.value)} />
+      <ServerError code={error} />
+    </div>
+  </Dialog>;
+}
+
+export function Actions({ name, children }: { name: string; children: (pick: (action: () => void) => () => void) => ReactNode }) {
+  const { open, setOpen, ref, pick } = useMenu();
+  return <div className="menu-anchor start-world-menu" ref={ref}>
+    <Button size="sm" variant="ghost" iconOnly icon="more" aria-haspopup="menu" aria-expanded={open}
+      onClick={() => setOpen(!open)}>{t('manage.more', { name })}</Button>
+    {open && <div role="menu" className="menu" aria-label={name}>{children(pick)}</div>}
+  </div>;
+}
+
+export function DeleteDialog({ world, local, close, done }: {
+  world: MembersTarget; local: boolean; close: () => void; done: () => void;
+}) {
+  const [people, setPeople] = useState<WorldMembers>();
+  const [name, setName] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<ErrorCode | null>(null);
+  const downloads = useWorldDownloads();
+  useEffect(() => {
+    void api.members(world.id).then(setPeople, err => setError(codeOf(err)));
+  }, [world.id]);
+  const names = people?.members.filter(m => !m.deactivated).map(m => m.writerName);
+  const dismiss = useCallback(() => { if (!busy) close(); }, [busy, close]);
+  const blocked = busy || downloads.busy(world.id) || !people || name !== world.name;
+  const submit = async () => {
+    if (blocked) return;
+    setBusy(true);
+    try {
+      await api.deleteWorld(world.id, name);
+      done();
+    } catch (err) {
+      setError(codeOf(err));
+      setBusy(false);
+    }
+  };
+  return <Dialog title={t('manage.deleteTitle', { world: world.name })} onClose={dismiss} onSubmit={submit}
+    actions={<>
+      <Button variant="ghost" disabled={busy} onClick={close}>{t('server.cancel')}</Button>
+      <Button variant="danger" type="submit" disabled={blocked}>{t('manage.destroy')}</Button>
+    </>}>
+    <div className="form-stack">
+      {people && <p>{t('manage.loss', { name: people.owner.writerName })} {names?.length ? t('manage.members', { names: names.join(', ') }) : ''}</p>}
+      <p>{t('manage.retention')}</p>
+      {local && <p>{t('manage.local')}</p>}
+      {window.wb && <div><p>{t('manage.save')}</p>
+        <Button disabled={busy || downloads.busy(world.id)} onClick={() => downloads.start(world.id, world.name)}>{t('server.download')}</Button></div>}
+      <Input label={t('manage.type', { world: world.name })} value={name} onChange={e => setName(e.target.value)} />
       <ServerError code={error} />
     </div>
   </Dialog>;

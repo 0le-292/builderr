@@ -7,7 +7,8 @@ import { Button, Icon, MenuItem, useMenu, useScrollingClass } from '../ui/compon
 import { StartScreenUpdates } from './AppUpdates';
 import { AuthorDialog } from './AuthorScreens';
 import { CreateWorldDialog } from './CreateWorldDialog';
-import { ConnectServerDialog, MembersDialog, ServerAccountDialog, type MembersTarget } from './ServerDialogs';
+import { ServerSettings, RecentlyDeleted, hasLocal } from './ServerSettings';
+import { PasswordDialog, DeleteDialog, ConnectServerDialog, MembersDialog, ServerAccountDialog, type MembersTarget } from './ServerDialogs';
 import { useWorldDownloads } from './WorldDownloads';
 import { CancelMoveDialog, UploadWorldDialog } from './UploadWorldDialog';
 
@@ -27,10 +28,11 @@ async function checkServer(server: ServerListing): Promise<ServerListing> {
 }
 
 export function StartScreen({ state, initialError, onState, onOpened }: Props) {
-  const [dialog, setDialog] = useState<'create' | 'rename' | 'connect' | 'account' | null>(null);
+  const [dialog, setDialog] = useState<'create' | 'rename' | 'connect' | 'account' | 'settings' | null>(null);
   const [upload, setUpload] = useState<RecentWorld | null>(null);
   const [cancelling, setCancelling] = useState<RecentWorld | null>(null);
-  const [members, setMembers] = useState<MembersTarget | null>(null);
+  const [deleting, setDeleting] = useState<MembersTarget>();
+  const [members, setMembers] = useState<(MembersTarget & { choose?: boolean }) | null>(null);
   const [servers, setServers] = useState<ServerListing[]>([]);
   const [error, setError] = useState<string | null>(initialError);
   const [refresh, setRefresh] = useState(0);
@@ -89,6 +91,12 @@ export function StartScreen({ state, initialError, onState, onOpened }: Props) {
     setRefresh((n) => n + 1);
   };
 
+  const forced = servers.find(s => s.problem === 'password_change_required' || (!s.problem && s.account.mustChangePassword));
+  const admins = usable.filter(s => s.account.isServerAdmin);
+  const creators = usable.filter(s => s.account.canCreateWorlds);
+  if (forced) return <PasswordDialog key={forced.id} server={forced} forced done={onServerChanged} />;
+  if (dialog === 'settings' && admins.length) return <ServerSettings servers={admins} recent={state.recentWorlds} close={onServerChanged} />;
+
   return <div className="start">
     <main className="start-content wb-scroll" ref={scrollRef}>
       <div className="start-col">
@@ -106,6 +114,7 @@ export function StartScreen({ state, initialError, onState, onOpened }: Props) {
           {window.wb && <Button onClick={openFolder}>{t('start.openWorld')}</Button>}
           <Button icon="server" onClick={() => setDialog('connect')}>{t('server.connect')}</Button>
           {servers.length > 0 && <Button variant="ghost" onClick={() => setDialog('account')}>{t('server.account')}</Button>}
+          {!!admins.length && <Button variant="ghost" onClick={() => setDialog('settings')}>{t('manage.title')}</Button>}
         </div>
         {error && <p className="start-error text-ui" role="alert">{error}</p>}
         {servers.map((server) => server.problem && <div className="start-error server-person text-ui" role="status" key={server.id}>
@@ -121,7 +130,7 @@ export function StartScreen({ state, initialError, onState, onOpened }: Props) {
             <p className="text-ui">{t('start.emptyBody')}</p>
           </div> : <ul className="start-list">
             {state.recentWorlds.map((world) => {
-              const movable = world.available && (!world.moved ? usable.length > 0
+              const movable = world.available && (!world.moved ? creators.length > 0
                 : world.moved.pending && usable.some((server) => server.address === world.moved?.address));
               return <WorldRow key={world.path} name={world.name} available={world.available} open={() => open(() => api.openWorld(world.path))}
                 detail={world.moved ? t(world.moved.pending ? 'server.movePending' : 'server.movedTo', { server: world.moved.address })
@@ -140,22 +149,31 @@ export function StartScreen({ state, initialError, onState, onOpened }: Props) {
             })}
             {servers.flatMap((server) => server.worlds.map((world) => {
               const id = `${server.id}~${world.id}`;
+              const target = { id, name: world.name, serverId: server.id, address: server.address };
               const available = !server.checking && !server.problem;
               return <WorldRow key={id} name={world.name} remote available={available}
                 open={() => open(() => api.openServerWorld(server.id, world.id))}
                 detail={t('server.onServer', { server: server.address, owner: world.owner.writerName })}
                 status={server.checking ? t('server.checking') : undefined}
-                actions={!available ? undefined : (pick) => <>
+                actions={!available || world.access === 'read' ? undefined : (pick) => <>
                   {window.wb && <MenuItem disabled={downloads.busy(id)} onSelect={pick(() => void downloads.start(id, world.name))}>{t('server.download')}</MenuItem>}
-                  {world.canManageMembers && <MenuItem onSelect={pick(() => setMembers({ id, name: world.name, serverId: server.id, address: server.address }))}>{t('server.members')}</MenuItem>}
+                  {world.canManageMembers && <>
+                    <MenuItem onSelect={pick(() => setMembers(target))}>{t('server.members')}</MenuItem>
+                    <MenuItem onSelect={pick(() => setMembers({ ...target, choose: true }))}>{t('manage.owner')}</MenuItem>
+                    <div className="menu-sep" role="separator" />
+                    <MenuItem onSelect={pick(() => setDeleting(target))}>
+                      <span className="destructive">{t('manage.delete')}</span>
+                    </MenuItem>
+                  </>}
                 </>} />;
             }))}
           </ul>}
         </section>
+        <RecentlyDeleted key={refresh} servers={servers} refresh={onServerChanged} />
       </div>
     </main>
     <StartScreenUpdates />
-    {dialog === 'create' && <CreateWorldDialog defaultParentDir={state.defaultWorldsDir} servers={usable}
+    {dialog === 'create' && <CreateWorldDialog defaultParentDir={state.defaultWorldsDir} servers={creators}
       onClose={() => setDialog(null)} onCreated={onOpened} />}
     {dialog === 'rename' && <AuthorDialog current={state.authorName ?? ''}
       onClose={() => setDialog(null)} onSaved={(result) => { setDialog(null); onState(result); }} />}
@@ -163,10 +181,12 @@ export function StartScreen({ state, initialError, onState, onOpened }: Props) {
       onClose={() => setDialog(null)} onConnected={onServerChanged} />}
     {dialog === 'account' && servers.length > 0 && <ServerAccountDialog servers={servers}
       onClose={() => setDialog(null)} onUpdated={onServerChanged} />}
-    {upload && <UploadWorldDialog world={upload} servers={usable}
+    {upload && <UploadWorldDialog world={upload} servers={upload.moved?.pending ? usable : creators}
       onClose={() => setUpload(null)} onOpen={onOpened} onUploaded={reload} />}
     {cancelling && <CancelMoveDialog world={cancelling} onClose={() => setCancelling(null)} onChanged={reload} />}
-    {members && <MembersDialog world={members} onClose={() => setMembers(null)} />}
+    {deleting && <DeleteDialog world={deleting} local={hasLocal(state.recentWorlds, deleting)} close={() => setDeleting(undefined)}
+      done={() => { setDeleting(undefined); onServerChanged(); }} />}
+    {members && <MembersDialog world={members} choose={members.choose} onTransfer={() => { setMembers(null); onServerChanged(); }} onClose={() => setMembers(null)} />}
   </div>;
 }
 

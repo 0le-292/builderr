@@ -126,10 +126,15 @@ export async function serverModeScreenshots({ launch, quit, shot, check, worldsD
       await button('Continue', address).click();
       return address;
     };
+    // Playwright may print fill arguments in failure logs. Keep reset passwords out of them.
+    const enterPassword = (field, password) => field.evaluate((input, value) => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, value);
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    }, password);
     const signIn = async ({ email, password }) => {
       const signin = dialog('Sign in');
       await signin.getByLabel('Email').fill(email);
-      await signin.getByLabel('Password').fill(password);
+      await enterPassword(signin.getByLabel('Password'), password);
       await button('Sign in', signin).click();
     };
     const signOut = async () => {
@@ -324,19 +329,109 @@ export async function serverModeScreenshots({ launch, quit, shot, check, worldsD
     await members.getByText('Tarin Sol').waitFor();
     await shotState('members-search');
     await button('Add member', members).click();
-    const removeButton = button('Remove', members);
-    await removeButton.waitFor();
-    const textRight = (locator) => locator.evaluate((element) => {
-      const range = document.createRange();
-      range.selectNodeContents(element);
-      return range.getBoundingClientRect().right;
-    });
-    const ownerRight = await textRight(members.getByText('Owner', { exact: true }));
-    check(Math.abs(ownerRight - await textRight(removeButton)) < 1, 'Owner and Remove text align on the right');
-    check(await removeButton.evaluate((element) => getComputedStyle(element).borderRightColor !== 'rgba(0, 0, 0, 0)'),
-      'Remove has a visible button border');
+    const access = members.getByLabel('Access for Tarin Sol');
+    await access.waitFor();
     await shot(page, 'issue-110-members', { clip: await members.boundingBox() });
+    const pair = async name => {
+      for (const theme of ['graphite', 'paper']) {
+        await page.evaluate(value => { document.documentElement.dataset.theme = value; }, theme);
+        await shot(page, `m13-${name}-${theme}`);
+      }
+      await page.evaluate(() => { document.documentElement.dataset.theme = 'graphite'; });
+    };
+    await access.selectOption('read');
+    await page.waitForFunction(() => document.querySelector('.member-list select')?.value === 'read');
+    await pair('members');
+    await access.selectOption('write');
+    await page.waitForFunction(() => document.querySelector('.member-list select')?.value === 'write');
     await button('Close', members).click();
+
+    const disposable = await createDialog(true);
+    await disposable.getByLabel('Name', { exact: true }).fill('West Lantern');
+    await button('Create world', disposable).click();
+    await page.getByRole('heading', { name: 'Dashboard', exact: true }).waitFor();
+    await switchWorld();
+    await button('Actions for West Lantern').click();
+    await menuItem('Delete…').click();
+    const deletion = dialog('Delete West Lantern?');
+    await deletion.getByLabel('Type West Lantern to confirm').fill('West');
+    check(await button('Delete world').isDisabled(), 'partial names cannot confirm deletion');
+    await deletion.getByLabel('Type West Lantern to confirm').fill('West Lantern');
+    await pair('delete');
+    await button('Delete world').click();
+    await page.locator('summary', { hasText: 'Recently deleted' }).click();
+    await pair('recent');
+    await button('Server settings').click();
+    await button('Restore').waitFor();
+    await pair('worlds');
+    await button('Restore').click();
+    await button('Actions for West Lantern').click();
+    await menuItem('Delete…').click();
+    await deletion.getByLabel('Type West Lantern to confirm').pressSequentially('West Lantern');
+    await button('Delete world').click();
+    await button('Restore').waitFor();
+    const tab = name => page.getByRole('tab', { name, exact: true }).click();
+    await tab('Backups');
+    await button('Back up now').click();
+    await page.getByText('Manual', { exact: true }).first().waitFor();
+    await pair('backups');
+    await tab('Accounts');
+    const allow = page.getByLabel('Allow new registrations');
+    await allow.click();
+    await page.waitForFunction(() => !document.querySelector('.admin input').checked);
+    await pair('accounts');
+    await button('Actions for Mira Chen').click();
+    await menuItem('Reset password…').click();
+    await button('Reset password').click();
+    const temporary = await dialog('Temporary password').locator('output').textContent();
+    await button('Close', dialog('Temporary password')).click();
+    check(await page.locator('output').count() === 0, 'temporary password removed on close');
+    await button('Close', page.getByRole('main')).click();
+    await page.locator('summary', { hasText: 'Recently deleted' }).click();
+    await button('Restore').click();
+    await button('Actions for West Lantern').waitFor();
+    await signOut();
+    await connect(server.url);
+    await dialog('Sign in').waitFor();
+    check(await button('Create account').count() === 0, 'registration closed');
+    await signIn({ email: 'mira@example.test', password: temporary });
+    const forced = dialog('Set a new password');
+    await forced.waitFor();
+    await pair('password');
+    await enterPassword(forced.getByLabel('Temporary password'), temporary);
+    await forced.getByLabel('New password', { exact: true }).fill(credentials.password);
+    await forced.getByLabel('Confirm new password').fill(credentials.password);
+    await button('Set password').click();
+    await button('Server account').click();
+    await button('Change password…').click();
+    const change = dialog('Change password');
+    await change.getByLabel('Current password').fill(credentials.password);
+    await change.getByLabel('New password', { exact: true }).fill('changed fixture password');
+    await change.getByLabel('Confirm new password').fill('changed fixture password');
+    await button('Change password', change).click();
+    await change.waitFor({ state: 'hidden' });
+    check(await button('Server settings').count() === 0, 'non-admin account has no Server settings');
+    await signOut();
+    await connect(server.url);
+    await signIn(credentials);
+    await button('Server settings').click();
+    await button('Actions for West Lantern').click();
+    await menuItem('Make owner…').click();
+    const choose = dialog('Choose a new owner for West Lantern');
+    await choose.getByLabel('Find an account').fill('mira@example.test');
+    await button('Make owner…', choose).click();
+    await button('Make owner', dialog('Make Mira Chen the owner?')).click();
+    await page.getByRole('row').filter({ hasText: 'West Lantern' }).getByText('Mira Chen').waitFor();
+    await tab('Accounts');
+    await button('Actions for Mira Chen').click();
+    await menuItem('Deactivate…').click();
+    await button('Deactivate', dialog('Deactivate Mira Chen?')).click();
+    const blocked = dialog('Can’t deactivate Mira Chen');
+    await blocked.getByText('West Lantern').waitFor();
+    await button('Close', blocked).click();
+    await allow.click();
+    await page.waitForFunction(() => document.querySelector('.admin input')?.checked);
+    await button('Close', page.getByRole('main')).click();
 
     await signOut();
     await connect(server.url);
@@ -361,7 +456,8 @@ export async function serverModeScreenshots({ launch, quit, shot, check, worldsD
     await button('Open Ashfall Chronicles').waitFor();
     await button('Actions for Ashfall Chronicles', ashfall).click();
     await menuItem('Members…').click();
-    await button('Remove', members).click();
+    await button('Actions for Tarin Sol', members).click();
+    await menuItem('Remove').click();
     const confirmation = dialog('Remove Tarin Sol?');
     await confirmation.waitFor();
     await shotState('members-remove');

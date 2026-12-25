@@ -60,7 +60,7 @@ import type { LinkedText, LinkUndo, NotLinkedText } from '../../../shared/link-s
 import type { Page } from '../../../shared/paging';
 import type { FamilyMember, FamilyRename, FamilyRenameResult } from '../../../shared/family-name';
 import type { TimeSpan } from '../../../shared/time-span';
-import type { Account, AccountRef, AuthorAssignment, ConnectedServer, ServerListing, WorldMembers } from '../../../shared/server-api';
+import type { DeletedWorld, ManagedAccount, ManagedAccountPatch, ManagedWorlds, ServerBackups, ServerSettings, WorldAccess, Account, AccountRef, AuthorAssignment, ConnectedServer, ServerListing, WorldMembers } from '../../../shared/server-api';
 import type { AppUpdateState } from '../../../shared/app-updates';
 import { connectionLost, connectionState, isLiveWorldPath, updateConnection } from './connection';
 
@@ -119,7 +119,7 @@ const afterQuery = (cursor?: string) => cursor ? `?after=${encodeURIComponent(cu
 export const api = {
   servers: () => call<ServerListing[]>('GET', '/api/servers'),
   refreshServer: (id: string) => call<ServerListing>('GET', `/api/servers/${id}`),
-  probeServer: (address: string) => call<{ address: string }>('POST', '/api/servers/probe', { address }),
+  probeServer: (address: string) => call<{ address: string; registrationOpen: boolean }>('POST', '/api/servers/probe', { address }),
   connectServer: (input: { address: string; email: string; password: string; writerName?: string }) =>
     call<ConnectedServer>('POST', '/api/servers', input),
   signOutServer: (id: string) => call<void>('DELETE', `/api/servers/${id}`),
@@ -131,8 +131,26 @@ export const api = {
   createServerWorld: (server: string, input: Omit<CreateWorldInput, 'parentDir'>) =>
     call<WorldInfo>('POST', `/api/servers/${server}/worlds`, input),
   members: (world: string) => call<WorldMembers>('GET', `/api/worlds/${world}/members`),
-  changeMember: (world: string, account: string, add: boolean) =>
-    call<WorldMembers>(add ? 'PUT' : 'DELETE', `/api/worlds/${world}/members/${account}`),
+  changeMember: (world: string, account: string, add: boolean, access: WorldAccess = 'write') =>
+    call<WorldMembers>(add ? 'PUT' : 'DELETE', `/api/worlds/${world}/members/${account}`, add ? { access } : undefined),
+  changePassword: (id: string, currentPassword: string, newPassword: string) =>
+    call<Account>('POST', `/api/servers/${id}/password`, { currentPassword, newPassword }),
+  deleteWorld: (world: string, name: string) => call<void>('DELETE', `/api/worlds/${world}`, { name }),
+  makeOwner: (world: string, accountId: string) => call<void>('PUT', `/api/worlds/${world}/owner`, { accountId }),
+  deletedWorlds: (id: string) => call<DeletedWorld[]>('GET', `/api/servers/${id}/deleted-worlds`),
+  restoreWorld: (id: string, world: string) => call<void>('POST', `/api/servers/${id}/deleted-worlds/${world}/restore`),
+  settings: (id: string) => {
+    const path = `/api/servers/${id}/settings`;
+    return {
+      worlds: () => call<ManagedWorlds>('GET', path + '/worlds'),
+      accounts: () => call<ManagedAccount[]>('GET', path + '/accounts'),
+      registration: () => call<ServerSettings>('GET', path),
+      register: (registrationOpen: boolean) => call<ServerSettings>('PATCH', path, { registrationOpen }),
+      update: (account: string, patch: ManagedAccountPatch) => call<ManagedAccount>('PATCH', path + '/accounts/' + account, patch),
+      reset: (account: string) => call<{ password: string }>('POST', path + '/accounts/' + account + '/reset-password'),
+      backups: (start = false) => call<ServerBackups>(start ? 'POST' : 'GET', path + '/backups'),
+    };
+  },
   uploadAuthors: (path: string) => call<{ id: string; name: string }[]>('POST', '/api/local-transfer/authors', { path }),
   cancelMove: (path: string) => call<{ published: boolean }>('POST', '/api/local-transfer/cancel', { path }),
   aiAccess: () => call<AiAccessState>('GET', '/api/app/ai-access'),
