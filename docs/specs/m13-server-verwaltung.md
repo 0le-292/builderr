@@ -53,12 +53,12 @@ Rechte gibt es auf zwei Ebenen: pro **Account** („Server Admin“, „Can crea
 
 | Teil | Inhalt | Wer | Server-Datenbank | Blockiert von |
 |---|---|---|---|---|
-| M13.0 | Entwürfe: Server Settings mit drei Bereichen, Löschen und Zurückholen, Members mit Rechten, Konto-Fenster, erzwungener Passwortwechsel, Welt mit „Can read“ | Codex | nein | – |
-| M13.1 | Server: Rechte und Konten | Claude | **ja** | – (parallel zu M13.0) |
-| M13.2 | Server: Welten löschen, Owner wechseln, Sicherungen, Anleitung zum Zurückspielen | Claude | nein (Spalten kommen mit M13.1) | M13.1 |
-| M13.3 | Oberfläche: Server Settings, Start-Bildschirm, Members, Konto-Fenster | Codex | nein | M13.0 (Freigabe), M13.1, M13.2 |
-| M13.4 | Oberfläche: Welt mit „Can read“, Hinweise bei entzogenem Zugriff | Codex | nein | M13.0 (Freigabe), M13.1 |
-| M13.5 | Testdaten, Klick-Liste mit Screenshots, Mac-Check, Roadmap | Codex | nein | M13.3, M13.4 |
+| M13.0 (#257) | Entwürfe: Server Settings mit drei Bereichen, Löschen und Zurückholen, Members mit Rechten, Konto-Fenster, erzwungener Passwortwechsel, Welt mit „Can read“ | Codex | nein | – |
+| M13.1 (#258) | Server: Rechte und Konten | Claude | **ja** | – (parallel zu M13.0) |
+| M13.2 (#259) | Server: Welten löschen, Owner wechseln, Sicherungen, Anleitung zum Zurückspielen | Claude | nein (Spalten kommen mit M13.1) | M13.1 |
+| M13.3 (#260) | Oberfläche: Server Settings, Start-Bildschirm, Members, Konto-Fenster | Codex | nein | M13.0 (Freigabe), M13.1, M13.2 |
+| M13.4 (#261) | Oberfläche: Welt mit „Can read“, Hinweise bei entzogenem Zugriff | Codex | nein | M13.0 (Freigabe), M13.1 |
+| M13.5 (#262) | Testdaten, Klick-Liste mit Screenshots, Mac-Check, Roadmap | Codex | nein | M13.3, M13.4 |
 
 M13.3 und M13.4 dürfen parallel laufen. Beide ändern die Sprachdatei: Wer als Zweites fertig ist, holt vorher `m13` in seinen Branch.
 
