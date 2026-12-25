@@ -39,8 +39,16 @@ export interface MentionTarget {
   trashed: boolean;
 }
 
+/** The Entry list by id, made once per list: a long text asks for hundreds of Mentions. */
+const byId = new WeakMap<EntrySummary[], ReadonlyMap<string, EntrySummary>>();
+function entriesById(entries: EntrySummary[]): ReadonlyMap<string, EntrySummary> {
+  let known = byId.get(entries);
+  if (!known) byId.set(entries, known = new Map(entries.map((entry) => [entry.id, entry])));
+  return known;
+}
+
 export function mentionTarget(world: EditorWorld, id: string): MentionTarget | null {
-  const live = world.entries.find((e) => e.id === id);
+  const live = entriesById(world.entries).get(id);
   const found = live ? { ...live, trashed: false } : world.mentioned.find((m) => m.id === id);
   if (!found) return null;
   const type = world.types.get(found.typeId);

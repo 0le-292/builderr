@@ -175,9 +175,13 @@ export function EntryPage(props: Props) {
   const fields = useMemo(() => entry ? visibleEntryFields(entry, catalog) : [], [entry, catalog]);
   const baseTypes = useMemo(() => entryBaseTypes(entries, types), [entries, types]);
   const referenceIds = fields.filter((f) => f.kind === 'reference').map((f) => f.id).join(',');
-  const ready = entry !== null;
+  // Asked for together with the Entry, not after it: on a Server World every request in a row costs a round trip.
+  // The server puts them together from the Reference Fields, so a Field added or removed later asks again.
+  const firstReferenceIds = useRef<string | null>(null);
+  if (entry) firstReferenceIds.current ??= referenceIds;
+  const changedReferenceIds = entry && referenceIds !== firstReferenceIds.current ? referenceIds : null;
   useEffect(() => {
-    if (!ready || !panelOpen) return;
+    if (!panelOpen) return;
     let alive = true;
     setConnectionsError(null);
     void whenSaved(worldId).then(() => alive ? api.connectionsOf(worldId, entryId) : undefined).then(
@@ -185,7 +189,7 @@ export function EntryPage(props: Props) {
       (err) => { if (alive) setConnectionsError(errorText(codeOf(err))); },
     );
     return () => { alive = false; };
-  }, [worldId, entryId, ready, panelOpen, connectionsRevision, referenceIds, retry, props.worldTime.present]);
+  }, [worldId, entryId, panelOpen, connectionsRevision, changedReferenceIds, retry, props.worldTime.present]);
 
   if (!entry) return <div className="entry-page" />;
 

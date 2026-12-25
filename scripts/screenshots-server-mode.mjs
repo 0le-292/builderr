@@ -459,7 +459,16 @@ export async function serverModeScreenshots({ launch, quit, shot, check, worldsD
       'Kethra Reach has the same Family Tree on the Server');
     check(JSON.stringify(await api(`${remoteBase}/timeline`)) === JSON.stringify(localTimeline),
       'Kethra Reach has the same Timeline on the Server');
-    await openEntry('Ilya Corrin');
+    // One after the other costs a round trip more for every opened Entry.
+    let releaseEntry;
+    const entryHeld = new Promise((resolve) => { releaseEntry = resolve; });
+    await page.route(`**${remoteBase}/entries/${ilya.id}`, async (route) => { await entryHeld; await route.continue(); }, { times: 1 });
+    const connectionsAsked = page.waitForRequest(`**${remoteBase}/entries/${ilya.id}/connections`, { timeout: 5000 }).then(() => true, () => false);
+    const opened = openEntry('Ilya Corrin');
+    const together = await connectionsAsked;
+    releaseEntry();
+    await opened;
+    check(together, 'an Entry and its Connections are loaded at the same time');
     await button('Family tree').click();
     await page.locator('.family-card').first().waitFor();
     check(JSON.stringify(await familyLabels()) === JSON.stringify(localFamilyLabels),

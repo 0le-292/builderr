@@ -359,21 +359,28 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
     if (next.size !== current.length) changeLayout({ expandedPlaceTree: [...next] });
   }, [entryToReveal, placePath, changeLayout]);
 
-  const togglePlaceBranch = (id: string) => {
+  const togglePlaceBranch = useCallback((id: string) => {
     const next = new Set(layoutRef.current.expandedPlaceTree);
     if (!next.delete(id)) next.add(id);
     changeLayout({ expandedPlaceTree: [...next] });
-  };
+  }, [changeLayout]);
+  const toggleSection = useCallback((id: string) => setExpanded((s) => {
+    const next = new Set(s);
+    if (!next.delete(id)) next.add(id);
+    return next;
+  }), []);
+  const changeSidebarCanonStatuses = useCallback(
+    (sidebarCanonStatuses: LayoutPrefs['sidebarCanonStatuses']) => changeLayout({ sidebarCanonStatuses }), [changeLayout]);
 
   const openEntry = useCallback(
     (id: string, typeId?: string) => {
       setSelectedId(id);
       setEntryToReveal({ id });
       setView(null);
-      const ty = typeId ?? entries?.find((e) => e.id === id)?.typeId;
+      const ty = typeId ?? entriesRef.current?.find((e) => e.id === id)?.typeId;
       if (ty && ty !== 'place') setExpanded((s) => (s.has(ty) ? s : new Set(s).add(ty)));
     },
-    [entries],
+    [],
   );
 
   const upsert = useCallback((e: EntryDetail) => {
@@ -551,7 +558,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
     }
   };
 
-  const openAtlas = async () => {
+  const openAtlas = useCallback(async () => {
     const origin = history.current.current;
     const request = ++mapNavigation.current;
     const current = () => history.current.current === origin && mapNavigation.current === request;
@@ -563,7 +570,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
     } catch (err) {
       if (current()) setLiveToast(errorText(codeOf(err)));
     }
-  };
+  }, [world.id, openView]);
 
   const setFavorite = async (id: string, favorite: boolean) => applyOutsideEdit(await api.setFavorite(world.id, id, favorite));
 
@@ -847,6 +854,10 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
     },
     [openEntry],
   );
+  // Stable, so the sidebar draws again only when something in it changed (see Sidebar).
+  const showDashboard = useCallback(() => show({ kind: 'dashboard' }), [show]);
+  const showAtlas = useCallback(() => void openAtlas(), [openAtlas]);
+  const showTimeline = useCallback(() => openTimeline(null), [openTimeline]);
 
   const nav = useMemo(
     () => ({
@@ -1075,23 +1086,17 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
           expanded={expanded}
           placeTree={sidebarPlaces}
           canonStatuses={layout.sidebarCanonStatuses}
-          onCanonStatuses={(sidebarCanonStatuses) => changeLayout({ sidebarCanonStatuses })}
+          onCanonStatuses={changeSidebarCanonStatuses}
           expandedPlaceTree={layout.expandedPlaceTree}
           onTogglePlaceBranch={togglePlaceBranch}
-          onToggleSection={(id) =>
-            setExpanded((s) => {
-              const next = new Set(s);
-              if (!next.delete(id)) next.add(id);
-              return next;
-            })
-          }
-          onOpenEntry={(id) => openEntry(id)}
+          onToggleSection={toggleSection}
+          onOpenEntry={openEntry}
           dashboardOpen={dashboardOpen}
-          onDashboard={() => show({ kind: 'dashboard' })}
+          onDashboard={showDashboard}
           atlasOpen={place.kind === 'atlas'}
-          onAtlas={() => void openAtlas()}
+          onAtlas={showAtlas}
           timelineOpen={place.kind === 'timeline'}
-          onTimeline={() => openTimeline(null)}
+          onTimeline={showTimeline}
           sync={live ? syncStatus(connection) : undefined}
         />
       )}

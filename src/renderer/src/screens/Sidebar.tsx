@@ -1,7 +1,7 @@
 // Left sidebar of an open World: the Author's Favorites and
 // all Entries grouped by Entry Type (design "Entry page", Design System "Sidebar").
 
-import { useId, useMemo, useRef, useState } from 'react';
+import { memo, useId, useMemo, useRef, useState } from 'react';
 import { CANON_STATUSES, type CanonStatus, type EntrySummary, type EntryTypeInfo, type PlaceTreeEntry, type WorldInfo } from '../../../shared/api';
 import type { SyncStatus } from '../api/connection';
 import { t, typeLabel } from '../i18n/i18n';
@@ -35,7 +35,8 @@ interface Props {
   sync?: SyncStatus;
 }
 
-export function Sidebar(p: Props) {
+/** Remembered: opening an Entry, typing and saving draw the window several times, but rarely change the sidebar. */
+export const Sidebar = memo(function Sidebar(p: Props) {
   const sectionsRef = useScrollingClass<HTMLDivElement>();
   const collator = useMemo(() => new Intl.Collator(t('app.locale'), { sensitivity: 'base', numeric: true }), []);
   const canonLists = useCanonLists();
@@ -155,21 +156,7 @@ export function Sidebar(p: Props) {
                 />
               )}
               {open &&
-                items.map((e) => (
-                  <button
-                    type="button"
-                    key={e.id}
-                    className={`wb-side-row wb-side-entry${e.id === p.selectedId ? ' is-selected' : ''}`}
-                    data-discarded={isDiscarded(canonLists, e.canonStatus) || undefined}
-                    aria-current={e.id === p.selectedId ? 'page' : undefined}
-                    aria-label={e.name}
-                    aria-description={listCanonDescription(e.canonStatus, canonLists)}
-                    data-entry-id={e.id}
-                    onClick={() => p.onOpenEntry(e.id)}
-                  >
-                    <SidebarEntryName entry={e} />
-                  </button>
-                ))}
+                items.map((e) => <EntryRow key={e.id} entry={e} selected={e.id === p.selectedId} onOpen={p.onOpenEntry} />)}
               {open && count === 0 && (
                 <div className="wb-side-row wb-side-entry side-empty text-caption">{t('sidebar.noEntries', { type: typeLabel(type, 'few') })}</div>
               )}
@@ -190,7 +177,26 @@ export function Sidebar(p: Props) {
       </div>
     </nav>
   );
-}
+});
+
+/** One Entry in a section. Remembered, so a changed list draws only the Entries that changed. */
+const EntryRow = memo(function EntryRow({ entry, selected, onOpen }: { entry: EntrySummary; selected: boolean; onOpen: (id: string) => void }) {
+  const canonLists = useCanonLists();
+  return (
+    <button
+      type="button"
+      className={`wb-side-row wb-side-entry${selected ? ' is-selected' : ''}`}
+      data-discarded={isDiscarded(canonLists, entry.canonStatus) || undefined}
+      aria-current={selected ? 'page' : undefined}
+      aria-label={entry.name}
+      aria-description={listCanonDescription(entry.canonStatus, canonLists)}
+      data-entry-id={entry.id}
+      onClick={() => onOpen(entry.id)}
+    >
+      <SidebarEntryName entry={entry} />
+    </button>
+  );
+});
 
 interface PlaceBranchesProps {
   childrenByParent: ReadonlyMap<string | null, PlaceTreeEntry[]>;
