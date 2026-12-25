@@ -126,10 +126,15 @@ export async function serverModeScreenshots({ launch, quit, shot, check, worldsD
       await button('Continue', address).click();
       return address;
     };
+    // Playwright may print fill arguments in failure logs. Keep reset passwords out of them.
+    const enterPassword = (field, password) => field.evaluate((input, value) => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, value);
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    }, password);
     const signIn = async ({ email, password }) => {
       const signin = dialog('Sign in');
       await signin.getByLabel('Email').fill(email);
-      await signin.getByLabel('Password').fill(password);
+      await enterPassword(signin.getByLabel('Password'), password);
       await button('Sign in', signin).click();
     };
     const signOut = async () => {
@@ -323,20 +328,159 @@ export async function serverModeScreenshots({ launch, quit, shot, check, worldsD
     await members.getByLabel('Find an account').fill(tarinLogin.email);
     await members.getByText('Tarin Sol').waitFor();
     await shotState('members-search');
+    // Another manager grants read access while the search result is still open.
+    const [listing] = await api('/api/servers');
+    const remoteId = listing.id + '~' + listing.worlds.find(w => w.name === 'Ashfall Chronicles').id;
+    const grant = await page.evaluate(async path => (await fetch(window.wb.serverUrl + path, {
+      method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ access: 'read' }),
+    })).status, `/api/worlds/${remoteId}/members/${tarin.account.id}`);
+    check(grant === 200, 'concurrent read grant');
     await button('Add member', members).click();
-    const removeButton = button('Remove', members);
-    await removeButton.waitFor();
-    const textRight = (locator) => locator.evaluate((element) => {
-      const range = document.createRange();
-      range.selectNodeContents(element);
-      return range.getBoundingClientRect().right;
-    });
-    const ownerRight = await textRight(members.getByText('Owner', { exact: true }));
-    check(Math.abs(ownerRight - await textRight(removeButton)) < 1, 'Owner and Remove text align on the right');
-    check(await removeButton.evaluate((element) => getComputedStyle(element).borderRightColor !== 'rgba(0, 0, 0, 0)'),
-      'Remove has a visible button border');
+    const access = members.getByLabel('Access for Tarin Sol');
+    await access.waitFor();
     await shot(page, 'issue-110-members', { clip: await members.boundingBox() });
+    const pair = async name => {
+      for (const theme of ['graphite', 'paper']) {
+        await page.evaluate(value => { document.documentElement.dataset.theme = value; }, theme);
+        await shot(page, `m13-${name}-${theme}`);
+      }
+      await page.evaluate(() => { document.documentElement.dataset.theme = 'graphite'; });
+    };
+    check(await access.inputValue() === 'read', 'adding an existing reader does not promote them');
+    await button('Actions for Tarin Sol', members).click();
+    await page.keyboard.press('Escape');
+    check(await members.isVisible() && !await menuItem('Remove').count(), 'Escape closes just the member menu');
+    await access.selectOption('write');
+    await page.waitForFunction(() => document.querySelector('.member-list select')?.value === 'write');
+    await access.selectOption('read');
+    await page.waitForFunction(() => document.querySelector('.member-list select')?.value === 'read');
+    await pair('members');
+    await access.selectOption('write');
+    await page.waitForFunction(() => document.querySelector('.member-list select')?.value === 'write');
     await button('Close', members).click();
+
+    const disposable = await createDialog(true);
+    await disposable.getByLabel('Name', { exact: true }).fill('West Lantern');
+    await button('Create world', disposable).click();
+    await page.getByRole('heading', { name: 'Dashboard', exact: true }).waitFor();
+    await switchWorld();
+    await button('Actions for West Lantern').click();
+    await menuItem('Delete…').click();
+    const deletion = dialog('Delete West Lantern?');
+    await deletion.getByLabel('Type West Lantern to confirm').fill('West');
+    check(await button('Delete world').isDisabled(), 'partial names cannot confirm deletion');
+    await deletion.getByLabel('Type West Lantern to confirm').fill('West Lantern');
+    await pair('delete');
+    await button('Delete world').click();
+    await page.getByRole('button', { name: /Recently deleted/ }).click();
+    await pair('recent');
+    await button('Server settings').click();
+    await button('Restore').waitFor();
+    await pair('worlds');
+    await button('Restore').click();
+    await button('Actions for West Lantern').click();
+    await menuItem('Delete…').click();
+    await deletion.getByLabel('Type West Lantern to confirm').pressSequentially('West Lantern');
+    await button('Delete world').click();
+    await button('Restore').waitFor();
+    const tab = name => page.getByRole('tab', { name, exact: true }).click();
+    await page.route('**/settings/backups', route => route.fulfill({
+      json: { running: false, lastFailure: new Date().toISOString(), lastSuccess: null, backups: [] },
+    }), { times: 1 });
+    await tab('Backups');
+    await page.getByText('Check the server log, then try again.').waitFor();
+    await button('Back up now').click();
+    await page.getByText('Manual', { exact: true }).first().waitFor();
+    check(!await page.getByText(/Last backup failed/).count(), 'a successful backup clears the failure warning');
+    await pair('backups');
+    await tab('Accounts');
+    const allow = page.getByLabel('Allow new registrations');
+    await allow.click();
+    await page.waitForFunction(() => !document.querySelector('.admin input').checked);
+    const mira = page.locator('.admin .record', { hasText: 'Mira Chen' });
+    const creationRight = mira.getByLabel('Can create worlds');
+    const adminRight = mira.getByLabel('Server admin');
+    const toggle = async (control, expected) => {
+      const result = page.waitForResponse(r => r.request().method() === 'PATCH' && r.url().includes('/settings/accounts/'));
+      await control.click();
+      check((await result).ok(), 'account change accepted');
+      await page.waitForFunction(({ field, checked }) => !field.disabled && field.checked === checked,
+        { field: await control.elementHandle(), checked: expected });
+    };
+    await toggle(adminRight, true);
+    await toggle(adminRight, false);
+    await toggle(creationRight, false);
+    await button('Actions for Mira Chen').click();
+    await menuItem('Deactivate…').click();
+    await button('Deactivate', dialog('Deactivate Mira Chen?')).click();
+    await button('Reactivate', mira).waitFor();
+    await page.setViewportSize({ width: 900, height: 720 });
+    for (const theme of ['graphite', 'zinc', 'ink', 'ember', 'paper', 'chalk']) {
+      const fits = await page.evaluate(value => {
+        document.documentElement.dataset.theme = value;
+        const main = document.querySelector('.start-content');
+        return main.scrollWidth <= main.clientWidth;
+      }, theme);
+      check(fits, `Accounts fits the minimum window width in ${theme}`);
+    }
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await pair('accounts');
+    await button('Reactivate', mira).click();
+    await creationRight.waitFor();
+    check(!await creationRight.isChecked(), 'reactivation keeps the account rights');
+    await toggle(creationRight, true);
+    await button('Actions for Mira Chen').click();
+    await menuItem('Reset password…').click();
+    await button('Reset password').click();
+    const temporary = await dialog('Temporary password').locator('output').textContent();
+    await button('Close', dialog('Temporary password')).click();
+    check(await page.locator('output').count() === 0, 'temporary password removed on close');
+    await button('Close', page.getByRole('main')).click();
+    await page.getByRole('button', { name: /Recently deleted/ }).click();
+    await button('Restore').click();
+    await button('Actions for West Lantern').waitFor();
+    await signOut();
+    await connect(server.url);
+    await dialog('Sign in').waitFor();
+    check(await button('Create account').count() === 0, 'registration closed');
+    await signIn({ email: 'mira@example.test', password: temporary });
+    const forced = dialog('Set a new password');
+    await forced.waitFor();
+    await pair('password');
+    await enterPassword(forced.getByLabel('Temporary password'), temporary);
+    await forced.getByLabel('New password', { exact: true }).fill(credentials.password);
+    await forced.getByLabel('Confirm new password').fill(credentials.password);
+    await button('Set password').click();
+    await button('Server account').click();
+    await button('Change password…').click();
+    const change = dialog('Change password');
+    await change.getByLabel('Current password').fill(credentials.password);
+    await change.getByLabel('New password', { exact: true }).fill('changed fixture password');
+    await change.getByLabel('Confirm new password').fill('changed fixture password');
+    await button('Change password', change).click();
+    await change.waitFor({ state: 'hidden' });
+    check(await button('Server settings').count() === 0, 'non-admin account has no Server settings');
+    await signOut();
+    await connect(server.url);
+    await signIn(credentials);
+    await button('Server settings').click();
+    await button('Actions for West Lantern').click();
+    await menuItem('Make owner…').click();
+    const choose = dialog('Choose a new owner for West Lantern');
+    await choose.getByLabel('Find an account').fill('mira@example.test');
+    await button('Make owner…', choose).click();
+    await button('Make owner', dialog('Make Mira Chen the owner?')).click();
+    await page.getByRole('row').filter({ hasText: 'West Lantern' }).getByText('Mira Chen').waitFor();
+    await tab('Accounts');
+    await button('Actions for Mira Chen').click();
+    await menuItem('Deactivate…').click();
+    await button('Deactivate', dialog('Deactivate Mira Chen?')).click();
+    const blocked = dialog('Can’t deactivate Mira Chen');
+    await blocked.getByText('West Lantern').waitFor();
+    await button('Close', blocked).click();
+    await allow.click();
+    await page.waitForFunction(() => document.querySelector('.admin input')?.checked);
+    await button('Close', page.getByRole('main')).click();
 
     await signOut();
     await connect(server.url);
@@ -361,7 +505,8 @@ export async function serverModeScreenshots({ launch, quit, shot, check, worldsD
     await button('Open Ashfall Chronicles').waitFor();
     await button('Actions for Ashfall Chronicles', ashfall).click();
     await menuItem('Members…').click();
-    await button('Remove', members).click();
+    await button('Actions for Tarin Sol', members).click();
+    await menuItem('Remove').click();
     const confirmation = dialog('Remove Tarin Sol?');
     await confirmation.waitFor();
     await shotState('members-remove');
@@ -385,6 +530,15 @@ export async function serverModeScreenshots({ launch, quit, shot, check, worldsD
     check(created.status === 201, 'the second server has its own World');
     await connect(extra.url);
     await signIn(credentials);
+    await button('Open Outer Reach').waitFor();
+    await button('Server settings').click();
+    const serverSelection = page.locator('.admin select');
+    await serverSelection.selectOption({ label: extra.url });
+    await button('Actions for Outer Reach').waitFor();
+    check(!await button('Actions for Ashfall Chronicles').count(), 'the second server only shows its own Worlds');
+    await serverSelection.selectOption({ label: server.url });
+    await button('Actions for Ashfall Chronicles').waitFor();
+    await button('Close', page.getByRole('main')).click();
     await button('Open Outer Reach').waitFor();
     const releaseSlow = await holdFetch(extra.url + '/api/version');
     try {
@@ -476,6 +630,11 @@ export async function serverModeScreenshots({ launch, quit, shot, check, worldsD
     const remoteActions = button('Actions for Kethra Reach', kethraRows.nth(1));
     await remoteActions.waitFor();
     await shotState('my-worlds-moved');
+    await remoteActions.click();
+    await menuItem('Delete…').click();
+    const movedDeletion = dialog('Delete Kethra Reach?');
+    await movedDeletion.getByText(/read-only and out of date/).waitFor();
+    await button('Cancel', movedDeletion).click();
     const destination = join(worldsDir, 'kethra-download.zip');
     await app.evaluate(({ dialog }, filePath) => {
       const original = dialog.showSaveDialog;

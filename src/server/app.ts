@@ -254,6 +254,12 @@ export function createApp(options: ServerOptions) {
     const input = asCreateInput(b && { ...b, parentDir: '' });
     return input ? c.json(await servers.create(c.req.param('server'), input), 201) : fail(c, 'invalid_input');
   });
+  app.get('/api/local-transfer/moved/:id', (c) => {
+    const remote = remoteWorldKey(c.req.param('id'));
+    if (!remote) return fail(c, 'invalid_input');
+    const { server } = servers.session(remote.serverId);
+    return c.json(settings.hasMovedWorld(server.address, remote.worldId));
+  });
   app.post('/api/local-transfer/authors', async (c) => {
     const b = await readJson(c);
     return typeof b?.path === 'string' && b.path

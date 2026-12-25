@@ -15,6 +15,7 @@ import type { UpdatePreferences } from '../shared/app-updates';
 import { DEFAULT_ACCENT, DEFAULT_APPEARANCE_TOGGLES, DEFAULT_DISCARDED_LIST_MODE, DISCARDED_LIST_MODES, DEFAULT_LINK_SUGGESTION_STYLE, LINK_SUGGESTION_STYLES, storedAccent, type AppearancePreferences } from '../shared/accent-colors';
 import { DEFAULT_THEME, THEMES } from '../shared/design.generated';
 
+import { movedLocationAt } from './world-move';
 import type { LocalAuthor } from './author-list';
 
 const RECENT_WORLDS_MAX = 10;
@@ -39,6 +40,8 @@ export interface AppSettings extends AppearancePreferences {
   authorId: string | null;
   previousAuthorNames: string[];
   recentWorlds: StoredRecentWorld[];
+  /** Local originals outside My worlds, for the warning before deleting their server copy. */
+  movedWorldPaths: string[];
   lastWorldPath: string | null;
   layout: LayoutPrefs;
   dashboard: DashboardPreferences;
@@ -59,6 +62,7 @@ const DEFAULTS: AppSettings = {
   discardedEntriesInLists: DEFAULT_DISCARDED_LIST_MODE,
   linkSuggestionStyle: DEFAULT_LINK_SUGGESTION_STYLE,
   recentWorlds: [],
+  movedWorldPaths: [],
   lastWorldPath: null,
   layout: DEFAULT_LAYOUT,
   dashboard: DASHBOARD_DEFAULTS,
@@ -115,11 +119,29 @@ export class AppSettingsStore {
     return { id, name: this.settings.authorName ?? '', previousNames: this.settings.previousAuthorNames };
   }
 
+  private movedOutsideList(removed: StoredRecentWorld[]): string[] {
+    const paths = new Set(this.settings.movedWorldPaths);
+    for (const { path } of removed) {
+      const moved = movedLocationAt(path);
+      if (moved && !moved.pending) paths.add(path);
+    }
+    return [...paths];
+  }
+
+  hasMovedWorld(address: string, worldId: string): boolean {
+    const { recentWorlds, movedWorldPaths } = this.settings;
+    return [...recentWorlds.map(w => w.path), ...movedWorldPaths].some(path => {
+      const moved = movedLocationAt(path);
+      return moved && !moved.pending && moved.address === address && moved.worldId === worldId;
+    });
+  }
+
   /** Moves a World to the top of the recent list and remembers it as the last open one. */
   rememberOpened(path: string, name: string): void {
     const rest = this.settings.recentWorlds.filter((w) => !samePath(w.path, path));
     this.update({
       recentWorlds: [{ path, name }, ...rest].slice(0, RECENT_WORLDS_MAX),
+      movedWorldPaths: this.movedOutsideList(rest.slice(RECENT_WORLDS_MAX - 1)).filter(p => !samePath(p, path)),
       lastWorldPath: path,
     });
   }
@@ -159,6 +181,7 @@ export class AppSettingsStore {
 
   forget(path: string): void {
     this.update({
+      movedWorldPaths: this.movedOutsideList(this.settings.recentWorlds.filter(w => samePath(w.path, path))),
       recentWorlds: this.settings.recentWorlds.filter((w) => !samePath(w.path, path)),
       lastWorldPath: this.settings.lastWorldPath && samePath(this.settings.lastWorldPath, path) ? null : this.settings.lastWorldPath,
     });
@@ -197,6 +220,7 @@ export class AppSettingsStore {
         linkSuggestions: typeof raw.linkSuggestions === 'boolean' ? raw.linkSuggestions : DEFAULTS.linkSuggestions,
         linkSuggestionStyle: LINK_SUGGESTION_STYLES.find((style) => style === raw.linkSuggestionStyle) ?? DEFAULT_LINK_SUGGESTION_STYLE,
         discardedEntriesInLists: DISCARDED_LIST_MODES.find((mode) => mode === raw.discardedEntriesInLists) ?? DEFAULT_DISCARDED_LIST_MODE,
+        movedWorldPaths: Array.isArray(raw.movedWorldPaths) ? raw.movedWorldPaths.filter(p => typeof p === 'string') : [],
         recentWorlds: Array.isArray(raw.recentWorlds)
           ? raw.recentWorlds
               .filter((w) => w && typeof w.path === 'string' && typeof w.name === 'string')
