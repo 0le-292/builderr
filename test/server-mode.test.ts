@@ -587,6 +587,36 @@ describe('Server Settings through the app', () => {
     }
   });
 
+  it('lead to Worlds and backups, and let a World be deleted, restored and handed over', async () => {
+    const { remote, local, server } = await connectedWorld();
+    const other = await worldServer('Tarin');
+    try {
+      const path = `/api/servers/${server.id}`;
+      const { body: tarin } = await other.call('POST', '/api/servers', { address: remote.url, ...register('Tarin') });
+      const world = (await local.call('POST', `${path}/worlds`, { name: 'Andara', eraSuffix: '', present: '100' })).body;
+      const id = world.id.split('~')[1];
+      const base = `/api/worlds/${world.id}`;
+      expect((await local.call('GET', `${path}/settings/worlds`)).body).toMatchObject({ worlds: [{ id, name: 'Andara' }], deleted: [] });
+
+      expect((await local.call('DELETE', base, { name: 'Wrong' })).body.error.code).toBe('world_name_mismatch');
+      expect((await local.call('DELETE', base, { name: 'Andara' })).status).toBe(204);
+      expect((await local.call('GET', base)).body.error.code).toBe('world_not_found');
+      expect((await local.call('GET', path)).body.worlds).toEqual([]);
+      expect((await local.call('GET', `${path}/deleted-worlds`)).body).toMatchObject([{ id, name: 'Andara', daysLeft: 30 }]);
+      expect((await local.call('POST', `${path}/deleted-worlds/${id}/restore`)).body).toMatchObject({ id, name: 'Andara', canManageMembers: true });
+
+      expect((await local.call('PUT', `${base}/owner`, { accountId: tarin.account.id })).body.owner.writerName).toBe('Tarin');
+      expect((await other.call('GET', `/api/worlds/${tarin.id}~${id}`)).body.remote.canManageMembers).toBe(true);
+
+      expect((await local.call('POST', `${path}/settings/backups`)).body).toMatchObject({ running: true });
+      await vi.waitFor(async () => {
+        expect((await local.call('GET', `${path}/settings/backups`)).body).toMatchObject({ running: false, backups: [{ manual: true }] });
+      }, { timeout: 5000 });
+    } finally {
+      await remote.stop();
+    }
+  });
+
   it('ask for an own password after a reset and go on once it is set', async () => {
     const { remote, dataDir, local, server } = await connectedWorld();
     const db = openServerDb(join(dataDir, SERVER_DB_FILE_NAME));

@@ -15,6 +15,7 @@ import { asUpdateInput, fail, onError, readJson } from '../http';
 import { viewStores, worldContentRoutes } from '../world-routes';
 import { WorldError, WorldStore } from '../world-store';
 import { Accounts } from './accounts';
+import { Backups } from './backup';
 import { LiveHub } from './live';
 import { holderOf, isReading, liveRoutes, suffixOf } from './live-routes';
 import { openServerDb, SERVER_DB_FILE_NAME } from './db';
@@ -27,6 +28,8 @@ export interface ServerAppOptions {
   testServer?: boolean;
   /** Clock and sweep interval of the Edit Locks; tests replace them. */
   live?: LiveHub;
+  /** Shared with the schedule. */
+  backups?: Backups;
 }
 
 /**
@@ -52,6 +55,8 @@ export function createServerApp(options: ServerAppOptions) {
   const worlds = new WorldStore();
   const serverWorlds = new ServerWorlds(db, accounts, worlds, join(options.dataDir, WORLDS_DIR_NAME));
   const live = options.live ?? new LiveHub();
+  const backups = options.backups
+    ?? new Backups({ dataDir: options.dataDir, backupDir: join(options.dataDir, 'backups'), keep: 14 });
   const app = new Hono<Env>();
   app.onError(onError);
 
@@ -59,7 +64,7 @@ export function createServerApp(options: ServerAppOptions) {
     const account = accounts.managed(accountId);
     if (account.deactivatedAt) return 'account_deactivated';
     if (account.mustChangePassword || (token !== undefined && !accounts.bySession(token))) return 'signed_out';
-    return serverWorlds.access(worldId, account) ?? 'access_removed';
+    return serverWorlds.standing(worldId, account);
   });
 
   const testServer = options.testServer === true;
@@ -176,6 +181,14 @@ export function createServerApp(options: ServerAppOptions) {
     return c.json({ password });
   });
 
+  app.get('/api/server-settings/worlds', async (c) => c.json(await serverWorlds.managed()));
+  app.get('/api/server-settings/backups', async (c) => c.json(await backups.state()));
+  /** Answers at once, since a backup may take minutes. The state tells when it is done. */
+  app.post('/api/server-settings/backups', async (c) => {
+    if (!backups.start(true)) return fail(c, 'backup_running', 409);
+    return c.json(await backups.state(), 202);
+  });
+
   // --- Worlds --------------------------------------------------------------------
   /** Where a World lies on the server is nobody's business. */
   const withoutPath = (world: WorldInfo): WorldInfo => ({ ...world, path: '' });
@@ -187,7 +200,34 @@ export function createServerApp(options: ServerAppOptions) {
     return c.json(withoutPath(serverWorlds.create(requireAccount(c), input)), 201);
   });
 
-  // Every request about one World passes here first (this also matches /api/worlds/:id itself).
+  // Deleting and handing over need only the server database, not the World file. They stand before
+  // the routes that open the file, so both work for a damaged World too.
+  app.delete('/api/worlds/:id', async (c) => {
+    const id = c.req.param('id');
+    serverWorlds.requireManager(id, c.get('account'));
+    const input = await readStrings(c, ['name']);
+    if (!input) return fail(c, 'invalid_input');
+    // In this order: new requests are refused, the open programs hear why, only then the file closes.
+    serverWorlds.delete(id, requireAccount(c), input.name);
+    live.recheck();
+    worlds.close(id);
+    return c.body(null, 204);
+  });
+  app.put('/api/worlds/:id/owner', async (c) => {
+    const id = c.req.param('id');
+    serverWorlds.requireManager(id, c.get('account'));
+    const input = await readStrings(c, ['accountId']);
+    if (!input) return fail(c, 'invalid_input');
+    const world = serverWorlds.setOwner(id, requireAccount(c), input.accountId);
+    live.recheck();
+    // Open programs ask again who may manage the World.
+    live.changed(id, ['world'], null, null);
+    return c.json(world);
+  });
+  app.get('/api/deleted-worlds', async (c) => c.json(await serverWorlds.deletedOf(c.get('account'))));
+  app.post('/api/deleted-worlds/:id/restore', (c) => c.json(serverWorlds.restore(c.req.param('id'), c.get('account'))));
+
+  // Every other request about one World passes here first (this also matches /api/worlds/:id itself).
   app.use('/api/worlds/:id/*', async (c, next) => {
     const { account, access } = requireWorldAccess(c);
     // A change is stored under the Account's id, which the World's Author List has to know.
@@ -241,11 +281,19 @@ export function createServerApp(options: ServerAppOptions) {
     },
   }));
 
+  serverWorlds.removeExpired();
+  const removal = setInterval(() => {
+    // Never while a backup is copying the same folders.
+    void backups.idle().then(() => { if (db.isOpen) serverWorlds.removeExpired(); })
+      .catch((error) => console.error('Could not remove Deleted Worlds', error));
+  }, 24 * 60 * 60 * 1000).unref();
+
   return {
     app,
     worlds,
     live,
     close: () => {
+      clearInterval(removal);
       transfers.close();
       live.close();
       worlds.closeAll();

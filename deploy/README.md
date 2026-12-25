@@ -23,8 +23,67 @@ Lege einen zweiten Stack `builderr-test` mit [docker-compose.test.yml](docker-co
 
 - `/data` enthält die laufenden Daten. Unter `worlds/<Weltordner>` liegen die Welt-Datei und die Bilder. Die Server-Datenbank liegt als `server.sqlite` daneben.
 - `/backups` entspricht im Hauptstack standardmäßig `/srv/builderr/backups`. Jede fertige Sicherung hat einen Ordner mit Datum und Uhrzeit in UTC und enthält die gesicherten Weltordner samt Originalbildern und Vorschauen sowie die Server-Datenbank.
-- `BACKUP_SCHEDULE` verwendet fünf numerische Cron-Felder in der Zeitzone aus `TZ`. `BACKUP_KEEP` legt fest, wie viele fertige Sicherungen der Server behält. Standard sind 03:00 Uhr und 14 Sicherungen. Der Container meldet Erfolg und Fehler im Log.
+- `BACKUP_SCHEDULE` verwendet fünf numerische Cron-Felder in der Zeitzone aus `TZ`. `BACKUP_KEEP` legt fest, wie viele automatische Sicherungen der Server behält, also die nach Zeitplan und die vor einem Update. Standard sind 03:00 Uhr und 14 Sicherungen. Der Container meldet Erfolg und Fehler im Log.
+- **Back up now** in den Server Settings legt sofort eine Sicherung an. Ihr Ordner endet auf `-manual`. Sie zählt nicht zu `BACKUP_KEEP`, der Server behält davon die letzten drei.
+- Eine gelöschte Welt ist weiter in den Sicherungen, bis der Server sie nach 30 Tagen endgültig entfernt.
 - **Das VPS-Backup um 04:00 Uhr muss den Host-Ordner für die Sicherungen mitnehmen.** Nimm auch den Datenordner in das VPS-Backup auf. Die konsistenten SQLite-Kopien findest du im Sicherungsordner.
+
+## Sicherung zurückspielen
+
+Eine gelöschte Welt holst du in den ersten 30 Tagen ohne Sicherung zurück: in Builderr unter **Recently deleted → Restore**. Die Anleitungen hier sind für den Fall, dass Inhalte in der Welt oder der ganze Server auf einen früheren Stand sollen.
+
+Beide Anleitungen legen den heutigen Stand zuerst in einen Ordner `vorher-…` neben `data`. Lösche ihn erst, wenn alles stimmt. Führe die Befehle auf dem VPS aus (SSH), nicht in der Container-Konsole. Liegen deine Host-Ordner woanders, passe die erste Zeile an, beim Test-Server auf `/srv/builderr-test`. Fehlt eine Angabe oder ist sie falsch, brechen die Befehle ab, bevor sich etwas ändert.
+
+Vorher in beiden Fällen:
+
+1. Alle schließen die Welten in Builderr. Was danach noch geschrieben wird, geht verloren.
+2. Zeige die Sicherungen mit `ls /srv/builderr/backups` an und kopiere den Namen der gewünschten. Die Uhrzeit im Namen ist UTC, im Winter eine Stunde und im Sommer zwei Stunden früher als bei uns.
+3. Wähle in Portainer **Containers → builderr → Stop** und warte, bis der Container steht.
+
+### Eine einzelne Welt zurückspielen
+
+Inhalt und Bilder der Welt kommen aus der Sicherung. Konten, Owner und Members bleiben, wie sie heute sind. Die Kennung der Welt steht im Container-Log unter **Server worlds** neben ihrem Namen.
+
+Trage in den ersten Zeilen Sicherung und Kennung ein:
+
+```sh
+cd /srv/builderr
+BACKUP="2026-12-25T02-00-00.000Z-kennung"
+WORLD="kennung-der-welt"
+ALT="vorher-$(date +%F-%H%M%S)"
+
+sudo test -f "backups/$BACKUP/worlds/$WORLD/world.sqlite" \
+  && sudo mkdir "$ALT" \
+  && sudo mv "data/worlds/$WORLD" "$ALT/" \
+  && sudo cp -a "backups/$BACKUP/worlds/$WORLD" "data/worlds/$WORLD" \
+  && sudo chown -R 1000:1000 "data/worlds/$WORLD" \
+  && echo "Fertig. Der vorherige Stand liegt in $ALT"
+```
+
+Erscheint **Fertig**, wähle in Portainer **Start** und prüfe die Welt in Builderr. Ohne diese Zeile stimmt der Name der Sicherung oder die Kennung nicht.
+
+Hat der Server die Welt schon endgültig entfernt, kennt er sie nicht mehr, und dieser Weg geht nicht. Steckt sie noch in einer Sicherung, kopiere ihren Ordner aus `backups/<Sicherung>/worlds/` auf deinen Rechner. Öffne ihn in Builderr mit **Open world folder** und lade die Welt über **Upload to server…** neu hoch. Members fügst du danach neu hinzu.
+
+### Den ganzen Server zurückspielen
+
+Alle Welten, Konten, Rechte und Members kommen aus der Sicherung. Es gelten auch wieder die Passwörter von damals. **Ein Konto, das du seitdem deaktiviert hast, ist wieder aktiv, und ein seitdem entzogener Zugriff gilt wieder.** Prüfe beides nach dem Start in den Server Settings. Konten und Welten, die erst nach der Sicherung entstanden sind, fehlen.
+
+```sh
+cd /srv/builderr
+BACKUP="2026-12-25T02-00-00.000Z-kennung"
+ALT="vorher-$(date +%F-%H%M%S)"
+
+sudo test -f "backups/$BACKUP/server.sqlite" \
+  && sudo mv data "$ALT" \
+  && sudo cp -a "backups/$BACKUP" data \
+  && { sudo test ! -d "$ALT/views" || sudo cp -a "$ALT/views" data/views; } \
+  && sudo chown -R 1000:1000 data \
+  && echo "Fertig. Der vorherige Stand liegt in $ALT"
+```
+
+Erscheint **Fertig**, wähle in Portainer **Start**. Beim ersten Start legt der Server von selbst noch eine Sicherung an. Die Anordnung in Network, Family Tree und Structure steht nicht in den Sicherungen, deshalb übernehmen die Befehle sie aus dem bisherigen Stand.
+
+Nach dem Zurückspielen schreibt auch der World Mirror den älteren Stand auf GitHub.
 
 ## Passwort zurücksetzen
 
@@ -39,7 +98,7 @@ Der Server schreibt ausgewählte Welten als Markdown auf GitHub. **Verwende ein 
 1. Klicke auf GitHub oben rechts auf **+ → New repository**. Wähle den Besitzer, gib als **Repository name** etwa `worldbuilding-stand-test` ein und wähle **Private**. Lass README, .gitignore und Lizenz aus. Klicke auf **Create repository**.
 2. Öffne dein Profilbild → **Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token**. Vergib einen Namen, etwa `Builderr Test`. Wähle unter **Expiration** den Wert **No expiration** und unter **Resource owner** den Besitzer des Repos. Wähle bei **Repository access → Only select repositories** ausschließlich das neue Repo. Klicke auf **Permissions → Add permissions → Repository → Contents** und stelle **Read and write** ein. Lass die übrigen Rechte unverändert. Klicke auf **Generate token**, bestätige und kopiere den Token. Gib ihn keiner KI.
 3. Öffne in Portainer **Stacks → builderr-test → Editor**. Füge unter **Environment variables → Add an environment variable** den Namen `MIRROR_TOKEN` und als Wert den kopierten Token ein. Entferne im Dienst `builderr-test` unter `environment` das Kommentarzeichen vor `MIRROR_REPO` und `MIRROR_TOKEN` wie in der [Testvorlage](docker-compose.test.yml). Ersetze `besitzer` und den Repo-Namen. Lass `${MIRROR_TOKEN}` im Editor stehen. Klicke auf **Update the stack → Update**. Bis die Kennungen eingetragen sind, bleibt der Spiegel aus.
-4. Öffne **Containers → builderr-test → Logs**. Kopiere unter **Server worlds** die ganze Kennung neben Kethra Reach. Öffne wieder **Stacks → builderr-test → Editor**. Aktiviere die Zeile `MIRROR_WORLDS` und ersetze den Beispielwert durch die Kennung. Trenne mehrere Kennungen mit Kommas. Klicke auf **Update the stack → Update**. Öffne erneut **Containers → builderr-test → Logs** und prüfe den Status **mirrored**. Bei **AI Access off** kann der Owner in Builderr über **Settings → World → General → Allow AI Access → Save changes** die Welt freigeben. Die Änderung wird automatisch beim nächsten Lauf berücksichtigt. **not listed** bedeutet, dass die Welt nicht ausgewählt oder der Spiegel aus ist.
+4. Öffne **Containers → builderr-test → Logs**. Kopiere unter **Server worlds** die ganze Kennung neben Kethra Reach. Öffne wieder **Stacks → builderr-test → Editor**. Aktiviere die Zeile `MIRROR_WORLDS` und ersetze den Beispielwert durch die Kennung. Trenne mehrere Kennungen mit Kommas. Klicke auf **Update the stack → Update**. Öffne erneut **Containers → builderr-test → Logs** und prüfe den Status **mirrored**. Bei **AI Access off** kann der Owner in Builderr über **Settings → World → General → Allow AI Access → Save changes** die Welt freigeben. Die Änderung wird automatisch beim nächsten Lauf berücksichtigt. **not listed** bedeutet, dass die Welt nicht ausgewählt oder der Spiegel aus ist. **deleted** steht bei einer gelöschten Welt. Sie verschwindet aus dem Spiegel und kommt nach dem Zurückholen wieder. In der Git-Historie bleibt sie lesbar.
 5. Öffne nach ein bis zwei Minuten das Repo auf GitHub. Beim leeren Repo legt GitHub zuerst die Datei `.builderr-mirror` in einem eigenen Commit an. Der erste Datenlauf schreibt die README und die Weltordner. Standardmäßig gilt der Standardbranch. Mit `MIRROR_BRANCH` kannst du einen anderen Branch wählen. Trage dafür den Namen schon beim ersten Start ein. Dann bleibt auf dem Standardbranch nur das Kennzeichen. Bei einem bereits eingerichteten Repo lege den neuen Branch zuerst auf GitHub über die Branch-Auswahl aus dem Spiegelbranch an. Andere Branches bleiben auf ihrem alten Stand.
 6. Folge in der README dem Link zur Welt. Prüfe bei Kethra IV die Links auf andere Einträge. Ändere einen Satz in Builderr und prüfe nach spätestens sechs Minuten den neuen Commit. Bei laufender Arbeit bündelt der Server Änderungen bis zu 30 Minuten. Ohne inhaltliche Änderung bleibt der Zeitstempel des letzten veröffentlichten Stands erhalten. Teste auch Papierkorb, Wiederherstellen und das Abschalten von **Allow AI Access**. Beim nächsten Lauf verschwindet dann der ganze Weltordner.
 7. Wiederhole die Schritte für **builderr** mit dem [Hauptstack](docker-compose.yml), einem eigenen privaten Repo wie `worldbuilding-stand`, einem neuen Token und den Kennungen aus dessen Log. Teile niemals Repo oder Token zwischen Test und Produktion.
@@ -61,7 +120,7 @@ Teste mit „Lies im Repo worldbuilding-stand die README und nenne mir die Prese
 | 401/403/404 | Prüfe Besitzer, Repo, Token und Contents-Schreibrecht. Ersetze einen ungültigen Token in Portainer. |
 | Target is not a World Mirror | Prüfe Repo und Branch. Wähle ein neues leeres Repo oder einen Spiegel mit Kennzeichen. Füge das Kennzeichen niemals von Hand in ein fremdes Repo ein. |
 | World Mirror failed | Prüfe die Welt mit der angegebenen Kennung und die Serverversion. Kann der Server eine Welt nicht lesen, bleibt ihr zuletzt veröffentlichter Stand erhalten. Andere Welten werden weiter aktualisiert. |
-| unknown world | Kopiere die Kennung erneut aus dem Log dieses Servers. |
+| unknown world | Kopiere die Kennung erneut aus dem Log dieses Servers. Wurde die Welt nach 30 Tagen endgültig entfernt, nimm ihre Kennung aus `MIRROR_WORLDS`. |
 | GitHub unreachable / rate limit | Prüfe Netz und DNS oder warte auf das nächste GitHub-Zeitfenster. |
 | branch changed again | Prüfe, ob ein zweiter Server oder eine andere Person auf denselben Branch schreibt. |
 

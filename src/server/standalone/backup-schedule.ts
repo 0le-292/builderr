@@ -1,4 +1,4 @@
-import { backupServer, type BackupOptions } from './backup';
+import type { Backups } from './backup';
 
 function parseField(field: string, min: number, max: number): Set<number> {
   const values = new Set<number>();
@@ -41,20 +41,21 @@ export function parseBackupSchedule(expression: string): (date: Date) => boolean
   };
 }
 
-export function scheduleBackups(options: BackupOptions, matches: (date: Date) => boolean): () => Promise<void> {
+export function scheduleBackups(backups: Backups, matches: (date: Date) => boolean): () => Promise<void> {
   let lastMinute: number | undefined;
-  let active: Promise<void> | undefined;
+  let due = false;
   const timer = setInterval(() => {
     const now = new Date();
     const minute = Math.floor(now.getTime() / 60_000);
-    if (active || minute === lastMinute || !matches(now)) return;
-    lastMinute = minute;
-    active = backupServer(options, now)
-      .then(() => undefined, () => undefined)
-      .finally(() => { active = undefined; });
+    if (minute !== lastMinute && matches(now)) {
+      lastMinute = minute;
+      due = true;
+    }
+    // While another backup runs, a due one waits instead of being left out.
+    if (due && backups.start(false)) due = false;
   }, 1000);
   return async () => {
     clearInterval(timer);
-    await active;
+    await backups.idle();
   };
 }

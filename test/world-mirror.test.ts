@@ -343,3 +343,36 @@ it('leaves World files it does not mirror untouched, and brings a mirrored one u
   expect(version()).toBe(MIGRATIONS.length);
   expect([...git.files.values()].some(file => file.includes('canon_status: "canon"'))).toBe(true);
 });
+
+it('drops a Deleted World with the next run and brings it back once it is restored (M13)', async () => {
+  const git = github();
+  const { dir } = kethra();
+  const lines: string[] = [];
+  const setDeleted = (at: string | null) => {
+    const db = openServerDb(join(dir, 'server.sqlite'));
+    try { db.prepare('UPDATE world SET deleted_at = ?').run(at); } finally { db.close(); }
+  };
+  const has = (part: string) => [...git.files.keys()].some(p => p.includes(part));
+  vi.useFakeTimers();
+  const stop = scheduleMirror(dir, env, line => lines.push(line), git.request);
+  try {
+    await vi.advanceTimersByTimeAsync(0);
+    expect(has('kethra-iv--')).toBe(true);
+    setDeleted('2026-12-25T12:00:00.000Z');
+    await vi.advanceTimersByTimeAsync(7 * 60000);
+    expect(git.files.size).toBe(2);
+    expect(git.messages.at(-1)).toContain('Kethra Reach: 0 changed, 0 added, 72 removed');
+    setDeleted(null);
+    await vi.advanceTimersByTimeAsync(7 * 60000);
+    expect(has('kethra-iv--')).toBe(true);
+  } finally {
+    await stop();
+    vi.useRealTimers();
+  }
+  setDeleted('2026-12-25T12:00:00.000Z');
+  lines.length = 0;
+  await scheduleMirror(dir, env, line => lines.push(line), git.request)();
+  expect(lines.join(' ')).toContain('Kethra Reach · ' + id + ' · deleted');
+  expect(lines.join(' ')).not.toContain('unknown world');
+  expect(git.files.size).toBe(2);
+});

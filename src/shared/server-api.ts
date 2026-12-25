@@ -51,6 +51,26 @@ export interface ServerSettings {
   registrationOpen: boolean;
 }
 
+/** A finished backup in the backup folder. */
+export interface ServerBackup {
+  id: string;
+  /** When it was started. */
+  createdAt: string;
+  /** Made with "Back up now", not by the schedule or before an update. */
+  manual: boolean;
+  /** Bytes. */
+  size: number;
+}
+
+export interface ServerBackups {
+  running: boolean;
+  lastSuccess: string | null;
+  /** The last backup failed if this is later than `lastSuccess`. */
+  lastFailure: string | null;
+  /** Newest first. */
+  backups: ServerBackup[];
+}
+
 /** World Access: 'write' is "Can edit", 'read' is "Can read". */
 export const WORLD_ACCESS = ['write', 'read'] as const;
 export type WorldAccess = (typeof WORLD_ACCESS)[number];
@@ -70,6 +90,33 @@ export interface ServerWorld {
   canManageMembers: boolean;
   /** What the signed-in Account may do; always 'write' for the Owner and a Server Admin. */
   access: WorldAccess;
+}
+
+/** How long a Deleted World can be restored. */
+export const DELETED_WORLD_DAYS = 30;
+
+/** A World as Server Admins see it in the Server Settings. */
+export interface ManagedWorld {
+  id: string;
+  /** The id if the World file cannot be read. */
+  name: string;
+  owner: AccountRef;
+  /** Bytes of the whole folder, with images. */
+  size: number;
+  /** Null if the World file cannot be read. */
+  lastEditedAt: string | null;
+}
+
+/** A Deleted World, for whoever can restore it: its Owner and Server Admins. */
+export interface DeletedWorld extends Omit<ManagedWorld, 'lastEditedAt'> {
+  deletedAt: string;
+  /** Days begun until the server removes it for good. 0: with its next daily run. */
+  daysLeft: number;
+}
+
+export interface ManagedWorlds {
+  worlds: ManagedWorld[];
+  deleted: DeletedWorld[];
 }
 
 export interface WorldMember extends AccountRef {

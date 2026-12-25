@@ -10,7 +10,7 @@ import { resolve } from 'node:path';
 import type { AppState, CreateWorldInput, RecentWorld, WorldInfo } from '../shared/api';
 import { APPEARANCE_TOGGLES, DISCARDED_LIST_MODES, LINK_SUGGESTION_STYLES, storedAccent, type AppearancePreferences } from '../shared/accent-colors';
 import { THEMES } from '../shared/design.generated';
-import { UUID_PATTERN } from '../shared/server-api';
+import { UUID_PATTERN, type DeletedWorld, type ServerWorld } from '../shared/server-api';
 import { checkAuthorName } from '../shared/validation';
 import { AiAccess } from './ai-access';
 import { AppSettingsStore, asLayout, dashboardPreferences, validAiAccess } from './app-settings';
@@ -238,6 +238,16 @@ export function createApp(options: ServerOptions) {
     const query = new URLSearchParams({ q: c.req.query('q') ?? '' });
     if (c.req.query('for') === 'upload') query.set('for', 'upload');
     return c.json(await servers.json(server.address, `/api/accounts?${query}`, 'GET', undefined, token));
+  });
+  app.get('/api/servers/:server/deleted-worlds', async (c) => {
+    const { server, token } = servers.session(c.req.param('server'));
+    return c.json(await servers.json<DeletedWorld[]>(server.address, '/api/deleted-worlds', 'GET', undefined, token));
+  });
+  app.post('/api/servers/:server/deleted-worlds/:id/restore', async (c) => {
+    const { server, token } = servers.session(c.req.param('server'));
+    const id = c.req.param('id');
+    if (!UUID_PATTERN.test(id)) return fail(c, 'world_not_found', 404);
+    return c.json(await servers.json<ServerWorld>(server.address, `/api/deleted-worlds/${id}/restore`, 'POST', undefined, token));
   });
   app.post('/api/servers/:server/worlds', async (c) => {
     const b = await readJson(c);

@@ -1,6 +1,7 @@
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { backupServer, isRegularFile, serverWorldFolders, type BackupOptions } from './backup';
+import { now } from '../change-log';
+import { backupServer, isRegularFile, rememberFailure, serverWorldFolders, type BackupOptions } from './backup';
 import { SERVER_DB_FILE_NAME } from './db';
 import { WORLDS_DIR_NAME } from './worlds';
 
@@ -16,7 +17,12 @@ export async function prepareServerData(options: BackupOptions, version: string)
   if (previous === version) return;
   if (previous !== undefined || await isRegularFile(join(dataDir, SERVER_DB_FILE_NAME))
     || (await serverWorldFolders(dataDir)).length > 0) {
-    await backupServer(options);
+    try {
+      await backupServer(options);
+    } catch (error) {
+      await rememberFailure(dataDir, now());
+      throw error;
+    }
   }
   // Record the protected version before opening any database. The same
   // version can retry without replacing the snapshot of the old data.
