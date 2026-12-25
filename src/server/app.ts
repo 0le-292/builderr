@@ -227,7 +227,7 @@ export function createApp(options: ServerOptions) {
       ? c.json(await servers.changePassword(c.req.param('server'), { currentPassword: b.currentPassword, newPassword: b.newPassword }))
       : fail(c, 'invalid_input');
   });
-  app.on(['GET', 'POST', 'PUT', 'PATCH', 'DELETE'], '/api/servers/:server/settings/*', async (c) => {
+  app.on(['GET', 'POST', 'PATCH'], '/api/servers/:server/settings/*', async (c) => {
     const suffix = c.req.path.slice(`/api/servers/${c.req.param('server')}/settings`.length);
     const body = c.req.method === 'GET' ? undefined : await readJson(c) ?? undefined;
     const answer = await servers.serverSettings(c.req.param('server'), c.req.method, suffix, body);

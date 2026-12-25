@@ -175,8 +175,10 @@ Danach Codex-Review, Abschluss-Review durch Claude, Mac-Check, dann alles **in e
 - „Deaktiviert“ statt „gesperrt“: Gesperrt sind im Glossar Einträge mit **Edit Lock**.
 - Grundlage: Idee #189, wird beim Abschluss von M13 geschlossen.
 - **Beim Bau von M13.1 ergänzt:**
-  - Ein Server Admin darf immer Welten anlegen, auch wenn „Can create worlds“ bei ihm aus ist. Die Einstellung gilt wieder, sobald er kein Server Admin mehr ist.
+  - Ein Server Admin darf immer Welten anlegen, auch wenn „Can create worlds“ bei ihm aus ist. Die Einstellung gilt wieder, sobald er kein Server Admin mehr ist. In den Server Settings steht deshalb die Einstellung selbst.
   - Ein neues Passwort muss sich vom bisherigen unterscheiden. Sonst ließe sich das zurückgesetzte, das der Server Admin kennt, einfach behalten.
-  - Endet eine Anmeldung (Reset, Passwortwechsel, Deaktivieren), endet auch die Live Connection. Der Reset über die Konsole wirkt darauf nach höchstens 10 Sekunden, auf alle anderen Anfragen sofort.
+  - Endet eine Anmeldung (Abmelden, Reset, Passwortwechsel, Deaktivieren), endet auch die Live Connection. Der Reset über die Konsole wirkt darauf nach höchstens 10 Sekunden, auf alle anderen Anfragen sofort.
   - Deaktivierte Members bleiben in „Members…“ sichtbar und als deaktiviert erkennbar. Neu hinzufügen lassen sie sich nicht.
   - Wird „Can create worlds“ während eines Uploads entzogen, bricht er ab und die Welt auf dem Rechner bleibt bearbeitbar.
+  - Rechte werden direkt vor dem Schreiben noch einmal geprüft, nicht nur beim Eintreffen der Anfrage. Sonst könnte eine offen gehaltene Anfrage den Entzug überleben.
+  - Wer eine Welt nur liest, kommt nicht in ihre Author List. Erst ein eigener Favorite trägt ihn ein, weil dieser auf sie verweist.

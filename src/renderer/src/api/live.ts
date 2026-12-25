@@ -75,6 +75,7 @@ export function startLive(worldId: string, serverAddress: string): () => void {
     } else if (event.type === 'changed') {
       for (const listener of changeListeners) listener(event);
     }
+    // 'access' and 'ended' (M13) are answered by the interface from #261 on.
   };
 
   const connect = async () => {

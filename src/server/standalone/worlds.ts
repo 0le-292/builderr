@@ -17,7 +17,13 @@ interface WorldRow {
   id: string;
   folder: string;
   owner_id: string;
+  deleted_at: string | null;
 }
+
+const COLUMNS = 'id, folder, owner_id, deleted_at';
+
+/** The part of an Account that decides what it may do in a World. */
+type Identity = Pick<Account, 'id' | 'isServerAdmin'>;
 
 export class ServerWorlds {
   constructor(
@@ -42,7 +48,7 @@ export class ServerWorlds {
   /** Asks the server database again: an upload takes long enough for the right to be taken away meanwhile. */
   requireCreator(accountId: string): void {
     const account = this.accounts.managed(accountId);
-    if (!account.canCreateWorlds || account.deactivatedAt) throw new WorldError('forbidden');
+    if (!(account.isServerAdmin || account.canCreateWorlds) || account.deactivatedAt) throw new WorldError('forbidden');
   }
 
   wasUploaded(id: string, account: Account): boolean {
@@ -67,7 +73,7 @@ export class ServerWorlds {
     }
   }
 
-  /** Worlds the Account owns or is a Member of; the Server Admin gets all. */
+  /** Worlds the Account owns or is a Member of; a Server Admin gets all. */
   list(account: Account): ServerWorld[] {
     const list: ServerWorld[] = [];
     for (const row of this.rows()) {
@@ -96,15 +102,14 @@ export class ServerWorlds {
   }
 
   /** What the Account may do in the World, or null if it does not exist for it. */
-  access(worldId: string, account: Account): WorldAccess | null {
+  access(worldId: string, account: Identity): WorldAccess | null {
     const row = this.row(worldId);
     return row ? this.accessTo(row, account) : null;
   }
 
   /** An Account that owns Worlds cannot be deactivated: nobody but Server Admins could manage them. */
   requireOwnsNone(accountId: string): void {
-    const rows = this.db.prepare('SELECT id, folder, owner_id FROM world WHERE owner_id = ? AND deleted_at IS NULL')
-      .all(accountId) as unknown as WorldRow[];
+    const rows = this.rows().filter((row) => row.owner_id === accountId && !row.deleted_at);
     if (rows.length === 0) return;
     const worlds = rows.map((row) => {
       // A damaged World file still counts, only without its name.
@@ -118,7 +123,7 @@ export class ServerWorlds {
     throw new WorldError('account_owns_worlds', { worlds: worlds.sort((a, b) => a.name.localeCompare(b.name)) });
   }
 
-  /** Only the Owner and the Server Admin see and change who is a Member. */
+  /** Only the Owner and a Server Admin see and change who is a Member. */
   members(worldId: string, account: Account): WorldMembers {
     const row = this.managedRow(worldId, account);
     const members = this.db.prepare(`SELECT account.id, account.writer_name, account.deactivated_at, member.role
@@ -166,11 +171,11 @@ export class ServerWorlds {
     }
   }
 
-  private mayManage(row: WorldRow, account: Account): boolean {
+  private mayManage(row: WorldRow, account: Identity): boolean {
     return account.isServerAdmin || row.owner_id === account.id;
   }
 
-  private accessTo(row: WorldRow, account: Account): WorldAccess | null {
+  private accessTo(row: WorldRow, account: Identity): WorldAccess | null {
     if (this.mayManage(row, account)) return 'write';
     const member = this.db.prepare('SELECT role FROM member WHERE world_id = ? AND account_id = ?').get(row.id, account.id) as
       | { role: WorldAccess } | undefined;
@@ -195,11 +200,11 @@ export class ServerWorlds {
   }
 
   private row(worldId: string): WorldRow | undefined {
-    return this.db.prepare('SELECT id, folder, owner_id FROM world WHERE id = ?').get(worldId) as WorldRow | undefined;
+    return this.db.prepare(`SELECT ${COLUMNS} FROM world WHERE id = ?`).get(worldId) as WorldRow | undefined;
   }
 
   private rows(): WorldRow[] {
-    return this.db.prepare('SELECT id, folder, owner_id FROM world').all() as unknown as WorldRow[];
+    return this.db.prepare(`SELECT ${COLUMNS} FROM world`).all() as unknown as WorldRow[];
   }
 
   private open(row: WorldRow): void {

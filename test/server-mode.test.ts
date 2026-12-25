@@ -538,6 +538,17 @@ describe('Server Mode when something goes wrong', () => {
       expect(await upload()).toContain('event: failed\ndata: forbidden');
       expect((await local.call('POST', `${local.base}/entries`, { typeId: 'note', name: 'Still mine' })).status).toBe(201);
 
+      // An earlier try never got an answer, so the World waits as moved. Now the server says no.
+      allow(true);
+      vi.unstubAllGlobals();
+      interceptFetch(/\/finish$/, () => Promise.reject(new Error('connection lost')));
+      expect(await upload()).toContain('event: failed\ndata: server_unreachable');
+      vi.unstubAllGlobals();
+      expect((await local.call('POST', `${local.base}/entries`, { typeId: 'note', name: 'Waiting' })).status).toBe(403);
+      allow(false);
+      expect(await upload()).toContain('event: failed\ndata: forbidden');
+      expect((await local.call('POST', `${local.base}/entries`, { typeId: 'note', name: 'Mine again' })).status).toBe(201);
+
       // Signed out at the same moment.
       allow(true);
       vi.unstubAllGlobals();

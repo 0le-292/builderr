@@ -34,6 +34,8 @@ export interface Account extends AccountRef {
 
 /** An Account as Server Admins see it in the Server Settings. */
 export interface ManagedAccount extends Account {
+  /** The setting itself. A Server Admin may create Worlds even while it is off. */
+  canCreateWorlds: boolean;
   /** Set for a Deactivated Account. */
   deactivatedAt: string | null;
 }
@@ -64,7 +66,7 @@ export interface ServerWorld {
   id: string;
   name: string;
   owner: AccountRef;
-  /** True for the Owner and the Server Admin. */
+  /** True for the Owner and a Server Admin. */
   canManageMembers: boolean;
   /** What the signed-in Account may do; always 'write' for the Owner and a Server Admin. */
   access: WorldAccess;

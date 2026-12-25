@@ -1,6 +1,6 @@
 # Roadmap
 
-Stand: 2026-12-25 (M1 bis M12 abgeschlossen, M13 Server-Verwaltung geplant). Seit 07.12.2026 im öffentlichen Repo `0le-292/builderr`; Issue-/PR-Nummern bis #97 in älteren Zeilen meinen das private Archiv `0le-292/worldbuilding`. Begriffe siehe [GLOSSARY.md](../GLOSSARY.md), Grundsatzentscheidungen siehe [docs/adr/](adr/).
+Stand: 2026-12-25 (M1 bis M12 abgeschlossen, M13 Server-Verwaltung in Arbeit). Seit 07.12.2026 im öffentlichen Repo `0le-292/builderr`; Issue-/PR-Nummern bis #97 in älteren Zeilen meinen das private Archiv `0le-292/worldbuilding`. Begriffe siehe [GLOSSARY.md](../GLOSSARY.md), Grundsatzentscheidungen siehe [docs/adr/](adr/).
 
 ## Aktueller Stand
 

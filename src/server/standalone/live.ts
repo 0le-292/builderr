@@ -36,7 +36,9 @@ export class LiveHub {
   private readonly locks = new Map<string, Map<string, LockHolder>>();
   private readonly listeners = new Set<Listener>();
   private readonly sweeper: ReturnType<typeof setInterval> | undefined;
-  private standing: StandingOf = () => 'write';
+  private standing: StandingOf = () => {
+    throw new Error('Nobody told the live connections where to look up rights');
+  };
 
   constructor(private readonly now: () => number = Date.now, sweepEveryMs: number | null = 10_000) {
     if (sweepEveryMs !== null) {

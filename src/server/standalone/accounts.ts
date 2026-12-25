@@ -36,7 +36,11 @@ const toAccount = (row: AccountRow): Account => ({
   mustChangePassword: row.must_change_password === 1,
 });
 
-const toManaged = (row: AccountRow): ManagedAccount => ({ ...toAccount(row), deactivatedAt: row.deactivated_at });
+const toManaged = (row: AccountRow): ManagedAccount => ({
+  ...toAccount(row),
+  canCreateWorlds: row.can_create_worlds === 1,
+  deactivatedAt: row.deactivated_at,
+});
 
 const checkPassword = (password: string): ErrorCode | null =>
   password.length < LIMITS.passwordMinLength ? 'password_too_short'
@@ -86,7 +90,7 @@ export class Accounts {
       const id = randomUUID();
       this.db.prepare('INSERT INTO account (id, writer_name, email, password_hash, is_server_admin, created_at) VALUES (?, ?, ?, ?, ?, ?)')
         .run(id, writerName, email, hash, first ? 1 : 0, now());
-      return this.startSession(this.managed(id));
+      return this.startSession(id);
     });
   }
 
@@ -99,10 +103,9 @@ export class Accounts {
     const matches = await verifyPassword(password, row?.password_hash ?? await this.unusedHash);
     // The password may have been reset while this one was being checked.
     if (!row || !matches || !this.stillHas(row.id, row.password_hash)) throw new WorldError('login_failed');
-    const account = this.managed(row.id);
     // Only with the right password: anyone else must not learn which Accounts exist.
-    if (account.deactivatedAt) throw new WorldError('account_deactivated');
-    return this.startSession(account);
+    if (this.managed(row.id).deactivatedAt) throw new WorldError('account_deactivated');
+    return this.startSession(row.id);
   }
 
   /** The Account's own new password. Ends all its sign-ins except this one. */
@@ -166,9 +169,7 @@ export class Accounts {
 
   /** Throws account_not_found. */
   managed(id: string): ManagedAccount {
-    const row = this.db.prepare(`SELECT ${COLUMNS} FROM account WHERE id = ?`).get(id) as AccountRow | undefined;
-    if (!row) throw new WorldError('account_not_found');
-    return toManaged(row);
+    return toManaged(this.row(id));
   }
 
   allManaged(): ManagedAccount[] {
@@ -231,6 +232,12 @@ export class Accounts {
     return { ...account, writerName: name };
   }
 
+  private row(id: string): AccountRow {
+    const row = this.db.prepare(`SELECT ${COLUMNS} FROM account WHERE id = ?`).get(id) as AccountRow | undefined;
+    if (!row) throw new WorldError('account_not_found');
+    return row;
+  }
+
   private stillHas(id: string, passwordHash: string): boolean {
     return !!this.db.prepare('SELECT 1 FROM account WHERE id = ? AND password_hash = ?').get(id, passwordHash);
   }
@@ -239,9 +246,9 @@ export class Accounts {
     this.db.prepare('DELETE FROM session WHERE account_id = ?').run(id);
   }
 
-  private startSession({ deactivatedAt: _, ...account }: ManagedAccount): SignInResult {
+  private startSession(id: string): SignInResult {
     const token = randomBytes(32).toString('base64url');
-    this.db.prepare('INSERT INTO session (token_hash, account_id, created_at) VALUES (?, ?, ?)').run(tokenHash(token), account.id, now());
-    return { token, account };
+    this.db.prepare('INSERT INTO session (token_hash, account_id, created_at) VALUES (?, ?, ?)').run(tokenHash(token), id, now());
+    return { token, account: toAccount(this.row(id)) };
   }
 }

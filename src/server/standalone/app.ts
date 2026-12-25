@@ -8,15 +8,15 @@ import { join } from 'node:path';
 import type { WorldInfo } from '../../shared/api';
 import {
   INTERFACE_VERSION, UUID_PATTERN, WORLD_ACCESS,
-  type Account, type ManagedAccountPatch, type ServerInfo, type ServerSettings,
+  type Account, type ManagedAccountPatch, type ServerInfo, type ServerSettings, type WorldAccess,
 } from '../../shared/server-api';
 import { accountWritingAuthor } from '../author-list';
 import { asUpdateInput, fail, onError, readJson } from '../http';
 import { viewStores, worldContentRoutes } from '../world-routes';
-import { WorldStore } from '../world-store';
+import { WorldError, WorldStore } from '../world-store';
 import { Accounts } from './accounts';
 import { LiveHub } from './live';
-import { holderOf, liveRoutes, suffixOf } from './live-routes';
+import { holderOf, isReading, liveRoutes, suffixOf } from './live-routes';
 import { openServerDb, SERVER_DB_FILE_NAME } from './db';
 import { transferRoutes } from './transfers';
 import { ServerWorlds, WORLDS_DIR_NAME } from './worlds';
@@ -56,8 +56,8 @@ export function createServerApp(options: ServerAppOptions) {
   app.onError(onError);
 
   live.watchStanding((worldId, accountId, token) => {
-    const { deactivatedAt, ...account } = accounts.managed(accountId);
-    if (deactivatedAt) return 'account_deactivated';
+    const account = accounts.managed(accountId);
+    if (account.deactivatedAt) return 'account_deactivated';
     if (account.mustChangePassword || (token !== undefined && !accounts.bySession(token))) return 'signed_out';
     return serverWorlds.access(worldId, account) ?? 'access_removed';
   });
@@ -90,28 +90,47 @@ export function createServerApp(options: ServerAppOptions) {
   });
 
   // --- Everything below needs a sign-in ------------------------------------------
-  app.use('/api/*', async (c, next) => {
-    const token = /^Bearer (.+)$/.exec(c.req.header('authorization') ?? '')?.[1];
-    const account = token ? accounts.bySession(token) : null;
-    if (!account) return fail(c, 'unauthorized', 401);
-    c.set('account', account);
-    c.set('token', token!);
+  // The three checks look everything up again on each call. A body can take as long as its sender
+  // likes, and rights may change meanwhile: whoever waits for one asks again before changing anything.
+  const requireAccount = (c: Context<Env>): Account => {
+    const account = accounts.bySession(c.get('token'));
+    if (!account) throw new WorldError('unauthorized');
     if (account.mustChangePassword && !OPEN_BEFORE_PASSWORD_CHANGE.has(`${c.req.method} ${c.req.path}`)) {
-      return fail(c, 'password_change_required', 403);
+      throw new WorldError('password_change_required');
     }
+    c.set('account', account);
+    return account;
+  };
+  const requireServerAdmin = (c: Context<Env>): void => {
+    if (!requireAccount(c).isServerAdmin) throw new WorldError('forbidden');
+  };
+  const requireWorldAccess = (c: Context<Env>): { account: Account; access: WorldAccess } => {
+    const account = requireAccount(c);
+    const access = serverWorlds.openFor(c.req.param('id')!, account);
+    const suffix = suffixOf(c);
+    if (access === 'read' && (isReading(c) ? suffix === '/download' : !OPEN_TO_READERS.test(`${c.req.method} ${suffix}`))) {
+      throw new WorldError('forbidden');
+    }
+    return { account, access };
+  };
+
+  app.use('/api/*', async (c, next) => {
+    c.set('token', /^Bearer (.+)$/.exec(c.req.header('authorization') ?? '')?.[1] ?? '');
+    requireAccount(c);
     await next();
   });
 
   app.get('/api/account', (c) => c.json(c.get('account')));
   app.delete('/api/sessions/current', (c) => {
     accounts.signOut(c.get('token'));
+    live.recheck();
     return c.body(null, 204);
   });
 
   app.patch('/api/account', async (c) => {
     const input = await readStrings(c, ['writerName']);
     if (!input) return fail(c, 'invalid_input');
-    const account = accounts.rename(c.get('account'), input.writerName);
+    const account = accounts.rename(requireAccount(c), input.writerName);
     serverWorlds.refreshWriterNames();
     live.accountRenamed(account);
     return c.json(account);
@@ -127,7 +146,7 @@ export function createServerApp(options: ServerAppOptions) {
 
   // --- Server Settings, for Server Admins ------------------------------------------
   app.use('/api/server-settings/*', async (c, next) => {
-    if (!c.get('account').isServerAdmin) return fail(c, 'forbidden', 403);
+    requireServerAdmin(c);
     await next();
   });
   const settings = (): ServerSettings => ({ registrationOpen: accounts.registrationOpen() });
@@ -135,6 +154,7 @@ export function createServerApp(options: ServerAppOptions) {
   app.patch('/api/server-settings', async (c) => {
     const body = await readJson(c);
     if (typeof body?.registrationOpen !== 'boolean') return fail(c, 'invalid_input');
+    requireServerAdmin(c);
     accounts.setRegistrationOpen(body.registrationOpen);
     return c.json(settings());
   });
@@ -142,6 +162,7 @@ export function createServerApp(options: ServerAppOptions) {
   app.patch('/api/server-settings/accounts/:accountId', async (c) => {
     const patch = asAccountPatch(await readJson(c));
     if (!patch) return fail(c, 'invalid_input');
+    requireServerAdmin(c);
     const id = c.req.param('accountId');
     if (patch.deactivated) serverWorlds.requireOwnsNone(id);
     const account = accounts.update(id, patch);
@@ -163,32 +184,29 @@ export function createServerApp(options: ServerAppOptions) {
   app.post('/api/worlds', async (c) => {
     const input = await readStrings(c, ['name', 'eraSuffix', 'present']);
     if (!input) return fail(c, 'invalid_input');
-    return c.json(withoutPath(serverWorlds.create(c.get('account'), input)), 201);
+    return c.json(withoutPath(serverWorlds.create(requireAccount(c), input)), 201);
   });
 
   // Every request about one World passes here first (this also matches /api/worlds/:id itself).
   app.use('/api/worlds/:id/*', async (c, next) => {
-    const worldId = c.req.param('id');
-    const account = c.get('account');
-    const access = serverWorlds.openFor(worldId, account);
-    const reading = c.req.method === 'GET' || c.req.method === 'HEAD';
-    const suffix = suffixOf(c);
-    if (access === 'read' && (reading ? suffix === '/download' : !OPEN_TO_READERS.test(`${c.req.method} ${suffix}`))) {
-      return fail(c, 'forbidden', 403);
-    }
+    const { account, access } = requireWorldAccess(c);
     // A change is stored under the Account's id, which the World's Author List has to know.
-    if (!reading) accountWritingAuthor(account).register(worlds.db(worldId));
+    // From someone who only reads, that is just a Favorite.
+    if (!isReading(c) && (access === 'write' || suffixOf(c).endsWith('/favorite'))) {
+      accountWritingAuthor(account).register(worlds.db(c.req.param('id')));
+    }
     await next();
   });
   // Edit Locks and the live connection (M6.5) wrap every World route below.
-  app.route('/', liveRoutes(live, worlds));
+  app.route('/', liveRoutes(live, worlds, requireWorldAccess));
 
   app.get('/api/worlds/:id', (c) => c.json(withoutPath(worlds.info(c.req.param('id')))));
   app.patch('/api/worlds/:id', async (c) => {
     const patch = asUpdateInput(await readJson(c));
     if (!patch) return fail(c, 'invalid_input');
-    if (patch.allowAiAccess !== undefined) serverWorlds.requireManager(c.req.param('id'), c.get('account'));
-    return c.json(withoutPath(worlds.update(c.req.param('id'), patch, c.get('account').id)));
+    const { account } = requireWorldAccess(c);
+    if (patch.allowAiAccess !== undefined) serverWorlds.requireManager(c.req.param('id'), account);
+    return c.json(withoutPath(worlds.update(c.req.param('id'), patch, account.id)));
   });
 
   app.get('/api/worlds/:id/members', (c) => c.json(serverWorlds.members(c.req.param('id'), c.get('account'))));
@@ -197,7 +215,7 @@ export function createServerApp(options: ServerAppOptions) {
     const body = await c.req.text() ? await readJson(c) : {};
     const access = WORLD_ACCESS.find((value) => value === body?.access);
     if (!body || (body.access !== undefined && !access)) return fail(c, 'invalid_input');
-    const members = serverWorlds.setMember(c.req.param('id'), c.get('account'), c.req.param('accountId'), access);
+    const members = serverWorlds.setMember(c.req.param('id'), requireWorldAccess(c).account, c.req.param('accountId'), access);
     live.recheck();
     return c.json(members);
   });
@@ -213,7 +231,8 @@ export function createServerApp(options: ServerAppOptions) {
   const accountOf = (c: Context) => c.get('account') as Account;
   app.route('/', worldContentRoutes({
     worlds,
-    authorId: (c) => accountOf(c).id,
+    // Asked for right before every change, so also after its body arrived.
+    authorId: (c) => requireWorldAccess(c).account.id,
     familySession: (c) => ({ hub: live, holder: holderOf(c), worldId: c.req.param('id')! }),
     views: (c) => {
       const installation = c.req.header('x-builderr-installation') ?? '';

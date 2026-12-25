@@ -126,6 +126,17 @@ describe('World Access "Can read"', () => {
     expect((await s.tarin.call('GET', `${s.base}/download`)).status).toBe(200);
   });
 
+  it('leaves no Edit Lock and no trace in the World by looking', async () => {
+    const s = await serverWithMember();
+    for (const suffix of ['', '/image', '/map', '/text', '/lock']) {
+      for (const method of ['HEAD', 'GET']) await s.sera.call(method, `${s.base}/entries/${s.entry.id}${suffix}`);
+    }
+    await s.sera.call('POST', `${s.base}/live/ping`);
+    expect((await s.tarin.call('PATCH', `${s.base}/entries/${s.entry.id}`, { name: 'Ilya Venn' })).status).toBe(200);
+    // The Author List would ask who she is when the World is uploaded elsewhere.
+    expect(s.worlds.db(s.world.id).prepare('SELECT name FROM author_list').all()).toEqual([{ name: 'Tarin' }]);
+  });
+
   it('is set where Members are managed; new ones start with "Can edit"', async () => {
     const s = await serverWithMember('write');
     const member = `${s.base}/members/${s.sera.id}`;
@@ -151,6 +162,78 @@ describe('World Access "Can read"', () => {
   });
 });
 
+describe('a request still on its way when rights change', () => {
+  /** Starts the request; `finish` sends its body. */
+  const begin = async (s: Awaited<ReturnType<typeof serverWithMember>>, token: string, method: string, path: string, body: unknown) => {
+    let finish = () => {};
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        finish = () => {
+          controller.enqueue(new TextEncoder().encode(JSON.stringify(body)));
+          controller.close();
+        };
+      },
+    });
+    const response = s.app.request(path, {
+      method, headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` }, body: stream, duplex: 'half',
+    } as RequestInit);
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    return async () => {
+      finish();
+      const res = await response;
+      return { status: res.status, body: await res.json() };
+    };
+  };
+
+  it.each([
+    ['"Can read"', forbidden, (s) => s.tarin.call('PUT', `${s.base}/members/${s.sera.id}`, { access: 'read' })],
+    ['removed', refused(404, 'world_not_found'), (s) => s.tarin.call('DELETE', `${s.base}/members/${s.sera.id}`)],
+    ['deactivated', refused(401, 'unauthorized'), (s) => s.mara.call('PATCH', `/api/server-settings/accounts/${s.sera.id}`, { deactivated: true })],
+  ] as Array<[string, object, (s: Awaited<ReturnType<typeof serverWithMember>>) => Promise<unknown>]>)(
+    'writes nothing once its Account is %s', async (_, refusal, revoke) => {
+      const s = await serverWithMember('write');
+      const place = (await s.tarin.call('POST', `${s.base}/entries`, { typeId: 'place', name: 'Kethra IV' })).body;
+      const requests = [
+        await begin(s, s.sera.token, 'PUT', `${s.base}/entries/${s.entry.id}/text`, {
+          text: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Too late' }] }] },
+        }),
+        await begin(s, s.sera.token, 'PATCH', `${s.base}/entries/${place.id}`, { name: 'Too late' }),
+        await begin(s, s.sera.token, 'POST', `${s.base}/entries`, { typeId: 'character', name: 'Too late' }),
+        await begin(s, s.sera.token, 'POST', `${s.base}/types`, { name: 'Too late', baseType: 'note' }),
+        await begin(s, s.sera.token, 'PATCH', s.base, { name: 'Too late' }),
+        await begin(s, s.sera.token, 'POST', `${s.base}/images?name=late.png`, 'not even an image'),
+      ];
+      await revoke(s);
+      for (const finish of requests) expect(await finish()).toEqual(refusal);
+      expect((await s.tarin.call('GET', '/api/worlds')).body[0].name).toBe('Andara');
+      expect((await s.tarin.call('GET', `${s.base}/entries`)).body).toHaveLength(2);
+      // No Edit Lock came back either.
+      expect((await s.tarin.call('PATCH', `${s.base}/entries/${s.entry.id}`, { name: 'Ilya Venn' })).status).toBe(200);
+      expect((await s.tarin.call('PATCH', `${s.base}/entries/${place.id}`, { name: 'Kethra V' })).status).toBe(200);
+    });
+
+  it('does not give a former Server Admin the rights back', async () => {
+    const s = await serverWithMember();
+    const settings = `/api/server-settings/accounts/${s.sera.id}`;
+    await s.mara.call('PATCH', settings, { isServerAdmin: true });
+    const requests = [
+      await begin(s, s.sera.token, 'PATCH', settings, { isServerAdmin: true, deactivated: false }),
+      await begin(s, s.sera.token, 'PATCH', '/api/server-settings', { registrationOpen: false }),
+      await begin(s, s.sera.token, 'PUT', `${s.base}/members/${s.sera.id}`, { access: 'write' }),
+    ];
+    await s.mara.call('PATCH', settings, { isServerAdmin: false });
+    for (const finish of requests) expect(await finish()).toEqual(forbidden);
+    expect((await s.sera.call('GET', '/api/account')).body.isServerAdmin).toBe(false);
+    expect((await s.sera.call('GET', '/api/worlds')).body[0].access).toBe('read');
+
+    await s.mara.call('PATCH', settings, { isServerAdmin: true });
+    const late = await begin(s, s.sera.token, 'PATCH', settings, { deactivated: false });
+    await s.mara.call('PATCH', settings, { deactivated: true });
+    expect(await late()).toEqual(refused(401, 'unauthorized'));
+    expect((await s.anonymous('POST', '/api/sessions', { email: 'sera@kethra.example', password: 'correct horse' })).body.error.code).toBe('account_deactivated');
+  });
+});
+
 describe('"Can create worlds"', () => {
   it('covers creating and uploading, from the first chunk on', async () => {
     const s = await serverWithMember();
@@ -164,7 +247,12 @@ describe('"Can create worlds"', () => {
     expect(await s.sera.call('PUT', chunk, { any: 'bytes' })).toEqual(forbidden);
     expect(await s.sera.call('POST', `${upload}/finish`, { assignments: [] })).toEqual(forbidden);
 
-    await s.mara.call('PATCH', settings, { canCreateWorlds: true });
+    // A Server Admin may anyway; the Server Settings still show the setting itself.
+    expect((await s.mara.call('PATCH', settings, { isServerAdmin: true })).body.canCreateWorlds).toBe(false);
+    expect((await s.sera.call('GET', '/api/account')).body.canCreateWorlds).toBe(true);
+    expect((await s.sera.call('POST', '/api/worlds', NEW_WORLD)).status).toBe(201);
+
+    await s.mara.call('PATCH', settings, { isServerAdmin: false, canCreateWorlds: true });
     expect((await s.sera.call('POST', '/api/worlds', NEW_WORLD)).status).toBe(201);
   });
 });
@@ -264,6 +352,14 @@ describe('changed rights while a World is open', () => {
     await s.mara.call('POST', `/api/server-settings/accounts/${s.tarin.id}/reset-password`);
     await settle();
     expect(about(tarin.events)).toEqual([{ type: 'ended', reason: 'signed_out' }]);
+  });
+
+  it('signing out ends the live connection', async () => {
+    const s = await serverWithMember();
+    const sera = await program(s, s.sera.token);
+    await s.sera.call('DELETE', '/api/sessions/current');
+    await settle();
+    expect(about(sera.events)).toEqual([{ type: 'ended', reason: 'signed_out' }]);
   });
 
   it('a password reset from the console reaches the running server with the next sweep', async () => {

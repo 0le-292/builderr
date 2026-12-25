@@ -92,6 +92,8 @@ export class LocalTransfer {
     this.sending.add(world.id);
     return streamSSE(c, async (stream) => {
       let tmp: string | undefined;
+      /** The server said that an earlier try did not arrive. */
+      let notPublished = !previous;
       try {
         if (previous) {
           const status = await this.servers.json<{ published: boolean }>(
@@ -102,6 +104,7 @@ export class LocalTransfer {
             await stream.writeSSE({ event: 'finished', data: JSON.stringify(uploaded) });
             return;
           }
+          notPublished = true;
         }
         tmp = mkdtempSync(join(tmpdir(), 'builderr-upload-'));
         const dbPath = join(tmp, WORLD_FILE_NAME);
@@ -150,7 +153,7 @@ export class LocalTransfer {
           await this.servers.json(server.address, `/api/uploads/${id}/finish`, 'POST', { assignments }, token);
         } catch (error) {
           // A definitive rejection from the server leaves the original editable for another attempt.
-          if (!previous && error instanceof WorldError && ['transfer_invalid', 'account_not_found', ...NOT_ALLOWED].includes(error.code)) {
+          if (!previous && error instanceof WorldError && ['transfer_invalid', 'account_not_found'].includes(error.code)) {
             db.exec('DROP TABLE moved_world');
           }
           throw error;
@@ -158,6 +161,8 @@ export class LocalTransfer {
         markMoved(db, { address: server.address, worldId: id });
         await stream.writeSSE({ event: 'finished', data: JSON.stringify(uploaded) });
       } catch (error) {
+        // Without the right to upload, waiting for a retry would only keep the original read-only.
+        if (notPublished && error instanceof WorldError && NOT_ALLOWED.includes(error.code)) db.exec('DROP TABLE IF EXISTS moved_world');
         await stream.writeSSE({ event: 'failed', data: error instanceof WorldError ? error.code : 'transfer_invalid' });
       } finally {
         if (tmp) rmSync(tmp, { recursive: true, force: true });

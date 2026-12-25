@@ -19,6 +19,8 @@ export function holderOf(c: Context<Env>): LockHolder {
   return { clientId: UUID_PATTERN.test(header) ? header : `account:${account.id}`, accountId: account.id, writerName: account.writerName };
 }
 
+export const isReading = (c: Context) => c.req.method === 'GET' || c.req.method === 'HEAD';
+
 /** The part of the path after `/api/worlds/<id>`. */
 export const suffixOf = (c: Context) => c.req.path.slice(`/api/worlds/${c.req.param('id')}`.length);
 
@@ -57,7 +59,8 @@ function scopesOf(method: string, suffix: string): { scopes: LiveScope[]; entryI
   return { scopes: ['entry'], entryId: entry };
 }
 
-export function liveRoutes(live: LiveHub, worlds: WorldStore) {
+/** `requireStillAllowed`: for a handler that waited for the body. Throws if the Account may no longer do this. */
+export function liveRoutes(live: LiveHub, worlds: WorldStore, requireStillAllowed: (c: Context<Env>) => void) {
   const app = new Hono<Env>();
 
   /** Every request is a sign of life; changes take Edit Locks and are told to the others. */
@@ -67,7 +70,7 @@ export function liveRoutes(live: LiveHub, worlds: WorldStore) {
     const suffix = suffixOf(c);
     if (suffix !== '/ai-access') live.touch(worldId, holder);
     const briefly = LOCKING_BRIEFLY.exec(suffix);
-    const locking = c.req.method !== 'GET' && (briefly ?? LOCKING.exec(suffix));
+    const locking = !isReading(c) && (briefly ?? LOCKING.exec(suffix));
     if (locking) {
       const entryId = locking[1]!;
       const before = live.holder(worldId, entryId);
@@ -120,6 +123,7 @@ export function liveRoutes(live: LiveHub, worlds: WorldStore) {
     const text = checkTextDoc(body?.text);
     const base = typeof body?.base === 'string' ? body.base : null;
     if (!text) return fail(c, 'invalid_input');
+    requireStillAllowed(c);
     const holder = holderOf(c);
     const store = new EntryStore(worlds.db(id), holder.accountId);
     /** Refuses the text, but keeps it as a Revision. */
