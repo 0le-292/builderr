@@ -336,3 +336,48 @@ Ersetzt durch [stammbaum.html](stammbaum.html). Bis zur Freigabe bleibt das [urs
 | Kethra IV | Ortsbaum und Ortsübersicht freigegeben. | Das größere Bild zeigt auch die Lebensformen und die Kontrolle weiter unten. Die Verschiebung der Station ist im Text und ihre Lage bei der Present im Ortsbaum sichtbar. |
 | Port Vale | Ortsbaum und Ortsübersicht freigegeben. | Das Bild endet nach der Ortsübersicht. Es zeigt auch die frühere Kontrolle durch das Varn Protectorate, weil derselbe Zeitraum auf Kethra IV steht und laut Spec ebenfalls geerbt wird. |
 | Structure | Seitenteil freigegeben. Sind die beiden Linien zur Joint Border Authority gut zu verfolgen? | Die waagerechten Positionen und die Spur zwischen Kethran Navy und Varn Protectorate sind von Hand gesetzt. Das Zusatzbild zeigt beide Linien in der Akzentfarbe. Im Kasten steht der Existence-Zeitraum auf einer Zeile. |
+
+## M13.0 Server Settings und „Can read“
+
+Vorschläge für [#257](https://github.com/0le-292/builderr/issues/257) nach der [Spec](../specs/m13-server-verwaltung.md). Freigabe und Widerspruchs-Check durch Claude stehen aus. Die statischen Seiten teilen sich [Beispieldaten und Bausteine](m13.js) sowie [Stile](m13.css). Die Ausschnitte zeigen dieselben Ansichten fürs Handy.
+
+| Bild | Detail | Quelle | Ansicht |
+|---|---|---|---|
+| [start](m13-start.png) | [Ausschnitt](m13-start-detail.png) | [HTML](m13-start.html) | Start mit eingeklapptem „Recently deleted“ |
+| [start-open](m13-start-open.png) | [Ausschnitt](m13-start-open-detail.png) | [HTML](m13-start-open.html) | Restzeit und Wiederherstellung |
+| [start-menu](m13-start-menu.png) | [Ausschnitt](m13-start-menu-detail.png) | [HTML](m13-start-menu.html) | Menü der Serverwelt unter „My worlds“ |
+| [worlds](m13-worlds.png) | [Ausschnitt](m13-worlds-detail.png) | [HTML](m13-worlds.html) | Worlds mit offenem Menü und gelöschter Welt |
+| [delete](m13-delete.png) | [Ausschnitt](m13-delete-detail.png) | [HTML](m13-delete.html) | Löschen nach Eingabe des Namens |
+| [members](m13-members.png) | [Ausschnitt](m13-members-detail.png) | [HTML](m13-members.html) | Schreib- und Leserechte der Mitglieder |
+| [owner](m13-owner.png) | [Ausschnitt](m13-owner-detail.png) | [HTML](m13-owner.html) | Bestätigung der Übergabe |
+| [accounts](m13-accounts.png) | [Ausschnitt](m13-accounts-detail.png) | [HTML](m13-accounts.html) | Rechte, letzter Admin, Registrierung und deaktiviertes Konto |
+| [deactivate](m13-deactivate.png) | [Ausschnitt](m13-deactivate-detail.png) | [HTML](m13-deactivate.html) | Deaktivierung bestätigen |
+| [blocked](m13-blocked.png) | [Ausschnitt](m13-blocked-detail.png) | [HTML](m13-blocked.html) | Deaktivierung durch eigene Welten verhindert |
+| [sign-in](m13-sign-in.png) | [Ausschnitt](m13-sign-in-detail.png) | [HTML](m13-sign-in.html) | Anmeldung bei geschlossener Registrierung |
+| [account](m13-account.png) | [Ausschnitt](m13-account-detail.png) | [HTML](m13-account.html) | Serverkonto |
+| [change-password](m13-change-password.png) | [Ausschnitt](m13-change-password-detail.png) | [HTML](m13-change-password.html) | Eigenes Passwort ändern |
+| [reset](m13-reset.png) | [Ausschnitt](m13-reset-detail.png) | [HTML](m13-reset.html) | Zurücksetzen bestätigen |
+| [temporary](m13-temporary.png) | [Ausschnitt](m13-temporary-detail.png) | [HTML](m13-temporary.html) | Einmalige Anzeige des vorläufigen Passworts |
+| [set-password](m13-set-password.png) | [Ausschnitt](m13-set-password-detail.png) | [HTML](m13-set-password.html) | Pflichtwechsel nach der Anmeldung |
+| [backups](m13-backups.png) | [Ausschnitt](m13-backups-detail.png) | [HTML](m13-backups.html) | Letzter Erfolg und vorhandene Sicherungen |
+| [backups-failed](m13-backups-failed.png) | [Ausschnitt](m13-backups-failed-detail.png) | [HTML](m13-backups-failed.html) | Fehlgeschlagene Sicherung |
+| [backups-running](m13-backups-running.png) | [Ausschnitt](m13-backups-running-detail.png) | [HTML](m13-backups-running.html) | Laufende Sicherung |
+| [entry](m13-entry.png) | [Ausschnitt](m13-entry-detail.png) | [HTML](m13-entry.html) | Eintrag mit Favorit und festem Status |
+| [atlas](m13-atlas.png) | [Ausschnitt](m13-atlas-detail.png) | [HTML](m13-atlas.html) | Atlas mit Navigation und Zoom |
+| [settings](m13-settings.png) | [Ausschnitt](m13-settings-detail.png) | [HTML](m13-settings.html) | Welteinstellungen als Werte |
+| [access-lost](m13-access-lost.png) | [Ausschnitt](m13-access-lost-detail.png) | [HTML](m13-access-lost.html) | Zugriff entzogen und ungespeicherten Text kopieren |
+| [worlds-paper](m13-worlds-paper.png) | [Ausschnitt](m13-worlds-paper-detail.png) | [HTML](m13-worlds-paper.html) | Worlds |
+| [delete-paper](m13-delete-paper.png) | [Ausschnitt](m13-delete-paper-detail.png) | [HTML](m13-delete-paper.html) | Löschen |
+| [entry-paper](m13-entry-paper.png) | [Ausschnitt](m13-entry-paper-detail.png) | [HTML](m13-entry-paper.html) | Eintrag |
+| [atlas-paper](m13-atlas-paper.png) | [Ausschnitt](m13-atlas-paper-detail.png) | [HTML](m13-atlas-paper.html) | Atlas |
+| [settings-paper](m13-settings-paper.png) | [Ausschnitt](m13-settings-paper-detail.png) | [HTML](m13-settings-paper.html) | Welteinstellungen |
+
+### Neue Muster und Abweichungen
+
+- Der Startbereich ist um `--width-field-label` breiter als in M6. So passen alle fünf Aktionen bei voller Fensterbreite in eine Zeile. „Server settings“ erscheint nur für Admins. „Recently deleted“ erscheint nur bei eigenen gelöschten Welten und ist zunächst eingeklappt.
+- Die drei Serverbereiche verwenden dieselbe Settings-Seite. Oben steht die Auswahl für mehrere Server. Auf breiten Bildschirmen öffnen die Menüs neben der Zeile, damit die Rechte und „Restore“ sichtbar bleiben.
+- Im Löschdialog ist der Name bereits richtig eingetippt. Erst dann ist „Delete world“ aktiv. Nach der Übergabe erhält der bisherige Owner „Can edit“.
+- „Can read“ nutzt die Hinweiszeile der verschobenen Welt. Der Stern bleibt bedienbar, der Status wird zum Text und die Welteinstellungen zeigen Werte. Bei entzogenem Zugriff bleibt der ungespeicherte Text bis zum Schließen des Hinweises auswählbar.
+- Keine inhaltlichen Abweichungen von der Spec. Die Oberfläche entsteht nach Freigabe in #260 und #261.
+
+Aufnahme mit `bash scripts/xvfb.sh node scripts/draft-shot.mjs docs/entwuerfe/m13-<name>.html <Höhe>`. Höhe 1040 bei entry, atlas und settings in beiden Themes, 820 bei accounts, blocked, deactivate, reset, temporary, access-lost und den drei backups-Ansichten, sonst 720.
