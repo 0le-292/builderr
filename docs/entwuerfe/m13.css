@@ -19,22 +19,32 @@
 .records .menu-anchor { display: inline-flex; }
 .menu-anchor > [aria-expanded="true"] { background: var(--surface-active); }
 .destructive { color: var(--danger); }
-.settings .menu-end, .wb-dialog .menu-end { top: 0; left: calc(100% + var(--space-2)); right: auto; }
-.wb-dialog:has(.menu) { overflow: visible; }
+.world-lists { display: grid; gap: var(--space-6); }
+.world-lists table { table-layout: fixed; }
+.world-lists th:first-child { width: var(--width-field-label); }
+.world-lists th:last-child { width: calc(var(--space-16) + var(--space-3)); }
+.member-list { max-height: calc(var(--size-control) * 12); overflow: auto; }
+/* Leave room for the open menu inside the scrollable list. */
+.member-list .record:last-child:has(.menu) { padding-bottom: calc(var(--size-control) * 3); }
 .start-section > .wb-side-row { padding-inline: 0; width: fit-content; color: var(--ink); }
-.recovery { display: grid; gap: var(--space-3); }
+.recovery { display: grid; gap: var(--space-3); justify-content: stretch; }
+.reading .recovery {
+  padding-block: var(--space-4);
+  grid-template-columns: minmax(0, var(--width-prose));
+  justify-content: center;
+}
 .recovery textarea { height: auto; padding: var(--space-3); resize: none; }
 .reading .server-moved { flex: none; }
 .reading .network-page { flex: 1; }
 /* Keep navigation and the favorite star in the shared M5/M10/M12 drafts. */
-.reading .m5-title-end > .wb-btn:not(.is-on),
+.reading .m5-title-end > .wb-btn-secondary,
 .reading .wb-add-row,
-.reading .wb-entry-head-actions [aria-label="More actions"],
-.reading .network-tools > .wb-btn,
-.reading .network-tools > .menu-anchor,
-.reading .m5-sidebar-author { display: none; }
+.reading .network-tools > .wb-btn:first-child,
+.reading .network-tools > .menu-anchor { display: none; }
+.reading .m5-sidebar { min-height: 0; }
+.reading .m6-sidebar-foot { flex: none; }
 
 .start-col { width: calc(var(--width-prose) + var(--width-field-label)); }
-.start-world .menu-item:last-child { color: var(--danger); border-top: var(--divider-width) solid var(--line); }
 .reading .settings { width: 100%; min-height: auto; flex: 1; }
 .reading .wb-entry-title .badge { margin-left: var(--space-3); vertical-align: middle; }
+.reading .atlas-item { cursor: auto; }

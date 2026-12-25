@@ -339,7 +339,7 @@ Ersetzt durch [stammbaum.html](stammbaum.html). Bis zur Freigabe bleibt das [urs
 
 ## M13.0 Server Settings und „Can read“
 
-Vorschläge für [#257](https://github.com/0le-292/builderr/issues/257) nach der [Spec](../specs/m13-server-verwaltung.md). Freigabe und Widerspruchs-Check durch Claude stehen aus. Die statischen Seiten teilen sich [Beispieldaten und Bausteine](m13.js) sowie [Stile](m13.css). Die Ausschnitte zeigen dieselben Ansichten fürs Handy.
+Vorschläge für [#257](https://github.com/0le-292/builderr/issues/257) nach der [Spec](../specs/m13-server-verwaltung.md). Die [Review-Hinweise](https://github.com/0le-292/builderr/pull/264#issuecomment-8068614220) sind eingearbeitet. Nachprüfung und Freigabe stehen aus. Die statischen Seiten teilen sich [Beispieldaten und Bausteine](m13.js) sowie [Stile](m13.css). Die Ausschnitte zeigen dieselben Ansichten fürs Handy.
 
 | Bild | Detail | Quelle | Ansicht |
 |---|---|---|---|
@@ -347,10 +347,15 @@ Vorschläge für [#257](https://github.com/0le-292/builderr/issues/257) nach der
 | [start-open](m13-start-open.png) | [Ausschnitt](m13-start-open-detail.png) | [HTML](m13-start-open.html) | Restzeit und Wiederherstellung |
 | [start-menu](m13-start-menu.png) | [Ausschnitt](m13-start-menu-detail.png) | [HTML](m13-start-menu.html) | Menü der Serverwelt unter „My worlds“ |
 | [worlds](m13-worlds.png) | [Ausschnitt](m13-worlds-detail.png) | [HTML](m13-worlds.html) | Worlds mit offenem Menü und gelöschter Welt |
+| [worlds-closed](m13-worlds-closed.png) | [Ausschnitt](m13-worlds-closed-detail.png) | [HTML](m13-worlds-closed.html) | Beide Listen ohne Menü samt Restzeit und „Restore“ |
 | [delete](m13-delete.png) | [Ausschnitt](m13-delete-detail.png) | [HTML](m13-delete.html) | Löschen nach Eingabe des Namens |
+| [delete-no-local](m13-delete-no-local.png) | [Ausschnitt](m13-delete-no-local-detail.png) | [HTML](m13-delete-no-local.html) | Löschen ohne lokale Moved World |
 | [members](m13-members.png) | [Ausschnitt](m13-members-detail.png) | [HTML](m13-members.html) | Schreib- und Leserechte der Mitglieder |
+| [members-closed](m13-members-closed.png) | [Ausschnitt](m13-members-closed-detail.png) | [HTML](m13-members-closed.html) | Members einschließlich deaktiviertem Konto ohne offenes Menü |
+| [choose-owner](m13-choose-owner.png) | [Ausschnitt](m13-choose-owner-detail.png) | [HTML](m13-choose-owner.html) | Aktive Konten für die Übergabe auswählen |
 | [owner](m13-owner.png) | [Ausschnitt](m13-owner-detail.png) | [HTML](m13-owner.html) | Bestätigung der Übergabe |
 | [accounts](m13-accounts.png) | [Ausschnitt](m13-accounts-detail.png) | [HTML](m13-accounts.html) | Rechte, letzter Admin, Registrierung und deaktiviertes Konto |
+| [accounts-closed](m13-accounts-closed.png) | [Ausschnitt](m13-accounts-closed-detail.png) | [HTML](m13-accounts-closed.html) | Konten ohne Menü, Hinweis für den letzten Admin |
 | [deactivate](m13-deactivate.png) | [Ausschnitt](m13-deactivate-detail.png) | [HTML](m13-deactivate.html) | Deaktivierung bestätigen |
 | [blocked](m13-blocked.png) | [Ausschnitt](m13-blocked-detail.png) | [HTML](m13-blocked.html) | Deaktivierung durch eigene Welten verhindert |
 | [sign-in](m13-sign-in.png) | [Ausschnitt](m13-sign-in-detail.png) | [HTML](m13-sign-in.html) | Anmeldung bei geschlossener Registrierung |
@@ -363,21 +368,59 @@ Vorschläge für [#257](https://github.com/0le-292/builderr/issues/257) nach der
 | [backups-failed](m13-backups-failed.png) | [Ausschnitt](m13-backups-failed-detail.png) | [HTML](m13-backups-failed.html) | Fehlgeschlagene Sicherung |
 | [backups-running](m13-backups-running.png) | [Ausschnitt](m13-backups-running-detail.png) | [HTML](m13-backups-running.html) | Laufende Sicherung |
 | [entry](m13-entry.png) | [Ausschnitt](m13-entry-detail.png) | [HTML](m13-entry.html) | Eintrag mit Favorit und festem Status |
+| [entry-menu](m13-entry-menu.png) | [Ausschnitt](m13-entry-menu-detail.png) | [HTML](m13-entry-menu.html) | „Changes“ als einzige Aktion im Eintragsmenü |
 | [atlas](m13-atlas.png) | [Ausschnitt](m13-atlas-detail.png) | [HTML](m13-atlas.html) | Atlas mit Navigation und Zoom |
+| [atlas-places](m13-atlas-places.png) | [Ausschnitt](m13-atlas-places-detail.png) | [HTML](m13-atlas-places.html) | „Not on map yet“ als reine Leseliste |
 | [settings](m13-settings.png) | [Ausschnitt](m13-settings-detail.png) | [HTML](m13-settings.html) | Welteinstellungen als Werte |
+| [downgrade](m13-downgrade.png) | [Ausschnitt](m13-downgrade-detail.png) | [HTML](m13-downgrade.html) | Wechsel von „Can edit“ zu „Can read“ mit ungespeichertem Text |
 | [access-lost](m13-access-lost.png) | [Ausschnitt](m13-access-lost-detail.png) | [HTML](m13-access-lost.html) | Zugriff entzogen und ungespeicherten Text kopieren |
 | [worlds-paper](m13-worlds-paper.png) | [Ausschnitt](m13-worlds-paper-detail.png) | [HTML](m13-worlds-paper.html) | Worlds |
+| [worlds-closed-paper](m13-worlds-closed-paper.png) | [Ausschnitt](m13-worlds-closed-paper-detail.png) | [HTML](m13-worlds-closed-paper.html) | Worlds ohne Menü |
 | [delete-paper](m13-delete-paper.png) | [Ausschnitt](m13-delete-paper-detail.png) | [HTML](m13-delete-paper.html) | Löschen |
 | [entry-paper](m13-entry-paper.png) | [Ausschnitt](m13-entry-paper-detail.png) | [HTML](m13-entry-paper.html) | Eintrag |
 | [atlas-paper](m13-atlas-paper.png) | [Ausschnitt](m13-atlas-paper-detail.png) | [HTML](m13-atlas-paper.html) | Atlas |
 | [settings-paper](m13-settings-paper.png) | [Ausschnitt](m13-settings-paper-detail.png) | [HTML](m13-settings-paper.html) | Welteinstellungen |
 
-### Neue Muster und Abweichungen
+### Weltmenü unter „My worlds“
 
-- Der Startbereich ist um `--width-field-label` breiter als in M6. So passen alle fünf Aktionen bei voller Fensterbreite in eine Zeile. „Server settings“ erscheint nur für Admins. „Recently deleted“ erscheint nur bei eigenen gelöschten Welten und ist zunächst eingeklappt.
-- Die drei Serverbereiche verwenden dieselbe Settings-Seite. Oben steht die Auswahl für mehrere Server. Auf breiten Bildschirmen öffnen die Menüs neben der Zeile, damit die Rechte und „Restore“ sichtbar bleiben.
-- Im Löschdialog ist der Name bereits richtig eingetippt. Erst dann ist „Delete world“ aktiv. Nach der Übergabe erhält der bisherige Owner „Can edit“.
-- „Can read“ nutzt die Hinweiszeile der verschobenen Welt. Der Stern bleibt bedienbar, der Status wird zum Text und die Welteinstellungen zeigen Werte. Bei entzogenem Zugriff bleibt der ungespeicherte Text bis zum Schließen des Hinweises auswählbar.
+| Recht | Sichtbare Aktionen |
+|---|---|
+| Owner oder Server Admin | Download as ZIP, Members…, Make owner…, Delete… |
+| Can edit | Nur Download as ZIP |
+| Can read | Keine Aktionen. Auch der Menüknopf „…“ entfällt. |
+
+„Server settings“ erscheint nur für Admins. „Recently deleted“ erscheint nur bei eigenen gelöschten Welten und ist zunächst eingeklappt.
+
+Beim Löschen ist „Download as ZIP“ immer verfügbar. Der separate Hinweis auf die veraltete, schreibgeschützte Moved World erscheint nur, wenn sie auf diesem Rechner liegt. Die Bilder zeigen den bereits richtig eingegebenen Namen. Erst dann ist „Delete world“ aktiv.
+
+„Make owner…“ an einer Welt führt über [die Suche](m13-choose-owner.png) zur [Bestätigung](m13-owner.png). Zur Wahl stehen aktive Konten außer dem aktuellen Owner. Bei einem aktiven Member ist die Person bereits gewählt, daher folgt direkt die Bestätigung. Der bisherige Owner erhält „Can edit“. Deaktivierte Members wie Sen Rook bleiben mit „Deactivated“ sichtbar und können entfernt werden. „Make owner…“ entfällt bei ihnen.
+
+### Hinweise bei geändertem Zugriff
+
+In diesen vier Fällen schließt sich die Welt. Der Startbildschirm zeigt den Grund. Wenn Text ungespeichert ist, folgt wie in [access-lost](m13-access-lost.png) der Zusatz „Copy your unsaved text before you dismiss this message.“ mit auswählbarem Text und „Copy text“.
+
+| Anlass | Titel | Erklärung |
+|---|---|---|
+| Zugriff entzogen | You no longer have access to Kethra Reach | Your access to Kethra Reach on Kethra Hub was removed. |
+| Welt gelöscht | Kethra Reach was deleted | The owner or a server admin can restore this world on Kethra Hub within 30 days. |
+| Konto deaktiviert | Your account was deactivated | Contact a server admin to reactivate your account on Kethra Hub. |
+| Abgemeldet, etwa nach einem Passwort-Reset | You were signed out of Kethra Hub | Sign in again to open your worlds on this server. |
+
+Beim [Wechsel von „Can edit“ zu „Can read“](m13-downgrade.png) bleibt die Welt offen. Bis zum Schließen des Hinweises lässt sich ungespeicherter Text kopieren. Der Hinweis wechselt danach zu „You can read this world“.
+
+Leser behalten Favoriten, „Writing mode“, „Changes“, „Writing as …“ und den Sync-Status. „Not on map yet“ zeigt die Orte ohne Ziehen und Hinzufügen. In den World Settings zeigen **General**, **Types and templates**, **Relations**, **Place kinds** und **Organization categories** ausschließlich Werte, ohne Knöpfe zum Ändern.
+
+### Neue Muster
+
+- Die drei Serverbereiche teilen sich das Settings-Layout mit der Serverauswahl oben. Die Menüs öffnen unter ihrem Knopf. Die Mitgliederliste scrollt bei Bedarf und lässt unter der letzten Zeile Platz für das offene Menü.
+- Eine Trennlinie setzt „Delete…“, „Deactivate…“ und „Remove“ von den übrigen Menüpunkten ab. Nur „Delete…“ ist rot, unabhängig von seiner Position. Die Nachfrage nennt die betroffene Welt oder Person und beschreibt die Folgen.
+- Bei gesperrter Registrierung bietet „Sign in“ nur „Back“ und „Sign in“. Nach einem Reset ist das vorläufige Passwort einmal sichtbar. Das neue Passwort muss sich vom bisherigen unterscheiden.
+
+### Abweichungen
+
+- Der Startbereich ist um `--width-field-label` breiter als in M6, damit alle fünf Aktionen bei voller Fensterbreite in eine Zeile passen.
+- Die Liste der Sicherungen ist fürs Bild gekürzt. Sie zeigt drei tägliche Sicherungen von standardmäßig 14. Die letzten drei manuellen Sicherungen werden separat aufbewahrt.
+- Beim Wechsel zu „Can read“ mit ungespeichertem Text zeigt der Sync-Status „Unsaved text“, damit „Saved“ keine erfolgreiche Speicherung dieses Textes suggeriert.
 - Keine inhaltlichen Abweichungen von der Spec. Die Oberfläche entsteht nach Freigabe in #260 und #261.
 
-Aufnahme mit `bash scripts/xvfb.sh node scripts/draft-shot.mjs docs/entwuerfe/m13-<name>.html <Höhe>`. Höhe 1040 bei entry, atlas und settings in beiden Themes, 820 bei accounts, blocked, deactivate, reset, temporary, access-lost und den drei backups-Ansichten, sonst 720.
+Aufnahme mit `bash scripts/xvfb.sh node scripts/draft-shot.mjs docs/entwuerfe/m13-<name>.html <Höhe>`. Höhe 1240 bei downgrade, 1040 bei allen entry-, atlas- und settings-Ansichten in beiden Themes, 820 bei accounts, accounts-closed, blocked, deactivate, reset, temporary, access-lost, beiden members- und allen backups-Ansichten, sonst 720.
