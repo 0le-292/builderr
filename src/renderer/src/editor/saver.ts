@@ -72,6 +72,17 @@ export class Saver<Doc, Saved> {
     return this.pending;
   }
 
+  /** Transfer the draft to the recovery notice when the server withdraws write access. */
+  takeDraft(): Doc | null {
+    const doc = this.pending;
+    this.pending = null;
+    this.failed = false;
+    clearTimeout(this.timer);
+    this.forgetIfSaved();
+    notifyListeners();
+    return doc;
+  }
+
   get saving(): Promise<void> | null {
     return this.current;
   }
@@ -127,7 +138,8 @@ export class Saver<Doc, Saved> {
       try {
         saved = await this.send(doc);
       } catch {
-        this.failed = true;
+        // A late refusal cannot put a draft back after it moved to the recovery notice.
+        this.failed = this.pending !== null;
         return;
       }
       if (this.pending === doc) this.pending = null;

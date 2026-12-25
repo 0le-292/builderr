@@ -18,7 +18,7 @@ import { NotLinked, type LinkSuggestionActions } from './NotLinked';
 import { EntryEditor } from '../editor/EntryEditor';
 import { hasUnsavedEntryText, seenWithSameText, whenSaved } from '../editor/text-saves';
 import { errorText, formatRelative, t, typeLabel } from '../i18n/i18n';
-import { CanonStatusPicker, useCanonLists } from '../ui/CanonStatus';
+import { CanonBadge, CanonStatusPicker, useCanonLists } from '../ui/CanonStatus';
 import { Button, MenuItem, TypeTag, useMenu } from '../ui/components';
 import { focusLastInput, TextRows } from '../ui/TextRows';
 import { ConnectionsPanel } from './ConnectionsPanel';
@@ -31,6 +31,7 @@ import { PlaceOverview } from './PlaceOverview';
 interface Props {
   worldId: string;
   clipboardSourceId: string;
+  reader: boolean;
   readOnly?: boolean;
   worldTime: WorldTime;
   entryId: string;
@@ -92,7 +93,7 @@ export function EntryPage(props: Props) {
   // Server World (M6.5): who else is writing here, and whether this page may write.
   const connection = useConnection();
   const remote = connection.worldId === worldId;
-  const writer = remote ? otherHolder(entryId, connection) : null;
+  const writer = remote && !props.reader ? otherHolder(entryId, connection) : null;
   const offline = remote && !connection.online;
   const [takenOverBy, setTakenOverBy] = useState<string | null>(null);
   /** False while the newest text is loaded after someone else stopped writing. */
@@ -216,9 +217,9 @@ export function EntryPage(props: Props) {
       setCanonError(errorText(codeOf(error)));
     }
   };
-  const canonPicker = canonLists && <CanonStatusPicker status={entry.canonStatus}
+  const canonPicker = canonLists && (props.reader ? <CanonBadge status={entry.canonStatus} /> : <CanonStatusPicker status={entry.canonStatus}
     disabled={!!readOnly || fieldsBlocked || props.canonBusy}
-    onChange={(status) => void changeCanonStatus(status)} />;
+    onChange={(status) => void changeCanonStatus(status)} />);
 
   /** Relations and settings only need the connection. */
   const relationsBlocked = !readOnly && offline;
@@ -293,7 +294,7 @@ export function EntryPage(props: Props) {
             <Button variant="ghost" size="sm" icon="place" onClick={props.onShowOnMap}>
               {t('atlas.showOnMap')}
             </Button>
-            {!readOnly && <Button
+            {(!readOnly || props.reader) && <Button
               variant="ghost"
               size="sm"
               iconOnly
@@ -353,7 +354,7 @@ export function EntryPage(props: Props) {
 
       <div className="entry-body">
         <div className="entry-text">
-          {readOnly || contentLocked ? <EntryReader worldId={worldId} clipboardSourceId={props.clipboardSourceId} entry={entry} world={{
+          {readOnly || contentLocked ? <EntryReader key={editorKey} worldId={worldId} clipboardSourceId={props.clipboardSourceId} entry={entry} world={{
             entryId: entry.id, entries, mentioned: entry.mentioned, types,
             openEntry: onOpenEntry, createEntry: async () => null,
           }} /> : <EntryEditor

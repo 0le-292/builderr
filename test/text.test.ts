@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { LIMITS } from '../src/shared/api';
 import { findEntries, matchRange } from '../src/shared/find-entries';
-import { INLINE_IMAGE_NODE, checkTextDoc, mentionIds, plainText, type TextDoc, type TextNode } from '../src/shared/text';
+import { INLINE_IMAGE_NODE, checkTextDoc, draftText, mentionIds, plainText, type TextDoc, type TextNode } from '../src/shared/text';
 import { REVISION_SESSION_MS } from '../src/shared/changes';
 import { worldServer } from './helpers';
 
@@ -11,6 +11,12 @@ const at = (id: string): TextNode => ({ type: 'mention', attrs: { id, mentionSug
 const doc = (...content: TextNode[]): TextDoc => ({ type: 'doc', content });
 
 describe('text helpers', () => {
+  it('keeps spaces, blank lines and mention names when recovering a draft', () => {
+    const draft = doc(p(txt('  First  line')), p(), p(at('a'), { type: 'hardBreak' }, txt('last ')));
+    expect(draftText(draft, () => 'Tarin')).toBe('  First  line\n\nTarin\nlast ');
+    expect(plainText(draft, () => 'Tarin')).toBe('First line\nTarin\nlast');
+  });
+
   it('accepts editor JSON and refuses anything else', () => {
     expect(checkTextDoc(doc(p(txt('Hi'))))).not.toBeNull();
     expect(checkTextDoc({ type: 'paragraph' })).toBeNull();

@@ -22,6 +22,7 @@ interface Props extends Links {
   entry: Target;
   revision: number;
   initialRevisionId?: number;
+  reader: boolean;
   disabled: boolean;
   onRestore: (id: number) => Promise<void>;
 }
@@ -104,11 +105,11 @@ export function ChangesPage({ world, entry, revision, initialRevisionId, disable
 }
 
 type Baseline = { text: TextDoc; mentioned: MentionedEntry[]; label: string };
-type ComparisonProps = Pick<Props, 'revision' | 'disabled' | 'onRestore'> & Links & {
+type ComparisonProps = Pick<Props, 'reader' | 'revision' | 'disabled' | 'onRestore'> & Links & {
   worldId: string; entryId: string; id: number; currentId?: number;
 };
 
-function Comparison({ worldId, entryId, id, currentId, revision, disabled, onRestore, ...links }: ComparisonProps) {
+function Comparison({ reader, worldId, entryId, id, currentId, revision, disabled, onRestore, ...links }: ComparisonProps) {
   const [withCurrent, setWithCurrent] = useState(false);
   const [pair, setPair] = useState<{ selected: EntryRevision; baseline?: Baseline }>();
   const [error, setError] = useState<string>();
@@ -146,7 +147,7 @@ function Comparison({ worldId, entryId, id, currentId, revision, disabled, onRes
     {pair && <>
       <div className="comparison-heading">
         <h2 className="text-section">{byline(pair.selected.authorName, pair.selected.savedAt)}</h2>
-        {!pair.selected.current && <Button disabled={disabled} onClick={() => void restore()}>{t('changes.restore')}</Button>}
+        {!reader && !pair.selected.current && <Button disabled={disabled} onClick={() => void restore()}>{t('changes.restore')}</Button>}
       </div>
       {!pair.selected.current && <div className="check-field">
         <label className="check"><input type="checkbox" checked={withCurrent} onChange={e => setWithCurrent(e.target.checked)} />

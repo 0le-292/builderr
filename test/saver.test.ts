@@ -111,3 +111,28 @@ describe('saving all editors before closing or switching worlds', () => {
     expect(editor.sent).toEqual(['last words']);
   });
 });
+
+it('ignores a late failure after handing the draft to the access notice', async () => {
+  const { saver, state } = saverWith(1);
+  state.failing = true;
+  saver.open();
+  saver.changed('last words');
+  const closing = saver.close();
+  expect(saver.takeDraft()).toBe('last words');
+  await closing;
+  expect(saver.failed).toBe(false);
+  expect(await saveAllEditors()).toBe(true);
+});
+
+it('hands the newest text to the access notice without sending it on close or retry', async () => {
+  const { saver, sent } = saverWith(1);
+  saver.open();
+  saver.changed('already sent');
+  const running = saver.flush();
+  saver.changed('still typing');
+  expect(saver.takeDraft()).toBe('still typing');
+  await running;
+  await saver.close();
+  expect(await saveAllEditors()).toBe(true);
+  expect(sent).toEqual(['already sent']);
+});

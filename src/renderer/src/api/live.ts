@@ -2,11 +2,13 @@
 // through it what others changed and who holds which Edit Lock. A ping every 30 seconds is the
 // program's sign of life; after 2 minutes without one the server ends its Edit Locks.
 
+import type { ApiErrorBody } from '../../../shared/api';
 import { LIVE_HEARTBEAT_MS, LIVE_PING_MS, type LiveEvent, type LockHolder } from '../../../shared/server-api';
 import { hasUnsavedText, retryAllEditors, subscribeToSavers } from '../editor/saver';
 import { api, base } from './client';
-import { connectionState, onConnectionLost, resetConnection, updateConnection } from './connection';
+import { connectionState, liveEndReason, onConnectionLost, resetConnection, updateConnection } from './connection';
 
+export type AccessEvent = Extract<LiveEvent, { type: 'hello' | 'access' | 'ended' }>;
 export type ChangedEvent = Extract<LiveEvent, { type: 'changed' }>;
 export type LockEvent = Extract<LiveEvent, { type: 'lock' }>;
 
@@ -38,7 +40,8 @@ export function onReconnect(listener: () => void): () => void {
 }
 
 /** Opens the live connection for a Server World. Returns the function that ends it. */
-export function startLive(worldId: string, serverAddress: string): () => void {
+export function startLive(worldId: string, serverAddress: string,
+  onAccess: (event: AccessEvent) => void): () => void {
   resetConnection(worldId, serverAddress.replace(/^https?:\/\//, ''));
   let stopped = false;
   let greeted = false;
@@ -56,6 +59,13 @@ export function startLive(worldId: string, serverAddress: string): () => void {
   };
 
   const handle = (event: LiveEvent) => {
+    if (stopped) return;
+    if (event.type === 'ended') {
+      stopped = true;
+      onAccess(event);
+      return;
+    }
+    if (event.type === 'hello' || event.type === 'access') onAccess(event);
     if (event.type === 'hello') {
       updateConnection({
         online: true, clientId: event.clientId, accountId: event.accountId, whosHere: event.whosHere,
@@ -63,7 +73,7 @@ export function startLive(worldId: string, serverAddress: string): () => void {
       });
       if (greeted) for (const listener of reconnectListeners) listener();
       greeted = true;
-      retryAllEditors();
+      if (event.access === 'write') retryAllEditors();
     } else if (event.type === 'whos_here') {
       updateConnection({ whosHere: event.whosHere });
     } else if (event.type === 'lock') {
@@ -75,7 +85,6 @@ export function startLive(worldId: string, serverAddress: string): () => void {
     } else if (event.type === 'changed') {
       for (const listener of changeListeners) listener(event);
     }
-    // 'access' and 'ended' (M13) are answered by the interface from #261 on.
   };
 
   const connect = async () => {
@@ -89,6 +98,13 @@ export function startLive(worldId: string, serverAddress: string): () => void {
     try {
       watch();
       const response = await fetch(`${base}/api/worlds/${worldId}/live`, { signal: controller.signal });
+      if (!response.ok && response.headers.get('content-type')?.startsWith('application/json')) {
+        const data: ApiErrorBody | null = await response.json().catch(() => null);
+        if (controller.signal.aborted) return;
+        const reason = liveEndReason(data?.error?.code);
+        if (reason) return handle({ type: 'ended', reason });
+        throw new Error('no live connection');
+      }
       if (!response.ok || !response.body || !response.headers.get('content-type')?.startsWith('text/event-stream')) {
         await response.body?.cancel().catch(() => undefined);
         throw new Error('no live connection');

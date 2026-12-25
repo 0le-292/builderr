@@ -62,15 +62,21 @@ function typeCaption(type: RelationTypeInfo): string {
   return parts.join(t('settings.captionSeparator'));
 }
 
-export function RelationSettings({ worldId }: { worldId: string }) {
+export function RelationSettings({ worldId, reader, revision }: { worldId: string; reader: boolean; revision: number }) {
   const [data, setData] = useState<WorldRelationTypes | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
 
   useEffect(() => {
-    api.relationTypes(worldId).then(setData, (err) => setLoadError(errorText(codeOf(err))));
-  }, [worldId]);
+    let active = true;
+    void api.relationTypes(worldId).then(result => {
+      if (!active) return;
+      setLoadError(null);
+      setData(result);
+    }, err => { if (active) setLoadError(errorText(codeOf(err))); });
+    return () => { active = false; };
+  }, [worldId, revision]);
 
   if (loadError) return <p className="form-error text-caption">{loadError}</p>;
   if (!data) return null;
@@ -98,7 +104,7 @@ export function RelationSettings({ worldId }: { worldId: string }) {
             </button>
           ))}
         </div>
-        {creating ? (
+        {reader ? null : creating ? (
           <NewNameForm
             title={t('settings.newGroupTitle')}
             label={t('settings.groupNameLabel')}
@@ -120,7 +126,13 @@ export function RelationSettings({ worldId }: { worldId: string }) {
           </div>
         )}
       </div>
-      {selected && <GroupEditor key={selected.id} worldId={worldId} group={selected} data={data} onData={setData} onDeleted={() => setSelectedId(null)} />}
+      {selected && reader && <section className="settings-template text-ui">
+        <h2 className="text-ui-strong">{relationGroupLabel(selected)}</h2>
+        {data.types.filter(type => type.groupId === selected.id).map(type => <div key={type.id} className="settings-read-field">
+          {typeName(type)}<p className="settings-template-meta text-caption">{typeCaption(type)}</p>
+        </div>)}
+      </section>}
+      {selected && !reader && <GroupEditor key={selected.id} worldId={worldId} group={selected} data={data} onData={setData} onDeleted={() => setSelectedId(null)} />}
     </div>
   );
 }

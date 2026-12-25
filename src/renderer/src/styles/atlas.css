@@ -146,3 +146,4 @@
   outline: var(--focus-ring-width) solid var(--focus-ring);
   outline-offset: var(--focus-ring-width);
 }
+.atlas-list .atlas-item[draggable="false"] { cursor: auto; }

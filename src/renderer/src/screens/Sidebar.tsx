@@ -31,7 +31,7 @@ interface Props {
   /** The Timeline page is shown. */
   timelineOpen: boolean;
   onTimeline: () => void;
-  /** Server World (M6.5): "Saved", "Saving…" or "No connection". */
+  reader: boolean;
   sync?: SyncStatus;
 }
 
@@ -185,7 +185,7 @@ export function Sidebar(p: Props) {
             <span className="sync-dot" aria-hidden />
             {t(`live.${p.sync}`)}
           </div>
-          {p.sync === 'offline' && <p className="sync-hint text-caption">{t('live.offlineHint')}</p>}
+          {p.sync === 'offline' && <p className="sync-hint text-caption">{t(p.reader ? 'live.readerOfflineHint' : 'live.offlineHint')}</p>}
         </div>}
       </div>
     </nav>
