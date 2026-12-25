@@ -434,28 +434,44 @@ Die Anmeldung eines **Author** auf einem Server, mit **Writer Name**, E-Mail und
 _Avoid_: User, Benutzer, Login (als Ding)
 
 **Sign-in** (Anmeldung):
-Ein angemeldetes Programm eines **Account**. Gilt, bis man sich abmeldet oder das Passwort zurückgesetzt wird. Im Code `session`, nicht zu verwechseln mit der **Writing Session**.
+Ein angemeldetes Programm eines **Account**. Gilt, bis man sich abmeldet, das Passwort zurückgesetzt oder an einem anderen Programm geändert wird oder der **Account** deaktiviert wird. Im Code `session`, nicht zu verwechseln mit der **Writing Session**.
 
 **Writer Name** (Autorenname):
 Der Name, unter dem ein **Account** überall angezeigt wird, z. B. bei „zuletzt geändert von“. Ändert man ihn, ändern sich alle Angaben mit.
 _Avoid_: Username, Anzeigename
 
 **Server Admin** (Server-Admin):
-Der **Account**, der als erster auf einem frischen Server angelegt wurde. Darf alles auf diesem Server.
+Ein **Account**, der alles auf diesem Server darf und die **Server Settings** sieht. Der erste **Account** auf einem frischen Server wird es von selbst, weitere lassen sich ernennen. Mindestens einer bleibt immer.
 _Avoid_: Superuser, Root
 
 **Owner** (Besitzer):
-Der **Account**, der eine **World** auf dem Server angelegt oder hochgeladen hat. Nur der **Owner** und der **Server Admin** verwalten ihre **Members**.
+Der **Account**, dem eine **World** auf dem Server gehört: wer sie angelegt oder hochgeladen hat oder an wen sie übergeben wurde. Nur der **Owner** und ein **Server Admin** verwalten ihre **Members**, übergeben und löschen sie.
 
 **Member** (Mitglied):
-Ein **Account**, der eine **World** auf dem Server öffnen und darin schreiben darf.
+Ein **Account**, der eine **World** auf dem Server öffnen darf, ohne ihr **Owner** zu sein. Was er darin darf, sagt sein **World Access**.
 _Avoid_: Teilnehmer, Gast
+
+**World Access** (Weltzugriff):
+Was ein **Member** in einer **World** darf: „Can edit“ (alles schreiben) oder „Can read“ (alles sehen, nichts ändern, nicht herunterladen). Eigene **Favorites** und Ansichten gehen immer.
+_Avoid_: Rolle (allein, denn **Role** steht an einer **Relation**), Viewer, Permission
+
+**Server Settings** (Server-Verwaltung):
+Seite für **Server Admins** mit allen Welten, **Accounts** und Sicherungen eines Servers. Geöffnet vom Start-Bildschirm.
+_Avoid_: Admin Panel, Admin-Bereich
+
+**Deleted World** (gelöschte Welt):
+Eine **Server World**, die ihr **Owner** oder ein **Server Admin** gelöscht hat. Niemand kann sie öffnen. 30 Tage lang lässt sie sich mit ihren **Members** zurückholen, danach entfernt der Server sie endgültig.
+_Avoid_: Trash (der gehört zu den **Entries** einer **World** und leert sich nie von selbst)
+
+**Deactivated Account** (deaktiviertes Konto):
+Ein **Account**, der sich nicht mehr anmelden kann. Sein **Writer Name** bleibt an allem stehen, was er geschrieben hat. Lässt sich wieder aktivieren.
+_Avoid_: gelöschtes Konto, gesperrtes Konto (gesperrt sind **Entries** mit **Edit Lock**)
 
 **Edit Lock** (Bearbeitungssperre):
 Im **Server Mode** sperrt ein **Author** einen **Entry**, sobald er daran etwas ändert (Text, **Fields**, **Aliases**, **Entry Image**, **Canon Status**), bis er die Seite verlässt. Wer eine **Link Suggestion** in einem fremden Text verlinkt oder in **Changes** einen Text wiederherstellt, sperrt den **Entry** nur für diesen Moment. Lesen sperrt nie. **Relations** und Einstellungen werden nicht gesperrt. Hat sein Programm 2 Minuten lang keine Verbindung zum Server, endet die Sperre von selbst.
 
 **Take Over** (Übernehmen):
-Ein anderer **Member** beendet eine fremde **Edit Lock** und sperrt den **Entry** selbst. Was der bisherige **Author** geschrieben hat, bleibt gespeichert; seine Seite wechselt auf nur lesen.
+Jemand anderes mit Schreibrecht beendet eine fremde **Edit Lock** und sperrt den **Entry** selbst. Was der bisherige **Author** geschrieben hat, bleibt gespeichert; seine Seite wechselt auf nur lesen.
 _Avoid_: Sperre aufbrechen, Kick
 
 **Sync Status** (Speicherstatus):
