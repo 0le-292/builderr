@@ -31,7 +31,7 @@ export function serverAddress(input: string): string {
   return url.origin;
 }
 
-export function checkServer(info: ServerInfo, testBuild: boolean): void {
+export function checkServer(info: Pick<ServerInfo, 'interfaceVersion' | 'testServer'>, testBuild: boolean): void {
   if (!Number.isSafeInteger(info.interfaceVersion) || info.interfaceVersion < 0 || typeof info.testServer !== 'boolean') {
     throw new WorldError('server_unreachable');
   }
@@ -52,10 +52,11 @@ export class ConnectedServers {
     private readonly protection?: SessionProtection,
   ) {}
 
-  async probe(input: string): Promise<{ address: string }> {
+  async probe(input: string): Promise<{ address: string; registrationOpen: boolean }> {
     const address = serverAddress(input);
-    checkServer(await this.json<ServerInfo>(address, '/api/version'), this.testBuild);
-    return { address };
+    const info = await this.json<ServerInfo>(address, '/api/version');
+    checkServer(info, this.testBuild);
+    return { address, registrationOpen: info.registrationOpen };
   }
 
   async connect(input: string, credentials: { email: string; password: string; writerName?: string }): Promise<ConnectedServer> {
@@ -159,9 +160,26 @@ export class ConnectedServers {
     }
   }
 
-  async rename(id: string, writerName: string): Promise<Account> {
+  rename(id: string, writerName: string): Promise<Account> {
+    return this.changeAccount(id, 'PATCH', '/api/account', { writerName });
+  }
+
+  changePassword(id: string, input: { currentPassword: string; newPassword: string }): Promise<Account> {
+    return this.changeAccount(id, 'POST', '/api/account/password', input);
+  }
+
+  /** A request to the Server Settings, passed on as it is. */
+  async serverSettings(id: string, method: string, suffix: string, body?: unknown): Promise<unknown> {
     const { server, token } = this.session(id);
-    const account = await this.json<Account>(server.address, '/api/account', 'PATCH', { writerName }, token);
+    const path = `/api/server-settings${suffix}`;
+    if (new URL(server.address + path).pathname !== path) throw new WorldError('invalid_input');
+    return this.json(server.address, path, method, body, token);
+  }
+
+  /** Changes the own Account on the server and remembers the answer. */
+  private async changeAccount(id: string, method: string, path: string, input: unknown): Promise<Account> {
+    const { server, token } = this.session(id);
+    const account = await this.json<Account>(server.address, path, method, input, token);
     const saved = this.settings.get().servers.find((entry) => entry.id === id);
     if (saved && this.tokenFor(saved) === token) this.settings.saveServer({ ...saved, account });
     return account;
@@ -181,7 +199,10 @@ export class ConnectedServers {
       ...world,
       id: `${id}~${worldId}`,
       path: '',
-      remote: { serverId: id, address: server.address, writerName: account.writerName, canManageMembers: row.canManageMembers },
+      remote: {
+        serverId: id, address: server.address, writerName: account.writerName,
+        canManageMembers: row.canManageMembers, access: row.access,
+      },
     };
   }
 
@@ -239,7 +260,10 @@ export class ConnectedServers {
     }, token);
     if (response.status === 204) return undefined as T;
     const data = await response.json().catch(() => null);
-    if (!response.ok) throw new WorldError((data as ApiErrorBody | null)?.error?.code ?? 'server_unreachable');
+    if (!response.ok) {
+      const { code = 'server_unreachable', ...details } = (data as Partial<ApiErrorBody> | null)?.error ?? {};
+      throw new WorldError(code, details);
+    }
     if (data === null) throw new WorldError('server_unreachable');
     return data as T;
   }

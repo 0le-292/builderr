@@ -20,7 +20,7 @@ export function holderOf(c: Context<Env>): LockHolder {
 }
 
 /** The part of the path after `/api/worlds/<id>`. */
-const suffixOf = (c: Context) => c.req.path.slice(`/api/worlds/${c.req.param('id')}`.length);
+export const suffixOf = (c: Context) => c.req.path.slice(`/api/worlds/${c.req.param('id')}`.length);
 
 /**
  * Changes that take the Edit Lock: name, Aliases, time, Entry Image, Canon Status, Fields, Restore of a Revision
@@ -86,7 +86,7 @@ export function liveRoutes(live: LiveHub, worlds: WorldStore) {
   // Also matches /api/worlds/:id itself (World settings).
   app.use('/api/worlds/:id/*', watch);
 
-  app.get('/api/worlds/:id/live', (c) => liveStream(live, c.req.param('id'), holderOf(c), c.req.raw.signal));
+  app.get('/api/worlds/:id/live', (c) => liveStream(live, c.req.param('id'), holderOf(c), c.get('token'), c.req.raw.signal));
   app.post('/api/worlds/:id/live/ping', (c) => c.body(null, 204));
 
   /** The first change in the editor takes the Edit Lock right away, before the text is saved. */

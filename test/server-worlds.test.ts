@@ -28,7 +28,7 @@ describe('Server Worlds', () => {
     expect((await s.sera.call('POST', '/api/worlds', NEW_WORLD)).status).toBe(201);
     expect((await s.tarin.call('POST', '/api/worlds', { ...NEW_WORLD, name: ' ' })).body.error.code).toBe('name_required');
     expect((await s.tarin.call('GET', '/api/worlds')).body)
-      .toEqual([{ id: s.world.id, name: 'Andara', owner: { id: s.tarin.id, writerName: 'Tarin' }, canManageMembers: true }]);
+      .toEqual([{ id: s.world.id, name: 'Andara', owner: { id: s.tarin.id, writerName: 'Tarin' }, canManageMembers: true, access: 'write' }]);
   });
 
   it('reserve AI Access changes for the Owner and Server Admin', async () => {
@@ -93,7 +93,7 @@ describe('Members', () => {
   it('are managed by the Owner and the Server Admin only', async () => {
     const s = await serverWithWorld();
     const owner = { id: s.tarin.id, writerName: 'Tarin' };
-    const sera = { id: s.sera.id, writerName: 'Sera' };
+    const sera = { id: s.sera.id, writerName: 'Sera', access: 'write', deactivated: false };
     expect((await s.tarin.call('GET', `${s.base}/members`)).body).toEqual({ owner, members: [] });
     expect((await s.tarin.call('PUT', `${s.base}/members/${s.sera.id}`)).body).toEqual({ owner, members: [sera] });
     // Twice is harmless, and the Owner is not also a Member.

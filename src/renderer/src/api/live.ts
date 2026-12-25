@@ -72,7 +72,7 @@ export function startLive(worldId: string, serverAddress: string): () => void {
       else locks.delete(event.entryId);
       updateConnection({ locks });
       for (const listener of lockListeners) listener(event);
-    } else {
+    } else if (event.type === 'changed') {
       for (const listener of changeListeners) listener(event);
     }
   };

@@ -36,6 +36,18 @@ const MIGRATIONS: ReadonlyArray<(db: DatabaseSync) => void> = [
       PRIMARY KEY (world_id, account_id)
     ) STRICT;
   `),
+  // M13: rights per Account, Deactivated Accounts, Deleted Worlds (used from M13.2 on), registration.
+  (db) => db.exec(`
+    ALTER TABLE account ADD COLUMN can_create_worlds INTEGER NOT NULL DEFAULT 1;
+    ALTER TABLE account ADD COLUMN must_change_password INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE account ADD COLUMN deactivated_at TEXT;
+    ALTER TABLE world ADD COLUMN deleted_at TEXT;
+    CREATE TABLE server_setting (
+      singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
+      registration_open INTEGER NOT NULL
+    ) STRICT;
+    INSERT INTO server_setting (singleton, registration_open) VALUES (1, 1);
+  `),
 ];
 
 export function openServerDb(file: string): DatabaseSync {

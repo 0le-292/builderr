@@ -5,13 +5,15 @@
  * Raised only when an app and a server of different versions can no longer work
  * together. The app compares it when connecting ("Server needs update" / "Please update Builderr").
  */
-export const INTERFACE_VERSION = 10;
+export const INTERFACE_VERSION = 11;
 
 /** Answered without signing in. */
 export interface ServerInfo {
   interfaceVersion: number;
   /** A Test Server accepts only Test Builds (the app checks this). */
   testServer: boolean;
+  /** False: only signing in is possible, no new Accounts. */
+  registrationOpen: boolean;
 }
 
 /** What others see of an Account. The email is only used to sign in. */
@@ -24,7 +26,32 @@ export interface AccountRef {
 export interface Account extends AccountRef {
   email: string;
   isServerAdmin: boolean;
+  /** Creating and uploading. Always true for a Server Admin. */
+  canCreateWorlds: boolean;
+  /** After a reset: until then the server answers everything else with password_change_required. */
+  mustChangePassword: boolean;
 }
+
+/** An Account as Server Admins see it in the Server Settings. */
+export interface ManagedAccount extends Account {
+  /** Set for a Deactivated Account. */
+  deactivatedAt: string | null;
+}
+
+/** What a Server Admin can change about an Account. */
+export interface ManagedAccountPatch {
+  isServerAdmin?: boolean;
+  canCreateWorlds?: boolean;
+  deactivated?: boolean;
+}
+
+export interface ServerSettings {
+  registrationOpen: boolean;
+}
+
+/** World Access: 'write' is "Can edit", 'read' is "Can read". */
+export const WORLD_ACCESS = ['write', 'read'] as const;
+export type WorldAccess = (typeof WORLD_ACCESS)[number];
 
 export interface SignInResult {
   /** The long-lived key the app sends as `Authorization: Bearer <token>`. */
@@ -39,12 +66,19 @@ export interface ServerWorld {
   owner: AccountRef;
   /** True for the Owner and the Server Admin. */
   canManageMembers: boolean;
+  /** What the signed-in Account may do; always 'write' for the Owner and a Server Admin. */
+  access: WorldAccess;
+}
+
+export interface WorldMember extends AccountRef {
+  access: WorldAccess;
+  deactivated: boolean;
 }
 
 export interface WorldMembers {
   owner: AccountRef;
   /** Without the Owner. */
-  members: AccountRef[];
+  members: WorldMember[];
 }
 
 export interface ConnectedServer {
@@ -65,6 +99,7 @@ export interface RemoteWorldLocation {
   address: string;
   writerName: string;
   canManageMembers: boolean;
+  access: WorldAccess;
 }
 
 export interface MovedWorldLocation {
@@ -105,10 +140,17 @@ export type LiveScope = 'entry' | 'types' | 'relations' | 'trash' | 'world' | 'm
 
 export type LockReason = 'claimed' | 'released' | 'taken_over' | 'expired' | 'trashed';
 
+/** Why the server ends a live connection for good. Trying again is pointless. */
+export type LiveEndReason = 'access_removed' | 'world_deleted' | 'account_deactivated' | 'signed_out';
+
 /** Messages on the live connection, sent as `data: <JSON>`. */
 export type LiveEvent =
-  /** First message: this program, the connected Accounts and all current Edit Locks. */
-  | { type: 'hello'; clientId: string; accountId: string; whosHere: AccountRef[]; locks: Record<string, LockHolder> }
+  /** First message: this program, what it may do, the connected Accounts and all current Edit Locks. */
+  | { type: 'hello'; clientId: string; accountId: string; access: WorldAccess; whosHere: AccountRef[]; locks: Record<string, LockHolder> }
+  /** The World Access of this program's Account changed. With 'read', its Edit Locks have ended. */
+  | { type: 'access'; access: WorldAccess }
+  /** Last message: the Account can no longer use this World. */
+  | { type: 'ended'; reason: LiveEndReason }
   /** The connected Accounts changed. Join with Edit Locks by accountId. */
   | { type: 'whos_here'; whosHere: AccountRef[] }
   /** Another program changed something. */

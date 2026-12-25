@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import type { Context } from 'hono';
 import { streamSSE } from 'hono/streaming';
 import { DatabaseSync } from 'node:sqlite';
+import type { ApiErrorBody, ErrorCode } from '../shared/api';
 import { TRANSFER_CHUNK_BYTES, type AuthorAssignment, type MovedWorldLocation } from '../shared/server-api';
 import type { LocalAuthor } from './author-list';
 import { listAuthors, localWritingAuthor } from './author-list';
@@ -14,6 +15,9 @@ import { WORLD_FILE_NAME } from './db/world-db';
 import { transferFiles } from './transfer-files';
 import { markMoved, movedLocation } from './world-move';
 import { WorldError, type WorldStore } from './world-store';
+
+/** The server answers these before it takes anything, so nothing was published. */
+const NOT_ALLOWED: readonly ErrorCode[] = ['forbidden', 'unauthorized', 'password_change_required'];
 
 export class LocalTransfer {
   private readonly sending = new Set<string>();
@@ -83,7 +87,7 @@ export class LocalTransfer {
 
     const uploaded = {
       ...world, id: `${server.id}~${id}`, path: '', moved: undefined,
-      remote: { serverId, address: server.address, writerName: server.account.writerName, canManageMembers: true },
+      remote: { serverId, address: server.address, writerName: server.account.writerName, canManageMembers: true, access: 'write' as const },
     };
     this.sending.add(world.id);
     return streamSSE(c, async (stream) => {
@@ -126,8 +130,8 @@ export class LocalTransfer {
                 method: 'PUT', body: Uint8Array.from(buffer.subarray(0, bytesRead)),
               }, token);
               if (!result.ok) {
-                await result.body?.cancel();
-                throw new WorldError('transfer_invalid');
+                const code = ((await result.json().catch(() => null)) as Partial<ApiErrorBody> | null)?.error?.code;
+                throw new WorldError(code && NOT_ALLOWED.includes(code) ? code : 'transfer_invalid');
               }
               offset += bytesRead;
               sent += bytesRead;
@@ -146,7 +150,7 @@ export class LocalTransfer {
           await this.servers.json(server.address, `/api/uploads/${id}/finish`, 'POST', { assignments }, token);
         } catch (error) {
           // A definitive rejection from the server leaves the original editable for another attempt.
-          if (!previous && error instanceof WorldError && ['transfer_invalid', 'account_not_found'].includes(error.code)) {
+          if (!previous && error instanceof WorldError && ['transfer_invalid', 'account_not_found', ...NOT_ALLOWED].includes(error.code)) {
             db.exec('DROP TABLE moved_world');
           }
           throw error;

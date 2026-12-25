@@ -221,6 +221,18 @@ export function createApp(options: ServerOptions) {
     await servers.signOut(c.req.param('server'));
     return c.body(null, 204);
   });
+  app.post('/api/servers/:server/password', async (c) => {
+    const b = await readJson(c);
+    return typeof b?.currentPassword === 'string' && typeof b.newPassword === 'string'
+      ? c.json(await servers.changePassword(c.req.param('server'), { currentPassword: b.currentPassword, newPassword: b.newPassword }))
+      : fail(c, 'invalid_input');
+  });
+  app.on(['GET', 'POST', 'PUT', 'PATCH', 'DELETE'], '/api/servers/:server/settings/*', async (c) => {
+    const suffix = c.req.path.slice(`/api/servers/${c.req.param('server')}/settings`.length);
+    const body = c.req.method === 'GET' ? undefined : await readJson(c) ?? undefined;
+    const answer = await servers.serverSettings(c.req.param('server'), c.req.method, suffix, body);
+    return answer === undefined ? c.body(null, 204) : c.json(answer);
+  });
   app.get('/api/servers/:server/accounts', async (c) => {
     const { server, token } = servers.session(c.req.param('server'));
     const query = new URLSearchParams({ q: c.req.query('q') ?? '' });
