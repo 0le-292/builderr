@@ -460,8 +460,12 @@ Seite für **Server Admins** mit allen Welten, **Accounts** und Sicherungen eine
 _Avoid_: Admin Panel, Admin-Bereich
 
 **Deleted World** (gelöschte Welt):
-Eine **Server World**, die ihr **Owner** oder ein **Server Admin** gelöscht hat. Niemand kann sie öffnen. 30 Tage lang lässt sie sich mit ihren **Members** zurückholen, danach entfernt der Server sie endgültig.
+Eine **Server World**, die ihr **Owner** oder ein **Server Admin** gelöscht hat. Niemand kann sie öffnen. 30 Tage lang lässt sie sich mit ihren **Members** zurückholen, danach entfernt der Server sie endgültig. Ist ihr **Owner** inzwischen ein **Deactivated Account**, gehört sie dem **Server Admin**, der sie zurückholt.
 _Avoid_: Trash (der gehört zu den **Entries** einer **World** und leert sich nie von selbst)
+
+**Backup** (Sicherung):
+Eine vollständige Kopie der Server-Datenbank und aller **Server Worlds** mit ihren Bildern, auch der **Deleted Worlds**. Der Server legt sie nach Zeitplan und vor jedem Update an, ein **Server Admin** mit „Back up now“ von Hand (im Code `manual`). Beide Arten zählen getrennt. Zurückgespielt wird sie auf dem Server nach Anleitung, nicht im Programm.
+_Avoid_: Snapshot, Export, **World Mirror** (der ist kein Ersatz)
 
 **Deactivated Account** (deaktiviertes Konto):
 Ein **Account**, der sich nicht mehr anmelden kann. Sein **Writer Name** bleibt an allem stehen, was er geschrieben hat. Lässt sich wieder aktivieren.

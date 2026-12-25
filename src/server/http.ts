@@ -20,6 +20,7 @@ const STATUS: Partial<Record<ErrorCode, ContentfulStatusCode>> = {
   password_change_required: 403,
   last_server_admin: 409,
   account_owns_worlds: 409,
+  backup_running: 409,
   world_not_open: 404,
   world_not_found: 404,
   account_not_found: 404,

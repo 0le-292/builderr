@@ -70,11 +70,12 @@ export function scheduleMirror(dataDir: string, env: NodeJS.ProcessEnv, write: (
   const report = (error: unknown) => print(error instanceof MirrorError ? error.message : log.mirrorFailed);
   function scan(startup: boolean, output?: MirrorSource[]) {
     const rows = read(join(dataDir, SERVER_DB_FILE_NAME), db =>
-      db.prepare('SELECT id, folder FROM world ORDER BY id').all() as { id: string; folder: string }[]);
+      db.prepare('SELECT id, folder, deleted_at FROM world ORDER BY id').all() as { id: string; folder: string; deleted_at: string | null }[]);
     const versions: unknown[] = [];
     const stamp = output && timestamp();
-    for (const { id, folder } of rows) {
-      const listed = ids.has(id);
+    for (const { id, folder, deleted_at } of rows) {
+      // A Deleted World (M13) leaves the mirror. At startup the log still names it, for whoever looks for its id.
+      const listed = !deleted_at && ids.has(id);
       if (!startup && !listed) continue;
       const path = join(dataDir, WORLDS_DIR_NAME, folder);
       try {
@@ -87,7 +88,7 @@ export function scheduleMirror(dataDir: string, env: NodeJS.ProcessEnv, write: (
             .get() as { id: string; name: string; allow_ai_access: number } | undefined;
           if (!head || head.id !== id || !/^[\w-]+$/.test(id)) throw new Error();
           if (startup) {
-            const status = !listed || !enabled ? log.unlisted : head.allow_ai_access === 1 ? log.mirrored : log.aiOff;
+            const status = deleted_at ? log.deleted : !listed || !enabled ? log.unlisted : head.allow_ai_access === 1 ? log.mirrored : log.aiOff;
             print([head.name, id, status].join(' · '));
           }
           if (!enabled || !listed) return;

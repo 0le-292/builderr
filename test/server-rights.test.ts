@@ -5,8 +5,7 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { describe, expect, it } from 'vitest';
 import { LiveHub } from '../src/server/standalone/live';
-import { CLIENT_HEADER, type LiveEvent } from '../src/shared/server-api';
-import { standaloneServer } from './server-helpers';
+import { about, beginRequest, liveProgram, settle, standaloneServer } from './server-helpers';
 
 const NEW_WORLD = { name: 'Andara', eraSuffix: 'GZ', present: '50214' };
 const refused = (status: number, code: string) => ({ status, body: { error: { code } } });
@@ -163,27 +162,8 @@ describe('World Access "Can read"', () => {
 });
 
 describe('a request still on its way when rights change', () => {
-  /** Starts the request; `finish` sends its body. */
-  const begin = async (s: Awaited<ReturnType<typeof serverWithMember>>, token: string, method: string, path: string, body: unknown) => {
-    let finish = () => {};
-    const stream = new ReadableStream<Uint8Array>({
-      start(controller) {
-        finish = () => {
-          controller.enqueue(new TextEncoder().encode(JSON.stringify(body)));
-          controller.close();
-        };
-      },
-    });
-    const response = s.app.request(path, {
-      method, headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` }, body: stream, duplex: 'half',
-    } as RequestInit);
-    await new Promise((resolve) => setTimeout(resolve, 5));
-    return async () => {
-      finish();
-      const res = await response;
-      return { status: res.status, body: await res.json() };
-    };
-  };
+  const begin = (s: Awaited<ReturnType<typeof serverWithMember>>, token: string, method: string, path: string, body: unknown) =>
+    beginRequest(s.app, token, method, path, body);
 
   it.each([
     ['"Can read"', forbidden, (s) => s.tarin.call('PUT', `${s.base}/members/${s.sera.id}`, { access: 'read' })],
@@ -258,27 +238,7 @@ describe('"Can create worlds"', () => {
 });
 
 describe('changed rights while a World is open', () => {
-  /** A running program of an Account, with its live connection. */
-  const program = async (s: Awaited<ReturnType<typeof serverWithMember>>, token: string) => {
-    const headers = { host: '100.64.0.1:4100', 'content-type': 'application/json', authorization: `Bearer ${token}`, [CLIENT_HEADER]: randomUUID() };
-    const events: LiveEvent[] = [];
-    let ended = false;
-    const res = await s.app.request(`${s.base}/live`, { headers });
-    const reader = res.body!.pipeThrough(new TextDecoderStream()).getReader();
-    void (async () => {
-      for (;;) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        for (const part of value.split('\n\n')) if (part.startsWith('data: ')) events.push(JSON.parse(part.slice(6)) as LiveEvent);
-      }
-      ended = true;
-    })();
-    await settle();
-    const lock = () => s.app.request(`${s.base}/entries/${s.entry.id}/lock`, { method: 'PUT', headers });
-    return { events, lock, ended: () => ended };
-  };
-  const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
-  const about = (events: LiveEvent[]) => events.filter((e) => e.type === 'access' || e.type === 'ended');
+  const program = (s: Awaited<ReturnType<typeof serverWithMember>>, token: string) => liveProgram(s.app, s.base, token, s.entry.id);
 
   it('"Can edit" to "Can read" ends the Edit Lock and tells the program, which stays connected', async () => {
     const s = await serverWithMember('write');

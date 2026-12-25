@@ -891,6 +891,8 @@ const ERROR_CODES = [
   'password_unchanged',
   'last_server_admin',
   'account_owns_worlds',
+  'world_name_mismatch',
+  'backup_running',
   'account_not_found',
   'world_not_found',
   'forbidden',

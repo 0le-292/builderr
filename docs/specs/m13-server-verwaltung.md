@@ -182,3 +182,13 @@ Danach Codex-Review, Abschluss-Review durch Claude, Mac-Check, dann alles **in e
   - Wird „Can create worlds“ während eines Uploads entzogen, bricht er ab und die Welt auf dem Rechner bleibt bearbeitbar.
   - Rechte werden direkt vor dem Schreiben noch einmal geprüft, nicht nur beim Eintreffen der Anfrage. Sonst könnte eine offen gehaltene Anfrage den Entzug überleben.
   - Wer eine Welt nur liest, kommt nicht in ihre Author List. Erst ein eigener Favorite trägt ihn ein, weil dieser auf sie verweist.
+- **Beim Bau von M13.2 ergänzt:**
+  - Löschen und Übergeben gehen auch bei einer beschädigten Welt-Datei. Statt des Namens zeigt der Server dann ihre Kennung, und die wird auch eingetippt. Sonst bliebe eine solche Welt für immer liegen, und ihr Owner ließe sich nie deaktivieren.
+  - Eine zurückgeholte Welt eines deaktivierten Owners geht nach derselben Regel über wie beim Wechsel: Er bleibt Member mit „Can edit“ und hat das wieder, falls sein Konto aktiviert wird.
+  - Nach 30 Tagen bleibt eine Welt bis zum nächsten täglichen Lauf in der Liste („0 Tage“) und lässt sich so lange noch zurückholen. Der Lauf wartet, bis eine laufende Sicherung fertig ist.
+  - „Back up now“ antwortet sofort, die Sicherung läuft im Hintergrund weiter. Wird währenddessen die tägliche fällig, folgt sie direkt danach, statt auszufallen.
+  - Eine beschädigte Welt-Datei lässt wie bisher die ganze Sicherung fehlschlagen, damit es auffällt. Ist die Welt gelöscht, sichert der Server ihre Dateien unverändert mit. Sonst gäbe es bis zu 30 Tage lang gar keine Sicherungen, und auch ein Update käme nicht durch.
+  - Beim Start entfernt der Server Reste von Sicherungen, die mitten im Lauf abgebrochen wurden.
+  - Kam die Antwort auf ein Hochladen nicht an und wurde die Welt auf dem Server inzwischen gelöscht, gilt der Umzug trotzdem als abgeschlossen. Die Welt lässt sich ja zurückholen.
+  - Sicherungen vor einem Update zählen wie bisher zu `BACKUP_KEEP` und gelten in der Liste nicht als von Hand gemacht.
+  - Die eigenen Ansichten (Anordnung in Network, Family Tree, Structure) stehen nicht in den Sicherungen. Die Anleitung übernimmt sie aus dem bisherigen Stand.
