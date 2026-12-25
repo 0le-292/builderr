@@ -42,8 +42,12 @@ export function recentlyEdited(db: WorldDb, after?: PageCursor): Page<RecentlyEd
 }
 
 export function activityDateFormat(timeZone: string): (date: Date) => string {
-  const format = new Intl.DateTimeFormat('en', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' });
+  // Swedish dates normally use the calendar's YYYY-MM-DD keys directly.
+  const format = new Intl.DateTimeFormat('sv-SE', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' });
   return (date) => {
+    const key = format.format(date);
+    if (/^\d{4}-\d{2}-\d{2}$/.test(key)) return key;
+    // Keep the key stable with different ICU data or a year shorter than four digits.
     const parts = format.formatToParts(date);
     const year = parts.find((part) => part.type === 'year')!.value.padStart(4, '0');
     const month = parts.find((part) => part.type === 'month')!.value;

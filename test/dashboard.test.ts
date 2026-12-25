@@ -21,6 +21,13 @@ async function dashboardWorld() {
 }
 
 describe('Dashboard data', () => {
+  it('keeps local day keys across daylight saving and pads years to four digits', () => {
+    const berlin = activityDateFormat('Europe/Berlin');
+    expect(berlin(new Date('2026-03-28T22:30:00Z'))).toBe('2026-03-28');
+    expect(berlin(new Date('2026-03-29T22:30:00Z'))).toBe('2026-03-30');
+    expect(activityDateFormat('UTC')(new Date('0099-02-03T00:00:00Z'))).toBe('0099-02-03');
+  });
+
   it('groups consecutive visible edits, uses current names and pages by groups', async () => {
     const s = await dashboardWorld();
     await s.switchAuthor('Ilya');

@@ -2,7 +2,7 @@
 // and linking such a place without opening its text. What counts as a name is decided in
 // shared/link-suggestions.ts, the same way as for the marks in the editor.
 
-import { SEARCH_MIN_TEXT_CHARS, type CanonStatus, type EntryDetail } from '../shared/api';
+import { SEARCH_MIN_TEXT_CHARS, type CanonStatus, type EntryDetail, type EntrySummary } from '../shared/api';
 import {
   findLinkSuggestions, linkInText, linkNames, linkWordsOf, unlinkInText,
   type LinkedText, type LinkNames, type LinkSuggestion, type LinkUndo, type NotLinkedText,
@@ -22,9 +22,11 @@ const AFTER_CHARS = 110;
 /** Every text outside the Trash that names the Entry, by name of its Entry. Discarded Entries do not take part. */
 export function notLinked(db: WorldDb, authorId: string, entryId: string): NotLinkedText[] {
   const store = new EntryStore(db, authorId);
-  store.get(entryId);
-  const names = worldLinkNames(db, store);
-  const words = linkWordsOf(names, entryId);
+  const target = store.get(entryId);
+  if (target.trashedAt !== null) return [];
+  // Only the target's names are needed for the index query.
+  const prepareNames = worldLinkNames(db);
+  const words = linkWordsOf(prepareNames([target]), entryId);
   if (words.length === 0) return [];
 
   const query = searchQuery(words);
@@ -36,6 +38,9 @@ export function notLinked(db: WorldDb, authorId: string, entryId: string): NotLi
       ${query === null ? '' : `AND e.id IN (SELECT k.entry_id FROM entry_search s JOIN search_key k ON k.doc = s.rowid WHERE entry_search MATCH ?)`}
   `).all(entryId, ...(query === null ? [] : [query])) as unknown as Array<{ id: string; name: string; canonStatus: CanonStatus; doc: string; ignored: string }>;
 
+  if (!rows.length) return [];
+  // Other names can overlap or outrank the target when checking the actual texts.
+  const names = prepareNames(store.list());
   return rows.flatMap(({ id, name, canonStatus, doc, ignored }) => {
     const text = JSON.parse(doc) as TextDoc;
     const first = findLinkSuggestions(text, names, { entryId: id, ignored: JSON.parse(ignored) as string[] })
@@ -48,7 +53,7 @@ export function notLinked(db: WorldDb, authorId: string, entryId: string): NotLi
 export function linkWord(db: WorldDb, authorId: string, entryId: string, targetId: string, word: string): LinkedText {
   const store = new EntryStore(db, authorId);
   const { text, ignoredLinkSuggestions: ignored } = store.get(entryId);
-  const suggestion = text && findLinkSuggestions(text, worldLinkNames(db, store), { entryId, ignored })
+  const suggestion = text && findLinkSuggestions(text, worldLinkNames(db)(store.list()), { entryId, ignored })
     .find((candidate) => candidate.text === word && candidate.targetIds.includes(targetId));
   if (!suggestion) throw new WorldError('link_suggestion_gone');
   const { doc, undo } = linkInText(text, suggestion, targetId);
@@ -64,9 +69,10 @@ export function unlinkWord(db: WorldDb, authorId: string, entryId: string, undo:
   return store.setText(entryId, doc);
 }
 
-function worldLinkNames(db: WorldDb, store: EntryStore): LinkNames {
+function worldLinkNames(db: WorldDb) {
   const types = new Map(new TemplateStore(db).types().map((type) => [type.id, type]));
-  return linkNames(store.list(), types, { canonStatusEnabled: canonStatusEnabled(db) });
+  const options = { canonStatusEnabled: canonStatusEnabled(db) };
+  return (entries: readonly EntrySummary[]): LinkNames => linkNames(entries, types, options);
 }
 
 /**

@@ -25,6 +25,8 @@ interface Props {
 
 export function SearchPage({ worldId, query, revision, types, onQuery, onOpen }: Props) {
   const [result, setResult] = useState<{ data: SearchResult; hideDiscarded: boolean } | null>(null);
+  // Only edits in this field need a pause. The Quick Switcher sends a complete query.
+  const typedQuery = useRef<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const q = query.trim();
   const canonLists = useCanonLists();
@@ -36,14 +38,18 @@ export function SearchPage({ worldId, query, revision, types, onQuery, onOpen }:
   }, []);
 
   useEffect(() => {
-    if (!q) return setResult(null);
+    if (!q) {
+      typedQuery.current = null;
+      return setResult(null);
+    }
     let current = true;
     const timer = window.setTimeout(() => {
+      typedQuery.current = null;
       api
         .search(worldId, q, hideDiscarded)
         .then((data) => current && setResult({ data, hideDiscarded }))
         .catch(() => current && setResult(null));
-    }, TYPING_PAUSE_MS);
+    }, typedQuery.current === q ? TYPING_PAUSE_MS : 0);
     return () => {
       current = false;
       window.clearTimeout(timer);
@@ -55,7 +61,11 @@ export function SearchPage({ worldId, query, revision, types, onQuery, onOpen }:
   const groups = useMemo(() => {
     if (!shown) return [];
     const byType = new Map<string, SearchHit[]>();
-    for (const hit of shown.hits) byType.set(hit.entry.typeId, [...(byType.get(hit.entry.typeId) ?? []), hit]);
+    for (const hit of shown.hits) {
+      const group = byType.get(hit.entry.typeId);
+      if (group) group.push(hit);
+      else byType.set(hit.entry.typeId, [hit]);
+    }
     // Hits come best first, so a Map keeps the types in the order of their best hit:
     // "Kethra" shows the place called so before a character whose text mentions it.
     return [...byType].flatMap(([typeId, hits]) => {
@@ -79,7 +89,10 @@ export function SearchPage({ worldId, query, revision, types, onQuery, onOpen }:
           value={query}
           placeholder={t('search.pagePlaceholder')}
           aria-label={t('search.pageTitle')}
-          onChange={(e) => onQuery(e.target.value)}
+          onChange={(e) => {
+            typedQuery.current = e.target.value.trim();
+            onQuery(e.target.value);
+          }}
         />
       </div>
 

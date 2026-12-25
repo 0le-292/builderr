@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { LIMITS } from '../src/shared/api';
-import { findEntries, matchRange } from '../src/shared/find-entries';
+import { findEntries, matchRange, matchRanges } from '../src/shared/find-entries';
 import { INLINE_IMAGE_NODE, checkTextDoc, mentionIds, plainText, type TextDoc, type TextNode } from '../src/shared/text';
 import { REVISION_SESSION_MS } from '../src/shared/changes';
 import { worldServer } from './helpers';
@@ -70,6 +70,14 @@ describe('finding entries by name and alias', () => {
     expect(names('KETHRA')).toEqual(['Kéthra IV']);
     expect(matchRange('Kéthra IV', 'keth')).toEqual([0, 4]);
     expect(matchRange('Treaty of Varn', 'varn')).toEqual([10, 14]);
+  });
+
+  it('keeps highlight offsets in the original text for accents, combining marks and emoji', () => {
+    const text = 'Kéthra • 🚀 Ke\u0301thra, KETHRA';
+    const ranges = matchRanges(text, ['kethra', 'eth']);
+    expect(ranges.map(([from, to]) => text.slice(from, to))).toEqual(['Kéthra', 'Ke\u0301thra', 'KETHRA']);
+    expect(matchRanges('Öl, öl!', ['ol'])).toEqual([[0, 2], [4, 6]]);
+    expect(matchRange('Häfen', 'hafenstadt')).toBeNull();
   });
 
   it('lists everything for an empty query', () => {
