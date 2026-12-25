@@ -228,7 +228,7 @@ describe('Backups in the Server Settings', () => {
     vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] });
     vi.setSystemTime(new Date(2026, 11, 6, 2, 59, 59));
     const stop = scheduleBackups(s.backups, parseBackupSchedule('0 3 * * *'));
-    expect(s.backups.start(true)).toBe(true);
+    expect(s.backups.start({ manual: true })).toBe(true);
     vi.advanceTimersByTime(1000);
     await s.backups.idle();
     // The one made by hand took longer than the minute the daily one was due in.
@@ -258,11 +258,43 @@ describe('Backups in the Server Settings', () => {
     image.exec("DELETE FROM image_file WHERE id = 'id'");
     image.close();
     const again = new Backups(s.options);
-    again.start(true);
+    again.start({ manual: true });
     await again.idle();
     const { lastSuccess, lastFailure } = await again.state();
     expect(lastFailure).toBe(failed.lastFailure);
     expect(lastSuccess! > lastFailure!).toBe(true);
+  });
+
+  it('a damaged Deleted World does not stop the backup of all the others', async () => {
+    const s = await serverWithBackups();
+    const damaged = (await s.mara.call('POST', '/api/worlds', { name: 'Vey', eraSuffix: 'GZ', present: '50214' })).body.id as string;
+    s.worlds.close(damaged);
+    writeFileSync(join(s.dataDir, WORLDS_DIR_NAME, damaged, WORLD_FILE_NAME), 'not a database');
+    // As long as it is in use, nobody may miss that it is not safe.
+    await s.backUpNow();
+    expect(await s.state()).toMatchObject({ lastFailure: expect.any(String), backups: [] });
+
+    expect((await s.mara.call('DELETE', `/api/worlds/${damaged}`, { name: damaged })).status).toBe(204);
+    await s.backUpNow();
+    const [name] = backupDirs(s.options.backupDir);
+    const saved = (id: string) => join(s.options.backupDir, name!, WORLDS_DIR_NAME, id, WORLD_FILE_NAME);
+    expect(readFileSync(saved(damaged), 'utf8')).toBe('not a database');
+    const world = new DatabaseSync(saved(s.world.id), { readOnly: true });
+    try {
+      expect(world.prepare('SELECT name FROM world').get()).toEqual({ name: 'Kethra' });
+    } finally {
+      world.close();
+    }
+    // An update makes a backup first.
+    await prepareServerData(s.options, 'next');
+    expect(backupDirs(s.options.backupDir)).toHaveLength(2);
+  });
+
+  it('clears away what a killed backup left behind when the server starts', async () => {
+    const s = await serverWithBackups();
+    mkdirSync(join(s.options.backupDir, '.backup-killed', 'worlds'), { recursive: true });
+    await prepareServerData(s.options, 'test');
+    expect(readdirSync(s.options.backupDir).filter((name) => name.startsWith('.'))).toEqual([]);
   });
 
   it('keeps Deleted Worlds as long as their folder is there', async () => {

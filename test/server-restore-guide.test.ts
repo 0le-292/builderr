@@ -1,6 +1,6 @@
 // Runs the commands from "Sicherung zurückspielen" in deploy/README.md as they are written there (M13.2).
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, renameSync } from 'node:fs';
 import { join } from 'node:path';
 import sharp from 'sharp';
 import { describe, expect, it } from 'vitest';
@@ -69,7 +69,7 @@ async function backedUpServer() {
   const before = await content(s, tarin.token, base, imageId);
   expect(before.original).toEqual({ status: 200, bytes: png.toString('base64') });
   const accounts = (await mara.call('GET', '/api/server-settings/accounts')).body;
-  backups.start(true);
+  backups.start({ manual: true });
   await backups.idle();
   const [backup] = readdirSync(options.backupDir);
 
@@ -119,6 +119,16 @@ describe.skipIf(process.platform === 'win32')('the guide for restoring a backup'
     expect(existsSync(join(s.setAside(), 'server.sqlite'))).toBe(true);
   });
 
+  it('leaves the data as it is when copying fails halfway, as on a full disk', async () => {
+    const s = await backedUpServer();
+    s.close();
+    const failing = 'cp() { command cp "$@"; return 1; }\n';
+    expect(() => run(failing + commands('Eine einzelne Welt zurückspielen', s.root, { BACKUP: s.backup, WORLD: s.world.id }))).toThrow();
+    expect(() => run(failing + commands('Den ganzen Server zurückspielen', s.root, { BACKUP: s.backup }))).toThrow();
+    const restarted = await s.restart();
+    expect((await restarted.callAs(s.tarin.token)('GET', `${s.base}/entries`)).body).toMatchObject([{ name: 'Overwritten' }, { name: 'Too much' }]);
+  });
+
   it('changes nothing when a value is missing or wrong', async () => {
     const s = await backedUpServer();
     s.close();
@@ -129,6 +139,11 @@ describe.skipIf(process.platform === 'win32')('the guide for restoring a backup'
       commands('Den ganzen Server zurückspielen', s.root, { BACKUP: 'wrong' }),
       commands('Den ganzen Server zurückspielen', s.root, { BACKUP: '' }),
     ]) expect(() => run(script)).toThrow();
+    // In the backup, but not on the server any more.
+    const folder = join(s.options.dataDir, 'worlds', s.world.id);
+    renameSync(folder, `${folder}-gone`);
+    expect(() => run(commands(world, s.root, { BACKUP: s.backup, WORLD: s.world.id }))).toThrow();
+    renameSync(`${folder}-gone`, folder);
     expect(readdirSync(s.root).sort()).toEqual(['backups', 'data']);
     const restarted = await s.restart();
     expect((await restarted.callAs(s.tarin.token)('GET', `${s.base}/entries`)).body).toHaveLength(2);

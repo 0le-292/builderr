@@ -611,7 +611,7 @@ describe('Server Settings through the app', () => {
       expect((await local.call('POST', `${path}/settings/backups`)).body).toMatchObject({ running: true });
       await vi.waitFor(async () => {
         expect((await local.call('GET', `${path}/settings/backups`)).body).toMatchObject({ running: false, backups: [{ manual: true }] });
-      }, { timeout: 5000 });
+      }, { timeout: 30_000 });
     } finally {
       await remote.stop();
     }

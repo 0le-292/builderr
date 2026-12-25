@@ -25,14 +25,17 @@ Lege einen zweiten Stack `builderr-test` mit [docker-compose.test.yml](docker-co
 - `/backups` entspricht im Hauptstack standardmäßig `/srv/builderr/backups`. Jede fertige Sicherung hat einen Ordner mit Datum und Uhrzeit in UTC und enthält die gesicherten Weltordner samt Originalbildern und Vorschauen sowie die Server-Datenbank.
 - `BACKUP_SCHEDULE` verwendet fünf numerische Cron-Felder in der Zeitzone aus `TZ`. `BACKUP_KEEP` legt fest, wie viele automatische Sicherungen der Server behält, also die nach Zeitplan und die vor einem Update. Standard sind 03:00 Uhr und 14 Sicherungen. Der Container meldet Erfolg und Fehler im Log.
 - **Back up now** in den Server Settings legt sofort eine Sicherung an. Ihr Ordner endet auf `-manual`. Sie zählt nicht zu `BACKUP_KEEP`, der Server behält davon die letzten drei.
-- Eine gelöschte Welt ist weiter in den Sicherungen, bis der Server sie nach 30 Tagen endgültig entfernt.
+- Eine gelöschte Welt kommt weiter in jede neue Sicherung, bis der Server sie nach 30 Tagen endgültig entfernt. In den älteren Sicherungen bleibt sie.
+- Lässt sich eine Welt-Datei nicht lesen, schlägt die ganze Sicherung fehl. Das ist Absicht, damit es auffällt. Spiele die Welt dann zurück oder lösche sie. Danach laufen die Sicherungen wieder.
 - **Das VPS-Backup um 04:00 Uhr muss den Host-Ordner für die Sicherungen mitnehmen.** Nimm auch den Datenordner in das VPS-Backup auf. Die konsistenten SQLite-Kopien findest du im Sicherungsordner.
 
 ## Sicherung zurückspielen
 
 Eine gelöschte Welt holst du in den ersten 30 Tagen ohne Sicherung zurück: in Builderr unter **Recently deleted → Restore**. Die Anleitungen hier sind für den Fall, dass Inhalte in der Welt oder der ganze Server auf einen früheren Stand sollen.
 
-Beide Anleitungen legen den heutigen Stand zuerst in einen Ordner `vorher-…` neben `data`. Lösche ihn erst, wenn alles stimmt. Führe die Befehle auf dem VPS aus (SSH), nicht in der Container-Konsole. Liegen deine Host-Ordner woanders, passe die erste Zeile an, beim Test-Server auf `/srv/builderr-test`. Fehlt eine Angabe oder ist sie falsch, brechen die Befehle ab, bevor sich etwas ändert.
+Der heutige Stand kommt dabei in einen Ordner `vorher-…` neben `data`. Lösche ihn erst, wenn alles stimmt. Führe die Befehle auf dem VPS aus (SSH), nicht in der Container-Konsole. Liegen deine Host-Ordner woanders, passe die erste Zeile an, beim Test-Server auf `/srv/builderr-test`.
+
+Die Befehle kopieren zuerst die Sicherung und tauschen erst am Ende. Am Schluss steht **Fertig**. Steht es nicht da, ist in `data` noch alles wie vorher, und du kannst den Server wieder starten. Meistens stimmt dann der Name der Sicherung oder die Kennung nicht, oder der Platz reicht nicht (`df -h /srv/builderr`, frei sein muss so viel, wie die Sicherung groß ist). Einen halb kopierten Ordner `vorher-…` kannst du danach löschen.
 
 Vorher in beiden Fällen:
 
@@ -42,7 +45,7 @@ Vorher in beiden Fällen:
 
 ### Eine einzelne Welt zurückspielen
 
-Inhalt und Bilder der Welt kommen aus der Sicherung. Konten, Owner und Members bleiben, wie sie heute sind. Die Kennung der Welt steht im Container-Log unter **Server worlds** neben ihrem Namen.
+Inhalt und Bilder der Welt kommen aus der Sicherung. Konten, Owner und Members bleiben, wie sie heute sind. Die Kennung der Welt steht im Container-Log unter **Server worlds** neben ihrem Namen. Die Liste entsteht beim Start des Servers, für eine neuere Welt starte ihn vorher einmal neu. Bei einer beschädigten Welt fehlt der Name, neben der Kennung steht **World Mirror failed**.
 
 Trage in den ersten Zeilen Sicherung und Kennung ein:
 
@@ -53,20 +56,24 @@ WORLD="kennung-der-welt"
 ALT="vorher-$(date +%F-%H%M%S)"
 
 sudo test -f "backups/$BACKUP/worlds/$WORLD/world.sqlite" \
+  && sudo test -d "data/worlds/$WORLD" \
   && sudo mkdir "$ALT" \
+  && sudo cp -a "backups/$BACKUP/worlds/$WORLD" "$ALT/neu" \
+  && sudo chown -R 1000:1000 "$ALT/neu" \
   && sudo mv "data/worlds/$WORLD" "$ALT/" \
-  && sudo cp -a "backups/$BACKUP/worlds/$WORLD" "data/worlds/$WORLD" \
-  && sudo chown -R 1000:1000 "data/worlds/$WORLD" \
+  && sudo mv "$ALT/neu" "data/worlds/$WORLD" \
   && echo "Fertig. Der vorherige Stand liegt in $ALT"
 ```
 
-Erscheint **Fertig**, wähle in Portainer **Start** und prüfe die Welt in Builderr. Ohne diese Zeile stimmt der Name der Sicherung oder die Kennung nicht.
+Erscheint **Fertig**, wähle in Portainer **Start** und prüfe die Welt in Builderr.
 
 Hat der Server die Welt schon endgültig entfernt, kennt er sie nicht mehr, und dieser Weg geht nicht. Steckt sie noch in einer Sicherung, kopiere ihren Ordner aus `backups/<Sicherung>/worlds/` auf deinen Rechner. Öffne ihn in Builderr mit **Open world folder** und lade die Welt über **Upload to server…** neu hoch. Members fügst du danach neu hinzu.
 
 ### Den ganzen Server zurückspielen
 
-Alle Welten, Konten, Rechte und Members kommen aus der Sicherung. Es gelten auch wieder die Passwörter von damals. **Ein Konto, das du seitdem deaktiviert hast, ist wieder aktiv, und ein seitdem entzogener Zugriff gilt wieder.** Prüfe beides nach dem Start in den Server Settings. Konten und Welten, die erst nach der Sicherung entstanden sind, fehlen.
+Alle Welten, Konten, Rechte und Members kommen aus der Sicherung. Es gelten auch wieder die Passwörter von damals. **Ein Konto, das du seitdem deaktiviert hast, ist wieder aktiv, und ein seitdem entzogener Zugriff gilt wieder.** Auch beendete Anmeldungen von damals gelten wieder. Prüfe Konten und Rechte nach dem Start in den Server Settings, und setze bei einem Konto, dem du nicht mehr traust, das Passwort zurück. Das beendet alle seine Anmeldungen. Konten und Welten, die erst nach der Sicherung entstanden sind, fehlen.
+
+Stand eine Welt in der Sicherung schon als gelöscht und sind ihre 30 Tage inzwischen vorbei, entfernt der Server sie gleich beim Start. In der Sicherung selbst bleibt sie. Brauchst du sie, hol sie wie oben beschrieben mit **Open world folder** aus dem Ordner der Sicherung.
 
 ```sh
 cd /srv/builderr
@@ -74,10 +81,11 @@ BACKUP="2026-12-25T02-00-00.000Z-kennung"
 ALT="vorher-$(date +%F-%H%M%S)"
 
 sudo test -f "backups/$BACKUP/server.sqlite" \
+  && sudo cp -a "backups/$BACKUP" "$ALT-neu" \
+  && { sudo test ! -d data/views || sudo cp -a data/views "$ALT-neu/views"; } \
+  && sudo chown -R 1000:1000 "$ALT-neu" \
   && sudo mv data "$ALT" \
-  && sudo cp -a "backups/$BACKUP" data \
-  && { sudo test ! -d "$ALT/views" || sudo cp -a "$ALT/views" data/views; } \
-  && sudo chown -R 1000:1000 data \
+  && sudo mv "$ALT-neu" data \
   && echo "Fertig. Der vorherige Stand liegt in $ALT"
 ```
 

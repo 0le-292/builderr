@@ -5,7 +5,7 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { t } from '../../renderer/src/i18n/i18n';
 import { Accounts } from './accounts';
-import { Backups } from './backup';
+import { Backups, defaultBackupOptions } from './backup';
 import { parseBackupSchedule, scheduleBackups } from './backup-schedule';
 import { openServerDb, SERVER_DB_FILE_NAME } from './db';
 import { prepareServerData } from './prepare-data';
@@ -30,10 +30,11 @@ export async function runCli(args: string[], env: Record<string, string | undefi
       print(t('serverCli.badPort', { port: env.BUILDERR_PORT! }));
       return { exitCode: 1 };
     }
+    const defaults = defaultBackupOptions(dataDir);
     const backupOptions = {
       dataDir,
-      backupDir: env.BUILDERR_BACKUP_DIR || join(dataDir, 'backups'),
-      keep: Number(env.BACKUP_KEEP ?? '14'),
+      backupDir: env.BUILDERR_BACKUP_DIR || defaults.backupDir,
+      keep: Number(env.BACKUP_KEEP ?? defaults.keep),
     };
     if (!Number.isSafeInteger(backupOptions.keep) || backupOptions.keep < 1) {
       throw new Error('BACKUP_KEEP must be a positive integer');

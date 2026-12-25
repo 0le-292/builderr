@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readdirSync, statSync, writeFileSync } from 'nod
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { about, liveProgram, settle, standaloneServer } from './server-helpers';
+import { about, beginRequest, liveProgram, settle, standaloneServer } from './server-helpers';
 
 const refused = (status: number, code: string) => ({ status, body: { error: { code } } });
 const notFound = refused(404, 'world_not_found');
@@ -109,6 +109,22 @@ describe('deleting a World', () => {
     await restore(s);
     expect((await s.oren.call('GET', `${s.base}/entries/${s.entry.id}`)).body.createdBy).toBe('Tarin Sol');
     expect((await s.tarin.call('PATCH', `${s.base}/entries/${s.entry.id}`, { name: 'Ilya Venn' })).status).toBe(200);
+  });
+
+  it('refuses what was still on its way', async () => {
+    const s = await serverWithWorld();
+    const begin = (method: string, path: string, body: unknown) => beginRequest(s.app, s.tarin.token, method, path, body);
+    const requests = [
+      await begin('POST', `${s.base}/entries`, { typeId: 'character', name: 'Too late' }),
+      await begin('PATCH', `${s.base}/entries/${s.entry.id}`, { name: 'Too late' }),
+      await begin('POST', `${s.base}/images?name=late.png`, 'not even an image'),
+      await begin('PUT', `${s.base}/owner`, { accountId: s.sera.id }),
+      await begin('DELETE', s.base, { name: 'Andara' }),
+    ];
+    await remove(s);
+    for (const finish of requests) expect(await finish()).toEqual(notFound);
+    expect((await restore(s)).body.owner.writerName).toBe('Tarin');
+    expect((await s.tarin.call('GET', `${s.base}/entries`)).body).toMatchObject([{ name: 'Ilya' }]);
   });
 
   it('works for a damaged World file too, under the id it is listed with', async () => {

@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { describe, expect, it } from 'vitest';
 import { LiveHub } from '../src/server/standalone/live';
-import { about, liveProgram, settle, standaloneServer } from './server-helpers';
+import { about, beginRequest, liveProgram, settle, standaloneServer } from './server-helpers';
 
 const NEW_WORLD = { name: 'Andara', eraSuffix: 'GZ', present: '50214' };
 const refused = (status: number, code: string) => ({ status, body: { error: { code } } });
@@ -162,27 +162,8 @@ describe('World Access "Can read"', () => {
 });
 
 describe('a request still on its way when rights change', () => {
-  /** Starts the request; `finish` sends its body. */
-  const begin = async (s: Awaited<ReturnType<typeof serverWithMember>>, token: string, method: string, path: string, body: unknown) => {
-    let finish = () => {};
-    const stream = new ReadableStream<Uint8Array>({
-      start(controller) {
-        finish = () => {
-          controller.enqueue(new TextEncoder().encode(JSON.stringify(body)));
-          controller.close();
-        };
-      },
-    });
-    const response = s.app.request(path, {
-      method, headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` }, body: stream, duplex: 'half',
-    } as RequestInit);
-    await new Promise((resolve) => setTimeout(resolve, 5));
-    return async () => {
-      finish();
-      const res = await response;
-      return { status: res.status, body: await res.json() };
-    };
-  };
+  const begin = (s: Awaited<ReturnType<typeof serverWithMember>>, token: string, method: string, path: string, body: unknown) =>
+    beginRequest(s.app, token, method, path, body);
 
   it.each([
     ['"Can read"', forbidden, (s) => s.tarin.call('PUT', `${s.base}/members/${s.sera.id}`, { access: 'read' })],

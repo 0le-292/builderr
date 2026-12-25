@@ -74,8 +74,7 @@ export function scheduleMirror(dataDir: string, env: NodeJS.ProcessEnv, write: (
     const versions: unknown[] = [];
     const stamp = output && timestamp();
     for (const { id, folder, deleted_at } of rows) {
-      // A Deleted World (M13) leaves the mirror. The log still names it, for whoever looks for its id.
-      if (deleted_at && !startup) continue;
+      // A Deleted World (M13) leaves the mirror. At startup the log still names it, for whoever looks for its id.
       const listed = !deleted_at && ids.has(id);
       if (!startup && !listed) continue;
       const path = join(dataDir, WORLDS_DIR_NAME, folder);

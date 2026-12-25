@@ -25,7 +25,7 @@ interface WorldRow {
   deleted_at: string | null;
 }
 
-const DAY_MS = 24 * 60 * 60 * 1000;
+export const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** Folders on their way out. Hidden, so neither backups nor anything else takes them for Worlds. */
 const REMOVED_PREFIX = '.removed-';
@@ -357,7 +357,7 @@ export class ServerWorlds {
     this.writeNames(row.id);
   }
 
-  /** For work across several Worlds: a failing one is logged and the others go on. */
+  /** A World that fails is logged, and the work on the others goes on. */
   private attempt(row: WorldRow, work: () => void): void {
     try {
       work();

@@ -1,21 +1,24 @@
 import { randomUUID } from 'node:crypto';
-import { copyFile, lstat, mkdir, mkdtemp, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { copyFile, cp, lstat, mkdir, mkdtemp, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { backup, DatabaseSync } from 'node:sqlite';
-import type { ServerBackups } from '../../shared/server-api';
+import type { ServerBackup, ServerBackups } from '../../shared/server-api';
 import { now } from '../change-log';
 import { WORLD_FILE_NAME } from '../db/world-db';
 
 import { SERVER_DB_FILE_NAME } from './db';
 import { folderSize } from './folder-size';
 import { WORLDS_DIR_NAME } from './worlds';
-const snapshotName = /^(\d{4}-\d{2}-\d{2}T\d{2})-(\d{2})-(\d{2}\.\d{3}Z)-[\da-f-]{36}(-manual)?$/;
+const backupName = /^(\d{4}-\d{2}-\d{2}T\d{2})-(\d{2})-(\d{2}\.\d{3}Z)-[\da-f-]{36}(-manual)?$/;
 
 /** Backups made with "Back up now" the server keeps, apart from BACKUP_KEEP. */
 const KEEP_MANUAL = 3;
 
 /** In the data folder: when a backup last failed. Successes are the backups themselves. */
 const FAILURE_FILE_NAME = '.backup-failed';
+
+/** Unfinished backups. One that is still there when the server starts was cut off. */
+const STAGING_PREFIX = '.backup-';
 
 export interface BackupOptions {
   dataDir: string;
@@ -89,14 +92,50 @@ async function backupWorld(source: string, destination: string): Promise<void> {
   }
 }
 
+/** Where backups go and how many stay, unless the environment says otherwise. */
+export const defaultBackupOptions = (dataDir: string): BackupOptions => ({ dataDir, backupDir: join(dataDir, 'backups'), keep: 14 });
+
+/** Before the first backup of a starting server. */
+export async function removeUnfinishedBackups(backupDir: string): Promise<void> {
+  for (const name of await readdir(backupDir)) {
+    if (name.startsWith(STAGING_PREFIX)) await rm(join(backupDir, name), { recursive: true, force: true });
+  }
+}
+
+/** Folders of the Deleted Worlds, from the copy of the server database. Before M13 there were none. */
+function deletedWorldFolders(serverDb: string): Set<string> {
+  const db = new DatabaseSync(serverDb, { readOnly: true });
+  try {
+    if (!db.prepare("SELECT 1 FROM pragma_table_info('world') WHERE name = 'deleted_at'").get()) return new Set();
+    const rows = db.prepare('SELECT folder FROM world WHERE deleted_at IS NOT NULL').all() as Array<{ folder: string }>;
+    return new Set(rows.map((row) => row.folder));
+  } finally {
+    db.close();
+  }
+}
+
+/**
+ * A damaged World fails the whole backup, so that nobody takes it for safe. Once it is deleted,
+ * it must not keep the others from being backed up: its files are copied as they are.
+ */
+async function backupDeletedWorld(source: string, destination: string): Promise<void> {
+  try {
+    await backupWorld(source, destination);
+  } catch (error) {
+    console.error(`Deleted World ${basename(source)} is damaged, its files are backed up as they are`, error);
+    await rm(destination, { recursive: true, force: true });
+    await cp(source, destination, { recursive: true });
+  }
+}
+
 /** The finished backups in the folder, newest first. */
-async function finishedBackups(backupDir: string): Promise<Array<{ id: string; createdAt: string; manual: boolean }>> {
+async function finishedBackups(backupDir: string): Promise<Array<Omit<ServerBackup, 'size'>>> {
   const entries = await readdir(backupDir, { withFileTypes: true }).catch((error: NodeJS.ErrnoException) => {
     if (error.code === 'ENOENT') return [];
     throw error;
   });
   return entries.flatMap((entry) => {
-    const match = entry.isDirectory() && snapshotName.exec(entry.name);
+    const match = entry.isDirectory() && backupName.exec(entry.name);
     return match ? [{ id: entry.name, createdAt: `${match[1]}:${match[2]}:${match[3]}`, manual: match[4] !== undefined }] : [];
   }).sort((a, b) => b.id.localeCompare(a.id));
 }
@@ -116,30 +155,34 @@ export async function rememberFailure(dataDir: string, at: string): Promise<void
 export async function backupServer(options: BackupOptions, at = new Date(), manual = false): Promise<string> {
   const { dataDir, backupDir, keep } = options;
   const name = `${at.toISOString().replaceAll(':', '-')}-${randomUUID()}${manual ? '-manual' : ''}`;
-  const snapshot = join(backupDir, name);
+  const finished = join(backupDir, name);
   try {
     if (!Number.isSafeInteger(keep) || keep < 1) throw new Error('Backup retention must be a positive integer');
     await mkdir(backupDir, { recursive: true });
-    const staging = await mkdtemp(join(backupDir, '.backup-'));
+    const staging = await mkdtemp(join(backupDir, STAGING_PREFIX));
     try {
       const serverDb = join(dataDir, SERVER_DB_FILE_NAME);
+      let deleted = new Set<string>();
       // An existing data folder may predate the introduction of Accounts.
       if (await isRegularFile(serverDb)) {
-        await backupSqlite(serverDb, join(staging, SERVER_DB_FILE_NAME));
+        const copy = join(staging, SERVER_DB_FILE_NAME);
+        await backupSqlite(serverDb, copy);
+        deleted = deletedWorldFolders(copy);
       }
       for (const world of await serverWorldFolders(dataDir)) {
-        await backupWorld(world, join(staging, WORLDS_DIR_NAME, basename(world)));
+        const folder = basename(world);
+        await (deleted.has(folder) ? backupDeletedWorld : backupWorld)(world, join(staging, WORLDS_DIR_NAME, folder));
       }
-      await rename(staging, snapshot);
+      await rename(staging, finished);
     } finally {
       await rm(staging, { recursive: true, force: true });
     }
 
     // Each kind only pushes out its own: clicking "Back up now" never costs a daily backup.
-    const previous = (await finishedBackups(backupDir)).filter((backup) => backup.manual === manual && backup.id !== name);
+    const previous = (await finishedBackups(backupDir)).filter((other) => other.manual === manual && other.id !== name);
     for (const old of previous.slice((manual ? KEEP_MANUAL : keep) - 1)) await rm(join(backupDir, old.id), { recursive: true });
     console.info(`Backup completed: ${name}`);
-    return snapshot;
+    return finished;
   } catch (error) {
     console.error(`Backup failed: ${name}`, error);
     throw error;
@@ -155,7 +198,7 @@ export class Backups {
   constructor(private readonly options: BackupOptions) {}
 
   /** Starts a backup. False if one is running already. */
-  start(manual: boolean): boolean {
+  start({ manual }: { manual: boolean }): boolean {
     if (this.active) return false;
     this.active = backupServer(this.options, new Date(), manual)
       .then(() => undefined, () => {
@@ -177,7 +220,7 @@ export class Backups {
     const running = this.active !== undefined;
     const finished = await finishedBackups(backupDir);
     const written = await readFile(join(dataDir, FAILURE_FILE_NAME), 'utf8').catch(() => '');
-    const backups = await Promise.all(finished.map(async (backup) => ({ ...backup, size: await folderSize(join(backupDir, backup.id)) })));
+    const backups = await Promise.all(finished.map(async (entry) => ({ ...entry, size: await folderSize(join(backupDir, entry.id)) })));
     return {
       running,
       lastSuccess: finished[0]?.createdAt ?? null,

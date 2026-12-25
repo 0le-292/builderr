@@ -61,3 +61,25 @@ export async function liveProgram(app: ReturnType<typeof createServerApp>['app']
   const lock = () => app.request(`${base}/entries/${entryId}/lock`, { method: 'PUT', headers });
   return { events, lock, ended: () => ended };
 }
+
+/** Starts a request whose body is still on its way. The returned function sends it and gives the answer. */
+export async function beginRequest(app: ReturnType<typeof createServerApp>['app'], token: string, method: string, path: string, body: unknown) {
+  let finish = () => {};
+  const stream = new ReadableStream<Uint8Array>({
+    start(controller) {
+      finish = () => {
+        controller.enqueue(new TextEncoder().encode(JSON.stringify(body)));
+        controller.close();
+      };
+    },
+  });
+  const response = app.request(path, {
+    method, headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` }, body: stream, duplex: 'half',
+  } as RequestInit);
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  return async () => {
+    finish();
+    const res = await response;
+    return { status: res.status, body: await res.json() };
+  };
+}

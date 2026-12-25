@@ -187,5 +187,8 @@ Danach Codex-Review, Abschluss-Review durch Claude, Mac-Check, dann alles **in e
   - Eine zurückgeholte Welt eines deaktivierten Owners geht nach derselben Regel über wie beim Wechsel: Er bleibt Member mit „Can edit“ und hat das wieder, falls sein Konto aktiviert wird.
   - Nach 30 Tagen bleibt eine Welt bis zum nächsten täglichen Lauf in der Liste („0 Tage“) und lässt sich so lange noch zurückholen. Der Lauf wartet, bis eine laufende Sicherung fertig ist.
   - „Back up now“ antwortet sofort, die Sicherung läuft im Hintergrund weiter. Wird währenddessen die tägliche fällig, folgt sie direkt danach, statt auszufallen.
+  - Eine beschädigte Welt-Datei lässt wie bisher die ganze Sicherung fehlschlagen, damit es auffällt. Ist die Welt gelöscht, sichert der Server ihre Dateien unverändert mit. Sonst gäbe es bis zu 30 Tage lang gar keine Sicherungen, und auch ein Update käme nicht durch.
+  - Beim Start entfernt der Server Reste von Sicherungen, die mitten im Lauf abgebrochen wurden.
+  - Kam die Antwort auf ein Hochladen nicht an und wurde die Welt auf dem Server inzwischen gelöscht, gilt der Umzug trotzdem als abgeschlossen. Die Welt lässt sich ja zurückholen.
   - Sicherungen vor einem Update zählen wie bisher zu `BACKUP_KEEP` und gelten in der Liste nicht als von Hand gemacht.
   - Die eigenen Ansichten (Anordnung in Network, Family Tree, Structure) stehen nicht in den Sicherungen. Die Anleitung übernimmt sie aus dem bisherigen Stand.

@@ -52,7 +52,7 @@ export function scheduleBackups(backups: Backups, matches: (date: Date) => boole
       due = true;
     }
     // While another backup runs, a due one waits instead of being left out.
-    if (due && backups.start(false)) due = false;
+    if (due && backups.start({ manual: false })) due = false;
   }, 1000);
   return async () => {
     clearInterval(timer);

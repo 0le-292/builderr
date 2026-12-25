@@ -15,12 +15,12 @@ import { asUpdateInput, fail, onError, readJson } from '../http';
 import { viewStores, worldContentRoutes } from '../world-routes';
 import { WorldError, WorldStore } from '../world-store';
 import { Accounts } from './accounts';
-import { Backups } from './backup';
+import { Backups, defaultBackupOptions } from './backup';
 import { LiveHub } from './live';
 import { holderOf, isReading, liveRoutes, suffixOf } from './live-routes';
 import { openServerDb, SERVER_DB_FILE_NAME } from './db';
 import { transferRoutes } from './transfers';
-import { ServerWorlds, WORLDS_DIR_NAME } from './worlds';
+import { DAY_MS, ServerWorlds, WORLDS_DIR_NAME } from './worlds';
 
 export interface ServerAppOptions {
   /** Server database and Worlds live here. */
@@ -55,10 +55,12 @@ export function createServerApp(options: ServerAppOptions) {
   const worlds = new WorldStore();
   const serverWorlds = new ServerWorlds(db, accounts, worlds, join(options.dataDir, WORLDS_DIR_NAME));
   const live = options.live ?? new LiveHub();
-  const backups = options.backups
-    ?? new Backups({ dataDir: options.dataDir, backupDir: join(options.dataDir, 'backups'), keep: 14 });
+  const backups = options.backups ?? new Backups(defaultBackupOptions(options.dataDir));
   const app = new Hono<Env>();
-  app.onError(onError);
+  // The server opens Worlds by itself. One that is closed under a request was deleted meanwhile.
+  app.onError((error, c) => onError(
+    error instanceof WorldError && error.code === 'world_not_open' ? new WorldError('world_not_found') : error, c,
+  ));
 
   live.watchStanding((worldId, accountId, token) => {
     const account = accounts.managed(accountId);
@@ -185,7 +187,7 @@ export function createServerApp(options: ServerAppOptions) {
   app.get('/api/server-settings/backups', async (c) => c.json(await backups.state()));
   /** Answers at once, since a backup may take minutes. The state tells when it is done. */
   app.post('/api/server-settings/backups', async (c) => {
-    if (!backups.start(true)) return fail(c, 'backup_running', 409);
+    if (!backups.start({ manual: true })) return fail(c, 'backup_running', 409);
     return c.json(await backups.state(), 202);
   });
 
@@ -200,8 +202,8 @@ export function createServerApp(options: ServerAppOptions) {
     return c.json(withoutPath(serverWorlds.create(requireAccount(c), input)), 201);
   });
 
-  // Deleting and handing over need only the server database, not the World file. They stand before
-  // the routes that open the file, so both work for a damaged World too.
+  // Deleting and handing over change only the server database. They stand before the routes that
+  // open the World file, so both work for a damaged one too.
   app.delete('/api/worlds/:id', async (c) => {
     const id = c.req.param('id');
     serverWorlds.requireManager(id, c.get('account'));
@@ -286,7 +288,7 @@ export function createServerApp(options: ServerAppOptions) {
     // Never while a backup is copying the same folders.
     void backups.idle().then(() => { if (db.isOpen) serverWorlds.removeExpired(); })
       .catch((error) => console.error('Could not remove Deleted Worlds', error));
-  }, 24 * 60 * 60 * 1000).unref();
+  }, DAY_MS).unref();
 
   return {
     app,
