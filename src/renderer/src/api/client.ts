@@ -131,10 +131,11 @@ export const api = {
   createServerWorld: (server: string, input: Omit<CreateWorldInput, 'parentDir'>) =>
     call<WorldInfo>('POST', `/api/servers/${server}/worlds`, input),
   members: (world: string) => call<WorldMembers>('GET', `/api/worlds/${world}/members`),
-  changeMember: (world: string, account: string, add: boolean, access: WorldAccess = 'write') =>
-    call<WorldMembers>(add ? 'PUT' : 'DELETE', `/api/worlds/${world}/members/${account}`, add ? { access } : undefined),
+  changeMember: (world: string, account: string, add: boolean, access?: WorldAccess) =>
+    call<WorldMembers>(add ? 'PUT' : 'DELETE', `/api/worlds/${world}/members/${account}`, add && access ? { access } : undefined),
   changePassword: (id: string, currentPassword: string, newPassword: string) =>
     call<Account>('POST', `/api/servers/${id}/password`, { currentPassword, newPassword }),
+  hasMovedWorld: (world: string) => call<boolean>('GET', `/api/local-transfer/moved/${world}`),
   deleteWorld: (world: string, name: string) => call<void>('DELETE', `/api/worlds/${world}`, { name }),
   makeOwner: (world: string, accountId: string) => call<void>('PUT', `/api/worlds/${world}/owner`, { accountId }),
   deletedWorlds: (id: string) => call<DeletedWorld[]>('GET', `/api/servers/${id}/deleted-worlds`),
@@ -145,10 +146,11 @@ export const api = {
       worlds: () => call<ManagedWorlds>('GET', path + '/worlds'),
       accounts: () => call<ManagedAccount[]>('GET', path + '/accounts'),
       registration: () => call<ServerSettings>('GET', path),
-      register: (registrationOpen: boolean) => call<ServerSettings>('PATCH', path, { registrationOpen }),
+      setRegistrationOpen: (registrationOpen: boolean) => call<ServerSettings>('PATCH', path, { registrationOpen }),
       update: (account: string, patch: ManagedAccountPatch) => call<ManagedAccount>('PATCH', path + '/accounts/' + account, patch),
       reset: (account: string) => call<{ password: string }>('POST', path + '/accounts/' + account + '/reset-password'),
-      backups: (start = false) => call<ServerBackups>(start ? 'POST' : 'GET', path + '/backups'),
+      startBackup: () => call<ServerBackups>('POST', path + '/backups'),
+      backups: () => call<ServerBackups>('GET', path + '/backups'),
     };
   },
   uploadAuthors: (path: string) => call<{ id: string; name: string }[]>('POST', '/api/local-transfer/authors', { path }),

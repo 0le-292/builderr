@@ -131,6 +131,10 @@ describe('deleting a World', () => {
     const s = await serverWithWorld();
     s.worlds.close(s.world.id);
     writeFileSync(join(s.folder, 'world.sqlite'), 'not a database');
+    const members = await s.tarin.call('GET', `${s.base}/members`);
+    expect(members.body).toMatchObject({ owner: { id: s.tarin.id }, members: [{}, {}] });
+    expect(await s.mara.call('GET', `${s.base}/members`)).toEqual(members);
+    expect(await s.oren.call('GET', `${s.base}/members`)).toEqual(forbidden);
     expect(await remove(s)).toEqual(refused(400, 'world_name_mismatch'));
     expect((await s.tarin.call('DELETE', s.base, { name: s.world.id })).status).toBe(204);
     expect((await s.tarin.call('GET', '/api/deleted-worlds')).body).toMatchObject([{ name: s.world.id }]);

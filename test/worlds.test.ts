@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { describe, expect, it } from 'vitest';
+import { markMoved } from '../src/server/world-move';
 import { createApp } from '../src/server/app';
 import { MIGRATIONS } from '../src/server/db/migrations';
 import { calendarStart, formatWorldDate, SECONDS_PER_DAY } from '../src/shared/calendar';
@@ -217,6 +218,26 @@ describe('opening a world', () => {
     const after = await s.call('DELETE', '/api/app/recent', { path: created.body.path });
     expect(after.body.recentWorlds).toEqual([]);
     expect(after.body.lastWorldPath).toBeNull();
+  });
+
+  it('checks a moved original after it ages out of My worlds and the app restarts', async () => {
+    const s = testServer();
+    const { body } = await s.call('POST', '/api/worlds', newWorld(s.worldsDir));
+    const address = 'https://server.example.test';
+    const db = s.worlds.db(body.id);
+    markMoved(db, { address, worldId: 'target', pending: true });
+    expect(s.settings.hasMovedWorld(address, 'target')).toBe(false);
+    markMoved(db, { address, worldId: 'target' });
+    s.worlds.closeAll();
+    for (let i = 0; i < 10; i++) s.settings.rememberOpened(join(s.worldsDir, String(i)), String(i));
+    const restarted = testServer(s.appDataDir);
+    expect(restarted.settings.get().recentWorlds.some(w => w.path === body.path)).toBe(false);
+    expect(restarted.settings.hasMovedWorld(address, 'target')).toBe(true);
+    expect(restarted.settings.hasMovedWorld('https://other.example.test', 'target')).toBe(false);
+    expect(restarted.settings.hasMovedWorld(address, 'other')).toBe(false);
+    const { renameSync } = await import('node:fs');
+    renameSync(body.path, join(s.worldsDir, 'elsewhere'));
+    expect(restarted.settings.hasMovedWorld(address, 'target')).toBe(false);
   });
 
   it('puts the latest world first and keeps at most 10', async () => {

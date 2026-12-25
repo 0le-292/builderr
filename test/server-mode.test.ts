@@ -149,6 +149,10 @@ describe('desktop Server Mode', () => {
       expect(events).toContain('event: finished');
       const moved = JSON.parse(events.split('event: finished\ndata: ')[1]!.split('\n')[0]!);
       const base = `/api/worlds/${moved.id}`;
+      const original = `/api/local-transfer/moved/${moved.id}`;
+      expect((await local.call('GET', original)).body).toBe(true);
+      await local.call('DELETE', '/api/app/recent', { path: local.world.path });
+      expect((await local.call('GET', original)).body).toBe(true);
       expect((await local.call('GET', `${base}/ai-access?tool=world_overview`)).body.isError).toBe(true);
       const remoteEntry = (await local.call('GET', `${base}/entries/${entry.id}`)).body;
       expect(remoteEntry).toMatchObject({ favorite: true, updatedBy: 'MaraVale', entryImageId: imageId });

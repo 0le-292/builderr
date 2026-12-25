@@ -4,7 +4,7 @@ import { useWorldDownloads } from './WorldDownloads';
 import type { WorldAccess, AccountRef, ServerListing, WorldMembers } from '../../../shared/server-api';
 import { api, codeOf } from '../api/client';
 import { errorText, t } from '../i18n/i18n';
-import { Button, Dialog, Input, MenuItem, useMenu } from '../ui/components';
+import { Button, Dialog, Input, MenuItem, useMenu, useScrollingClass } from '../ui/components';
 import { useCanCheckForUpdates } from './AppUpdates';
 
 export function ServerSelect({ label, value, onChange, children, disabled }: {
@@ -162,6 +162,9 @@ export function MembersDialog({ world, onClose, choose, onTransfer = onClose }: 
   const [remove, setRemove] = useState<AccountRef | null>(null);
   const [error, setError] = useState<ErrorCode | null>(null);
   const [busy, setBusy] = useState(false);
+  const available = found.filter((item) => item.id !== members?.owner.id && (choose || !members?.members.some((m) => m.id === item.id)));
+  const searchRef = useScrollingClass<HTMLDivElement>(available.length > 0 && !owner && !remove);
+  const listRef = useScrollingClass<HTMLDivElement>(!!members && !owner && !remove && !choose);
   const newestQuery = useRef(0);
 
   useEffect(() => {
@@ -201,6 +204,11 @@ export function MembersDialog({ world, onClose, choose, onTransfer = onClose }: 
     }
   };
 
+  // Writer Names are not unique. AccountRef deliberately omits other people's emails.
+  const people = members ? [members.owner, ...members.members, ...found] : found;
+  const displayName = (person: AccountRef) => people.some(other => other.id !== person.id && other.writerName === person.writerName)
+    ? t('manage.distinguish', { name: person.writerName, id: person.id.slice(0, 8) }) : person.writerName;
+  const dismiss = useCallback(() => { if (!busy) onClose(); }, [busy, onClose]);
   if (owner && members) {
     const back = () => { if (!busy) { setOwner(undefined); setError(null); } };
     const transfer = async () => {
@@ -214,64 +222,69 @@ export function MembersDialog({ world, onClose, choose, onTransfer = onClose }: 
         setBusy(false);
       }
     };
-    return <Dialog title={t('manage.transfer', { name: owner.writerName })} onClose={back} onSubmit={transfer}
-      actions={<><Button variant="ghost" onClick={back}>{t('server.cancel')}</Button>
+    return <Dialog title={t('manage.transfer', { name: displayName(owner) })} onClose={back} onSubmit={transfer}
+      actions={<><Button variant="ghost" disabled={busy} onClick={back}>{t('server.cancel')}</Button>
         <Button variant="primary" type="submit" disabled={busy}>{t('manage.make')}</Button></>}>
       <div className="form-stack">
-        <p>{owner.writerName}</p>
-        <p>{t('manage.transferHint', { name: owner.writerName, world: world.name })}</p>
-        <p>{t('manage.former', { name: members.owner.writerName })}</p>
+        <p>{displayName(owner)}</p>
+        <p>{t('manage.transferHint', { name: displayName(owner), world: world.name })}</p>
+        <p>{t('manage.former', { name: displayName(members.owner) })}</p>
         <ServerError code={error} />
       </div>
     </Dialog>;
   }
 
-  if (remove) return <Dialog title={t('server.removeTitle', { name: remove.writerName })}
+  if (remove) return <Dialog title={t('server.removeTitle', { name: displayName(remove) })}
     onClose={() => { if (!busy) { setRemove(null); setError(null); } }} onSubmit={() => change(remove.id, false)}
     actions={<>
       <Button variant="ghost" disabled={busy} onClick={() => { setRemove(null); setError(null); }}>{t('server.cancel')}</Button>
       <Button variant="danger" type="submit" disabled={busy}>{t('server.removeMember')}</Button>
     </>}>
-    <p>{t('server.removeBody', { name: remove.writerName, world: world.name })}</p>
+    <p>{t('server.removeBody', { name: displayName(remove), world: world.name })}</p>
     <ServerError code={error} />
   </Dialog>;
 
-  const available = found.filter((item) => item.id !== members?.owner.id && (choose || !members?.members.some((m) => m.id === item.id)));
-  return <Dialog title={choose ? t('manage.choose', { world: world.name }) : t('server.membersTitle')} onClose={onClose}
-    actions={<Button variant="primary" onClick={onClose}>{t('server.close')}</Button>}>
+  return <Dialog title={choose ? t('manage.choose', { world: world.name }) : t('server.membersTitle')} onClose={dismiss}
+    actions={<Button disabled={busy} variant={choose ? 'ghost' : 'primary'} onClick={dismiss}>
+      {t(choose ? 'server.cancel' : 'server.close')}
+    </Button>}>
     <div className="form-stack">
       <p className="text-caption form-text">{t('server.worldOnServer', { world: world.name, server: world.address })}</p>
       <Input label={t('server.searchAccount')} icon="search" placeholder={t('server.searchHint')} value={query}
         onChange={(e) => { setError(null); void search(e.target.value); }} disabled={!members || busy} />
-      {available.map((item) => <div className="server-person record" key={item.id}>
-        <span>{item.writerName}</span>
-        {choose ? <Button size="sm" onClick={() => setOwner(item)}>{t('manage.owner')}</Button> :
-        <Button size="sm" icon="plus" disabled={busy} onClick={() => change(item.id, true)}>{t('server.addMember')}</Button>}
-      </div>)}
-      {members && !choose && <div className="member-list wb-scroll">
-        <h3 className="text-label">{t('server.people')}</h3>
-        <div className="server-person">
-          <span>{members.owner.writerName}</span>
-          <span className="server-owner form-text">{t('server.owner')}</span>
-        </div>
-        {members.members.map((item) => <div className="server-person record" key={item.id}>
-          <span>{item.writerName}</span>
-          {item.deactivated ? <>
-            <span className="form-text">{t('manage.inactive')}</span>
-            <Button size="sm" disabled={busy} onClick={() => setRemove(item)}>{t('server.remove')}</Button>
-          </> : <>
-            <select className="wb-input text-ui" aria-label={t('manage.access', { name: item.writerName })}
-              disabled={busy} value={item.access} onChange={e => change(item.id, true, e.target.value as WorldAccess)}>
-              <option value="write">{t('manage.write')}</option><option value="read">{t('manage.read')}</option>
-            </select>
-            <Actions name={item.writerName}>{pick => <>
-              <MenuItem disabled={busy} onSelect={pick(() => setOwner(item))}>{t('manage.owner')}</MenuItem>
-              <div className="menu-sep" role="separator" />
-              <MenuItem disabled={busy} onSelect={pick(() => setRemove(item))}>{t('server.remove')}</MenuItem>
-            </>}</Actions>
-          </>}
+      {available.length > 0 && <div ref={searchRef} className="member-list wb-scroll">
+        {available.map((item) => <div className="server-person record" key={item.id}>
+          <span>{displayName(item)}</span>
+          {choose ? <Button size="sm" onClick={() => setOwner(item)}>{t('manage.owner')}</Button> :
+            <Button size="sm" icon="plus" disabled={busy} onClick={() => change(item.id, true)}>{t('server.addMember')}</Button>}
         </div>)}
       </div>}
+      {members && !choose && <section>
+        <h3 className="text-section">{t('server.people')}</h3>
+        <div ref={listRef} className="member-list wb-scroll">
+          <div className="server-person record">
+            <span>{displayName(members.owner)}</span>
+            <span className="server-owner wb-side-count">{t('server.owner')}</span>
+          </div>
+          {members.members.map((item) => <div className="server-person record" key={item.id}>
+            <span>{displayName(item)}</span>
+            {item.deactivated ? <>
+              <span className="form-text">{t('manage.inactive')}</span>
+              <Button size="sm" disabled={busy} onClick={() => setRemove(item)}>{t('server.remove')}</Button>
+            </> : <>
+              <select className="wb-input text-ui" aria-label={t('manage.access', { name: displayName(item) })}
+                disabled={busy} value={item.access} onChange={e => change(item.id, true, e.target.value as WorldAccess)}>
+                <option value="write">{t('manage.write')}</option><option value="read">{t('manage.read')}</option>
+              </select>
+              <Actions name={displayName(item)}>{pick => <>
+                <MenuItem disabled={busy} onSelect={pick(() => setOwner(item))}>{t('manage.owner')}</MenuItem>
+                <div className="menu-sep" role="separator" />
+                <MenuItem disabled={busy} onSelect={pick(() => setRemove(item))}>{t('server.remove')}</MenuItem>
+              </>}</Actions>
+            </>}
+          </div>)}
+        </div>
+      </section>}
       <ServerError code={error} />
     </div>
   </Dialog>;
@@ -305,7 +318,7 @@ export function PasswordDialog({ server, forced, done, cancel }: {
       <Button variant="primary" type="submit" disabled={busy || next !== confirm}>{t(forced ? 'manage.set' : 'manage.changeTitle')}</Button>
     </>}>
     <div className="form-stack">
-      <p className="form-text text-caption">{server.address} · {server.account.email}</p>
+      <p className="form-text text-caption">{t('manage.identity', { address: server.address, email: server.account.email })}</p>
       <p>{t(forced ? 'manage.forcedHint' : 'manage.changeHint')}</p>
       <Input type="password" required autoComplete="current-password" label={t(forced ? 'manage.temporary' : 'manage.current')}
         value={current} onChange={e => setCurrent(e.target.value)} />
@@ -321,27 +334,65 @@ export function PasswordDialog({ server, forced, done, cancel }: {
 
 export function Actions({ name, children }: { name: string; children: (pick: (action: () => void) => () => void) => ReactNode }) {
   const { open, setOpen, ref, pick } = useMenu();
-  return <div className="menu-anchor start-world-menu" ref={ref}>
+  return <div className="menu-anchor start-world-menu" ref={ref} onKeyDown={event => {
+    if (open && event.key === 'Escape') {
+      event.stopPropagation();
+      setOpen(false);
+      ref.current?.querySelector('button')?.focus();
+    }
+  }}>
     <Button size="sm" variant="ghost" iconOnly icon="more" aria-haspopup="menu" aria-expanded={open}
       onClick={() => setOpen(!open)}>{t('manage.more', { name })}</Button>
     {open && <div role="menu" className="menu" aria-label={name}>{children(pick)}</div>}
   </div>;
 }
 
-export function DeleteDialog({ world, local, close, done }: {
-  world: MembersTarget; local: boolean; close: () => void; done: () => void;
+export type WorldAction = 'members' | 'choose' | 'delete';
+
+export function worldTarget(server: ServerListing, world: { id: string; name: string }): MembersTarget {
+  return { id: `${server.id}~${world.id}`, serverId: server.id, address: server.address, name: world.name };
+}
+
+export function WorldActions({ world, server, canManage, onAction }: {
+  world: { id: string; name: string };
+  server: ServerListing;
+  canManage: boolean;
+  onAction: (kind: WorldAction, target: MembersTarget) => void;
 }) {
+  const downloads = useWorldDownloads();
+  const target = worldTarget(server, world);
+  const select = (kind: WorldAction) => () => onAction(kind, target);
+  if (!window.wb && !canManage) return null;
+  return <Actions name={world.name}>{pick => <>
+    {window.wb && <MenuItem disabled={downloads.busy(target.id)}
+      onSelect={pick(() => void downloads.start(target.id, world.name))}>{t('server.download')}</MenuItem>}
+    {canManage && <>
+      <MenuItem onSelect={pick(select('members'))}>{t('server.members')}</MenuItem>
+      <MenuItem onSelect={pick(select('choose'))}>{t('manage.owner')}</MenuItem>
+      <div className="menu-sep" role="separator" />
+      <MenuItem onSelect={pick(select('delete'))}><span className="destructive">{t('manage.delete')}</span></MenuItem>
+    </>}
+  </>}</Actions>;
+}
+
+export function DeleteDialog({ world, close, done }: {
+  world: MembersTarget; close: () => void; done: () => void;
+}) {
+  const [local, setLocal] = useState(false);
   const [people, setPeople] = useState<WorldMembers>();
   const [name, setName] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<ErrorCode | null>(null);
   const downloads = useWorldDownloads();
   useEffect(() => {
-    void api.members(world.id).then(setPeople, err => setError(codeOf(err)));
+    void Promise.all([api.members(world.id), api.hasMovedWorld(world.id)]).then(([members, moved]) => {
+      setLocal(moved);
+      setPeople(members);
+    }, err => setError(codeOf(err)));
   }, [world.id]);
   const names = people?.members.filter(m => !m.deactivated).map(m => m.writerName);
   const dismiss = useCallback(() => { if (!busy) close(); }, [busy, close]);
-  const blocked = busy || downloads.busy(world.id) || !people || name !== world.name;
+  const blocked = busy || downloads.busy(world.id) || !people || name.trim().normalize('NFC') !== world.name.normalize('NFC');
   const submit = async () => {
     if (blocked) return;
     setBusy(true);
@@ -359,7 +410,7 @@ export function DeleteDialog({ world, local, close, done }: {
       <Button variant="danger" type="submit" disabled={blocked}>{t('manage.destroy')}</Button>
     </>}>
     <div className="form-stack">
-      {people && <p>{t('manage.loss', { name: people.owner.writerName })} {names?.length ? t('manage.members', { names: names.join(', ') }) : ''}</p>}
+      {people && <p>{t('manage.loss', { name: people.owner.writerName })} {names?.length ? t('manage.members', { names: names.join(t('app.listSeparator')) }) : ''}</p>}
       <p>{t('manage.retention')}</p>
       {local && <p>{t('manage.local')}</p>}
       {window.wb && <div><p>{t('manage.save')}</p>

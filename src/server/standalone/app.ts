@@ -204,6 +204,8 @@ export function createServerApp(options: ServerAppOptions) {
 
   // Deleting and handing over change only the server database. They stand before the routes that
   // open the World file, so both work for a damaged one too.
+  // Both confirmation dialogs need the Owner and Members from the same server database.
+  app.get('/api/worlds/:id/members', (c) => c.json(serverWorlds.members(c.req.param('id'), c.get('account'))));
   app.delete('/api/worlds/:id', async (c) => {
     const id = c.req.param('id');
     serverWorlds.requireManager(id, c.get('account'));
@@ -251,7 +253,6 @@ export function createServerApp(options: ServerAppOptions) {
     return c.json(withoutPath(worlds.update(c.req.param('id'), patch, account.id)));
   });
 
-  app.get('/api/worlds/:id/members', (c) => c.json(serverWorlds.members(c.req.param('id'), c.get('account'))));
   app.put('/api/worlds/:id/members/:accountId', async (c) => {
     // Without a body: just add. Anything not understood is refused, never taken as "Can edit".
     const body = await c.req.text() ? await readJson(c) : {};

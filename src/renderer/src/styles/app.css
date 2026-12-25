@@ -1201,11 +1201,18 @@ body:has(.update-toast) .toast-stack { bottom: calc(2 * var(--space-6) + var(--s
 .comparison del { background: color-mix(in srgb, var(--change-removed) 14%, transparent); }
 
 /* Server settings */
-.start-actions { flex-wrap: wrap; }
+.start-section > .wb-side-row { padding-inline: 0; width: fit-content; color: var(--ink); }
+.start-world-menu > [aria-expanded="true"] { background: var(--surface-active); }
+.backup-state { display: grid; gap: var(--space-1); }
+.form-stack:has(.member-list) h3 { margin: 0; }
+.server-person > span, .server-person > div:first-child { overflow-wrap: anywhere; }
+.admin .check { flex: none; }
+.admin .record .server-person { flex-wrap: wrap; }
+.admin .record .server-person > div:first-child { flex: 1; min-width: var(--width-field-label); }
 .admin .settings-tabs { min-width: var(--width-field-label); }
 .admin .settings-row-value select { width: auto; min-width: var(--width-network-entry); max-width: 100%; }
 .admin .settings-general { container-type: normal; }
-.admin .server-person > :first-child, .record > :first-child { margin-inline-end: auto; overflow-wrap: anywhere; }
+.admin .server-person > :first-child, .record > :first-child { margin-inline-end: auto; }
 .admin output { user-select: text; }
 .record select { width: var(--width-field-label); }
 .record { padding-block: var(--space-3); }
