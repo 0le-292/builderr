@@ -4,7 +4,8 @@ import { Plugin, PluginKey, type EditorState } from '@tiptap/pm/state';
 import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view';
 import { useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import type { LinkSuggestionStyle } from '../../../shared/accent-colors';
-import { findLinkSuggestions, linkNames, type LinkSuggestion } from '../../../shared/link-suggestions';
+import type { EntrySummary, EntryTypeInfo } from '../../../shared/api';
+import { findLinkSuggestions, linkNames, type LinkNames, type LinkSuggestion } from '../../../shared/link-suggestions';
 import { MENTION_NODE, MENTION_TEXT, ownMentionText, type TextDoc } from '../../../shared/text';
 import { t } from '../i18n/i18n';
 import { ListCanonBadge } from '../ui/CanonStatus';
@@ -63,6 +64,28 @@ export const LinkSuggestionMarks = Extension.create({
   },
 });
 
+type NameSources = [entries: EntrySummary[], types: ReadonlyMap<string, EntryTypeInfo>, canonStatusEnabled: boolean];
+
+/** What decides about the names of a World, whatever else a save changed or reordered in the Entry list. */
+const keys = new WeakMap<EntrySummary[], { types: NameSources[1]; canonStatusEnabled: boolean; key: string }>();
+function namesKey(...[entries, types, canonStatusEnabled]: NameSources): string {
+  const known = keys.get(entries);
+  if (known?.types === types && known.canonStatusEnabled === canonStatusEnabled) return known.key;
+  const key = JSON.stringify([canonStatusEnabled, entries.map((entry) => [
+    entry.id, entry.name, entry.aliases, entry.canonStatus, types.get(entry.typeId)?.baseType,
+  ].flat().join('\n')).sort()]);
+  keys.set(entries, { types, canonStatusEnabled, key });
+  return key;
+}
+
+/** The names of the open World. Preparing them takes a while in a large World, and most Entries are opened without a change to them. */
+let prepared: { key: string; names: LinkNames } | null = null;
+function preparedNames(...sources: NameSources): LinkNames {
+  const key = namesKey(...sources);
+  if (prepared?.key !== key) prepared = { key, names: linkNames(sources[0], sources[1], { canonStatusEnabled: sources[2] }) };
+  return prepared.names;
+}
+
 export interface LinkSuggestionOptions {
   style: LinkSuggestionStyle | null;
   ignored: string[];
@@ -79,9 +102,7 @@ export function useLinkSuggestions(editor: Editor, world: EditorWorld, options: 
 
   // Every save, also one of the other Author, brings a new and reordered Entry list. Only what decides
   // about matches may touch the marks: otherwise an open popup or menu would lose its place.
-  const relevant = useMemo(() => JSON.stringify([ignored, canonStatusEnabled, entries.map((entry) => [
-    entry.id, entry.name, entry.aliases, entry.canonStatus, types.get(entry.typeId)?.baseType,
-  ].flat().join('\n')).sort()]), [entries, types, ignored, canonStatusEnabled]);
+  const relevant = useMemo(() => JSON.stringify([ignored, namesKey(entries, types, canonStatusEnabled)]), [entries, types, ignored, canonStatusEnabled]);
 
   useLayoutEffect(() => {
     if (!style || !editor.isEditable) {
@@ -89,10 +110,11 @@ export function useLinkSuggestions(editor: Editor, world: EditorWorld, options: 
       displayMarks(editor, DecorationSet.empty);
       return;
     }
-    const names = linkNames(entries, types, { canonStatusEnabled });
     let timer: number;
+    let frame = 0;
     const refresh = () => {
       if (editor.isDestroyed || !editor.isEditable) return;
+      const names = preparedNames(entries, types, canonStatusEnabled);
       const hits = findLinkSuggestions(editor.getJSON() as TextDoc, names, { entryId, ignored });
       displayMarks(editor, DecorationSet.create(editor.state.doc, hits.map((hit) => Decoration.inline(hit.from, hit.to, {
         class: `link-suggestion ${style}`, 'data-link-from': String(hit.from),
@@ -101,6 +123,7 @@ export function useLinkSuggestions(editor: Editor, world: EditorWorld, options: 
     };
     const afterTyping = () => {
       setPopup(null);
+      window.cancelAnimationFrame(frame);
       window.clearTimeout(timer);
       due.current = performance.now() + PAUSE_MS;
       timer = window.setTimeout(refresh, PAUSE_MS);
@@ -108,9 +131,11 @@ export function useLinkSuggestions(editor: Editor, world: EditorWorld, options: 
     // A save also refreshes the Entry list. Keep the original deadline.
     const remaining = due.current - performance.now();
     if (remaining > 0) timer = window.setTimeout(refresh, remaining);
-    else refresh();
+    // First show the text, then look for names in it.
+    else frame = window.requestAnimationFrame(() => { timer = window.setTimeout(refresh, 0); });
     editor.on('update', afterTyping);
     return () => {
+      window.cancelAnimationFrame(frame);
       window.clearTimeout(timer);
       editor.off('update', afterTyping);
     };

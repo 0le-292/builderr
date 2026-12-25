@@ -161,6 +161,8 @@ button.start-world-open:focus-visible { outline: 2px solid var(--focus-ring); ou
 .wb-sidebar-top .canon-filter { margin-bottom: var(--space-2); }
 [data-muted-type-icons] .wb-sidebar .wb-side-head:not(:hover, :focus-visible, [aria-expanded="true"]) { --type-icon-override: var(--ink-muted); }
 .world-shell .wb-sidebar-foot { border-top: 0; }
+/* Rows scrolled out of view cost nothing: opening an Entry measures the whole window several times. */
+.wb-side-entry { content-visibility: auto; contain-intrinsic-block-size: var(--size-row); }
 .wb-side-head.is-empty .wb-side-label, .wb-side-head.is-empty .wb-side-count { color: var(--ink-faint); }
 .side-empty, .side-empty:hover { color: var(--ink-faint); background: transparent; cursor: default; }
 .place-branches { margin: 0; padding: 0; list-style: none; }

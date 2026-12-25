@@ -111,6 +111,15 @@ export function EntryEditor({ worldId, clipboardSourceId, entry, world, linkSugg
     onBlur: () => void saver.flush(),
   });
   const links = useLinkSuggestions(editor, world, linkSuggestions);
+  // Every Mention reads this. The page draws often (typing, saving), so only a change of what a Mention shows may
+  // reach them. The functions are new each time: they are looked up when they are called.
+  const { entryId, entries, mentioned, types, canonLists } = world;
+  const shownWorld = useMemo<EditorWorld>(() => ({
+    entryId, entries, mentioned, types, canonLists,
+    entryMenu: (id, actions) => worldRef.current.entryMenu?.(id, actions) ?? actions,
+    openEntry: (id) => worldRef.current.openEntry(id),
+    createEntry: (name) => worldRef.current.createEntry(name),
+  }), [entryId, entries, mentioned, types, canonLists]);
   const editorRef = useRef(editor);
   editorRef.current = editor;
 
@@ -136,7 +145,7 @@ export function EntryEditor({ worldId, clipboardSourceId, entry, world, linkSugg
   }, [worldId, entry.id, saver, session]);
 
   return (
-    <EditorWorldContext.Provider value={world}>
+    <EditorWorldContext.Provider value={shownWorld}>
       <div
         className="editor-frame"
         ref={frame}
