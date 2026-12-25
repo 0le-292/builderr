@@ -28,7 +28,7 @@ Lege einen zweiten Stack `builderr-test` mit [docker-compose.test.yml](docker-co
 
 ## Passwort zurücksetzen
 
-Öffne für den Builderr-Container **Console** in Portainer und führe `builderr reset-password <E-Mail>` aus. Der Befehl zeigt ein neues Passwort an und beendet alle bisherigen Anmeldungen dieses Kontos. Das neue Passwort bleibt gültig, bis es erneut zurückgesetzt wird. Gib es nur an den betreffenden Autor weiter.
+Öffne für den Builderr-Container **Console** in Portainer und führe `builderr reset-password <E-Mail>` aus. Der Befehl zeigt ein neues Passwort an und beendet alle bisherigen Anmeldungen dieses Kontos. Gib das neue Passwort nur an den betreffenden Autor weiter. Es reicht nur zum Anmelden: Danach verlangt Builderr ein eigenes Passwort, vorher lässt sich keine Welt öffnen. Ein deaktiviertes Konto bleibt auch mit neuem Passwort deaktiviert.
 
 ## World Mirror einrichten
 

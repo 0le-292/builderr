@@ -4,14 +4,25 @@
 
 import {
   LIVE_HEARTBEAT_MS, LOCK_TIMEOUT_MS,
-  type AccountRef, type LiveEvent, type LiveScope, type LockHolder, type LockReason,
+  type AccountRef, type LiveEndReason, type LiveEvent, type LiveScope, type LockHolder, type LockReason, type WorldAccess,
 } from '../../shared/server-api';
+
+/** What an Account may do in a World right now, or why it cannot use it (any more). */
+export type Standing = WorldAccess | LiveEndReason;
+/** With `token`, also whether this very sign-in still counts. */
+type StandingOf = (worldId: string, accountId: string, token?: string) => Standing;
+
+const isAccess = (standing: Standing): standing is WorldAccess => standing === 'write' || standing === 'read';
 
 type Send = (event: LiveEvent) => void;
 
 interface Listener {
   worldId: string;
   holder: LockHolder;
+  /** The sign-in the connection was opened with. */
+  token: string;
+  /** What the program was last told. */
+  access: WorldAccess;
   send: Send;
   stop: () => void;
 }
@@ -25,11 +36,58 @@ export class LiveHub {
   private readonly locks = new Map<string, Map<string, LockHolder>>();
   private readonly listeners = new Set<Listener>();
   private readonly sweeper: ReturnType<typeof setInterval> | undefined;
+  private standing: StandingOf = () => {
+    throw new Error('Nobody told the live connections where to look up rights');
+  };
 
   constructor(private readonly now: () => number = Date.now, sweepEveryMs: number | null = 10_000) {
     if (sweepEveryMs !== null) {
-      this.sweeper = setInterval(() => this.sweep(), sweepEveryMs);
+      this.sweeper = setInterval(() => {
+        try {
+          this.sweep();
+        } catch (error) {
+          console.error('Could not check the live connections', error);
+        }
+      }, sweepEveryMs);
       this.sweeper.unref();
+    }
+  }
+
+  /** Where rights and sign-ins are looked up. */
+  watchStanding(standing: StandingOf): void {
+    this.standing = standing;
+  }
+
+  /**
+   * After any change to rights or sign-ins: tells the programs concerned, ends the connections of
+   * those who are out, and ends the Edit Locks of everyone who may no longer write.
+   */
+  recheck(): void {
+    const out: Listener[] = [];
+    for (const listener of this.listeners) {
+      const { worldId, holder, token } = listener;
+      const standing = this.standing(worldId, holder.accountId, token);
+      if (standing === listener.access) continue;
+      if (isAccess(standing)) {
+        listener.access = standing;
+        send(listener, { type: 'access', access: standing });
+      } else {
+        send(listener, { type: 'ended', reason: standing });
+        out.push(listener);
+      }
+    }
+    this.remove(out);
+    for (const { worldId, holder } of out) {
+      for (const [entryId, current] of this.worldLocks(worldId)) {
+        if (sameHolder(current, holder)) this.set(worldId, entryId, null, 'released');
+      }
+    }
+    this.announceDepartures(out);
+    // Also programs that are not connected at the moment.
+    for (const [worldId, locks] of this.locks) {
+      for (const [entryId, { accountId }] of locks) {
+        if (this.standing(worldId, accountId) !== 'write') this.set(worldId, entryId, null, 'released');
+      }
     }
   }
 
@@ -49,7 +107,7 @@ export class LiveHub {
   }
 
   /** The live connection of one program to one World. Returns the function that ends it. */
-  subscribe(worldId: string, holder: LockHolder, send: Send, stop: () => void): () => void {
+  subscribe(worldId: string, holder: LockHolder, token: string, send: Send, stop: () => void): () => void {
     this.touch(worldId, holder);
     const arrived = !this.hasAccount(worldId, holder.accountId);
     for (const previous of this.listeners) {
@@ -57,10 +115,11 @@ export class LiveHub {
       this.listeners.delete(previous);
       previous.stop();
     }
-    const listener: Listener = { worldId, holder, send, stop };
+    const access = this.standing(worldId, holder.accountId) === 'write' ? 'write' : 'read';
+    const listener: Listener = { worldId, holder, token, access, send, stop };
     this.listeners.add(listener);
     send({
-      type: 'hello', clientId: holder.clientId, accountId: holder.accountId,
+      type: 'hello', clientId: holder.clientId, accountId: holder.accountId, access,
       whosHere: this.whosHere(worldId), locks: Object.fromEntries(this.worldLocks(worldId)),
     });
     if (arrived) this.broadcastWhosHere(worldId, listener);
@@ -107,25 +166,18 @@ export class LiveHub {
 
   /** Closes silent connections and ends their Edit Locks after LOCK_TIMEOUT_MS. */
   sweep(): void {
+    // The reset-password command changes the server database from outside.
+    this.recheck();
     const limit = this.now() - LOCK_TIMEOUT_MS;
     const expired = (worldId: string, holder: LockHolder) => (this.lastSeen.get(key(worldId, holder)) ?? -Infinity) <= limit;
-    const expiredListeners: Listener[] = [];
-    for (const listener of this.listeners) {
-      if (!expired(listener.worldId, listener.holder)) continue;
-      this.listeners.delete(listener);
-      listener.stop();
-      expiredListeners.push(listener);
-    }
+    const silent = [...this.listeners].filter((listener) => expired(listener.worldId, listener.holder));
+    this.remove(silent);
     for (const [worldId, locks] of this.locks) {
       for (const [entryId, holder] of locks) {
         if (expired(worldId, holder)) this.set(worldId, entryId, null, 'expired');
       }
     }
-    const affectedWorlds = new Set<string>();
-    for (const { worldId, holder } of expiredListeners) {
-      if (!this.hasAccount(worldId, holder.accountId)) affectedWorlds.add(worldId);
-    }
-    for (const worldId of affectedWorlds) this.broadcastWhosHere(worldId);
+    this.announceDepartures(silent);
     for (const [program, seen] of this.lastSeen) if (seen <= limit) this.lastSeen.delete(program);
   }
 
@@ -134,6 +186,18 @@ export class LiveHub {
     const listeners = [...this.listeners];
     this.listeners.clear();
     for (const listener of listeners) listener.stop();
+  }
+
+  private remove(listeners: readonly Listener[]): void {
+    for (const listener of listeners) {
+      this.listeners.delete(listener);
+      listener.stop();
+    }
+  }
+
+  private announceDepartures(listeners: readonly Listener[]): void {
+    const worlds = new Set(listeners.filter(({ worldId, holder }) => !this.hasAccount(worldId, holder.accountId)).map(({ worldId }) => worldId));
+    for (const worldId of worlds) this.broadcastWhosHere(worldId);
   }
 
   private whosHere(worldId: string): AccountRef[] {
@@ -177,12 +241,16 @@ export class LiveHub {
   private broadcast(worldId: string, event: LiveEvent, skip?: (listener: Listener) => boolean): void {
     for (const listener of this.listeners) {
       if (listener.worldId !== worldId || skip?.(listener)) continue;
-      try {
-        listener.send(event);
-      } catch {
-        // A connection that broke while sending goes away with its own cleanup.
-      }
+      send(listener, event);
     }
+  }
+}
+
+function send(listener: Listener, event: LiveEvent): void {
+  try {
+    listener.send(event);
+  } catch {
+    // A connection that broke while sending goes away with its own cleanup.
   }
 }
 
@@ -190,7 +258,7 @@ const key = (worldId: string, holder: LockHolder) => `${worldId}/${holder.accoun
 
 /** The live connection as an event stream, with a heartbeat so a dead connection is noticed. */
 export function liveStream(
-  hub: LiveHub, worldId: string, holder: LockHolder, signal: AbortSignal, heartbeatMs = LIVE_HEARTBEAT_MS,
+  hub: LiveHub, worldId: string, holder: LockHolder, token: string, signal: AbortSignal, heartbeatMs = LIVE_HEARTBEAT_MS,
 ): Response {
   const encoder = new TextEncoder();
   let stop = () => {};
@@ -205,7 +273,7 @@ export function liveStream(
           stop();
         }
       };
-      const unsubscribe = hub.subscribe(worldId, holder, (event) => write(`data: ${JSON.stringify(event)}\n\n`), () => stop());
+      const unsubscribe = hub.subscribe(worldId, holder, token, (event) => write(`data: ${JSON.stringify(event)}\n\n`), () => stop());
       // Without it, a connection whose network is gone would look open for many minutes.
       const heartbeat = setInterval(() => write(': ping\n\n'), heartbeatMs);
       stop = () => {

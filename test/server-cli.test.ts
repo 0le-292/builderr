@@ -29,7 +29,7 @@ describe('reset-password', () => {
     expect((await tarin.call('GET', '/api/account')).status).toBe(200);
     const signIn = (pw: string) => s.anonymous('POST', '/api/sessions', { email: 'mara@kethra.example', password: pw });
     expect((await signIn('correct horse')).status).toBe(401);
-    expect((await signIn(password)).status).toBe(201);
+    expect(await signIn(password)).toMatchObject({ status: 201, body: { account: { mustChangePassword: true } } });
   });
 
   it('says so when nobody has that email', async () => {
@@ -62,7 +62,7 @@ describe('serve', () => {
       expect(result.exitCode).toBe(0);
       const url = /http:\/\/127\.0\.0\.1:\d+/.exec(result.output)![0];
       const res = await fetch(`${url}/api/version`);
-      expect(await res.json()).toEqual({ interfaceVersion: INTERFACE_VERSION, testServer: true });
+      expect(await res.json()).toEqual({ interfaceVersion: INTERFACE_VERSION, testServer: true, registrationOpen: true });
       expect(existsSync(join(dataDir, 'server.sqlite'))).toBe(true);
     } finally {
       await result.stop?.();
@@ -88,6 +88,22 @@ describe('a sign-in that overlaps a password reset', () => {
       const signIn = accounts.signIn({ email: 'mara@kethra.example', password: 'correct horse' });
       db.prepare('UPDATE account SET password_hash = ?').run(newHash);
       await expect(signIn).rejects.toMatchObject({ code: 'login_failed' });
+    } finally {
+      db.close();
+    }
+  });
+
+  it('wins against a password being changed at the same time', async () => {
+    const s = standaloneServer();
+    const mara = await s.register('Mara');
+    const change = mara.call('POST', '/api/account/password', { currentPassword: 'correct horse', newPassword: 'battery staple' });
+    const db = openServerDb(join(s.dataDir, 'server.sqlite'));
+    try {
+      // The current password is still being checked when the reset arrives.
+      db.prepare('DELETE FROM session').run();
+      db.prepare("UPDATE account SET password_hash = 'reset', must_change_password = 1").run();
+      expect(await change).toEqual({ status: 401, body: { error: { code: 'unauthorized' } } });
+      expect(db.prepare('SELECT password_hash FROM account').get()).toEqual({ password_hash: 'reset' });
     } finally {
       db.close();
     }

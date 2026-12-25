@@ -37,7 +37,10 @@ export function shortcutText(key: TextKey, mac: boolean = IS_MAC): string {
 }
 
 export function errorText(code: ErrorCode, details: ApiErrorDetails = {}): string {
-  return t(`errors.${code}` as TextKey, { entries: details.entries?.join(t('app.listSeparator')) ?? '' });
+  return t(`errors.${code}` as TextKey, {
+    entries: details.entries?.join(t('app.listSeparator')) ?? '',
+    worlds: details.worlds?.map((world) => world.name).join(t('app.listSeparator')) ?? '',
+  });
 }
 
 export function formatWorldDateWithEra(date: WorldDate, eraSuffix: string): string {

@@ -232,7 +232,7 @@ describe('Server Mode when something goes wrong', () => {
       await local.call('GET', path);
       expect((await local.call('POST', '/api/servers', credentials)).body.error.code).toBe('server_already_connected');
 
-      const newPassword = await accounts.resetPassword(server.account.email);
+      const newPassword = await accounts.resetPassword(server.account.id);
       expect((await local.call('GET', path)).body).toMatchObject({ problem: 'unauthorized' });
       const restored = await local.call('POST', '/api/servers', { ...credentials, password: newPassword });
       expect(restored).toMatchObject({ status: 201, body: { id: server.id, account: { id: server.account.id } } });
@@ -514,6 +514,95 @@ describe('Server Mode when something goes wrong', () => {
       expect((await local.call('DELETE', `/api/servers/${server.id}`)).status).toBe(204);
       expect((await local.call('GET', '/api/servers')).body).toEqual([]);
     } finally {
+      await remote.stop();
+    }
+  });
+
+  it('leaves the local World editable when the right to upload is missing or taken away', async () => {
+    const { remote, dataDir, local, server, upload } = await connectedWorld();
+    const db = openServerDb(join(dataDir, SERVER_DB_FILE_NAME));
+    try {
+      const accounts = new Accounts(db);
+      const admin = await accounts.register(register('Ilya'));
+      accounts.update(admin.account.id, { isServerAdmin: true });
+      const allow = (canCreateWorlds: boolean) => accounts.update(server.account.id, { isServerAdmin: false, canCreateWorlds });
+      allow(false);
+      expect(await upload()).toContain('event: failed\ndata: forbidden');
+
+      // Taken away between the last chunk and the last step.
+      allow(true);
+      interceptFetch(/\/finish$/, (real) => {
+        allow(false);
+        return real();
+      });
+      expect(await upload()).toContain('event: failed\ndata: forbidden');
+      expect((await local.call('POST', `${local.base}/entries`, { typeId: 'note', name: 'Still mine' })).status).toBe(201);
+
+      // An earlier try never got an answer, so the World waits as moved. Now the server says no.
+      allow(true);
+      vi.unstubAllGlobals();
+      interceptFetch(/\/finish$/, () => Promise.reject(new Error('connection lost')));
+      expect(await upload()).toContain('event: failed\ndata: server_unreachable');
+      vi.unstubAllGlobals();
+      expect((await local.call('POST', `${local.base}/entries`, { typeId: 'note', name: 'Waiting' })).status).toBe(403);
+      allow(false);
+      expect(await upload()).toContain('event: failed\ndata: forbidden');
+      expect((await local.call('POST', `${local.base}/entries`, { typeId: 'note', name: 'Mine again' })).status).toBe(201);
+
+      // Signed out at the same moment.
+      allow(true);
+      vi.unstubAllGlobals();
+      interceptFetch(/\/finish$/, async (real) => {
+        await accounts.resetPassword(server.account.id);
+        return real();
+      });
+      expect(await upload()).toContain('event: failed\ndata: unauthorized');
+      expect((await local.call('POST', `${local.base}/entries`, { typeId: 'note', name: 'Still mine' })).status).toBe(201);
+    } finally {
+      db.close();
+      await remote.stop();
+    }
+  });
+});
+
+describe('Server Settings through the app', () => {
+  it('reach the server with the sign-in of this installation', async () => {
+    const { remote, local, server } = await connectedWorld();
+    try {
+      const path = `/api/servers/${server.id}`;
+      expect((await local.call('POST', '/api/servers/probe', { address: remote.url })).body).toEqual({ address: remote.url, registrationOpen: true });
+      expect((await local.call('GET', `${path}/settings`)).body).toEqual({ registrationOpen: true });
+      expect((await local.call('PATCH', `${path}/settings`, { registrationOpen: false })).body).toEqual({ registrationOpen: false });
+      expect((await local.call('POST', '/api/servers/probe', { address: remote.url })).body.registrationOpen).toBe(false);
+      expect((await local.call('GET', `${path}/settings/accounts`)).body).toMatchObject([{ id: server.account.id, isServerAdmin: true }]);
+
+      const world = (await local.call('POST', `${path}/worlds`, { name: 'Andara', eraSuffix: '', present: '100' })).body;
+      expect(world.remote).toMatchObject({ canManageMembers: true, access: 'write' });
+      // Details of a refusal arrive too.
+      expect(await local.call('PATCH', `${path}/settings/accounts/${server.account.id}`, { deactivated: true })).toMatchObject({
+        status: 409, body: { error: { code: 'account_owns_worlds', worlds: [{ name: 'Andara' }] } },
+      });
+    } finally {
+      await remote.stop();
+    }
+  });
+
+  it('ask for an own password after a reset and go on once it is set', async () => {
+    const { remote, dataDir, local, server } = await connectedWorld();
+    const db = openServerDb(join(dataDir, SERVER_DB_FILE_NAME));
+    try {
+      const path = `/api/servers/${server.id}`;
+      const temporary = await new Accounts(db).resetPassword(server.account.id);
+      const again = await local.call('POST', '/api/servers', { address: remote.url, email: server.account.email, password: temporary });
+      expect(again.body.account.mustChangePassword).toBe(true);
+      expect((await local.call('GET', path)).body.problem).toBe('password_change_required');
+
+      expect((await local.call('POST', `${path}/password`, { currentPassword: 'wrong horse!', newPassword: 'battery staple' })).body.error.code).toBe('password_wrong');
+      expect((await local.call('POST', `${path}/password`, { currentPassword: temporary, newPassword: 'battery staple' })).body.mustChangePassword).toBe(false);
+      expect((await local.call('GET', '/api/servers')).body[0].account.mustChangePassword).toBe(false);
+      expect((await local.call('GET', path)).body.problem).toBeUndefined();
+    } finally {
+      db.close();
       await remote.stop();
     }
   });

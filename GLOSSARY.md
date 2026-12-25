@@ -430,7 +430,7 @@ Eine Zahl, die der Server ohne Anmeldung nennt. Sie ändert sich nur, wenn Progr
 _Avoid_: Version (das ist die Programmversion eines **Release**)
 
 **Account** (Konto):
-Die Anmeldung eines **Author** auf einem Server, mit **Writer Name**, E-Mail und Passwort. Die E-Mail dient nur zum Anmelden.
+Die Anmeldung eines **Author** auf einem Server, mit **Writer Name**, E-Mail und Passwort. Die E-Mail dient nur zum Anmelden. „Can create worlds“ sagt, ob er **Worlds** auf dem Server anlegen und hochladen darf. Ein **Server Admin** darf es immer.
 _Avoid_: User, Benutzer, Login (als Ding)
 
 **Sign-in** (Anmeldung):
@@ -456,7 +456,7 @@ Was ein **Member** in einer **World** darf: „Can edit“ (alles schreiben) ode
 _Avoid_: Rolle (allein, denn **Role** steht an einer **Relation**), Viewer, Permission
 
 **Server Settings** (Server-Verwaltung):
-Seite für **Server Admins** mit allen Welten, **Accounts** und Sicherungen eines Servers. Geöffnet vom Start-Bildschirm.
+Seite für **Server Admins** mit allen Welten, **Accounts** und Sicherungen eines Servers. Geöffnet vom Start-Bildschirm. Dort lässt sich auch die Registrierung abschalten: Dann nimmt der Server keine neuen **Accounts** mehr an, Anmelden geht weiter.
 _Avoid_: Admin Panel, Admin-Bereich
 
 **Deleted World** (gelöschte Welt):
@@ -468,7 +468,7 @@ Ein **Account**, der sich nicht mehr anmelden kann. Sein **Writer Name** bleibt 
 _Avoid_: gelöschtes Konto, gesperrtes Konto (gesperrt sind **Entries** mit **Edit Lock**)
 
 **Edit Lock** (Bearbeitungssperre):
-Im **Server Mode** sperrt ein **Author** einen **Entry**, sobald er daran etwas ändert (Text, **Fields**, **Aliases**, **Entry Image**, **Canon Status**), bis er die Seite verlässt. Wer eine **Link Suggestion** in einem fremden Text verlinkt oder in **Changes** einen Text wiederherstellt, sperrt den **Entry** nur für diesen Moment. Lesen sperrt nie. **Relations** und Einstellungen werden nicht gesperrt. Hat sein Programm 2 Minuten lang keine Verbindung zum Server, endet die Sperre von selbst.
+Im **Server Mode** sperrt ein **Author** einen **Entry**, sobald er daran etwas ändert (Text, **Fields**, **Aliases**, **Entry Image**, **Canon Status**), bis er die Seite verlässt. Wer eine **Link Suggestion** in einem fremden Text verlinkt oder in **Changes** einen Text wiederherstellt, sperrt den **Entry** nur für diesen Moment. Lesen sperrt nie. **Relations** und Einstellungen werden nicht gesperrt. Hat sein Programm 2 Minuten lang keine Verbindung zum Server, endet die Sperre von selbst. Verliert er das Recht zu schreiben oder endet seine Anmeldung, endet sie sofort.
 
 **Take Over** (Übernehmen):
 Jemand anderes mit Schreibrecht beendet eine fremde **Edit Lock** und sperrt den **Entry** selbst. Was der bisherige **Author** geschrieben hat, bleibt gespeichert; seine Seite wechselt auf nur lesen.
@@ -479,7 +479,7 @@ Anzeige unten links in einer **World** auf dem Server: „Saved“, „Saving…
 _Avoid_: Sync (es wird nichts abgeglichen, siehe ADR 0001)
 
 **Live Connection** (Live-Verbindung):
-Die dauerhafte Verbindung zwischen Programm und Server, solange eine **World** auf dem Server offen ist. Darüber meldet der Server, was andere geändert haben und wer welche **Edit Lock** hält. Alle 30 Sekunden schickt das Programm ein Lebenszeichen (im Code `ping`); bleibt es 2 Minuten aus, enden die **Edit Locks** dieses Programms. Im Code heißt ein laufendes Programm `client`, wer eine Sperre hält `LockHolder`.
+Die dauerhafte Verbindung zwischen Programm und Server, solange eine **World** auf dem Server offen ist. Darüber meldet der Server, was andere geändert haben und wer welche **Edit Lock** hält. Alle 30 Sekunden schickt das Programm ein Lebenszeichen (im Code `ping`); bleibt es 2 Minuten aus, enden die **Edit Locks** dieses Programms. Ändert sich der **World Access**, meldet der Server das hier sofort. Verliert der **Account** den Zugriff oder endet seine Anmeldung, beendet der Server die Verbindung und nennt den Grund. Im Code heißt ein laufendes Programm `client`, wer eine Sperre hält `LockHolder`.
 _Avoid_: Socket, Sync
 
 **Change Log** (Änderungsprotokoll):

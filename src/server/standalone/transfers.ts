@@ -62,6 +62,13 @@ export function transferRoutes(
     }
   }, DAY_MS).unref();
 
+  // Refused with the first chunk. An upload that already arrived still answers as before.
+  app.use('/api/uploads/:id/*', async (c, next) => {
+    const account = c.get('account');
+    if (c.req.method !== 'GET' && !serverWorlds.wasUploaded(c.req.param('id'), account)) serverWorlds.requireCreator(account.id);
+    await next();
+  });
+
   app.get('/api/uploads/:id', (c) => {
     const id = c.req.param('id');
     if (!UUID_PATTERN.test(id)) return fail(c, 'transfer_invalid');

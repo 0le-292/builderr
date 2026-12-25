@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import type { Context } from 'hono';
 import { streamSSE } from 'hono/streaming';
 import { DatabaseSync } from 'node:sqlite';
+import type { ApiErrorBody, ErrorCode } from '../shared/api';
 import { TRANSFER_CHUNK_BYTES, type AuthorAssignment, type MovedWorldLocation } from '../shared/server-api';
 import type { LocalAuthor } from './author-list';
 import { listAuthors, localWritingAuthor } from './author-list';
@@ -14,6 +15,9 @@ import { WORLD_FILE_NAME } from './db/world-db';
 import { transferFiles } from './transfer-files';
 import { markMoved, movedLocation } from './world-move';
 import { WorldError, type WorldStore } from './world-store';
+
+/** The server answers these before it takes anything, so nothing was published. */
+const NOT_ALLOWED: readonly ErrorCode[] = ['forbidden', 'unauthorized', 'password_change_required'];
 
 export class LocalTransfer {
   private readonly sending = new Set<string>();
@@ -83,11 +87,13 @@ export class LocalTransfer {
 
     const uploaded = {
       ...world, id: `${server.id}~${id}`, path: '', moved: undefined,
-      remote: { serverId, address: server.address, writerName: server.account.writerName, canManageMembers: true },
+      remote: { serverId, address: server.address, writerName: server.account.writerName, canManageMembers: true, access: 'write' as const },
     };
     this.sending.add(world.id);
     return streamSSE(c, async (stream) => {
       let tmp: string | undefined;
+      /** The server said that an earlier try did not arrive. */
+      let notPublished = !previous;
       try {
         if (previous) {
           const status = await this.servers.json<{ published: boolean }>(
@@ -98,6 +104,7 @@ export class LocalTransfer {
             await stream.writeSSE({ event: 'finished', data: JSON.stringify(uploaded) });
             return;
           }
+          notPublished = true;
         }
         tmp = mkdtempSync(join(tmpdir(), 'builderr-upload-'));
         const dbPath = join(tmp, WORLD_FILE_NAME);
@@ -126,8 +133,8 @@ export class LocalTransfer {
                 method: 'PUT', body: Uint8Array.from(buffer.subarray(0, bytesRead)),
               }, token);
               if (!result.ok) {
-                await result.body?.cancel();
-                throw new WorldError('transfer_invalid');
+                const code = ((await result.json().catch(() => null)) as Partial<ApiErrorBody> | null)?.error?.code;
+                throw new WorldError(code && NOT_ALLOWED.includes(code) ? code : 'transfer_invalid');
               }
               offset += bytesRead;
               sent += bytesRead;
@@ -154,6 +161,8 @@ export class LocalTransfer {
         markMoved(db, { address: server.address, worldId: id });
         await stream.writeSSE({ event: 'finished', data: JSON.stringify(uploaded) });
       } catch (error) {
+        // Without the right to upload, waiting for a retry would only keep the original read-only.
+        if (notPublished && error instanceof WorldError && NOT_ALLOWED.includes(error.code)) db.exec('DROP TABLE IF EXISTS moved_world');
         await stream.writeSSE({ event: 'failed', data: error instanceof WorldError ? error.code : 'transfer_invalid' });
       } finally {
         if (tmp) rmSync(tmp, { recursive: true, force: true });

@@ -883,6 +883,14 @@ const ERROR_CODES = [
   'password_too_short',
   'password_too_long',
   'login_failed',
+  // Rights and Accounts (M13).
+  'account_deactivated',
+  'registration_closed',
+  'password_change_required',
+  'password_wrong',
+  'password_unchanged',
+  'last_server_admin',
+  'account_owns_worlds',
   'account_not_found',
   'world_not_found',
   'forbidden',
@@ -923,6 +931,8 @@ export interface ApiErrorDetails {
   count?: number;
   /** field_name_conflict: names of the Entries whose same-named Extra Field cannot join. */
   entries?: string[];
+  /** account_owns_worlds: the Worlds that need another Owner first. */
+  worlds?: Array<{ id: string; name: string }>;
   /** entry_locked, entry_changed_offline: who is writing or changed the Entry. */
   writerName?: string;
   /** entry_locked, entry_changed_offline, entry_trashed: the text was kept as a Revision instead ("Not applied"). */

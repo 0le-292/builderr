@@ -86,7 +86,7 @@ describe('live connection', () => {
   it('starts with the World\'s Edit Locks and reports what others change', async () => {
     const p = await twoPrograms();
     expect(p.mara.events[0]).toEqual({
-      type: 'hello', clientId: p.mara.clientId, accountId: p.maraAccount.id, locks: {},
+      type: 'hello', clientId: p.mara.clientId, accountId: p.maraAccount.id, access: 'write', locks: {},
       whosHere: [{ id: p.tarinAccount.id, writerName: 'Tarin' }, { id: p.maraAccount.id, writerName: 'Mara' }],
     });
     // Mara hears about Tarin's new Entry, Tarin not about his own.

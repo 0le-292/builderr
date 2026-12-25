@@ -19,8 +19,8 @@ const env = { MIRROR_REPO: config.repo, MIRROR_TOKEN: config.token, MIRROR_WORLD
 function mirrorWorld() {
   const dir = tempDir();
   const server = openServerDb(join(dir, 'server.sqlite'));
-  server.exec("INSERT INTO account VALUES ('a','Writer','fixture','',1,'')");
-  server.prepare("INSERT INTO world VALUES (?,?, 'a','')").run(id, id);
+  server.exec("INSERT INTO account (id, writer_name, email, password_hash, is_server_admin, created_at) VALUES ('a','Writer','fixture','',1,'')");
+  server.prepare("INSERT INTO world (id, folder, owner_id, created_at) VALUES (?,?, 'a','')").run(id, id);
   server.close();
   const folder = join(dir, 'worlds', id);
   mkdirSync(folder, { recursive: true });

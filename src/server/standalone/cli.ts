@@ -72,9 +72,14 @@ async function resetPassword(dataDir: string, email: string, print: Print): Prom
   }
   const db = openServerDb(file);
   try {
-    const password = await new Accounts(db).resetPassword(email);
-    print(password ? t('serverCli.newPassword', { email, password }) : t('serverCli.unknownEmail', { email }));
-    return { exitCode: password ? 0 : 1 };
+    const accounts = new Accounts(db);
+    const id = accounts.idByEmail(email);
+    if (!id) {
+      print(t('serverCli.unknownEmail', { email }));
+      return { exitCode: 1 };
+    }
+    print(t('serverCli.newPassword', { email, password: await accounts.resetPassword(id) }));
+    return { exitCode: 0 };
   } finally {
     db.close();
   }

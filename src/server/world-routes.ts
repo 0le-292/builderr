@@ -79,7 +79,7 @@ export function viewStores(dir: string): ViewStores {
 export interface WorldContentOptions {
   /** The World of a request must already be open here. */
   worlds: WorldStore;
-  /** Who is writing. Must be in the World's Author List before a change. */
+  /** Who is writing. Must be in the World's Author List before a change. Ask right before it: the server checks the rights again here. */
   authorId: (c: Context) => string;
   views: (c: Context) => ViewStores;
   familySession?: (c: Context) => FamilySession;
