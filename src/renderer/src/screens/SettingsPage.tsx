@@ -44,6 +44,7 @@ const TAB_GROUPS: Array<{ label: TextKey; tabs: Array<[SettingsTab, TextKey]> }>
 
 interface Props {
   reader: boolean;
+  connectionsRevision: number;
   world: WorldInfo;
   catalog: WorldTypes;
   entries: EntrySummary[];
@@ -54,7 +55,7 @@ interface Props {
   onClose: () => void;
 }
 
-export function SettingsPage({ reader, world, catalog, entries, appearance, onAppearance, onWorld, onTypes, onClose }: Props) {
+export function SettingsPage({ reader, connectionsRevision, world, catalog, entries, appearance, onAppearance, onWorld, onTypes, onClose }: Props) {
   const [tab, setTab] = useState<SettingsTab>('general');
   return (
     <div className="settings">
@@ -87,12 +88,12 @@ export function SettingsPage({ reader, world, catalog, entries, appearance, onAp
           {tab === 'ai' && <AiAccessSettingsPanel />}
           {tab === 'world' && (reader ? <WorldValues world={world} /> : <WorldSettings world={world} onSaved={onWorld} />)}
           {tab === 'types' && <TypeSettings reader={reader} worldId={world.id} catalog={catalog} entries={entries} onTypes={onTypes} onOpenList={setTab} />}
-          {tab === 'relations' && <RelationSettings reader={reader} worldId={world.id} />}
+          {tab === 'relations' && <RelationSettings reader={reader} revision={reader ? connectionsRevision : 0} worldId={world.id} />}
           {(tab === 'place-kind' || tab === 'organization-category') && (
             <div className="settings-narrow">
               <p className="settings-intro text-ui">{t(tab === 'place-kind' ? 'settings.placeKindsIntro' : 'settings.categoriesIntro')}</p>
               {reader ? <ul className="settings-field-list text-ui">
-                {catalog.lists.find(l => l.builtin === tab)?.options.map(o => <li className="settings-field" key={o.id}>{optionLabel(o)}</li>)}
+                {catalog.lists.find(l => l.builtin === tab)?.options.map(o => <li className="settings-read-field" key={o.id}>{optionLabel(o)}</li>)}
               </ul> : <OptionsEditor worldId={world.id} list={catalog.lists.find((l) => l.builtin === tab)} onTypes={onTypes} />}
             </div>
           )}
@@ -111,7 +112,7 @@ function WorldValues({ world }: { world: WorldInfo }) {
   </div>;
   return <div className="settings-general">
     <section className="settings-section">
-      <h2 className="text-ui-strong">{t('settings.worldGroup')}</h2>
+      <h2 className="text-section">{t('settings.worldGroup')}</h2>
       <dl>
         {row('worldForm.nameLabel', world.name)}
         {row('worldForm.presentLabel', formatWorldDate(world.present))}
@@ -121,7 +122,7 @@ function WorldValues({ world }: { world: WorldInfo }) {
       </dl>
     </section>
     <section className="settings-section">
-      <h2 className="text-ui-strong">{t('canonStatus.label')}</h2>
+      <h2 className="text-section">{t('canonStatus.label')}</h2>
       <dl>
         {row('canonStatus.use', yesNo(world.canonStatusEnabled))}
         {world.canonStatusEnabled && row('canonStatus.newEntries', t(`canonStatus.${world.newEntryCanonStatus}`))}
@@ -288,10 +289,10 @@ function TypeSettings({ reader, worldId, catalog, entries, onTypes, onOpenList }
           ? t('settings.basedOn', { type: t(`types.${selected.baseType}.one` as TextKey) }) : t('settings.baseTypeNote')}</p>
         {catalog.fields.filter(f => f.typeId === selected.id).map(field => {
           const list = catalog.lists.find(l => l.id === field.listId);
-          return <div className="settings-field" key={field.id}>
+          return <div className="settings-read-field" key={field.id}>
             {fieldLabel(field)}
             <p className="settings-template-meta text-caption">{kindText(field, list)}</p>
-            {list?.options.map(o => optionLabel(o)).join(', ')}
+            {list?.options.map(optionLabel).join(t('app.listSeparator'))}
           </div>;
         })}
       </section>}

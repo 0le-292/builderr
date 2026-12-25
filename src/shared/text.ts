@@ -160,6 +160,15 @@ export function withoutNamesAsMentionText(doc: TextDoc, nameOf: (id: string) => 
 
 /** The plain text for the search: one line per block, Mentions as they show (see shownMention). */
 export function plainText(doc: TextNode, nameOf: (id: string) => string | null, imageText = (caption: string) => caption): string {
+  return draftText(doc, nameOf, imageText)
+    .split('\n')
+    .map((line) => line.replace(/[ \t]+/g, ' ').trim())
+    .filter(Boolean)
+    .join('\n');
+}
+
+/** Plain text for copying a draft. Preserve spaces and blank paragraphs exactly as typed. */
+export function draftText(doc: TextNode, nameOf: (id: string) => string | null, imageText = (caption: string) => caption): string {
   const out: string[] = [];
   const visit = (n: TextNode) => {
     if (n.type === 'text') out.push(n.text ?? '');
@@ -169,15 +178,10 @@ export function plainText(doc: TextNode, nameOf: (id: string) => string | null, 
     } else if (n.type === 'hardBreak') out.push('\n');
     if (CELLS.has(n.type) && out.length > 0 && !out[out.length - 1]!.endsWith('\n')) out.push(' ');
     n.content?.forEach(visit);
-    if (BLOCKS.has(n.type)) out.push('\n');
+    if (BLOCKS.has(n.type) && (n.type === 'paragraph' || n.type === 'heading' || out.at(-1) !== '\n')) out.push('\n');
   };
   visit(doc);
-  return out
-    .join('')
-    .split('\n')
-    .map((line) => line.replace(/[ \t]+/g, ' ').trim())
-    .filter(Boolean)
-    .join('\n');
+  return out.join('').replace(/\n$/, '');
 }
 
 function walk(n: TextNode, visit: (n: TextNode) => void): void {

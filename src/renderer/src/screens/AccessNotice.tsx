@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import type { LiveEndReason, WorldAccess } from '../../../shared/server-api';
 import { t } from '../i18n/i18n';
-import { Button } from '../ui/components';
+import { Button, useScrollingClass } from '../ui/components';
 
 export interface AccessChange {
+  session: string;
   reason: LiveEndReason | WorldAccess;
   world: string;
   server: string;
@@ -11,6 +12,7 @@ export interface AccessChange {
 }
 
 export function AccessNotice({ change, dismiss }: { change: AccessChange; dismiss: () => void }) {
+  const scroll = useScrollingClass<HTMLElement>();
   const { reason, world, server, drafts } = change;
   const [copyStatus, setCopyStatus] = useState<'live.copied' | 'ai.copyFailed'>();
   const copy = async () => {
@@ -21,17 +23,17 @@ export function AccessNotice({ change, dismiss }: { change: AccessChange; dismis
       setCopyStatus('ai.copyFailed');
     }
   };
-  return <section className="access-notice text-ui" role="alert">
-    <h2 className="text-ui-strong">{t(`access.${reason}`, { world, server })}</h2>
+  return <section ref={scroll} className="access-notice text-ui wb-scroll" role="alert">
+    <h2 className="text-section">{t(`access.${reason}`, { world, server })}</h2>
     <p>{t(`access.${reason}Detail`, { world, server })} {!!drafts.length && t('access.hint')}</p>
     {drafts.map(({ name, text }, index) => <label key={index} className="wb-field text-label">
       {name ? t('access.entryDraft', { name }) : t('access.draft')}
       <textarea className="wb-input text-ui wb-scroll" readOnly rows={3} value={text} />
     </label>)}
     <div className="settings-actions">
-      <Button variant="ghost" size="sm" onClick={dismiss}>{t('access.dismiss')}</Button>
+      <Button variant="ghost" onClick={dismiss}>{t('access.dismiss')}</Button>
       {copyStatus && <span className="text-caption">{t(copyStatus)}</span>}
-      {!!drafts.length && <Button size="sm" onClick={() => void copy()}>{t('access.copy')}</Button>}
+      {!!drafts.length && <Button onClick={() => void copy()}>{t('access.copy')}</Button>}
     </div>
   </section>;
 }

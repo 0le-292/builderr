@@ -3,7 +3,23 @@
 // API client, the live connection and the screens can share it.
 
 import { useSyncExternalStore } from 'react';
-import type { AccountRef, LockHolder } from '../../../shared/server-api';
+import type { ErrorCode } from '../../../shared/api';
+import type { AccountRef, LiveEndReason, LockHolder } from '../../../shared/server-api';
+
+// A disconnect can hide the final 'ended' event. Retry only transient failures.
+// The server deliberately reports both missing and inaccessible worlds as world_not_found.
+export function liveEndReason(code?: ErrorCode): LiveEndReason | undefined {
+  switch (code) {
+    case 'unauthorized':
+    case 'password_change_required':
+      return 'signed_out';
+    case 'account_deactivated':
+      return 'account_deactivated';
+    case 'world_not_found':
+    case 'forbidden':
+      return 'access_removed';
+  }
+}
 
 export type SyncStatus = 'unsaved' | 'saved' | 'saving' | 'offline';
 
@@ -46,8 +62,9 @@ export function resetConnection(worldId: string | null, serverName = ''): void {
   for (const listener of listeners) listener();
 }
 
-export function syncStatus(s: ConnectionState = state): SyncStatus {
+export function syncStatus(s: ConnectionState = state, hasDrafts = false): SyncStatus {
   if (!s.online) return 'offline';
+  if (hasDrafts) return 'unsaved';
   return s.writing > 0 || s.unsavedText ? 'saving' : 'saved';
 }
 

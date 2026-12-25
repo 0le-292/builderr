@@ -3,7 +3,7 @@
 // Ctrl+K anywhere opens the Quick Switcher (in the editor only without selected text, see WebLink).
 // The mouse's side buttons go Back/Forward through the pages opened before (navigation/history.ts).
 
-import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { type Dispatch, type SetStateAction, useCallback, useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import type { AppearancePreferences } from '../../../shared/accent-colors';
 import { filterAfterModeChange } from '../../../shared/canon-lists';
@@ -17,7 +17,7 @@ import { api, codeOf } from '../api/client';
 import { holdsLock, otherHolder, syncStatus, useConnection } from '../api/connection';
 import { type AccessEvent, LIVE_RELOAD_MS, onLiveChange, onLockChange, onReconnect, releaseOwnLocks, startLive } from '../api/live';
 import { onTextConflict, saveEntryText, takeWorldDrafts, whenSaved } from '../editor/text-saves';
-import { plainText } from '../../../shared/text';
+import { draftText, plainText } from '../../../shared/text';
 import { AccessNotice, type AccessChange } from './AccessNotice';
 import type { LiveScope, WorldAccess } from '../../../shared/server-api';
 import { hasClosedSaveFailure, saveAllEditors, subscribeToSavers } from '../editor/saver';
@@ -57,7 +57,9 @@ interface Props {
   onAppearance: (patch: Partial<AppearancePreferences>) => Promise<void>;
   dashboard: DashboardSettings;
   onWorld: (w: WorldInfo) => void;
-  onAccessLost: (notice: AccessChange) => void;
+  notice?: AccessChange;
+  setNotice: Dispatch<SetStateAction<AccessChange | undefined>>;
+  onAccessLost: () => void;
   onSwitchWorld: () => Promise<void>;
   onOpenMoved: () => Promise<void>;
 }
@@ -82,9 +84,10 @@ const isAboutEntry = (place: Place): place is Extract<Place, { kind: 'network' |
 
 const TOAST_MS = 8000;
 
-export function WorldShell({ world, onAccessLost, authorName, layout: savedLayout, appearance, onAppearance, dashboard, onWorld, onSwitchWorld, onOpenMoved }: Props) {
+export function WorldShell({ world, notice, setNotice, onAccessLost, authorName, layout: savedLayout, appearance, onAppearance, dashboard, onWorld, onSwitchWorld, onOpenMoved }: Props) {
   const [access, setAccess] = useState<WorldAccess>();
-  const [notice, setNotice] = useState<AccessChange>();
+  const session = useId();
+  const lastAccess = useRef(world.remote?.access);
   const reader = (access ?? world.remote?.access) === 'read';
   const readOnly = !!world.moved || reader;
   const [membersOpen, setMembersOpen] = useState(false);
@@ -172,10 +175,6 @@ export function WorldShell({ world, onAccessLost, authorName, layout: savedLayou
   const [liveToast, setLiveToast] = useState<string | { message: string; entryId: string; revisionId?: number } | null>(null);
   const selectedRef = useRef(selectedId);
   selectedRef.current = selectedId;
-  const entriesRef = useRef(entries);
-  entriesRef.current = entries;
-  const trashRef = useRef(trash);
-  trashRef.current = trash;
   /** An Entry of this World, also from the Trash. */
   const entryOrTrashed = useCallback((id: string) => entries?.find((e) => e.id === id) ?? trash?.find((e) => e.id === id), [entries, trash]);
 
@@ -204,30 +203,33 @@ export function WorldShell({ world, onAccessLost, authorName, layout: savedLayou
     return () => { active = false; };
   }, [world.id, trashRevision]);
 
+  const nameOf = useEffectEvent((id: string) => entryOrTrashed(id)?.name ?? null);
   const serverAddress = remote?.address;
   const accessChanged = useEffectEvent((event: AccessEvent) => {
     if (!remote) return;
     if (event.type !== 'ended') {
+      // A single stream chunk can contain several events before React renders again.
+      const previousAccess = lastAccess.current;
+      lastAccess.current = event.access;
       setAccess(event.access);
       if (event.access === 'write') {
         setNotice(previous => previous?.drafts.length ? { ...previous, reason: 'write' } : undefined);
         return;
       }
-      if (reader) return;
+      if (previousAccess === 'read') return;
     }
     dismissContextMenu();
     imageTarget.current = null;
-    const nameOf = (id: string) => entriesRef.current?.find(entry => entry.id === id)?.name ?? null;
     const drafts = takeWorldDrafts(world.id).map(({ entryId, doc }) => ({
-      name: nameOf(entryId), text: plainText(doc, nameOf),
+      name: nameOf(entryId), text: draftText(doc, nameOf),
     }));
-    const change: AccessChange = {
+    setNotice(previous => ({
+      session,
       reason: event.type === 'ended' ? event.reason : 'read',
-      world: world.name, server: remote.address, drafts: [...(notice?.drafts ?? []), ...drafts],
-    };
-    if (event.type === 'ended') onAccessLost(change);
+      world: world.name, server: remote.address, drafts: [...(previous?.drafts ?? []), ...drafts],
+    }));
+    if (event.type === 'ended') onAccessLost();
     else {
-      setNotice(change);
       setMembersOpen(false);
       setUndoNotice(null);
       setNewEntryOpen(false);
@@ -270,7 +272,6 @@ export function WorldShell({ world, onAccessLost, authorName, layout: savedLayou
       everything = false;
     };
     const later = () => { timer ??= setTimeout(reload, LIVE_RELOAD_MS); };
-    const nameOf = (id: string) => (entriesRef.current?.find((e) => e.id === id) ?? trashRef.current?.find((e) => e.id === id))?.name ?? null;
     const stops = [
       onLiveChange((event) => {
         for (const scope of event.scopes) scopes.add(scope);
@@ -1129,14 +1130,15 @@ export function WorldShell({ world, onAccessLost, authorName, layout: savedLayou
           onAtlas={() => void openAtlas()}
           timelineOpen={place.kind === 'timeline'}
           onTimeline={() => openTimeline(null)}
-          sync={notice?.drafts.length ? 'unsaved' : live ? syncStatus(connection) : undefined}
+          reader={reader}
+          sync={live ? syncStatus(connection, !!notice?.drafts.length) : undefined}
         />
       )}
 
       <main className="shell-main">
-        {notice ? <AccessNotice change={notice} dismiss={() => setNotice(undefined)} /> :
+        {notice ? <AccessNotice key={notice.drafts.length} change={notice} dismiss={() => setNotice(undefined)} /> :
           reader && <div className="server-moved text-ui" role="status">
-            <p>{t('access.read')} <span className="text-caption">{t('access.detail')}</span></p>
+            <p className="reading-hint">{t('access.read')} <span className="text-label">{t('access.detail')}</span></p>
           </div>}
         {world.moved && <div className="server-moved text-ui" role="status">
           <div>
@@ -1179,7 +1181,7 @@ export function WorldShell({ world, onAccessLost, authorName, layout: savedLayou
               {...trashActions}
             />
           ) : place.kind === 'settings' && entries ? (
-            <SettingsPage reader={reader}
+            <SettingsPage reader={reader} connectionsRevision={connectionsRevision}
               world={world}
               catalog={catalog}
               entries={entries}

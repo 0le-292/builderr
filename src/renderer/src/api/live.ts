@@ -2,10 +2,11 @@
 // through it what others changed and who holds which Edit Lock. A ping every 30 seconds is the
 // program's sign of life; after 2 minutes without one the server ends its Edit Locks.
 
+import type { ApiErrorBody } from '../../../shared/api';
 import { LIVE_HEARTBEAT_MS, LIVE_PING_MS, type LiveEvent, type LockHolder } from '../../../shared/server-api';
 import { hasUnsavedText, retryAllEditors, subscribeToSavers } from '../editor/saver';
 import { api, base } from './client';
-import { connectionState, onConnectionLost, resetConnection, updateConnection } from './connection';
+import { connectionState, liveEndReason, onConnectionLost, resetConnection, updateConnection } from './connection';
 
 export type AccessEvent = Extract<LiveEvent, { type: 'hello' | 'access' | 'ended' }>;
 export type ChangedEvent = Extract<LiveEvent, { type: 'changed' }>;
@@ -97,6 +98,13 @@ export function startLive(worldId: string, serverAddress: string,
     try {
       watch();
       const response = await fetch(`${base}/api/worlds/${worldId}/live`, { signal: controller.signal });
+      if (!response.ok && response.headers.get('content-type')?.startsWith('application/json')) {
+        const data: ApiErrorBody | null = await response.json().catch(() => null);
+        if (controller.signal.aborted) return;
+        const reason = liveEndReason(data?.error?.code);
+        if (reason) return handle({ type: 'ended', reason });
+        throw new Error('no live connection');
+      }
       if (!response.ok || !response.body || !response.headers.get('content-type')?.startsWith('text/event-stream')) {
         await response.body?.cancel().catch(() => undefined);
         throw new Error('no live connection');

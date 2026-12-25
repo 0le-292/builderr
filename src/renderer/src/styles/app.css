@@ -1232,13 +1232,18 @@ body:has(.update-toast) .toast-stack { bottom: calc(2 * var(--space-6) + var(--s
 .member-list { max-height: calc(var(--size-control) * 12); overflow: auto; }
 .member-list .record:last-child:has(.menu) { padding-bottom: calc(var(--size-control) * 3); }
 
-.start-col > .access-notice { margin-top: var(--space-6); }
+.reading-hint { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.reading-hint .text-label { color: var(--ink-muted); }
+.settings-section dl, .settings-section dd { margin: 0; overflow-wrap: anywhere; }
+.settings-read-field { padding-block: var(--space-2); overflow-wrap: anywhere; }
+.start-col > .access-notice { margin-top: var(--space-12); }
 .access-notice { display: grid; max-height: 50%; overflow: auto; gap: var(--space-3); overflow-wrap: anywhere; }
 .shell-main > .access-notice {
   padding: var(--space-4);
   grid-template-columns: minmax(0, var(--width-prose));
   justify-content: center;
   background: var(--surface-raised);
+  color: var(--ink-secondary);
 }
 .access-notice textarea { height: auto; padding: var(--space-3); resize: none; user-select: text; }
 .wb-entry-title .canon-badge { margin-inline-start: var(--space-3); vertical-align: middle; }

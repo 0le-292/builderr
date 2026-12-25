@@ -768,6 +768,7 @@
     "saved": "Saved",
     "saving": "Saving…",
     "offline": "No connection",
+    "readerOfflineHint": "Live updates and favorites need a connection.",
     "offlineHint": "You can keep typing in the open text. Other changes need a connection.",
     "lockedTitle": "{name} is editing this entry",
     "lockedDetail": "You can read the entry while {name} is writing.",

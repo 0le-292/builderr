@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { accentColors, type AppearancePreferences } from '../../shared/accent-colors';
 import type { AppState, WorldInfo } from '../../shared/api';
 import type { DashboardPreferences } from '../../shared/dashboard';
@@ -68,7 +68,15 @@ function AppContent() {
   useLayoutEffect(() => {
     window.wb?.reportOpenWorld(openWorldId);
   }, [openWorldId]);
-  const [lost, setLost] = useState<AccessChange>();
+  // A notice belongs to the open session. Keep its drafts on My worlds until explicitly dismissed.
+  const [notice, setNotice] = useState<AccessChange>();
+  const [earlier, setEarlier] = useState<AccessChange[]>([]);
+  const pending = !!notice?.drafts.length || earlier.length > 0;
+  useLayoutEffect(() => saveBeforeClose(async () => !pending), [pending]);
+  const updateWorld = useCallback((updated: WorldInfo) => {
+    // A refresh already in flight must not reopen a world after access was lost.
+    setWorld(current => current?.id === updated.id ? updated : current);
+  }, []);
   const [startError, setStartError] = useState<string | null>(null);
   const [dashboardError, setDashboardError] = useState<string | null>(null);
   const dashboardWrite = useRef(Promise.resolve());
@@ -166,9 +174,10 @@ function AppContent() {
         appearance={state}
         onAppearance={saveAppearance}
         dashboard={{ preferences: state.dashboard, onChange: changeDashboard, error: dashboardError }}
-        onWorld={setWorld}
-        onAccessLost={change => {
-          setLost(change);
+        onWorld={updateWorld}
+        notice={notice}
+        setNotice={setNotice}
+        onAccessLost={() => {
           setWorld(null);
           void api.closeWorld(world.id).catch(() => undefined);
         }}
@@ -198,10 +207,16 @@ function AppContent() {
     <StartWindow>
       <StartScreen
         state={state}
-        notice={lost && <AccessNotice change={lost} dismiss={() => setLost(undefined)} />}
+        notice={<>
+          {notice && <AccessNotice change={notice} dismiss={() => setNotice(undefined)} />}
+          {earlier.map(change => <AccessNotice key={change.session}
+            change={change} dismiss={() => setEarlier(list => list.filter(item => item !== change))} />)}
+        </>}
         initialError={startError}
         onState={setState}
         onOpened={(w) => {
+          if (notice?.drafts.length) setEarlier(list => [notice, ...list]);
+          setNotice(undefined);
           setStartError(null);
           setWorld(w);
         }}
