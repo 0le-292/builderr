@@ -267,6 +267,18 @@ describe('"Not linked": texts that name an Entry', () => {
     expect((await s.call('GET', `${s.path('nobody')}/not-linked`)).status).toBe(404);
   });
 
+  it('checks longer competing names after preselection and skips a trashed target', async () => {
+    const s = await world();
+    const port = await s.create('Port', 'place');
+    const harbor = await s.create('Port Vale', 'place');
+    await s.write(s.letter.id, p(txt('From Port Vale.')));
+    expect(await s.notLinked(port.id)).toEqual([]);
+    expect(await s.notLinked(harbor.id)).toMatchObject([{ text: 'Port Vale' }]);
+    await s.call('POST', s.path(harbor.id) + '/trash');
+    expect(await s.notLinked(harbor.id)).toEqual([]);
+    expect(await s.notLinked(port.id)).toMatchObject([{ text: 'Port' }]);
+  });
+
   it('cuts long paragraphs at words', async () => {
     const s = await world();
     await s.write(s.letter.id, p(txt(`${'before '.repeat(60)}Kael Varos ${'after '.repeat(60)}`)));

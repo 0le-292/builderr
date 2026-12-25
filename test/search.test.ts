@@ -136,6 +136,16 @@ describe('search', () => {
     expect(await s.names('   ')).toEqual([]);
   });
 
+  it('checks projected text before ranking and excerpts only the visible text', async () => {
+    const s = await setup();
+    const note = await s.create('Logbook', 'note');
+    await s.write(note.id, doc(p(txt('Hidden dockyard at Io.'))));
+    const search = (text: string) => searchWorld(s.worlds.db(s.world.id), s.settings.author().id, 'dockyard io', () => text);
+    expect(search('Dockyard.').hits).toEqual([]);
+    expect(search('Io.').hits).toEqual([]);
+    expect(search('Dockyard at Io.').hits).toMatchObject([{ excerpt: 'Dockyard at Io.' }]);
+  });
+
   it('cuts long text to a piece around the match', () => {
     const long = `${'word '.repeat(60)}the hidden treasure lies ${'more '.repeat(60)}`.trim();
     const piece = excerptOf(`Short line.\n${long}`, ['treasure'])!;

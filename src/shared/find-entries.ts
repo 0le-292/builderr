@@ -32,9 +32,9 @@ function rank(text: string, query: string): number | null {
   const t = fold(text);
   if (t === query) return 0;
   if (t.startsWith(query)) return 1;
+  if (!t.includes(query)) return null;
   if (t.split(/[\s\-–—_'’.,:;()]+/).some((w) => w.startsWith(query))) return 2;
-  if (t.includes(query)) return 3;
-  return null;
+  return 3;
 }
 
 /**
@@ -65,7 +65,12 @@ export function findEntries<E extends NamedEntry>(entries: readonly E[], query: 
 export function matchRange(text: string, query: string): [number, number] | null {
   const q = fold(query.trim());
   if (!q) return null;
-  // Folding can change the length of a text (é → e + accent removed), so compare character by character.
+  // Every Latin-1 character folds to exactly one UTF-16 unit, so offsets stay valid.
+  if (!/[^\x00-\xff]/.test(text)) {
+    const start = fold(text).indexOf(q);
+    return start < 0 ? null : [start, start + q.length];
+  }
+  // Other scripts and combining marks can change length. Keep the original offsets.
   const chars = [...text];
   const folded = chars.map(fold);
   for (let start = 0; start < chars.length; start++) {

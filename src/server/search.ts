@@ -51,34 +51,40 @@ export function searchWorld(
       : db.prepare(`${SELECT} WHERE e.trashed_at IS NULL ${byCanonStatus}`).all(authorId, ...canonStatusArgs)
   ) as unknown as Row[];
 
-  const hits: Array<{ hit: SearchHit; tier: number; order: number }> = [];
+  const candidates: Array<Omit<SearchHit, 'excerpt'> & { plain: string | null; tier: number; order: number }> = [];
   rows.forEach((r, order) => {
     const name = fold(r.name);
     const aliases = r.aliases ? r.aliases.split('\n') : [];
     const fieldLines = textSearched && r.fields ? r.fields.split('\n') : [];
     const plain = textSearched ? projectText?.(r.id, r.plain) ?? r.plain : '';
-    const folded = { name, aliases: aliases.map(fold), fields: fieldLines.map(fold), plain: fold(plain) };
-    const all = [folded.name, ...folded.aliases, ...folded.fields, folded.plain].join('\n');
-    // The index covers the long words in the stored text. Check them again if that text changed.
+    const foldedAliases = aliases.map(fold);
+    const foldedFields = fieldLines.map(fold);
+    const known = [name, ...foldedAliases, ...foldedFields].join('\n');
+    // The index already checked long words unless the caller projected a different text.
     const unchecked = textSearched && plain !== r.plain ? words : short;
-    if (!unchecked.every((w) => all.includes(w))) return;
+    if (unchecked.length) {
+      const all = known + '\n' + fold(plain);
+      if (!unchecked.every((w) => all.includes(w))) return;
+    }
 
     const inName = words.every((w) => name.includes(w));
-    const aliasIndex = inName ? -1 : folded.aliases.findIndex((a) => words.every((w) => a.includes(w) || name.includes(w)));
+    const aliasIndex = inName ? -1 : foldedAliases.findIndex((a) => words.every((w) => a.includes(w) || name.includes(w)));
     const alias = aliasIndex >= 0 ? aliases[aliasIndex]! : null;
     // Found through Fields: every word is in the name, an Alias or a Field, and at least one in a Field.
-    const known = [folded.name, ...folded.aliases, ...folded.fields].join('\n');
     const fieldIndex =
-      inName || alias || !words.every((w) => known.includes(w)) ? -1 : folded.fields.findIndex((f) => words.some((w) => f.includes(w)));
+      inName || alias || !words.every((w) => known.includes(w)) ? -1 : foldedFields.findIndex((f) => words.some((w) => f.includes(w)));
     const field = fieldIndex >= 0 ? fieldLines[fieldIndex]! : null;
-    const excerpt = inName || alias || field || !textSearched ? null : excerptOf(plain, words);
     // Name before Alias before Field before text; within that the order of the full-text index.
     const tier = inName ? nameRank(name, words) : alias ? 5 : field ? 6 : 7;
-    hits.push({ hit: { entry: summary(r, aliases), alias, field, excerpt }, tier, order });
+    candidates.push({ entry: summary(r, aliases), alias, field, plain: tier === 7 && textSearched ? plain : null, tier, order });
   });
 
-  hits.sort((a, b) => a.tier - b.tier || a.order - b.order || a.hit.entry.name.localeCompare(b.hit.entry.name));
-  return { query, hits: hits.slice(0, SEARCH_LIMIT).map((h) => h.hit), more: hits.length > SEARCH_LIMIT, textSearched };
+  // The original index order is unique. Only build excerpts for the page we return.
+  candidates.sort((a, b) => a.tier - b.tier || a.order - b.order);
+  const hits = candidates.slice(0, SEARCH_LIMIT).map(({ entry, alias, field, plain }) => ({
+    entry, alias, field, excerpt: plain === null ? null : excerptOf(plain, words),
+  }));
+  return { query, hits, more: candidates.length > SEARCH_LIMIT, textSearched };
 }
 
 const SELECT = `
