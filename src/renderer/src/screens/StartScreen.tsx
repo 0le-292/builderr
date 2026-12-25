@@ -13,6 +13,7 @@ import { CancelMoveDialog, UploadWorldDialog } from './UploadWorldDialog';
 
 interface Props {
   state: AppState;
+  notice?: ReactNode;
   initialError: string | null;
   onState: (s: AppState) => void;
   onOpened: (w: WorldInfo) => void;
@@ -26,7 +27,7 @@ async function checkServer(server: ServerListing): Promise<ServerListing> {
   }
 }
 
-export function StartScreen({ state, initialError, onState, onOpened }: Props) {
+export function StartScreen({ notice, state, initialError, onState, onOpened }: Props) {
   const [dialog, setDialog] = useState<'create' | 'rename' | 'connect' | 'account' | 'settings' | null>(null);
   const [upload, setUpload] = useState<RecentWorld | null>(null);
   const [cancelling, setCancelling] = useState<RecentWorld | null>(null);
@@ -115,6 +116,7 @@ export function StartScreen({ state, initialError, onState, onOpened }: Props) {
           {servers.length > 0 && <Button variant="ghost" onClick={() => setDialog('account')}>{t('server.account')}</Button>}
           {!!admins.length && <Button variant="ghost" onClick={() => setDialog('settings')}>{t('manage.title')}</Button>}
         </div>
+        {notice}
         {error && <p className="start-error text-ui" role="alert">{error}</p>}
         {servers.map((server) => server.problem && <div className="start-error server-person text-ui" role="status" key={server.id}>
           <span>{server.problem === 'server_unreachable'

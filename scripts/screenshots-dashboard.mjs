@@ -251,8 +251,131 @@ export async function serverDashboardScreenshots({ page, launch, quit, shot, che
     await presence(page).getByText('Only you right now').waitFor();
     check(true, 'another program’s edit and departure update the open Dashboard');
     await appRequest(page, 'DELETE', `${remoteBase}/entries/${kethraId}/lock`);
+    await readerScreenshots(second.page, page, remoteBase, tarin.account.id, ilyaId, shot, check);
   } finally {
     await quit(second.app);
     await page.setViewportSize({ width: 1440, height: 900 });
   }
+}
+
+async function readerScreenshots(page, owner, base, accountId, ilyaId, shot, check) {
+  const member = `${base}/members/${accountId}`;
+  const entry = `${base}/entries/${ilyaId}`;
+  const grant = access => appRequest(owner, 'PUT', member, { access });
+  const denied = [];
+  page.on('response', response => {
+    if (response.status() >= 400) denied.push(response.status() + ' ' + response.url());
+  });
+  const pair = async name => {
+    for (const theme of ['graphite', 'paper']) {
+      await page.evaluate(value => { document.documentElement.dataset.theme = value; }, theme);
+      await shot(page, `m13-read-${name}-${theme}`);
+    }
+    await page.evaluate(() => { document.documentElement.dataset.theme = 'graphite'; });
+  };
+  const open = async name => {
+    await page.locator('.title-search').click();
+    await page.locator('.switcher input').fill(name);
+    await page.keyboard.press('Enter');
+    await page.getByRole('heading', { name, exact: true }).last().waitFor();
+  };
+  const menu = name => page.getByRole('menuitem', { name, exact: true });
+  const notice = page.locator('.access-notice');
+  await grant('read');
+  await page.reload();
+  await button(page, 'Open Kethra Reach').click();
+  await page.locator('.server-moved').waitFor();
+  await presence(page).getByText('Mara Vale', { exact: true }).waitFor();
+  await open('Ilya Corrin');
+  check(!await button(page, 'New entry').count() && !await page.locator('[contenteditable=true]').count(), 'readers have no editor or new entry');
+  await button(page, 'Add to favorites').click();
+  await button(page, 'Remove from favorites').waitFor();
+  // The M10 fixture has no prose for Ilya. Check live updates while the reader stays on her page.
+  const original = await appRequest(owner, 'GET', entry);
+  const paragraphs = [
+    'Ilya Corrin flew the last civilian shuttle out of Port Vale before the blockade. The passenger list gave her a crew of two. Everyone on the docks remembers six.',
+    'By the time the harbour lights went out, Kael Corrin had already cleared the lower quay. He watched the shuttle turn above the breakwater and disappear into the clouds.',
+    'At dawn the watch at Halcyon Gate logged a single arrival from Kethra IV. No one signed for the cargo.',
+  ];
+  const updated = await appRequest(owner, 'PUT', entry + '/text', {
+    base: original.updatedAt,
+    text: { type: 'doc', content: paragraphs.map(text => ({ type: 'paragraph', content: [{ type: 'text', text }] })) },
+  });
+  await page.getByText(paragraphs[0], { exact: true }).waitFor();
+  await appRequest(owner, 'DELETE', entry + '/lock');
+  await pair('entry');
+  await button(page, 'Writing mode').click();
+  check(!await page.locator('[contenteditable=true]').count(), 'writing mode stays read-only');
+  await button(page, 'Exit writing mode').click();
+  await page.locator('.title-search').click();
+  await page.locator('.switcher input').fill('breakwater');
+  await page.locator('.switcher .wb-suggest-create').click();
+  await page.locator('.search-hit').filter({ hasText: 'Ilya Corrin' }).first().waitFor();
+  await open('Ilya Corrin');
+  await appRequest(owner, 'PUT', entry + '/text', {
+    base: updated.updatedAt, text: original.text ?? { type: 'doc', content: [{ type: 'paragraph' }] },
+  });
+  await appRequest(owner, 'DELETE', entry + '/lock');
+  await page.getByText(paragraphs[0], { exact: true }).waitFor({ state: 'hidden' });
+  await page.locator('.wb-side-favorites [data-entry-id]').first().click({ button: 'right' });
+  await menu('Remove from favorites').waitFor();
+  check(!await menu('Move to trash').count(), 'reader context menu keeps favorites without trash');
+  await page.keyboard.press('Escape');
+  await button(page, 'More actions').click();
+  await menu('Changes').click();
+  await page.locator('.changes').waitFor();
+  for (const [name, action, selector] of [
+    ['Ilya Corrin', 'Network', '.network-title'],
+    ['Ilya Corrin', 'Family tree', '.family-card'],
+    ['Kethran Republic', 'Structure', '.structure-card'],
+  ]) {
+    await open(name);
+    await button(page.locator('.wb-entry-head-actions'), action).click();
+    await page.locator(selector).first().waitFor();
+  }
+  await page.locator('.side-timeline').click();
+  await page.locator('.timeline-row').first().waitFor();
+  await button(page, 'Atlas').click();
+  await page.locator('.atlas-marker').first().waitFor();
+  await button(page, 'All maps').click();
+  await page.locator('.atlas-maps').getByText('Kethra IV', { exact: true }).click();
+  await page.locator('.atlas-marker[aria-label^="Port Vale,"]').waitFor();
+  await pair('atlas');
+  await page.getByRole('button', { name: /Not on map yet/ }).click();
+  await page.locator('.atlas-list li').first().waitFor();
+  check(!await page.locator('.atlas-page [draggable=true]').count(), 'readers cannot drag places or markers');
+  await page.locator('.wb-world').click();
+  check(!await menu('Download as ZIP').count(), 'readers cannot download the world');
+  await menu('Settings').click();
+  for (const tab of ['world', 'types', 'relations', 'place-kind', 'organization-category']) {
+    await page.locator('#settings-tab-' + tab).click();
+    if (tab === 'world') await pair('settings');
+    if (tab === 'relations') await page.locator('.settings-template').waitFor();
+    check(!await page.locator('#settings-panel input, #settings-panel select, #settings-panel button:not(.wb-side-row)').count(), 'reader settings only show values for ' + tab);
+  }
+  await page.locator('.wb-world').click();
+  await page.getByRole('menuitem', { name: /^Trash/ }).click();
+  await page.locator('.trash-page tbody tr').first().waitFor();
+  check(!await button(page, 'Restore').count() && !await button(page, 'Empty trash').count(), 'reader trash has no actions');
+  await open('Ilya Corrin');
+  await grant('write');
+  const editor = page.locator('.entry-editor[contenteditable=true]');
+  await editor.focus();
+  await page.keyboard.insertText('First unsaved sentence.');
+  await grant('read');
+  await notice.getByRole('textbox').waitFor();
+  check((await notice.getByRole('textbox').inputValue()).includes('First unsaved sentence.'), 'downgrade keeps unsaved text');
+  await shot(page, 'm13-read-downgrade');
+  await button(notice, 'Copy text').click();
+  await notice.getByText('Copied', { exact: true }).waitFor();
+  await button(notice, 'Dismiss').click();
+  await grant('write');
+  await editor.focus();
+  await page.keyboard.insertText('Second unsaved sentence.');
+  await appRequest(owner, 'DELETE', member);
+  await page.getByRole('heading', { name: 'My worlds', exact: true }).waitFor();
+  check((await notice.getByRole('textbox').inputValue()).includes('Second unsaved sentence.'), 'access loss keeps unsaved text on start');
+  await shot(page, 'm13-read-access-lost');
+  check(!denied.length, 'no rejected reader requests ' + denied.join(', '));
+  await grant('write');
 }

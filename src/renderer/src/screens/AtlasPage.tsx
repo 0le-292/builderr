@@ -30,6 +30,7 @@ interface Props {
   entries: EntrySummary[];
   types: Map<string, EntryTypeInfo>;
   revision: number;
+  reader: boolean;
   offline: boolean;
   mapDisabled: boolean;
   onOpen: (id: string) => void;
@@ -173,9 +174,9 @@ export function AtlasPage(props: Props) {
           <div ref={emptyRef} className="atlas-empty text-ui wb-scroll">
             <Icon name="image" />
             {name
-              ? <h2 className="text-title">{t(world.moved ? 'atlas.noMap' : 'atlas.addMapTitle', { name })}</h2>
+              ? <h2 className="text-title">{t(props.reader || world.moved ? 'atlas.noMap' : 'atlas.addMapTitle', { name })}</h2>
               : <h1 className="text-title">{t('errors.map_not_found')}</h1>}
-            {name && !world.moved && <>
+            {name && !props.reader && !world.moved && <>
               <p className="form-text">{t('atlas.dropMap')}</p>
               <p className="text-caption atlas-muted">{t('atlas.mapFormats')}</p>
               <Button disabled={disabled} onClick={() => chooseImage(null)}>{t('atlas.chooseFile')}</Button>
@@ -254,7 +255,7 @@ function AtlasHeader({ placeId, name, maps, tree, types, onMap, children }: Atla
   </header>;
 }
 
-interface AtlasProps extends Pick<Props, 'world' | 'entries' | 'types' | 'tree' | 'revision' | 'offline' | 'highlight' | 'onOpen' | 'onMap' | 'onChange'> {
+interface AtlasProps extends Pick<Props, 'reader' | 'world' | 'entries' | 'types' | 'tree' | 'revision' | 'offline' | 'highlight' | 'onOpen' | 'onMap' | 'onChange'> {
   maps: MapSummary[];
   map: MapDetail;
   mapActionsDisabled: boolean;
@@ -264,7 +265,7 @@ interface AtlasProps extends Pick<Props, 'world' | 'entries' | 'types' | 'tree' 
   onAskRemove: (map: MapDetail, trigger: HTMLButtonElement | null) => void;
 }
 
-function Atlas({ world, entries, types, tree, map, maps, revision, offline, highlight, onOpen, onMap, onChange,
+function Atlas({ reader, world, entries, types, tree, map, maps, revision, offline, highlight, onOpen, onMap, onChange,
   mapActionsDisabled, confirming, status, onReplace, onAskRemove }: AtlasProps) {
   const canonLists = useCanonLists();
   const { placeId } = map;
@@ -374,7 +375,7 @@ function Atlas({ world, entries, types, tree, map, maps, revision, offline, high
         {placing ? <>
           <span className="atlas-prompt text-ui" role="status">{t('atlas.place', { name: placing.name })}</span>
           <Button size="sm" icon="x" onClick={() => place(undefined)}>{t('atlas.cancel')}</Button>
-        </> : addButton('ghost')}
+        </> : !reader && addButton('ghost')}
         <Button size="sm" variant="ghost" className="atlas-missing" aria-pressed={panel === 'missing'}
           onClick={() => setPanel(panel === 'missing' ? undefined : 'missing')}>
           {t('atlas.missing')} <span className="text-caption atlas-muted wb-number">{missing.length}</span>
@@ -385,7 +386,7 @@ function Atlas({ world, entries, types, tree, map, maps, revision, offline, high
           <Button size="sm" variant="ghost" iconOnly icon="plus" disabled={view.scale >= 2} onClick={() => view.change(-150)}>{t('atlas.zoomIn')}</Button>
           <Button size="sm" variant="ghost" onClick={view.fit}>{t('atlas.fit')}</Button>
         </div>
-        {!world.moved && <div className="menu-anchor" ref={actions}>
+        {!reader && !world.moved && <div className="menu-anchor" ref={actions}>
           <Button size="sm" variant="ghost" iconOnly icon="more" aria-haspopup="menu" aria-expanded={actionsOpen}
             disabled={mapActionsDisabled} onClick={() => setActionsOpen(!actionsOpen)}>{t('atlas.mapActions')}</Button>
           {actionsOpen && <div className="menu menu-end atlas-actions" role="menu">
@@ -435,8 +436,8 @@ function Atlas({ world, entries, types, tree, map, maps, revision, offline, high
             onDoubleClick={() => { window.clearTimeout(click.current); open(m); }}
             onContextMenu={e => requestContextMenu(e, () => [
               { label: t('atlas.open'), onSelect: () => onOpen(m.entryId) },
-              { label: t('atlas.remove'), icon: 'trash', disabled, onSelect: () => void write(async () =>
-                undo(await api.removeMarker(world.id, placeId, m.id), m.entryName, true)) },
+              ...reader ? [] : [{ label: t('atlas.remove'), icon: 'trash' as const, disabled, onSelect: () => void write(async () =>
+                undo(await api.removeMarker(world.id, placeId, m.id), m.entryName, true)) }],
             ])}>
             <TypeIcon type={m.baseType} />
             {m.hasMap && <span className="atlas-badge"><Icon name="map" /></span>}
@@ -447,16 +448,16 @@ function Atlas({ world, entries, types, tree, map, maps, revision, offline, high
       </div>
       {panel === 'missing' ? <aside ref={panelRef} className="structure-panel wb-scroll">
         <div className="atlas-row"><h2 className="text-title">{t('atlas.missing')}</h2>{close}</div>
-        <p className="text-ui form-text">{t('atlas.drag', { name: map.placeName })}</p>
+        {!reader && <p className="text-ui form-text">{t('atlas.drag', { name: map.placeName })}</p>}
         <ul className="atlas-list text-ui">{missing.map(p => <li className="atlas-item" key={p.id} draggable={!disabled}
           onDragStart={e => e.dataTransfer.setData(dragType, p.id)}>
-          <Icon name="grip" />
+          {!reader && <Icon name="grip" />}
           <button className="connection-entry wb-entry-link" data-entry-id={p.id} onClick={() => onOpen(p.id)}>
             <TypeIcon type="place" /><span className="wb-entry-link-name">{p.name}</span>
           </button>
           <small className="text-caption">{placeLabel(p.kind, types.get(entryTypes.get(p.id) ?? 'place'))}</small>
         </li>)}</ul>
-        <div className="atlas-more">{addButton('secondary')}<span className="text-caption atlas-muted">{t('atlas.search', { name: world.name })}</span></div>
+        {!reader && <div className="atlas-more">{addButton('secondary')}<span className="text-caption atlas-muted">{t('atlas.search', { name: world.name })}</span></div>}
       </aside> : panel && current && group && <aside ref={panelRef} className="structure-panel wb-scroll">
         {panel === 'group' && group.length > 1 ? <>
           <div className="atlas-row"><h2 className="text-title">{t('atlas.group', { count: group.length })}</h2>{close}</div>

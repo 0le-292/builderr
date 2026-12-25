@@ -72,6 +72,17 @@ export class Saver<Doc, Saved> {
     return this.pending;
   }
 
+  /** Transfer the draft to the recovery notice when the server withdraws write access. */
+  takeDraft(): Doc | null {
+    const doc = this.pending;
+    this.pending = null;
+    this.failed = false;
+    clearTimeout(this.timer);
+    this.forgetIfSaved();
+    notifyListeners();
+    return doc;
+  }
+
   get saving(): Promise<void> | null {
     return this.current;
   }

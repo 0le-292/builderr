@@ -120,6 +120,10 @@ interface Open {
 }
 
 /** Put once at the top of the app. Listens to every right-click and draws the menu. */
+export function dismissContextMenu() {
+  window.dispatchEvent(new Event('dismiss-context-menu'));
+}
+
 export function ContextMenuHost() {
   const [open, setOpen] = useState<Open | null>(null);
   const [active, setActive] = useState(-1);
@@ -157,9 +161,16 @@ export function ContextMenuHost() {
       if (!window.wb) e.preventDefault();
     };
 
+    const dismiss = () => {
+      if (waiting) window.clearTimeout(waiting.timer);
+      waiting = null;
+      setOpen(null);
+    };
+    window.addEventListener('dismiss-context-menu', dismiss);
     window.addEventListener('contextmenu', onContextMenu);
     const stop = window.wb?.onContextInfo((info) => show(info));
     return () => {
+      window.removeEventListener('dismiss-context-menu', dismiss);
       window.removeEventListener('contextmenu', onContextMenu);
       stop?.();
       if (waiting) window.clearTimeout(waiting.timer);

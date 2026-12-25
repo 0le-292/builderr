@@ -111,3 +111,16 @@ describe('saving all editors before closing or switching worlds', () => {
     expect(editor.sent).toEqual(['last words']);
   });
 });
+
+it('hands the newest text to the access notice without sending it on close or retry', async () => {
+  const { saver, sent } = saverWith(1);
+  saver.open();
+  saver.changed('already sent');
+  const running = saver.flush();
+  saver.changed('still typing');
+  expect(saver.takeDraft()).toBe('still typing');
+  await running;
+  await saver.close();
+  expect(await saveAllEditors()).toBe(true);
+  expect(sent).toEqual(['already sent']);
+});

@@ -9,6 +9,7 @@ import { errorText, t } from './i18n/i18n';
 import { Button, Dialog } from './ui/components';
 import { WelcomeScreen } from './screens/AuthorScreens';
 import { AppUpdateProvider } from './screens/AppUpdates';
+import { AccessNotice, type AccessChange } from './screens/AccessNotice';
 import { StartScreen } from './screens/StartScreen';
 import { TitleBar } from './screens/TitleBar';
 import { WorldDownloadProvider } from './screens/WorldDownloads';
@@ -67,6 +68,7 @@ function AppContent() {
   useLayoutEffect(() => {
     window.wb?.reportOpenWorld(openWorldId);
   }, [openWorldId]);
+  const [lost, setLost] = useState<AccessChange>();
   const [startError, setStartError] = useState<string | null>(null);
   const [dashboardError, setDashboardError] = useState<string | null>(null);
   const dashboardWrite = useRef(Promise.resolve());
@@ -165,6 +167,11 @@ function AppContent() {
         onAppearance={saveAppearance}
         dashboard={{ preferences: state.dashboard, onChange: changeDashboard, error: dashboardError }}
         onWorld={setWorld}
+        onAccessLost={change => {
+          setLost(change);
+          setWorld(null);
+          void api.closeWorld(world.id).catch(() => undefined);
+        }}
         onOpenMoved={async () => {
           if (!world.moved) return;
           const server = (await api.servers()).find((entry) => entry.address === world.moved?.address);
@@ -191,6 +198,7 @@ function AppContent() {
     <StartWindow>
       <StartScreen
         state={state}
+        notice={lost && <AccessNotice change={lost} dismiss={() => setLost(undefined)} />}
         initialError={startError}
         onState={setState}
         onOpened={(w) => {

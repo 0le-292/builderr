@@ -1231,3 +1231,14 @@ body:has(.update-toast) .toast-stack { bottom: calc(2 * var(--space-6) + var(--s
 .world-lists th:last-child { width: calc(var(--space-16) + var(--space-3)); }
 .member-list { max-height: calc(var(--size-control) * 12); overflow: auto; }
 .member-list .record:last-child:has(.menu) { padding-bottom: calc(var(--size-control) * 3); }
+
+.start-col > .access-notice { margin-top: var(--space-6); }
+.access-notice { display: grid; max-height: 50%; overflow: auto; gap: var(--space-3); overflow-wrap: anywhere; }
+.shell-main > .access-notice {
+  padding: var(--space-4);
+  grid-template-columns: minmax(0, var(--width-prose));
+  justify-content: center;
+  background: var(--surface-raised);
+}
+.access-notice textarea { height: auto; padding: var(--space-3); resize: none; user-select: text; }
+.wb-entry-title .canon-badge { margin-inline-start: var(--space-3); vertical-align: middle; }

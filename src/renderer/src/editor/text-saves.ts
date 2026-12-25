@@ -45,6 +45,18 @@ export interface TextSave {
 const textSaves = new Map<string, TextSave>();
 const saveKey = (worldId: string, entryId: string) => `${worldId}:${entryId}`;
 
+export function takeWorldDrafts(worldId: string) {
+  const drafts: Array<{ entryId: string; doc: TextDoc }> = [];
+  const prefix = worldId + ':';
+  for (const [key, save] of textSaves) {
+    if (!key.startsWith(prefix)) continue;
+    const draft = save.saver.takeDraft();
+    if (draft) drafts.push({ entryId: key.slice(prefix.length), doc: draft });
+    textSaves.delete(key);
+  }
+  return drafts;
+}
+
 const conflictListeners = new Set<(conflict: TextConflict) => void>();
 
 export function onTextConflict(listener: (conflict: TextConflict) => void): () => void {

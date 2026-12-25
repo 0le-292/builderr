@@ -5,7 +5,7 @@
 import { useSyncExternalStore } from 'react';
 import type { AccountRef, LockHolder } from '../../../shared/server-api';
 
-export type SyncStatus = 'saved' | 'saving' | 'offline';
+export type SyncStatus = 'unsaved' | 'saved' | 'saving' | 'offline';
 
 export interface ConnectionState {
   /** Id of the open Server World, or null in a Local World. */

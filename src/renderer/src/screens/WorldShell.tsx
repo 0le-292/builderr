@@ -3,7 +3,7 @@
 // Ctrl+K anywhere opens the Quick Switcher (in the editor only without selected text, see WebLink).
 // The mouse's side buttons go Back/Forward through the pages opened before (navigation/history.ts).
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import type { AppearancePreferences } from '../../../shared/accent-colors';
 import { filterAfterModeChange } from '../../../shared/canon-lists';
@@ -15,17 +15,18 @@ import type { MapDetail, RemovedMap } from '../../../shared/maps';
 import { saveBeforeClose } from '../api/before-close';
 import { api, codeOf } from '../api/client';
 import { holdsLock, otherHolder, syncStatus, useConnection } from '../api/connection';
-import { LIVE_RELOAD_MS, onLiveChange, onLockChange, onReconnect, releaseOwnLocks, startLive } from '../api/live';
-import { onTextConflict, saveEntryText, whenSaved } from '../editor/text-saves';
+import { type AccessEvent, LIVE_RELOAD_MS, onLiveChange, onLockChange, onReconnect, releaseOwnLocks, startLive } from '../api/live';
+import { onTextConflict, saveEntryText, takeWorldDrafts, whenSaved } from '../editor/text-saves';
 import { plainText } from '../../../shared/text';
-import type { LiveScope } from '../../../shared/server-api';
+import { AccessNotice, type AccessChange } from './AccessNotice';
+import type { LiveScope, WorldAccess } from '../../../shared/server-api';
 import { hasClosedSaveFailure, saveAllEditors, subscribeToSavers } from '../editor/saver';
 import { errorText, t } from '../i18n/i18n';
 import { NavHistory, type Place } from '../navigation/history';
 import type { DiagramViewport } from '../ui/diagram-zoom';
 import { CanonStatusContext, isDiscarded } from '../ui/CanonStatus';
 import { Button, useScrollingClass } from '../ui/components';
-import { isTextTarget, requestContextMenu, type MenuEntry } from '../ui/ContextMenu';
+import { dismissContextMenu, isTextTarget, requestContextMenu, type MenuEntry } from '../ui/ContextMenu';
 import { AtlasPage, type MarkerUndo } from './AtlasPage';
 import { firstMap, markerToShow } from '../atlas/layout';
 import { ChangesPage } from './ChangesPage';
@@ -56,6 +57,7 @@ interface Props {
   onAppearance: (patch: Partial<AppearancePreferences>) => Promise<void>;
   dashboard: DashboardSettings;
   onWorld: (w: WorldInfo) => void;
+  onAccessLost: (notice: AccessChange) => void;
   onSwitchWorld: () => Promise<void>;
   onOpenMoved: () => Promise<void>;
 }
@@ -80,8 +82,11 @@ const isAboutEntry = (place: Place): place is Extract<Place, { kind: 'network' |
 
 const TOAST_MS = 8000;
 
-export function WorldShell({ world, authorName, layout: savedLayout, appearance, onAppearance, dashboard, onWorld, onSwitchWorld, onOpenMoved }: Props) {
-  const readOnly = !!world.moved;
+export function WorldShell({ world, onAccessLost, authorName, layout: savedLayout, appearance, onAppearance, dashboard, onWorld, onSwitchWorld, onOpenMoved }: Props) {
+  const [access, setAccess] = useState<WorldAccess>();
+  const [notice, setNotice] = useState<AccessChange>();
+  const reader = (access ?? world.remote?.access) === 'read';
+  const readOnly = !!world.moved || reader;
   const [membersOpen, setMembersOpen] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
   const remote = world.remote;
@@ -200,7 +205,38 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
   }, [world.id, trashRevision]);
 
   const serverAddress = remote?.address;
-  useEffect(() => (serverAddress ? startLive(world.id, serverAddress) : undefined), [world.id, serverAddress]);
+  const accessChanged = useEffectEvent((event: AccessEvent) => {
+    if (!remote) return;
+    if (event.type !== 'ended') {
+      setAccess(event.access);
+      if (event.access === 'write') {
+        setNotice(previous => previous?.drafts.length ? { ...previous, reason: 'write' } : undefined);
+        return;
+      }
+      if (reader) return;
+    }
+    dismissContextMenu();
+    imageTarget.current = null;
+    const nameOf = (id: string) => entriesRef.current?.find(entry => entry.id === id)?.name ?? null;
+    const drafts = takeWorldDrafts(world.id).map(({ entryId, doc }) => ({
+      name: nameOf(entryId), text: plainText(doc, nameOf),
+    }));
+    const change: AccessChange = {
+      reason: event.type === 'ended' ? event.reason : 'read',
+      world: world.name, server: remote.address, drafts: [...(notice?.drafts ?? []), ...drafts],
+    };
+    if (event.type === 'ended') onAccessLost(change);
+    else {
+      setNotice(change);
+      setMembersOpen(false);
+      setUndoNotice(null);
+      setNewEntryOpen(false);
+      setFamilyProposal(null);
+      setTrashConfirmation(null);
+      setLiveRevision(n => n + 1);
+    }
+  });
+  useEffect(() => (serverAddress ? startLive(world.id, serverAddress, accessChanged) : undefined), [world.id, serverAddress]);
 
   useEffect(() => {
     if (!remote) return;
@@ -920,10 +956,11 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
         disabled: !!imageOperation || undoBusy || offline,
         onSelect: () => chooseImage(entry),
       }] : []),
-      ...(!readOnly ? [entry?.favorite
+      ...(!world.moved ? [entry?.favorite
         ? { label: t('contextMenu.favoriteRemove'), icon: 'star-filled', disabled: offline, onSelect: () => void setFavorite(id, false) }
         : { label: t('contextMenu.favoriteAdd'), icon: 'star', disabled: !entry || offline, onSelect: () => void setFavorite(id, true) },
-      'separator',
+      ] as MenuEntry[] : []),
+      ...(!readOnly ? ['separator',
       { label: t('contextMenu.trash'), icon: 'trash', disabled: !entry || offline, onSelect: () => void moveToTrash(id) }] as MenuEntry[] : []),
     ];
   };
@@ -935,7 +972,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
   // A text Undo must never replace a new edit after the author returned to the editor.
   const staleRestore = undoNotice?.kind === 'revision' && (!changesEntry || !('updatedAt' in changesEntry)
     || changesEntry.id !== undoNotice.entryId || changesEntry.updatedAt !== undoNotice.updatedAt);
-  const visibleUndo = staleRestore || (undoNotice?.kind === 'canon-status' && !world.canonStatusEnabled) ? null : undoNotice;
+  const visibleUndo = reader || staleRestore || (undoNotice?.kind === 'canon-status' && !world.canonStatusEnabled) ? null : undoNotice;
   const conflictToast = typeof liveToast === 'object' && liveToast && entryOrTrashed(liveToast.entryId) ? liveToast : null;
   const inspectedTrashEntry = place.kind === 'trashed-entry' ? trash?.find((entry) => entry.id === place.id) : undefined;
   const trashActions = {
@@ -1024,9 +1061,9 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
                 trashCount={trash?.length}
                 onTrash={() => show({ kind: 'trash' })}
                 onSwitchWorld={() => void switchWorld()}
-                onDownload={remote && window.wb ? () => void downloads.start(world.id, world.name) : undefined}
+                onDownload={remote && !reader && window.wb ? () => void downloads.start(world.id, world.name) : undefined}
                 downloadBusy={downloads.busy(world.id)}
-                onMembers={remote?.canManageMembers ? () => setMembersOpen(true) : undefined}
+                onMembers={remote?.canManageMembers && !reader ? () => setMembersOpen(true) : undefined}
               />
               <Button variant="ghost" size="sm" iconOnly icon="panel-left"
                 className={layout.sidebarOpen ? 'is-on' : undefined}
@@ -1092,11 +1129,15 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
           onAtlas={() => void openAtlas()}
           timelineOpen={place.kind === 'timeline'}
           onTimeline={() => openTimeline(null)}
-          sync={live ? syncStatus(connection) : undefined}
+          sync={notice?.drafts.length ? 'unsaved' : live ? syncStatus(connection) : undefined}
         />
       )}
 
       <main className="shell-main">
+        {notice ? <AccessNotice change={notice} dismiss={() => setNotice(undefined)} /> :
+          reader && <div className="server-moved text-ui" role="status">
+            <p>{t('access.read')} <span className="text-caption">{t('access.detail')}</span></p>
+          </div>}
         {world.moved && <div className="server-moved text-ui" role="status">
           <div>
             <p>{t(world.moved.pending ? 'server.pendingNotice' : 'server.movedNotice', { world: world.name, server: world.moved.address })}</p>
@@ -1138,7 +1179,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
               {...trashActions}
             />
           ) : place.kind === 'settings' && entries ? (
-            <SettingsPage
+            <SettingsPage reader={reader}
               world={world}
               catalog={catalog}
               entries={entries}
@@ -1158,7 +1199,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
             <SearchPage worldId={world.id} query={place.query} revision={editRevision} types={typeById}
               onQuery={(query) => setView({ kind: 'search', query })} onOpen={(id) => openEntry(id)} />
           ) : place.kind === 'changes' && changesEntry ? (
-            <ChangesPage key={placeKey} world={world} entry={changesEntry} types={typeById}
+            <ChangesPage reader={reader} key={placeKey} world={world} entry={changesEntry} types={typeById}
               initialRevisionId={place.revisionId} revision={editRevision + connectionsRevision}
               disabled={changesBlocked || undoBusy}
               onOpen={id => id === changesEntry.id && 'trashedAt' in changesEntry ? show({ kind: 'trashed-entry', id }) : openEntry(id)}
@@ -1174,7 +1215,7 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
               onOpenEntry={(id) => openEntry(id)}
             />
           ) : place.kind === 'atlas' && entries ? (
-            <AtlasPage key={JSON.stringify([place.id, place.highlight, atlasHighlightRevision])} world={world}
+            <AtlasPage reader={reader} key={JSON.stringify([reader, place.id, place.highlight, atlasHighlightRevision])} world={world}
               placeId={place.id} highlight={place.highlight} tree={placeTree}
               entries={entries} types={typeById} revision={connectionsRevision} offline={offline || readOnly}
               mapDisabled={mapBusy || undoBusy} onOpen={openEntry} onMap={openMap} onMapSeen={mapSeen}
@@ -1214,14 +1255,15 @@ export function WorldShell({ world, authorName, layout: savedLayout, appearance,
             />
           ) : place.kind === 'entry' && selected && restoringId !== selected.id ? (
             <EntryPage
-              key={selected.id}
+              key={selected.id + readOnly}
+              reader={reader}
               worldId={world.id}
               clipboardSourceId={world.clipboardSourceId ?? world.id}
               readOnly={readOnly}
               worldTime={world}
               entryId={selected.id}
               linkSuggestionActions={linkSuggestionActions}
-              linkSuggestionStyle={appearance.linkSuggestions && !writing ? appearance.linkSuggestionStyle : null}
+              linkSuggestionStyle={!reader && appearance.linkSuggestions && !writing ? appearance.linkSuggestionStyle : null}
               entryMenu={entryMenu}
               type={typeById.get(selected.typeId)}
               catalog={catalog}
